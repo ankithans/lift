@@ -15,3 +15,5 @@ export const updateExercise = userMutation(c.updateSlot);
 export const removeExercise = userMutation(c.removeSlot);
 export const swapExercise = userMutation(c.swapSlot);
 export const moveExercise = userMutation(c.moveSlot);
+export const overrideDay = userMutation(c.overrideDay);
+export const clearOverride = userMutation(c.clearOverride);

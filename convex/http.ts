@@ -27,6 +27,7 @@ const INSTRUCTIONS = `Lift is the user's strength-training log and program, plus
 - Weights are always kilograms; RIR = reps in reserve (0 = failure).
 - Find exercise ids with search_exercises before adding/swapping exercises.
 - get_week / get_program show the plan; list_workouts + get_workout show history; get_exercise shows per-exercise history and PRs.
+- To change the workout for one date only ("just this week"), use override_day, then edit the returned day; never edit the weekly program for a one-off change. clear_day_override goes back to the usual plan.
 - Changes you make are recorded in the activity log (list_activity) and attributed to this token.
 - Be conservative with destructive tools (delete_workout, remove_*). Confirm with the user first.`;
 

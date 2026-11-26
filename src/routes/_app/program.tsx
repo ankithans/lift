@@ -10,7 +10,8 @@ import { ExerciseThumb } from '#/components/ExerciseThumb'
 import { PageHeader } from '#/components/PageHeader'
 import { Sheet, SheetAction } from '#/components/Sheet'
 import { BlockSkeleton } from '#/components/Skeletons'
-import { fmtClock, WEEKDAYS, WEEKDAYS_LONG } from '#/lib/format'
+import { fmtClock, fmtDate, WEEKDAYS, WEEKDAYS_LONG } from '#/lib/format'
+import { fromDateKey } from '#/lib/time'
 import { toast } from '#/lib/toast'
 
 export const Route = createFileRoute('/_app/program')({
@@ -26,6 +27,8 @@ type Slot = Day['exercises'][number]
 function ProgramEditor() {
   const { day: focus } = Route.useSearch()
   const program = useQuery(api.programs.active)
+  // A one-off (dated) day isn't part of the weekly program; show it when it's the one being edited.
+  const focusDay = useQuery(api.programs.day, focus ? { dayId: focus as Id<'programDays'> } : 'skip')
   const [open, setOpen] = useState<string | null>(focus ?? null)
   const [slotMenu, setSlotMenu] = useState<{ slot: Slot; day: Day; index: number } | null>(null)
   const [dayMenu, setDayMenu] = useState<Day | null>(null)
@@ -46,7 +49,8 @@ function ProgramEditor() {
   }
   if (program === null) return null
 
-  const days = [...program.days].sort((a, b) => (a.weekday ?? 9) - (b.weekday ?? 9))
+  const oneOff = focusDay?.date ? focusDay : null
+  const days = [...(oneOff ? [oneOff] : []), ...[...program.days].sort((a, b) => (a.weekday ?? 9) - (b.weekday ?? 9))]
 
   return (
     <main className="page">
@@ -72,8 +76,13 @@ function ProgramEditor() {
                 aria-expanded={expanded}
                 className={`press flex w-full items-center gap-3 px-4 text-left ${d.kind === 'rest' ? 'min-h-14' : 'min-h-16'}`}
               >
-                <span className="w-10 shrink-0 text-[13px] text-muted">{d.weekday !== undefined ? WEEKDAYS[d.weekday] : '—'}</span>
-                <span className={`min-w-0 flex-1 truncate text-[16px] ${d.kind === 'rest' ? 'text-muted' : 'font-[550]'}`}>{d.kind === 'rest' ? 'Rest' : d.title}</span>
+                <span className="w-10 shrink-0 text-[13px] text-muted">
+                  {d.date ? fmtDate(fromDateKey(d.date), { day: 'numeric', month: 'short' }) : d.weekday !== undefined ? WEEKDAYS[d.weekday] : '—'}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className={`block truncate text-[16px] ${d.kind === 'rest' ? 'text-muted' : 'font-[550]'}`}>{d.kind === 'rest' ? 'Rest' : d.title}</span>
+                  {d.date && <span className="block text-[13px] text-accent">This date only</span>}
+                </span>
                 {d.kind === 'workout' && <span className="num shrink-0 text-[13px] text-muted">{d.exercises.length} ex</span>}
                 <ChevronDown aria-hidden className={`size-4 shrink-0 text-muted transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
               </button>
@@ -138,7 +147,11 @@ function ProgramEditor() {
         {renaming && <RenameProgram name={program.name} close={() => setRenaming(false)} />}
       </Sheet>
 
-      <Sheet open={dayMenu !== null} onClose={() => setDayMenu(null)} title={dayMenu ? (dayMenu.weekday !== undefined ? WEEKDAYS_LONG[dayMenu.weekday] : dayMenu.title) : ''}>
+      <Sheet
+        open={dayMenu !== null}
+        onClose={() => setDayMenu(null)}
+        title={dayMenu ? (dayMenu.date ? fmtDate(fromDateKey(dayMenu.date), { weekday: 'long', day: 'numeric', month: 'short' }) : dayMenu.weekday !== undefined ? WEEKDAYS_LONG[dayMenu.weekday] : dayMenu.title) : ''}
+      >
         {dayMenu && <DayEditor key={dayMenu._id} day={dayMenu} close={() => setDayMenu(null)} />}
       </Sheet>
 
@@ -275,6 +288,9 @@ function DayEditor({ day, close }: { day: Day; close: () => void }) {
           <button className="btn btn-primary btn-sm h-[52px]">Save</button>
         </form>
       )}
+      {day.date ? (
+        <p className="text-[14px] text-muted">This change is only for this date. Your weekly program stays the same.</p>
+      ) : (
       <div>
         <div className="mb-2 text-[14px] text-muted">Day of the week</div>
         <div className="grid grid-cols-7 gap-1.5">
@@ -292,6 +308,7 @@ function DayEditor({ day, close }: { day: Day; close: () => void }) {
         </div>
         <p className="mt-2 text-[12px] text-subtle">Moving onto a taken day swaps the two.</p>
       </div>
+      )}
     </div>
   )
 }

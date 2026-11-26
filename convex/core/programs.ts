@@ -4,7 +4,7 @@ import type { MutationCtx } from "../_generated/server";
 import { TEMPLATES } from "../data/templates";
 import { defineMutation, defineQuery } from "../lib/commands";
 import { exerciseLoader, exerciseSummary, fail, orphanedGroups, own, readableExercise, type Ctx } from "../lib/util";
-import { weekBoundaries } from "../lib/time";
+import { isDate, localDate, weekBoundaries } from "../lib/time";
 import { getProfile } from "./profile";
 import { statsFor } from "./workouts";
 
@@ -70,12 +70,24 @@ async function loadDaySummary(ctx: Ctx, day: Doc<"programDays">) {
   return { ...day, exerciseCount: slots.length, ...slotTotals(slots) };
 }
 
+/** The weekly template: every day of the program except one-off (dated) days. */
 export async function programDays(ctx: Ctx, programId: Id<"programs">) {
   return await ctx.db
     .query("programDays")
-    .withIndex("by_programId_and_order", (q) => q.eq("programId", programId))
+    .withIndex("by_programId_and_date_and_order", (q) => q.eq("programId", programId).eq("date", undefined))
     .take(14);
 }
+
+/** One-off days between two local dates (inclusive). */
+async function oneOffDays(ctx: Ctx, programId: Id<"programs">, from: string, to: string) {
+  return await ctx.db
+    .query("programDays")
+    .withIndex("by_programId_and_date_and_order", (q) => q.eq("programId", programId).gte("date", from).lte("date", to))
+    .take(14);
+}
+
+/** Weekday (0 = Sunday) of a YYYY-MM-DD date. */
+const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
 async function activeProgram(ctx: Ctx, userId: Id<"users">) {
   const profile = await getProfile(ctx, userId);
@@ -107,7 +119,7 @@ export const getProgramDay = defineQuery({
 export const getWeek = defineQuery({
   name: "get_week",
   description:
-    "The weekly schedule with status per day (done, missed, today, upcoming, rest, active), each planned day with its title, exercise count and estimated minutes (use get_program_day for its exercises). Omit arguments for the current week in the user's time zone. Optional `boundaries`: 8 epoch-ms local midnights (each day of the week plus the next); `now`: epoch ms.",
+    "The weekly schedule with status per day (done, missed, today, upcoming, rest, active), each planned day with its title, exercise count and estimated minutes (use get_program_day for its exercises). A day whose plan was changed for that date only (override_day) has `usual` set to the normal weekly day and `planned.date` set. Omit arguments for the current week in the user's time zone. Optional `boundaries`: 8 epoch-ms local midnights (each day of the week plus the next); `now`: epoch ms.",
   args: { boundaries: v.optional(v.array(v.number())), now: v.optional(v.number()) },
   run: async (ctx, { userId }, args) => {
     const now = args.now ?? Date.now();
@@ -117,6 +129,9 @@ export const getWeek = defineQuery({
     if (boundaries.length !== 8) fail("boundaries must have 8 timestamps");
     const program = await activeProgram(ctx, userId);
     const days = program ? await programDays(ctx, program._id) : [];
+    // Local date of each day; noon keeps it clear of DST shifts at midnight.
+    const dates = boundaries.slice(0, 7).map((b) => localDate(b + 12 * 3600_000, profile?.timezone));
+    const oneOffs = program ? await oneOffDays(ctx, program._id, dates[0], dates[6]) : [];
     const workouts = await ctx.db
       .query("workouts")
       .withIndex("by_userId_and_startedAt", (q) =>
@@ -130,8 +145,12 @@ export const getWeek = defineQuery({
       const start = boundaries[i];
       const end = boundaries[i + 1];
       const weekday = (weekStartsOn + i) % 7;
-      const plannedDay = days.find((d) => d.weekday === weekday) ?? null;
+      const usualDay = days.find((d) => d.weekday === weekday) ?? null;
+      const oneOff = oneOffs.find((d) => d.date === dates[i]) ?? null;
+      const plannedDay = oneOff ?? usualDay;
       const planned = plannedDay ? await loadDaySummary(ctx, plannedDay) : null;
+      // When this date has a one-off plan, what the week normally has here.
+      const usual = oneOff ? (usualDay ? { _id: usualDay._id, title: usualDay.title, kind: usualDay.kind } : { _id: null, title: "Rest", kind: "rest" as const }) : null;
       const onThisDay = live.filter((w) => w.startedAt >= start && w.startedAt < end);
       let match: Doc<"workouts"> | undefined;
       if (planned) {
@@ -148,7 +167,7 @@ export const getWeek = defineQuery({
       else if (isToday) status = "today";
       else if (end <= now) status = "missed";
       else status = "upcoming";
-      result.push({ start, weekday, isToday, status, planned, workout: match ?? null, extras: [] as Doc<"workouts">[] });
+      result.push({ start, date: dates[i], weekday, isToday, status, planned, usual, workout: match ?? null, extras: [] as Doc<"workouts">[] });
     }
     for (const w of live) {
       if (usedWorkouts.has(w._id)) continue;
@@ -306,6 +325,7 @@ export const updateDay = defineMutation({
   audit: true,
   run: async (ctx, { userId }, { dayId, title, weekday, kind, notes }) => {
     const day = await own(ctx, userId, "programDays", dayId);
+    if (day.date !== undefined && weekday !== undefined) fail("This day is only for " + day.date + ". Use override_day / clear_day_override to change which date it is on.");
     if (weekday !== undefined && weekday !== null) {
       // Swap with whatever day currently sits on that weekday.
       const siblings = await programDays(ctx, day.programId);
@@ -338,7 +358,12 @@ export const arrangeWeek = defineMutation({
       if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6 || weekdays.has(weekday)) fail("invalid weekday");
       weekdays.add(weekday);
       if (!dayId) continue;
-      const day = await own(ctx, userId, "programDays", dayId);
+      let day = await own(ctx, userId, "programDays", dayId);
+      // A one-off day stands in for its usual day: arranging the week moves the usual one.
+      if (day.date !== undefined) {
+        if (!day.baseDayId) continue;
+        day = await own(ctx, userId, "programDays", day.baseDayId);
+      }
       if (programId && day.programId !== programId) fail("days must belong to one program");
       programId = day.programId;
       if (moved.has(day._id)) fail("a day can only appear once");
@@ -485,3 +510,108 @@ export const moveSlot = defineMutation({
   summarize: () => "Reordered plan",
 });
 
+
+// ---------------------------------------------------------------------------
+// One-off days: change the plan for a single date, not the weekly program.
+
+async function oneOffOn(ctx: Ctx, programId: Id<"programs">, date: string) {
+  return await ctx.db
+    .query("programDays")
+    .withIndex("by_programId_and_date_and_order", (q) => q.eq("programId", programId).eq("date", date))
+    .first();
+}
+
+export const overrideDay = defineMutation({
+  name: "override_day",
+  description:
+    "Change the plan for ONE date only (e.g. 'just this week'), without touching the weekly program. Creates a one-off day on `date` (the user's local date, YYYY-MM-DD) that replaces that weekday's usual plan for that date; next week is unaffected. Its exercises are copied from `fromDayId` (any day of the program), or from the day normally planned on that weekday. `rest: true` makes the date a rest day instead. Returns the one-off day's id: edit it with add_program_exercise / remove_program_exercise / update_program_exercise / move_program_exercise / swap_program_exercise / update_program_day (title), and start it with start_workout. If the date already has a one-off day, it is returned unchanged (clear_day_override first to start over).",
+  args: {
+    date: v.string(),
+    fromDayId: v.optional(v.id("programDays")),
+    title: v.optional(v.string()),
+    rest: v.optional(v.boolean()),
+  },
+  audit: true,
+  run: async (ctx, { userId }, { date, fromDayId, title, rest }) => {
+    if (!isDate(date)) fail("date must be YYYY-MM-DD");
+    const program = await activeProgram(ctx, userId);
+    if (!program) fail("No active program");
+    const existing = await oneOffOn(ctx, program._id, date);
+    if (existing) {
+      const clean = title?.trim().slice(0, 60);
+      if (clean) await ctx.db.patch(existing._id, { title: clean });
+      return existing._id;
+    }
+    const usual = (await programDays(ctx, program._id)).find((d) => d.weekday === weekdayOf(date)) ?? null;
+    const source = fromDayId ? await own(ctx, userId, "programDays", fromDayId) : usual;
+    if (source && source.programId !== program._id) fail("fromDayId must be a day of the active program");
+    const kind = rest ? "rest" : "workout";
+    const dayId = await ctx.db.insert("programDays", {
+      userId,
+      programId: program._id,
+      order: 0,
+      title:
+        title?.trim().slice(0, 60) || (kind === "rest" ? "Rest" : source?.kind === "workout" ? source.title : "Workout"),
+      kind,
+      date,
+      baseDayId: usual?._id,
+    });
+    if (kind === "workout" && source) {
+      const slots = await ctx.db
+        .query("programExercises")
+        .withIndex("by_programDayId_and_order", (q) => q.eq("programDayId", source._id))
+        .take(60);
+      for (const s of slots) {
+        await ctx.db.insert("programExercises", {
+          userId,
+          programDayId: dayId,
+          exerciseId: s.exerciseId,
+          order: s.order,
+          group: s.group,
+          sets: s.sets,
+          repLow: s.repLow,
+          repHigh: s.repHigh,
+          restSec: s.restSec,
+          targetRir: s.targetRir,
+          notes: s.notes,
+        });
+      }
+    }
+    return dayId;
+  },
+  summarize: (a) => `Changed the plan for ${a.date} only`,
+});
+
+export const clearOverride = defineMutation({
+  name: "clear_day_override",
+  description:
+    "Undo override_day: remove the one-off plan on `date` (YYYY-MM-DD) so the usual weekly day applies again. Refused if a workout was already started or logged from it.",
+  args: { date: v.string() },
+  audit: true,
+  run: async (ctx, { userId }, { date }) => {
+    if (!isDate(date)) fail("date must be YYYY-MM-DD");
+    const program = await activeProgram(ctx, userId);
+    if (!program) fail("No active program");
+    const day = await oneOffOn(ctx, program._id, date);
+    if (!day) return null;
+    const used = await ctx.db
+      .query("workouts")
+      .withIndex("by_userId_and_status", (q) => q.eq("userId", userId).eq("status", "active"))
+      .take(5);
+    const logged = await ctx.db
+      .query("workouts")
+      .withIndex("by_userId_and_startedAt", (q) => q.eq("userId", userId).gte("startedAt", Date.parse(`${date}T00:00:00Z`) - 2 * 86400_000))
+      .take(50);
+    if ([...used, ...logged].some((w) => w.programDayId === day._id && w.status !== "discarded")) {
+      fail("A workout was already started from this day, so it can't be removed.");
+    }
+    const slots = await ctx.db
+      .query("programExercises")
+      .withIndex("by_programDayId_and_order", (q) => q.eq("programDayId", day._id))
+      .take(60);
+    for (const s of slots) await ctx.db.delete(s._id);
+    await ctx.db.delete(day._id);
+    return null;
+  },
+  summarize: (a) => `Back to the usual plan on ${a.date}`,
+});

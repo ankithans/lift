@@ -33,6 +33,8 @@ export const TOOLS: AnyCommand[] = [
   programs.removeSlot,
   programs.swapSlot,
   programs.moveSlot,
+  programs.overrideDay,
+  programs.clearOverride,
 
   workouts.getActiveWorkout,
   workouts.getWorkout,

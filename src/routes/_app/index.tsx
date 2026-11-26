@@ -178,7 +178,7 @@ function TodayHero({ day, days, whoop }: { day: Day; days: Day[]; whoop: WhoopVi
   } else {
     title = p.title
     titleLink = p._id
-    support = `${p.exerciseCount} exercises · about ${p.estimatedMinutes} min`
+    support = `${p.exerciseCount} exercises · about ${p.estimatedMinutes} min${day.usual ? ' · just today' : ''}`
     action = (
       <button disabled={start.busy} onClick={() => start.run(p._id)} className="btn btn-primary w-full">
         {start.busy ? <Loader2 className="size-5 animate-spin" /> : <Play aria-hidden className="size-[18px] fill-current" />}
@@ -249,10 +249,10 @@ function WeekSection({
     return () => clearTimeout(t)
   }, [changed])
 
-  /** Done, in-progress and past days can't move: they already happened. */
+  /** Done, in-progress and past days can't move: they already happened. One-off days belong to their date. */
   const movable = (i: number) => {
     const d = days[i]
-    return Boolean(d) && d.status !== 'done' && d.status !== 'active' && d.start + 86400000 > today
+    return Boolean(d) && !d.usual && d.status !== 'done' && d.status !== 'active' && d.start + 86400000 > today
   }
 
   const commit = async (next: Day[], previous: Day[]) => {
@@ -592,6 +592,7 @@ function DayRow({
             }`}
           >
             {floating ?? title}
+            {!floating && !moved && slot.usual && <span className="font-[450] text-muted"> · this week only</span>}
           </span>
           {showSensor && <WhoopMetricLine day={sensor} today={slot.isToday} />}
           {(floatingSub ?? (target !== null ? (target === 'Rest' ? 'Move here (rest day)' : `Swap with ${target}`) : null)) && (

@@ -107,7 +107,17 @@ export default defineSchema({
     title: v.string(),
     kind: v.union(v.literal("workout"), v.literal("rest")),
     notes: v.optional(v.string()),
-  }).index("by_programId_and_order", ["programId", "order"]),
+    /**
+     * Set on a one-off day: it replaces the usual plan on this local date
+     * (YYYY-MM-DD) only. One-off days have no weekday and are not part of the
+     * weekly template.
+     */
+    date: v.optional(v.string()),
+    /** The weekly day it stands in for (undefined when that weekday had none). */
+    baseDayId: v.optional(v.id("programDays")),
+  })
+    .index("by_programId_and_order", ["programId", "order"])
+    .index("by_programId_and_date_and_order", ["programId", "date", "order"]),
 
   programExercises: defineTable({
     userId: v.id("users"),

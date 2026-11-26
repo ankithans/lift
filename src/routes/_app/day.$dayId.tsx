@@ -1,6 +1,6 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
-import { ChevronRight, Info, Loader2, MoreHorizontal, Pencil, Play } from 'lucide-react'
+import { CalendarDays, ChevronRight, Info, Loader2, MoreHorizontal, Pencil, Play, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -12,7 +12,8 @@ import { BlockSkeleton } from '#/components/Skeletons'
 import { fmtClock, fmtDate, fmtReps, WEEKDAYS_LONG } from '#/lib/format'
 import { tap } from '#/lib/haptics'
 import { useMe } from '#/lib/me'
-import { startOfDay } from '#/lib/time'
+import { dateKey, fromDateKey, startOfDay } from '#/lib/time'
+import { toast } from '#/lib/toast'
 import { useTitle } from '#/lib/useTitle'
 
 export const Route = createFileRoute('/_app/day/$dayId')({ component: DayPreview })
@@ -29,6 +30,8 @@ function DayPreview() {
   const day = useQuery(api.programs.day, { dayId: dayId as Id<'programDays'> })
   const me = useMe()
   const start = useMutation(api.workouts.start)
+  const overrideDay = useMutation(api.programs.overrideDay)
+  const clearOverride = useMutation(api.programs.clearOverride)
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [info, setInfo] = useState<{ id: string; name: string; plan: string } | null>(null)
@@ -46,7 +49,10 @@ function DayPreview() {
   if (day === null) return null
 
   const active = me.activeWorkout
-  const when = day.weekday !== undefined ? fmtDate(nextDate(day.weekday), { weekday: 'long', day: 'numeric', month: 'short' }) : 'Workout'
+  // A one-off day belongs to its date; a weekly day to its next occurrence.
+  const at = day.date ? fromDateKey(day.date) : day.weekday !== undefined ? nextDate(day.weekday) : null
+  const whenLabel = at !== null ? fmtDate(at, { weekday: 'long', day: 'numeric', month: 'short' }) : null
+  const when = day.date ? `${whenLabel} only` : (whenLabel ?? 'Workout')
 
   // Position of each exercise inside its superset (A, B, …), if any.
   const letters = day.exercises.map((e, i) => {
@@ -137,12 +143,46 @@ function DayPreview() {
           <SheetAction icon={<Info className="size-5" />} label="Workout details" onClick={() => setMenu('details')} />
           <SheetAction
             icon={<Pencil className="size-5" />}
-            label="Edit workout"
+            label={day.date ? `Edit ${whenLabel}'s workout` : 'Edit workout'}
+            hint={day.date ? 'Only this date changes' : 'Changes every week'}
             onClick={() => {
               setMenu(null)
               navigate({ to: '/program', search: { day: day._id } })
             }}
           />
+          {!day.date && at !== null && !active && (
+            <SheetAction
+              icon={<CalendarDays className="size-5" />}
+              label={`Change just for ${whenLabel}`}
+              hint="Your weekly program stays the same"
+              onClick={async () => {
+                setMenu(null)
+                try {
+                  const id = await overrideDay({ date: dateKey(at) })
+                  navigate({ to: '/program', search: { day: id } })
+                } catch {
+                  toast('Could not change that day. Check your connection.', { tone: 'error' })
+                }
+              }}
+            />
+          )}
+          {day.date && (
+            <SheetAction
+              icon={<Undo2 className="size-5" />}
+              label="Back to the usual plan"
+              hint={`Removes the change for ${whenLabel}`}
+              onClick={async () => {
+                setMenu(null)
+                try {
+                  await clearOverride({ date: day.date! })
+                  toast(`${whenLabel} is back to the usual plan`)
+                  navigate({ to: '/' })
+                } catch (e) {
+                  toast(e instanceof Error && /already started/.test(e.message) ? 'A workout was already started from this day.' : 'Could not undo the change.', { tone: 'error' })
+                }
+              }}
+            />
+          )}
         </div>
       </Sheet>
 
@@ -153,8 +193,8 @@ function DayPreview() {
             <span className="num text-[16px] text-muted">{day.totalSets}</span>
           </div>
           <div className="flex min-h-14 items-center justify-between border-b border-line">
-            <span className="text-[16px]">Usual day</span>
-            <span className="text-[16px] text-muted">{day.weekday !== undefined ? WEEKDAYS_LONG[day.weekday] : '—'}</span>
+            <span className="text-[16px]">{day.date ? 'Only on' : 'Usual day'}</span>
+            <span className="text-[16px] text-muted">{day.date ? whenLabel : day.weekday !== undefined ? WEEKDAYS_LONG[day.weekday] : '—'}</span>
           </div>
           <h3 className="mb-1 mt-6 text-[13px] font-[500] text-muted">Muscle emphasis</h3>
           <ul>

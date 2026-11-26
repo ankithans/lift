@@ -15,3 +15,14 @@ export function startOfDay(at: number) {
   d.setHours(0, 0, 0, 0)
   return d.getTime()
 }
+
+/** Local calendar date of `at` as YYYY-MM-DD. */
+export function dateKey(at: number) {
+  const d = new Date(at)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** Noon (local) on a YYYY-MM-DD date, safe to format as that day. */
+export function fromDateKey(date: string) {
+  return new Date(`${date}T12:00:00`).getTime()
+}
