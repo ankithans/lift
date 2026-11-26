@@ -85,6 +85,19 @@ describe('MCP covers WHOOP, music and tokens', () => {
     expect(JSON.stringify(data)).not.toMatch(/server-only|"recovery":12/);
   });
 
+  test('sleep and recovery survive when WHOOP stores them before their cycle', async () => {
+    const { t, call, me } = await fixture();
+    const at = Date.parse('2026-11-24T19:00:00Z'); // 25 Nov 00:30 IST
+    await t.run(async (ctx) => {
+      // Inserted in the order WHOOP sync can produce: sleep, recovery, then the cycle, all at one start time.
+      await ctx.db.insert('whoopRecords', { userId: me, kind: 'sleep', cycleId: 'c25', externalId: 's25', startAt: at, updatedAt: at, scoreState: 'SCORED', metrics: { sleepMs: 7.5 * 3600e3, sleepPerformance: 90 } });
+      await ctx.db.insert('whoopRecords', { userId: me, kind: 'recovery', cycleId: 'c25', externalId: 'r25', startAt: at, updatedAt: at, scoreState: 'SCORED', metrics: { recovery: 70, hrv: 50, rhr: 70 } });
+      await ctx.db.insert('whoopRecords', { userId: me, kind: 'cycle', externalId: 'c25', startAt: at, updatedAt: at, scoreState: 'SCORED', metrics: { strain: 12 } });
+    });
+    const day = (await call('get_whoop', { from: '2026-11-25', to: '2026-11-25' })).data.days[0];
+    expect(day).toMatchObject({ date: '2026-11-25', recovery: 70, sleepHours: 7.5, sleepPerformance: 90, strain: 12 });
+  });
+
   test('get_whoop validates ranges', async () => {
     const { call } = await fixture();
     expect((await call('get_whoop', { from: '2026-10-01', to: '2026-11-26' })).text).toMatch(/31 days/);

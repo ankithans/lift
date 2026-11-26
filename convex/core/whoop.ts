@@ -50,8 +50,10 @@ export async function loadWhoopDays(
     .take(500);
   // Today's extra range can overlap the browsed week. Process each record once,
   // in cycle order, so activity counts and same-date cycle overwrites stay stable.
+  // A cycle and its recovery/sleep share a start time; the cycle must come first,
+  // or its reset (below) wipes the recovery and sleep merged before it.
   const ordered = [...new Map(records.map((r) => [r._id, r])).values()].sort(
-    (a, b) => a.startAt - b.startAt || a._creationTime - b._creationTime,
+    (a, b) => a.startAt - b.startAt || Number(b.kind === "cycle") - Number(a.kind === "cycle") || a._creationTime - b._creationTime,
   );
   const cycles = new Map(ordered.filter((r) => r.kind === "cycle").map((r) => [r.externalId, r]));
   const groups = new Map<string, WhoopDay>();
