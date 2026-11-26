@@ -2,7 +2,8 @@ import { getAuthUserId } from '@convex-dev/auth/server';
 import { RateLimiter, MINUTE, DAY } from '@convex-dev/rate-limiter';
 import { ConvexError, v } from 'convex/values';
 import { components, internal } from './_generated/api';
-import { internalMutation, internalQuery, mutation, query, type MutationCtx } from './_generated/server';
+import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
+import type { Id } from './_generated/dataModel';
 import schema from './schema';
 import { libraryPage, provider, tokenFields } from './music/model';
 
@@ -20,14 +21,18 @@ export const connections = query({
   handler: async ctx => {
     const userId = await getAuthUserId(ctx);
     if (!userId) return [];
-    const result = [];
-    for (const p of ['spotify', 'youtube'] as const) {
-      const c = await ctx.db.query('musicConnections').withIndex('by_userId_and_provider', q => q.eq('userId', userId).eq('provider', p)).unique();
-      if (c) result.push({ provider: p, status: c.status, premium: c.premium });
-    }
-    return result;
+    return await musicConnectionsOf(ctx, userId);
   },
 });
+/** Which music services a user has linked (never their tokens). */
+export async function musicConnectionsOf(ctx: QueryCtx, userId: Id<'users'>) {
+  const result = [];
+  for (const p of ['spotify', 'youtube'] as const) {
+    const c = await ctx.db.query('musicConnections').withIndex('by_userId_and_provider', q => q.eq('userId', userId).eq('provider', p)).unique();
+    if (c) result.push({ provider: p, status: c.status, premium: c.premium });
+  }
+  return result;
+}
 
 export const saveState = internalMutation({
   args: { userId: v.id('users'), provider, stateHash: v.string(), returnTo: v.string() }, returns: v.null(),
@@ -65,13 +70,17 @@ export const disconnect = mutation({
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) return fail('SIGN_IN');
-    const c = await ctx.db.query('musicConnections').withIndex('by_userId_and_provider', q => q.eq('userId', userId).eq('provider', args.provider)).unique();
-    // Deleting the connection fences every in-flight refresh and cache write immediately.
-    if (c) { await ctx.db.delete(c._id); await ctx.scheduler.runAfter(0, internal.musicStore.eraseCache, { connectionId: c._id }); }
-    for (const s of await ctx.db.query('musicStates').withIndex('by_userId_and_provider', q => q.eq('userId', userId).eq('provider', args.provider)).take(10)) await ctx.db.delete(s._id);
+    await disconnectMusic(ctx, userId, args.provider);
     return null;
   },
 });
+/** Unlink a music service: deleting the connection fences in-flight refreshes; the cache is erased after. */
+export async function disconnectMusic(ctx: MutationCtx, userId: Id<'users'>, p: 'spotify' | 'youtube') {
+  const c = await ctx.db.query('musicConnections').withIndex('by_userId_and_provider', q => q.eq('userId', userId).eq('provider', p)).unique();
+  // Deleting the connection fences every in-flight refresh and cache write immediately.
+  if (c) { await ctx.db.delete(c._id); await ctx.scheduler.runAfter(0, internal.musicStore.eraseCache, { connectionId: c._id }); }
+  for (const s of await ctx.db.query('musicStates').withIndex('by_userId_and_provider', q => q.eq('userId', userId).eq('provider', p)).take(10)) await ctx.db.delete(s._id);
+}
 export const eraseCache = internalMutation({
   args: connectionId, returns: v.null(),
   handler: async (ctx, args) => {

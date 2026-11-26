@@ -3,6 +3,7 @@ import { internal } from "./_generated/api";
 import { httpAction, type ActionCtx } from "./_generated/server";
 import { toolListing } from "./agent";
 import { auth } from "./auth";
+import { validateArgs } from "./lib/commands";
 import { TOOL_BY_NAME } from "./tools/registry";
 import { sha256Hex } from "./tokens";
 
@@ -27,9 +28,10 @@ const INSTRUCTIONS = `Lift is the user's strength-training log and program, plus
 - Weights are always kilograms; RIR = reps in reserve (0 = failure).
 - Find exercise ids with search_exercises before adding/swapping exercises.
 - get_week / get_program show the plan; list_workouts + get_workout show history; get_exercise shows per-exercise history and PRs.
+- get_whoop shows recovery, sleep, strain and activities (check it before planning a hard session). Music: get_music_connections, browse_music, get_spotify_playback, control_spotify. connect_whoop / connect_music return a link the user must open.
 - To change the workout for one date only ("just this week"), use override_day, then edit the returned day; never edit the weekly program for a one-off change. clear_day_override goes back to the usual plan.
 - Changes you make are recorded in the activity log (list_activity) and attributed to this token.
-- Be conservative with destructive tools (delete_workout, remove_*). Confirm with the user first.`;
+- Be conservative with destructive tools (delete_workout, remove_*, disconnect_*, revoke_api_token). Confirm with the user first.`;
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -87,15 +89,28 @@ async function handle(
       const tool = TOOL_BY_NAME.get(name);
       if (!tool) return rpcError(id, -32602, `Unknown tool: ${name}`);
       try {
-        const result =
-          tool.kind === "query"
-            ? await ctx.runQuery(internal.agent.runQueryTool, { userId: caller.userId as never, tool: name, args })
-            : await ctx.runMutation(internal.agent.runMutationTool, {
-                userId: caller.userId as never,
-                actorName: caller.name,
-                tool: name,
-                args,
-              });
+        let result: unknown;
+        if (tool.kind === "query") {
+          result = await ctx.runQuery(internal.agent.runQueryTool, { userId: caller.userId as never, tool: name, args });
+        } else if (tool.kind === "mutation") {
+          result = await ctx.runMutation(internal.agent.runMutationTool, {
+            userId: caller.userId as never,
+            actorName: caller.name,
+            tool: name,
+            args,
+          });
+        } else {
+          // Actions call external services, so they run here (in this action) rather than in a transaction.
+          const err = validateArgs(tool.args, args);
+          if (err) throw new Error(err);
+          result = await tool.run(ctx, { userId: caller.userId as never, actor: "agent", actorName: caller.name }, args);
+          await ctx.runMutation(internal.agent.logAction, {
+            userId: caller.userId as never,
+            actorName: caller.name,
+            command: tool.name,
+            summary: tool.summarize?.(args, result) ?? tool.name,
+          });
+        }
         return {
           jsonrpc: "2.0",
           id,

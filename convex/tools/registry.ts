@@ -4,11 +4,14 @@
  */
 import type { AnyCommand } from "../lib/commands";
 import * as library from "../core/library";
+import * as music from "../core/music";
 import * as profile from "../core/profile";
 import * as programs from "../core/programs";
 import * as progress from "../core/progress";
 import * as tasks from "../core/tasks";
+import * as tokens from "../core/tokens";
 import * as workouts from "../core/workouts";
+import * as whoop from "../core/whoop";
 
 export const TOOLS: AnyCommand[] = [
   profile.me,
@@ -72,6 +75,24 @@ export const TOOLS: AnyCommand[] = [
   tasks.stopTask,
   tasks.moveTask,
   tasks.deleteTask,
+
+  whoop.getWhoop,
+  whoop.getWhoopForWorkout,
+  whoop.syncWhoop,
+  whoop.connectWhoop,
+  whoop.disconnectWhoopTool,
+
+  music.getMusicConnections,
+  music.browseMusic,
+  music.getSpotifyPlayback,
+  music.listSpotifyDevices,
+  music.getSpotifyQueue,
+  music.controlSpotify,
+  music.connectMusic,
+  music.disconnectMusicTool,
+
+  tokens.listTokens,
+  tokens.revokeToken,
 ];
 
 export const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));

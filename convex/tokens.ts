@@ -2,6 +2,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action, internalMutation, mutation, query } from "./_generated/server";
+import { activeTokens } from "./core/tokens";
 
 export async function sha256Hex(text: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -44,13 +45,7 @@ export const list = query({
   handler: async (ctx) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) return [];
-    const rows = await ctx.db
-      .query("apiTokens")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
-      .take(500);
-    return rows
-      .filter((t) => !t.revokedAt)
-      .map((t) => ({ _id: t._id, name: t.name, prefix: t.prefix, createdAt: t._creationTime, lastUsedAt: t.lastUsedAt ?? null }));
+    return await activeTokens(ctx, userId);
   },
 });
 

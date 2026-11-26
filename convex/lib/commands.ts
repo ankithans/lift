@@ -19,6 +19,7 @@ import type { Id } from "../_generated/dataModel";
 import {
   mutation,
   query,
+  type ActionCtx,
   type MutationCtx,
   type QueryCtx,
 } from "../_generated/server";
@@ -47,8 +48,21 @@ export type MutationCommand<A extends PropertyValidators, R> = Base<A> & {
   summarize?(args: ObjectType<A>, result: R): string;
 };
 
+/**
+ * A command that talks to the outside world (Spotify, YouTube, WHOOP OAuth).
+ * Only agents call these through the command layer (the app calls the
+ * underlying Convex actions directly); every agent call is audited.
+ */
+export type ActionCommand<A extends PropertyValidators, R> = Base<A> & {
+  kind: "action";
+  /** Reads only (no side effects outside a cache). */
+  readOnly?: boolean;
+  run(ctx: ActionCtx, caller: Caller, args: ObjectType<A>): Promise<R>;
+  summarize?(args: ObjectType<A>, result: R): string;
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type AnyCommand = QueryCommand<any, any> | MutationCommand<any, any>;
+export type AnyCommand = QueryCommand<any, any> | MutationCommand<any, any> | ActionCommand<any, any>;
 
 export function defineQuery<A extends PropertyValidators, R>(
   spec: Omit<QueryCommand<A, R>, "kind">,
@@ -60,6 +74,12 @@ export function defineMutation<A extends PropertyValidators, R>(
   spec: Omit<MutationCommand<A, R>, "kind">,
 ): MutationCommand<A, R> {
   return { kind: "mutation", ...spec };
+}
+
+export function defineAction<A extends PropertyValidators, R>(
+  spec: Omit<ActionCommand<A, R>, "kind">,
+): ActionCommand<A, R> {
+  return { kind: "action", ...spec };
 }
 
 export async function requireUserId(ctx: QueryCtx | MutationCtx) {

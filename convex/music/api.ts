@@ -2,7 +2,7 @@ import { getAuthUserId } from '@convex-dev/auth/server';
 import { ConvexError } from 'convex/values';
 import { internal } from '../_generated/api';
 import { env, type ActionCtx } from '../_generated/server';
-import type { Doc } from '../_generated/dataModel';
+import type { Doc, Id } from '../_generated/dataModel';
 import type { Provider } from './model';
 
 export const SPOTIFY_SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing streaming user-read-email user-read-private user-library-read user-top-read user-read-recently-played playlist-read-private playlist-read-collaborative';
@@ -43,8 +43,9 @@ export function parseTokens(raw: unknown, requireRefresh: boolean) {
   if (!str(r.access_token) || num(r.expires_in) <= 0 || (requireRefresh && !str(r.refresh_token))) throw new Error('Invalid token response');
   return { accessToken: str(r.access_token), refreshToken: str(r.refresh_token) || undefined, expiresAt: Date.now() + num(r.expires_in) * 1000, scope: str(r.scope) };
 }
-export async function owner(ctx: ActionCtx, p: Provider): Promise<Doc<'musicConnections'>> {
-  const userId = await getAuthUserId(ctx);
+/** The caller's live connection. `as` is the user an agent acts for; otherwise the signed-in user. */
+export async function owner(ctx: ActionCtx, p: Provider, as?: Id<'users'>): Promise<Doc<'musicConnections'>> {
+  const userId = as ?? await getAuthUserId(ctx);
   if (!userId) return problem('SIGN_IN');
   return await ctx.runMutation(internal.musicStore.authorize, { userId, provider: p });
 }

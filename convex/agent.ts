@@ -8,7 +8,11 @@ export function toolListing() {
     name: t.name,
     description: t.description,
     inputSchema: objectSchema(t.args),
-    annotations: { readOnlyHint: t.kind === "query", destructiveHint: /delete|remove/.test(t.name) },
+    annotations: {
+      readOnlyHint: t.kind === "query" || (t.kind === "action" && t.readOnly === true),
+      destructiveHint: /delete|remove|disconnect|revoke/.test(t.name),
+      openWorldHint: t.kind === "action",
+    },
   }));
 }
 
@@ -51,5 +55,14 @@ export const runMutationTool = internalMutation({
     const err = validateArgs(cmd.args, args ?? {});
     if (err) throw new Error(err);
     return await runMutationCommand(ctx, cmd, { userId, actor: "agent", actorName }, args ?? {});
+  },
+});
+
+/** Audit row for an agent's action tool call (queries/mutations are audited in runMutationCommand). */
+export const logAction = internalMutation({
+  args: { userId: v.id("users"), actorName: v.string(), command: v.string(), summary: v.string() },
+  handler: async (ctx, { userId, actorName, command, summary }) => {
+    await ctx.db.insert("activity", { userId, actor: "agent", actorName, command, summary: summary.slice(0, 500), at: Date.now() });
+    return null;
   },
 });
