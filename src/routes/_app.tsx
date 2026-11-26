@@ -47,6 +47,12 @@ function AppLayout() {
     }
   }, [me, ensure, update])
 
+  // Keep the profile's time zone current (travel, DST rules), so "today" on the server matches this device.
+  useEffect(() => {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (me?.profile && timeZone && me.profile.timezone !== timeZone) void update({ timezone: timeZone })
+  }, [me?.profile, update])
+
   useEffect(() => {
     if (me?.profile && !me.profile.activeProgramId && !me.profile.onboardedAt && pathname !== '/welcome') {
       navigate({ to: '/welcome', replace: true })

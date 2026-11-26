@@ -7,6 +7,7 @@ import * as library from "../core/library";
 import * as profile from "../core/profile";
 import * as programs from "../core/programs";
 import * as progress from "../core/progress";
+import * as tasks from "../core/tasks";
 import * as workouts from "../core/workouts";
 
 export const TOOLS: AnyCommand[] = [
@@ -59,6 +60,16 @@ export const TOOLS: AnyCommand[] = [
   progress.logBodyMetric,
   progress.deleteBodyMetric,
   progress.recentActivity,
+
+  tasks.getTasks,
+  tasks.listDone,
+  tasks.addTask,
+  tasks.updateTask,
+  tasks.completeTask,
+  tasks.startTask,
+  tasks.stopTask,
+  tasks.moveTask,
+  tasks.deleteTask,
 ];
 
 export const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));

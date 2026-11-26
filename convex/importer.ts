@@ -219,6 +219,8 @@ export const deleteUserData = internalMutation({
     for (const r of await ctx.db.query("bodyMetrics").withIndex("by_userId_and_kind_and_measuredAt", (q) => q.eq("userId", userId)).take(5000)) await ctx.db.delete(r._id);
     for (const r of await ctx.db.query("apiTokens").withIndex("by_userId", (q) => q.eq("userId", userId)).take(100)) await ctx.db.delete(r._id);
     for (const r of await ctx.db.query("activity").withIndex("by_userId_and_at", (q) => q.eq("userId", userId)).take(5000)) await ctx.db.delete(r._id);
+    for (const status of ["open", "done"] as const)
+      for (const t of await ctx.db.query("tasks").withIndex("by_userId_and_status_and_when", (q) => q.eq("userId", userId).eq("status", status)).take(5000)) await ctx.db.delete(t._id);
     for (const r of await ctx.db.query("profiles").withIndex("by_userId", (q) => q.eq("userId", userId)).take(5)) await ctx.db.delete(r._id);
     for (const r of await ctx.db.query("exercises").withIndex("by_userId_and_name", (q) => q.eq("userId", userId)).take(500)) await ctx.db.delete(r._id);
     for (const r of await ctx.db.query("authSessions").withIndex("userId", (q) => q.eq("userId", userId)).take(200)) {

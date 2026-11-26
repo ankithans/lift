@@ -31,3 +31,15 @@ export function weekBoundaries(now: number, timeZone: string | undefined, weekSt
     return utcMidnight - tzOffsetMs(utcMidnight, timeZone);
   });
 }
+
+/** The user's local calendar date (YYYY-MM-DD) at `at`. */
+export function localDate(at: number, timeZone: string | undefined) {
+  return new Date(at + tzOffsetMs(at, timeZone)).toISOString().slice(0, 10);
+}
+
+/** True for a real calendar date written as YYYY-MM-DD. */
+export function isDate(s: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s);
+}

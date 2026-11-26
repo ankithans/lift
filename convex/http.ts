@@ -22,7 +22,8 @@ auth.addHttpRoutes(http);
 
 const SERVER_INFO = { name: "lift", title: "Lift — workout tracker", version: "1.0.0" };
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const INSTRUCTIONS = `Lift is the user's strength-training log and program.
+const INSTRUCTIONS = `Lift is the user's strength-training log and program, plus a small day planner.
+- Planner: get_tasks with the user's local date shows today (ordered, first three are the focus), upcoming, later and done. add_task / update_task / complete_task / move_task / start_task cover the rest. There are no times or categories: keep today short and put the most important task first.
 - Weights are always kilograms; RIR = reps in reserve (0 = failure).
 - Find exercise ids with search_exercises before adding/swapping exercises.
 - get_week / get_program show the plan; list_workouts + get_workout show history; get_exercise shows per-exercise history and PRs.
