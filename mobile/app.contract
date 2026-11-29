@@ -57,7 +57,7 @@ component Mobile
 
   resource time = exactTime() as shape Time
   resource page = exactPage() as shape Page
-  resource me = account(signin, floor(now / 3600000)) as shape Account else empty(signedIn=false, offset=330, unit="kg", restSec=120, weekStartsOn=1, onboarded=true)
+  resource me = account(signin, floor(now / 3600000), rev) as shape Account else empty(signedIn=false, offset=330, unit="kg", restSec=120, weekStartsOn=1, onboarded=true)
   resource active = activeBrief(signin, rev) when me.signedIn as shape ActiveBrief else empty(has=false)
   derive ready = me.signedIn
   derive today = now > 0 ? formatDate(now, me.offset, "iso") : ""
