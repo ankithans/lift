@@ -75,6 +75,18 @@ export const plannerTables = {
     userId: v.id('users'),
     token: v.string(),
     createdAt: v.number(),
+    /** Remote control from the app: what the screen shows. */
+    mode: v.optional(v.union(v.literal('clock'), v.literal('day'), v.literal('week'))),
+    /** Rotate views every N seconds; undefined = stay. */
+    cycleSec: v.optional(v.number()),
+    dim: v.optional(v.boolean()),
+    /** A line shown big across the screen ("Deep work till 10"). */
+    note: v.optional(v.string()),
+    /** Last change from the remote, so screens apply it once. */
+    controlAt: v.optional(v.number()),
+    /** Last check-in from an open screen, and what it showed. */
+    seenAt: v.optional(v.number()),
+    seenMode: v.optional(v.string()),
   })
     .index('by_token', ['token'])
     .index('by_userId', ['userId']),

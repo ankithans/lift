@@ -16,7 +16,7 @@ import { useMe } from '#/lib/me'
 import { dateKey, fromDateKey } from '#/lib/time'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
-import { shiftDate, weekdayOf, weekStart, minutesNow, useIsDesktop, dayTitle, findInWeek, weekLabel, SyncPill, WeekStrip, toTL, Scoreboard, type Week } from '#/components/plan/parts'
+import { shiftDate, weekdayOf, weekStart, minutesNow, useIsDesktop, dayTitle, findInWeek, weekLabel, SyncPill, WeekStrip, toTL, Scoreboard, WeekPulse, type Week } from '#/components/plan/parts'
 
 type View = 'day' | 'week' | 'rhythm'
 
@@ -275,14 +275,14 @@ function DayView({
     return (
       <div className="grid grid-cols-[minmax(0,1fr)_320px] gap-10">
         <div>{calendar}</div>
-        <aside className="sticky top-20 self-start"><Scoreboard week={week} /></aside>
+        <aside className="sticky top-20 self-start"><WeekPulse week={week} /></aside>
       </div>
     )
   }
   return (
     <div>
       {calendar}
-      <Scoreboard week={week} className="mt-8" />
+      <WeekPulse week={week} className="mt-10" />
     </div>
   )
 }

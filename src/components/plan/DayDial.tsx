@@ -71,22 +71,23 @@ export function DayDial({
         {/* track */}
         <circle cx={c} cy={c} r={r} fill="none" stroke="#141416" strokeWidth={w} />
         {/* night: from the day's last block to its first */}
-        {/* night: from the later of 22:00 / the last block, to the earlier of 07:00 / the first block */}
+        {/* night: a darker stretch of the track, from the later of 22:00 / the last block to the earlier of 07:00 / the first */}
         {(() => {
           const from = Math.max(last ?? 0, 22 * 60)
           const to = Math.min(first ?? 7 * 60, 7 * 60)
           if (from >= 1440 || to <= 0) return null
-          return <path d={arc(from + gapMin, 1440 + to - gapMin, r)} fill="none" stroke="#2b2b33" strokeWidth={Math.max(2, w * 0.18)} strokeDasharray="1 5" strokeLinecap="round" />
+          return <path d={arc(from, 1440 + to, r)} fill="none" stroke="#08080a" strokeWidth={w} />
         })()}
         {/* hour ticks */}
         {Array.from({ length: 24 }, (_, h) => {
           const [x1, y1] = point(h * 60, tickOuter)
-          const [x2, y2] = point(h * 60, tickOuter + (h % 6 === 0 ? size * 0.028 : size * 0.014))
-          return <line key={h} x1={x1} y1={y1} x2={x2} y2={y2} stroke={h % 6 === 0 ? '#6b6b73' : '#3a3a40'} strokeWidth={h % 6 === 0 ? 1.6 : 1} strokeLinecap="round" />
+          const major = h % 3 === 0
+          const [x2, y2] = point(h * 60, tickOuter + (major ? size * 0.026 : size * 0.012))
+          return <line key={h} x1={x1} y1={y1} x2={x2} y2={y2} stroke={major ? '#5c5c64' : '#2e2e33'} strokeWidth={major ? 1.5 : 1} strokeLinecap="round" />
         })}
         {labels !== 'none' &&
           Array.from({ length: 24 }, (_, h) => h)
-            .filter((h) => (labels === 'hours' ? h % 2 === 0 : h % 6 === 0))
+            .filter((h) => (labels === 'hours' ? h % 2 === 0 : h % 3 === 0))
             .map((h) => {
               const [x, y] = point(h * 60, labelR + size * 0.03)
               return (
@@ -124,16 +125,10 @@ export function DayDial({
               {current ? (
                 <>
                   <path d={arc(s, e, r)} fill="none" stroke={alpha(color, 0.38)} strokeWidth={width} />
-                  <path d={arc(s, Math.max(s + 0.5, Math.min(e, nowMin!)), r)} fill="none" stroke={color} strokeWidth={width} />
+                  <path d={arc(s, Math.max(s + 0.5, Math.min(e, nowMin!)), r)} fill="none" stroke={color} strokeWidth={width} style={{ filter: `drop-shadow(0 0 ${size * 0.02}px ${alpha(color, 0.55)})` }} />
                 </>
               ) : (
-                <path
-                  d={arc(s, e, r)}
-                  fill="none"
-                  stroke={b.status === 'done' ? color : past ? alpha(color, 0.32) : alpha(color, 0.86)}
-                  strokeOpacity={b.status === 'done' && past ? 0.55 : 1}
-                  strokeWidth={width}
-                />
+                <path d={arc(s, e, r)} fill="none" stroke={color} strokeOpacity={past ? 0.38 : 0.92} strokeWidth={width} />
               )}
               <title>{`${b.title} · ${span(b.start, b.end)}`}</title>
             </g>

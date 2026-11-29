@@ -1,0 +1,38 @@
+/// <reference types="vite/client" />
+import { convexTest } from 'convex-test';
+import { expect, test } from 'vitest';
+import rateLimiter from '@convex-dev/rate-limiter/test';
+import schema from './schema';
+import { api, internal } from './_generated/api';
+
+const modules = import.meta.glob('./**/*.ts');
+
+test('the remote drives the screen; the screen checks in; bad tokens see nothing', async () => {
+  const t = convexTest(schema, modules);
+  rateLimiter.register(t);
+  const userId = await t.run(async (ctx) => {
+    const id = await ctx.db.insert('users', { name: 'Ankit Hans' });
+    await ctx.db.insert('profiles', { userId: id, unit: 'kg', weekStartsOn: 1, defaultRestSec: 120, onboardedAt: 1, timezone: 'Asia/Kolkata' });
+    return id;
+  });
+  const token = 'screenTokenForTests_0123456789';
+  await t.mutation(internal.screen.store, { userId, token });
+  const user = t.withIdentity({ subject: `${userId}|session` });
+
+  await user.mutation(api.screen.control, { mode: 'week', cycleSec: 60, note: '  Deep   work ', dim: true });
+  const meta = await t.query(api.screen.meta, { token });
+  expect(meta?.control).toMatchObject({ mode: 'week', cycleSec: 60, note: 'Deep work', dim: true });
+  expect(meta?.timezone).toBe('Asia/Kolkata');
+
+  await t.mutation(api.screen.heartbeat, { token, mode: 'week' });
+  const link = await user.query(api.screen.myLink, {});
+  expect(link?.seenMode).toBe('week');
+  expect(link?.seenAt).toBeGreaterThan(0);
+
+  await user.mutation(api.screen.control, { note: null, cycleSec: null });
+  expect((await t.query(api.screen.meta, { token }))?.control).toMatchObject({ note: null, cycleSec: null });
+
+  expect(await t.query(api.screen.meta, { token: 'wrongTokenButLongEnough_000' })).toBeNull();
+  await user.mutation(api.screen.revokeLink, {});
+  expect(await t.query(api.screen.meta, { token })).toBeNull();
+});

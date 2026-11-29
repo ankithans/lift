@@ -135,7 +135,7 @@ export function toTL(blocks: DayBlock[], col: number, date: string, today: strin
 }
 
 export function useDialSize(desktop: boolean) {
-  const calc = () => (typeof window === 'undefined' ? 340 : desktop ? 400 : Math.max(260, Math.min(window.innerWidth - 48, 380)))
+  const calc = () => (typeof window === 'undefined' ? 340 : desktop ? Math.round(Math.max(380, Math.min(540, window.innerHeight - 320, window.innerWidth * 0.28))) : Math.max(260, Math.min(window.innerWidth - 48, 380)))
   const [size, setSize] = useState(calc)
   useEffect(() => {
     const on = () => setSize(calc())
@@ -148,7 +148,7 @@ export function useDialSize(desktop: boolean) {
 }
 
 /** The live 24-hour clock for a day: ticks every second when it's today. */
-export function LiveDial({ day, isToday, size, onOpen }: { day: DayData; isToday: boolean; size: number; onOpen: (key: string) => void }) {
+export function LiveDial({ day, isToday, size, onOpen, after }: { day: DayData; isToday: boolean; size: number; onOpen: (key: string) => void; after?: string | null }) {
   const now = useNow(1000, isToday)
   const d = new Date(now)
   const nowMin = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60
@@ -163,7 +163,7 @@ export function LiveDial({ day, isToday, size, onOpen }: { day: DayData; isToday
       busy={day.busy}
       nowMin={isToday ? nowMin : null}
       size={size}
-      seconds={isToday}
+      seconds={false}
       onTapBlock={onOpen}
       center={
         isToday ? (
@@ -183,7 +183,10 @@ export function LiveDial({ day, isToday, size, onOpen }: { day: DayData; isToday
                 <div className="truncate font-[600]" style={{ color: areaColor(next.area?.colorId), fontSize: Math.max(12, size * 0.042) }}>{next.title}</div>
               </>
             ) : (
-              <div className="mt-2 text-muted" style={{ fontSize: Math.max(12, size * 0.04) }}>Nothing left today</div>
+              <>
+                <div className="mt-2 font-[600] text-ink/90" style={{ fontSize: Math.max(13, size * 0.045) }}>Day done</div>
+                {after && <div className="truncate text-muted" style={{ fontSize: Math.max(11, size * 0.035) }}>{after}</div>}
+              </>
             )}
           </div>
         ) : (
@@ -449,6 +452,42 @@ export function Scoreboard({ week, className = '', variant = 'card' }: { week: W
         })}
       </div>
       <p className="mt-3 text-[11.5px] leading-4 text-subtle">Ended blocks count as done unless you skip them. Lead measures, not to-do lists.</p>
+    </section>
+  )
+}
+
+/** This week per area as small progress rings: done out of planned hours. Light, no card. */
+export function WeekPulse({ week, className = '' }: { week: Week | undefined; className?: string }) {
+  if (!week) return null
+  const rows = week.scoreboard.filter((r) => r.plannedMin > 0)
+  if (!rows.length) return null
+  const done = rows.reduce((n, r) => n + r.doneMin, 0)
+  const planned = rows.reduce((n, r) => n + r.plannedMin, 0)
+  return (
+    <section aria-label="This week" className={className}>
+      <div className="mb-3 flex items-baseline justify-between">
+        <h2 className="text-[12px] font-[650] uppercase tracking-[0.08em] text-subtle">This week</h2>
+        <span className="num text-[12px] text-subtle">{duration(done)} of {duration(planned)}</span>
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-x-4 gap-y-3">
+        {rows.map((r) => {
+          const c = areaColor(r.colorId)
+          const f = Math.min(1, r.doneMin / Math.max(1, r.plannedMin))
+          const R = 13, C = 2 * Math.PI * R
+          return (
+            <div key={r.areaId} className="flex min-w-0 items-center gap-2.5">
+              <svg viewBox="0 0 34 34" className="size-[34px] shrink-0" aria-hidden>
+                <circle cx="17" cy="17" r={R} fill="none" stroke={alpha(c, 0.18)} strokeWidth="4" />
+                <circle cx="17" cy="17" r={R} fill="none" stroke={c} strokeWidth="4" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - f)} transform="rotate(-90 17 17)" />
+              </svg>
+              <span className="min-w-0">
+                <span className="block truncate text-[13px] font-[580]">{r.name}</span>
+                <span className="num block text-[11.5px] text-subtle">{(r.doneMin / 60).toFixed(1)} / {(r.plannedMin / 60).toFixed(1)}h</span>
+              </span>
+            </div>
+          )
+        })}
+      </div>
     </section>
   )
 }

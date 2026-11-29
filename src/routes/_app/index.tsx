@@ -7,7 +7,9 @@ import { PageHeader } from '#/components/PageHeader'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { useCalendarReturnNotice } from '#/components/calendar/CalendarConnection'
 import { Agenda } from '#/components/plan/Agenda'
-import { CheckIn, LiveDial, NowActions, Scoreboard, SyncPill, minutesNow, shiftDate, useDialSize, useIsDesktop, weekStart } from '#/components/plan/parts'
+import { CheckIn, LiveDial, NowActions, SyncPill, WeekPulse, minutesNow, shiftDate, useDialSize, useIsDesktop, weekStart } from '#/components/plan/parts'
+import { ScreenRemoteButton } from '#/components/plan/ScreenLink'
+import { clock as fmtClock, duration } from '#/components/plan/colors'
 import { AdjustSheet, BlockSheet, CloseoutSheet, useUndoable } from '#/components/plan/sheets'
 import type { Area } from '#/components/plan/fields'
 import { useMe } from '#/lib/me'
@@ -58,6 +60,7 @@ function Today() {
       size="medium"
       action={
         <div className="flex items-center">
+          <ScreenRemoteButton />
           <SyncPill compact />
           <button className="icon-btn" aria-label="Adjust the day" onClick={() => setSheet({ t: 'adjust' })}>
             <Zap className="size-5" />
@@ -91,6 +94,20 @@ function Today() {
   const live = day.blocks.filter((b) => b.status !== 'skipped')
   const skipped = day.blocks.filter((b) => b.status === 'skipped')
   const dayOver = !live.some((b) => b.end > nowMin)
+  const left = live.filter((b) => b.end > nowMin)
+  const doneMin = live.filter((b) => b.end <= nowMin || b.status === 'done').reduce((n, b) => n + (b.end - b.start), 0)
+  const tomorrowFirst = tomorrow?.blocks.filter((b) => b.status !== 'skipped').sort((a, b) => a.start - b.start)[0]
+  const after = tomorrowFirst ? `Tomorrow ${fmtClock(tomorrowFirst.start)} · ${tomorrowFirst.title}` : null
+  const sectionHead = (title: string, meta: string, to?: () => void) => (
+    <div className="mb-2 flex items-baseline justify-between pl-[52px] pr-1.5">
+      <h2 className="text-[12px] font-[650] uppercase tracking-[0.08em] text-subtle">{title}</h2>
+      {to ? (
+        <button onClick={to} className="flex items-center gap-1 text-[12px] text-subtle hover:text-ink">{meta} <ChevronRight className="size-3.5" /></button>
+      ) : (
+        <span className="num text-[12px] text-subtle">{meta}</span>
+      )}
+    </div>
+  )
   const editing = sheet?.t === 'block' ? day.blocks.find((b) => b.key === sheet.key) ?? null : null
 
   const banners = (
@@ -118,7 +135,7 @@ function Today() {
 
   const clock = (
     <section aria-label="Clock">
-      <LiveDial day={day} isToday size={size} onOpen={open} />
+      <LiveDial day={day} isToday size={size} onOpen={open} after={after} />
       <NowActions day={day} nowMin={nowMin} onOpen={open} onAdjust={() => setSheet({ t: 'adjust' })} />
     </section>
   )
@@ -131,6 +148,7 @@ function Today() {
           <p className="mt-2 text-[15px] font-[560]">{day.mode === 'off' ? 'Nothing planned. Enjoy it.' : 'An open day'}</p>
         </div>
       )}
+      {sectionHead('Today', dayOver ? `${duration(doneMin)} done` : `${left.length} to go · ${duration(doneMin)} done`)}
       <Agenda blocks={day.blocks} busy={day.busy} nowMin={nowMin} onOpen={open} onAdd={add} />
       <button onClick={() => add(Math.ceil(nowMin / 15) * 15)} className="press mt-2 flex h-11 w-full items-center gap-2 rounded-[14px] pl-[52px] text-[13.5px] text-muted hover:text-ink">
         <Plus className="size-4" /> Add a block
@@ -148,11 +166,8 @@ function Today() {
         </div>
       )}
       {dayOver && tomorrow && tomorrow.blocks.some((b) => b.status !== 'skipped') && (
-        <section className="mt-6">
-          <Link to="/plan" search={{ date: shiftDate(today, 1) }} className="press mb-1 flex w-full items-center justify-between pl-[52px]">
-            <span className="text-[13px] font-[600] text-muted">Tomorrow · {new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(fromDateKey(shiftDate(today, 1)))}</span>
-            <ChevronRight className="size-4 text-subtle" />
-          </Link>
+        <section className="mt-8">
+          {sectionHead(`Tomorrow · ${new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(fromDateKey(shiftDate(today, 1)))}`, 'Open in Plan', () => void navigate({ to: '/plan', search: { date: shiftDate(today, 1) } }))}
           <Agenda blocks={tomorrow.blocks} busy={tomorrow.busy} nowMin={null} foldPast={false} />
         </section>
       )}
@@ -160,13 +175,14 @@ function Today() {
   )
 
   return (
-    <main className={`page ${desktop ? 'page-wide' : ''}`}>
+    <main className={`page ${desktop ? 'page-full' : ''}`}>
+      <div className={desktop ? 'mx-auto max-w-[1480px]' : ''}>
       {header}
       {desktop ? (
-        <div className="grid grid-cols-[420px_minmax(0,1fr)] gap-10">
-          <div className="sticky top-20 self-start">
+        <div className="grid items-start gap-16" style={{ gridTemplateColumns: `${size + 40}px minmax(0, 1fr)` }}>
+          <div className="sticky top-20">
             {clock}
-            <Scoreboard week={week} className="mt-8" />
+            <WeekPulse week={week} className="mt-10" />
           </div>
           <div>
             {banners}
@@ -178,9 +194,10 @@ function Today() {
           {banners}
           {clock}
           <div className="mt-6">{agenda}</div>
-          <Scoreboard week={week} className="mt-8" />
+          <WeekPulse week={week} className="mt-10" />
         </>
       )}
+      </div>
 
       <BlockSheet
         open={sheet?.t === 'block' || sheet?.t === 'new'}

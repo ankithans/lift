@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useQuery } from 'convex/react'
+import { useMutation, useQuery } from 'convex/react'
 import { Clock3, LayoutList, Maximize, Minimize, Rows3 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../convex/_generated/api'
@@ -135,13 +135,33 @@ function Screen() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  // Optional rotation for a wall: ?cycle=60 switches view every 60 seconds.
+  // Remote control from the app: a new change (by its timestamp) switches the view here.
+  const control = meta?.control
+  const applied = useRef(0)
   useEffect(() => {
-    if (!search.cycle) return
+    if (!control || !control.at || control.at === applied.current) return
+    applied.current = control.at
+    if (control.mode) setMode(control.mode)
+  }, [control, setMode])
+
+  // Rotation for a wall: from the remote, or ?cycle=60 in the link.
+  const cycle = control?.cycleSec ?? search.cycle
+  useEffect(() => {
+    if (!cycle) return
     const order: Mode[] = ['clock', 'day', 'week']
-    const t = setInterval(() => setModeState((m) => order[(order.indexOf(m) + 1) % 3]), search.cycle * 1000)
+    const t = setInterval(() => setModeState((m) => order[(order.indexOf(m) + 1) % 3]), cycle * 1000)
     return () => clearInterval(t)
-  }, [search.cycle])
+  }, [cycle])
+
+  // Check in so the remote can show the screen is live and what it's showing.
+  const heartbeat = useMutation(api.screen.heartbeat)
+  useEffect(() => {
+    if (!meta) return
+    const beat = () => void heartbeat({ token, mode }).catch(() => {})
+    beat()
+    const t = setInterval(beat, 60_000)
+    return () => clearInterval(t)
+  }, [meta === undefined || meta === null, mode, token, heartbeat])
 
   const tz = meta?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const t = zoned(now, tz)
@@ -168,7 +188,17 @@ function Screen() {
 
   return (
     <main className={`relative h-dvh overflow-hidden bg-black text-ink ${chrome ? '' : 'cursor-none'}`}>
-      <div className="h-full w-full transition-transform duration-[2000ms]" style={{ transform: `translate(${drift.x}px, ${drift.y}px)` }}>
+      {control?.note && (
+        <div className="pointer-events-none absolute inset-x-0 top-[3vh] z-20 flex justify-center px-[4vw]">
+          <div className="max-w-[80vw] rounded-full border border-accent/40 bg-accent-dim px-[2.2vw] py-[1.2vh] text-center font-[640] leading-tight tracking-[-0.02em] text-accent" style={{ fontSize: 'max(18px, 3.2vh)' }}>
+            {control.note}
+          </div>
+        </div>
+      )}
+      <div
+        className="h-full w-full transition-[transform,opacity] duration-[2000ms]"
+        style={{ transform: `translate(${drift.x}px, ${drift.y}px)`, opacity: control?.dim ? 0.32 : 1 }}
+      >
         {!data ? (
           <div className="grid h-full place-items-center">
             <div className="num text-[12vh] font-[640] tracking-[-0.04em]">{t.h}:{String(t.m).padStart(2, '0')}</div>

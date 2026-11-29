@@ -17,15 +17,65 @@ async function ownerOf(ctx: QueryCtx, token: string) {
   return link?.userId ?? null;
 }
 
-/** The signed-in user's current screen link, if any. */
+const modeV = v.union(v.literal('clock'), v.literal('day'), v.literal('week'));
+
+/** The signed-in user's current screen link and its remote-control state, if any. */
 export const myLink = query({
   args: {},
-  returns: v.union(v.object({ token: v.string(), createdAt: v.number() }), v.null()),
   handler: async (ctx) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) return null;
     const link = await ctx.db.query('screenLinks').withIndex('by_userId', (q) => q.eq('userId', userId)).first();
-    return link ? { token: link.token, createdAt: link.createdAt } : null;
+    if (!link) return null;
+    return {
+      token: link.token,
+      createdAt: link.createdAt,
+      mode: link.mode ?? null,
+      cycleSec: link.cycleSec ?? null,
+      dim: link.dim ?? false,
+      note: link.note ?? null,
+      seenAt: link.seenAt ?? null,
+      seenMode: link.seenMode ?? null,
+    };
+  },
+});
+
+/** Remote control: change what every open screen shows. */
+export const control = mutation({
+  args: {
+    mode: v.optional(modeV),
+    cycleSec: v.optional(v.union(v.number(), v.null())),
+    dim: v.optional(v.boolean()),
+    note: v.optional(v.union(v.string(), v.null())),
+  },
+  returns: v.null(),
+  handler: async (ctx, a) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new ConvexError('Not signed in');
+    const link = await ctx.db.query('screenLinks').withIndex('by_userId', (q) => q.eq('userId', userId)).first();
+    if (!link) throw new ConvexError('Create a screen link first');
+    await ctx.db.patch(link._id, {
+      ...(a.mode !== undefined ? { mode: a.mode } : {}),
+      ...(a.cycleSec !== undefined ? { cycleSec: a.cycleSec === null ? undefined : Math.max(10, Math.min(3600, Math.round(a.cycleSec))) } : {}),
+      ...(a.dim !== undefined ? { dim: a.dim } : {}),
+      ...(a.note !== undefined ? { note: a.note?.replace(/\s+/g, ' ').trim().slice(0, 140) || undefined } : {}),
+      controlAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+/** An open screen checking in (at most about once a minute), so the remote can show it's live. */
+export const heartbeat = mutation({
+  args: { token: v.string(), mode: modeV },
+  returns: v.null(),
+  handler: async (ctx, { token, mode }) => {
+    if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) return null;
+    const link = await ctx.db.query('screenLinks').withIndex('by_token', (q) => q.eq('token', token)).unique();
+    if (!link) return null;
+    if (link.seenMode === mode && (link.seenAt ?? 0) > Date.now() - 50_000) return null;
+    await ctx.db.patch(link._id, { seenAt: Date.now(), seenMode: mode });
+    return null;
   },
 });
 
@@ -72,10 +122,18 @@ export const meta = query({
     if (!userId) return null;
     const profile = await getProfile(ctx, userId);
     const user = await ctx.db.get(userId);
+    const link = await ctx.db.query('screenLinks').withIndex('by_token', (q) => q.eq('token', token)).unique();
     return {
       name: profile?.displayName ?? user?.name?.split(' ')[0] ?? null,
       timezone: profile?.timezone ?? 'UTC',
       weekStartsOn: profile?.weekStartsOn ?? 1,
+      control: {
+        mode: link?.mode ?? null,
+        cycleSec: link?.cycleSec ?? null,
+        dim: link?.dim ?? false,
+        note: link?.note ?? null,
+        at: link?.controlAt ?? 0,
+      },
     };
   },
 });
