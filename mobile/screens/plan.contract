@@ -964,11 +964,17 @@ component PlanAreaPicker
     areas: PlanArea[]
     value: string
     pick: action
+  // Bring the chosen area into view when the form opens.
+  task reveal mount
+    after(60, show)
+  action show
+    if value != ""
+      scrollIntoView(`area-${value}`, block="nearest", inline="center")
   view
     scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0 -20px" role="radiogroup" aria-label="Area"
       row gap=8 padding="0 20px 2px 20px"
         for a in areas.filter(x => not x.archived or x.id == value) key=a.id
-          button appearance="none" role="radio" aria-checked=(a.id == value) press=pick(a.id) testId=`area-${a.id}` height=40
+          button appearance="none" role="radio" aria-checked=(a.id == value) press=pick(a.id) id=`area-${a.id}` testId=`area-${a.id}` height=40
             padding="0 14px" border-radius=20 flex-shrink=0 display="flex" flex-direction="row" align-items="center" gap=8
             background-color=(a.id == value ? a.tint : "raised") -exact-press-haptic="selection"
             view width=10 height=10 border-radius=5 background-color=(a.id == value ? "accent.ink" : a.tint)
@@ -1595,7 +1601,7 @@ component PlanAreaEditor
           row flex-wrap="wrap" gap=10
             for c in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"] key=c
               button appearance="none" press=pick(c) aria-label=planColorName(c) aria-pressed=(colorId == c) testId=`color-${c}`
-                width=48 height=48 border-radius=16 background-color=`area.c${c}` display="flex" align-items="center" justify-content="center"
+                width="calc((100% - 51px) / 6)" aspect-ratio=1 box-sizing="border-box" border-radius=16 background-color=`area.c${c}` display="flex" align-items="center" justify-content="center"
                 border-width=(colorId == c ? 3 : 0) border-style="solid" border-color="ink" -exact-press-haptic="selection"
                 if colorId == c
                   image "symbol:icon.check" color="accent.ink" font-size=20
