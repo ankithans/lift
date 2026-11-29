@@ -11,6 +11,7 @@ use Account, Reply from "../shapes.contract"
 use pad2, plural, Thumb from "../parts.contract"
 use MusicControl from "./music.contract"
 use ExercisePicker from "./library.contract"
+use showNotification, closeNotification from "@exact/notifications"
 
 shape WorkoutSet
   id: string
@@ -112,6 +113,9 @@ shape WorkoutEcho
   setId: string
   key: string
   value: string
+
+shape WorkoutPage
+  visibilityState: string
 
 shape WorkoutInfoSet
   key: string
@@ -226,6 +230,7 @@ component WorkoutScreen
   // After Add exercise: scroll to the end once the answer has this many exercises.
   state toEnd = 0
 
+  resource pg = exactPage() as shape WorkoutPage
   resource wk = workoutActive(me.unit, rev) as shape WorkoutView else empty(has=false, blocks=[], unit="kg")
   resource info = workoutInfo(sExercise, me.unit, rev) when sheet == "info" and sExercise != "" as shape WorkoutInfo else empty(steps=[], dots=[], sessions=[])
   mutation saved as shape WorkoutReply parallel
@@ -287,6 +292,9 @@ component WorkoutScreen
     if restEnds > 0 and restFired != restEnds
       restFired = restEnds
       restEndedAt = restEnds
+      // In front, the strip and the haptic say it: take the system's copy away.
+      if pg.visibilityState != "hidden"
+        closeNotification(tag="lift-rest")
       if now - restEnds < 10000
         haptic("success")
       else
@@ -297,9 +305,11 @@ component WorkoutScreen
     if resting
       restLocal = max(now + 1000, restEnds + sec * 1000)
       restLocalTotal = max(1, restTotal + sec)
+      showNotification(title="Rest over", body="Time for your next set.", tag="lift-rest", showTrigger=max(now + 1000, restEnds + sec * 1000))
       send rested = workoutRest(wk.id, sec, false)
   action skipRest
     restLocal = -1
+    closeNotification(tag="lift-rest")
     send rested = workoutRest(wk.id, 0, true)
 
   // --- What was sent, until an answer has it ---
@@ -468,6 +478,7 @@ component WorkoutScreen
         send saved = workoutUnlogSet(s.id)
         if restLocal == 0 and wk.restEndsAt > now and wk.restTotal > 0
           restLocal = -1
+          closeNotification(tag="lift-rest")
       else if kSet != "" and kSet != s.id and kBlocked
         stopDraft()
       else
@@ -502,6 +513,8 @@ component WorkoutScreen
       if x.restAfter > 0
         restLocal = now + x.restAfter * 1000
         restLocalTotal = x.restAfter
+        // The alert when the rest ends, for when Lift is in the background (the first asks to allow it).
+        showNotification(title="Rest over", body="Time for your next set.", tag="lift-rest", showTrigger=now + x.restAfter * 1000)
       // The keypad moves on to the next set (a superset's partner first), filled in.
       if own
         match allSets.filter(n => n.id == s.nextId and not wGone(logged, n) and not wDone(logged, n)).at(0)
@@ -644,10 +657,11 @@ component WorkoutScreen
       case some(r)
         if r.ok
           haptic("success")
+          closeNotification(tag="lift-rest")
           close("ws-sheet")
           sheet = ""
           changed()
-          open(`/history/${r.id}`)
+          open(`/history/${r.id}?done=1`)
         else
           say(r.error, "error", "")
       case none
@@ -658,6 +672,7 @@ component WorkoutScreen
     match discarded
       case some(r)
         if r.ok
+          closeNotification(tag="lift-rest")
           close("ws-sheet")
           sheet = ""
           changed()
