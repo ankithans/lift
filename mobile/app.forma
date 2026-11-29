@@ -26,6 +26,9 @@ theme
   danger = light-dark(#c42b32, #ff8e8e)
   // Exercise photos are shot on white; their tile stays white in both schemes.
   photo = #ffffff  scheme=fixed
+  // The floating tab bar and its selected capsule.
+  bar = light-dark(#ffffff, #2a2a2c)
+  bar.selected = light-dark(#e9e9e4, #4a4a4d)
   danger.dim = light-dark(#c42b321f, #ff8e8e26)
   // Planner areas: Google Calendar's eleven colours, as the web's plan/colors.ts draws them.
   area.c1 = light-dark(#7986cb, #9aa5e0)
