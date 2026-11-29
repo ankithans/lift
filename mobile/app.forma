@@ -112,3 +112,5 @@ icons
   icon.x = icon(svg "icons/x.svg")
   icon.zap = icon(svg "icons/zap.svg")
   icon.chevron-up = icon(svg "icons/chevron-up.svg")
+  icon.minimize = icon(svg "icons/minimize.svg")
+  icon.rotate-cw = icon(svg "icons/rotate-cw.svg")
