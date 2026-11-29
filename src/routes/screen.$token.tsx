@@ -4,7 +4,7 @@ import { Clock3, LayoutList, Maximize, Minimize, Rows3 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../convex/_generated/api'
 import { Agenda, type AgendaBlock } from '#/components/plan/Agenda'
-import { DayDial } from '#/components/plan/DayDial'
+import { ClockFace, isFace, type FaceBlock, type FaceId } from '#/components/plan/ClockFaces'
 import { alpha, areaColor, clock, duration } from '#/components/plan/colors'
 import { NoteBand, noteActive } from '#/components/plan/screenNotes'
 import { useNow } from '#/lib/useNow'
@@ -191,20 +191,29 @@ function Screen() {
   // Full screen from the remote. Browsers only enter full screen from a gesture on
   // this device, so ask for one tap or keypress and use it; leaving works remotely.
   const wantFull = Boolean(control?.fullscreen)
+  // Leave full screen only when the remote turns it off (true → false), never
+  // because the remote simply didn't ask: going full screen here by hand must stick.
+  const wantedFull = useRef(wantFull)
   useEffect(() => {
-    if (!wantFull) {
-      if (document.fullscreenElement && control?.at === applied.current) void document.exitFullscreen().catch(() => {})
-      return
+    if (wantedFull.current && !wantFull && document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+    wantedFull.current = wantFull
+  }, [wantFull])
+  useEffect(() => {
+    if (!wantFull || full) return
+    const go = (e: Event) => {
+      // The on-screen controls handle their own clicks (the full screen button would toggle it straight back).
+      if ((e.target as Element | null)?.closest?.('nav')) return
+      cleanup()
+      void document.documentElement.requestFullscreen().catch(() => {})
     }
-    if (document.fullscreenElement) return
-    const go = () => void document.documentElement.requestFullscreen().catch(() => {})
-    window.addEventListener('pointerdown', go, { once: true })
-    window.addEventListener('keydown', go, { once: true })
-    return () => {
+    const cleanup = () => {
       window.removeEventListener('pointerdown', go)
       window.removeEventListener('keydown', go)
     }
-  }, [wantFull, full, control?.at])
+    window.addEventListener('pointerdown', go)
+    window.addEventListener('keydown', go)
+    return cleanup
+  }, [wantFull, full])
 
   const tz = meta?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const t = zoned(now, tz)
@@ -251,9 +260,9 @@ function Screen() {
               <div className="num text-[12vh] font-[640] tracking-[-0.04em]">{t.h}:{String(t.m).padStart(2, '0')}</div>
             </div>
           ) : mode === 'clock' ? (
-            <ClockView data={data} t={t} vp={area} name={meta?.name ?? null} />
+            <ClockView data={data} t={t} vp={area} name={meta?.name ?? null} face={isFace(meta?.face) ? meta.face : 'classic'} />
           ) : mode === 'day' ? (
-            <DayView data={data} t={t} vp={area} />
+            <DayView data={data} t={t} vp={area} face={isFace(meta?.face) ? meta.face : 'classic'} />
           ) : (
             <WeekView data={data} t={t} vp={area} />
           )}
@@ -289,7 +298,15 @@ type ScreenData = NonNullable<ReturnType<typeof useQuery<typeof api.screen.view>
 type Zoned = ReturnType<typeof zoned>
 type VP = { w: number; h: number }
 
-const dialBlocks = (blocks: AgendaBlock[]) => blocks.map((b) => ({ key: b.key, start: b.start, end: b.end, title: b.title, colorId: b.area?.colorId, status: b.status }))
+const toFace = (blocks: AgendaBlock[]): FaceBlock[] =>
+  blocks.map((b) => ({ key: b.key, start: b.start, end: b.end, title: b.title, intent: b.intent ?? null, color: areaColor(b.area?.colorId), area: b.area?.name ?? null, status: b.status }))
+/** Tomorrow's first block for the "day done" state, when this week has it. */
+function afterText(data: ScreenData) {
+  const i = data.week.days.findIndex((d) => d.date === data.day.date)
+  const tomorrow = i >= 0 ? data.week.days[i + 1] : undefined
+  const first = tomorrow?.blocks.filter((b) => b.status !== 'skipped').sort((a, b) => a.start - b.start)[0]
+  return first ? `Tomorrow ${clock(first.start)} · ${first.title}` : null
+}
 
 function nowNext(blocks: AgendaBlock[], m: number) {
   const live = blocks.filter((b) => b.status !== 'skipped').sort((a, b) => a.start - b.start)
@@ -309,7 +326,7 @@ function Recovery({ value, size = 18 }: { value: number | null; size?: number })
   )
 }
 
-function ClockView({ data, t, vp, name }: { data: ScreenData; t: Zoned; vp: VP; name: string | null }) {
+function ClockView({ data, t, vp, name, face }: { data: ScreenData; t: Zoned; vp: VP; name: string | null; face: FaceId }) {
   const side = vp.w > vp.h * 1.25
   const size = Math.floor(side ? Math.min(vp.h * 0.88, vp.w * 0.54) : Math.min(vp.w * 0.9, vp.h * 0.58))
   const { now, upcoming } = nowNext(data.day.blocks, t.minutes)
@@ -317,33 +334,18 @@ function ClockView({ data, t, vp, name }: { data: ScreenData; t: Zoned; vp: VP; 
   const live = data.day.blocks.filter((b) => b.status !== 'skipped')
   const doneMin = live.filter((b) => b.end <= t.minutes || b.status === 'done').reduce((n, b) => n + (b.end - b.start), 0)
   const planMin = live.reduce((n, b) => n + (b.end - b.start), 0)
-  const big = size * 0.19
   const u = Math.max(14, Math.min(vp.w, vp.h * 1.6) / 70) // base type unit
 
   return (
     <div className={`flex h-full items-center justify-center ${side ? 'flex-row gap-[5vw] px-[4vw]' : 'flex-col gap-8 px-6 py-8'}`}>
-      <DayDial
-        blocks={dialBlocks(data.day.blocks)}
+      <ClockFace
+        face={face}
+        blocks={toFace(data.day.blocks)}
         busy={data.day.busy}
         nowMin={t.minutes}
         size={size}
-        labels="hours"
-        seconds
-        center={
-          <div className="text-center">
-            <div className="num font-[620] leading-none tracking-[-0.045em]" style={{ fontSize: big }}>
-              {t.h}:{String(t.m).padStart(2, '0')}
-            </div>
-            <div className="num mt-2 text-subtle" style={{ fontSize: size * 0.035 }}>
-              {fmtDate(t.date, { weekday: 'long', day: 'numeric', month: 'long' })}
-            </div>
-            {now && (
-              <div className="mt-4 font-[620]" style={{ color, fontSize: size * 0.05 }}>
-                {now.title} · <span className="num">{duration(Math.ceil(now.end - t.minutes))}</span>
-              </div>
-            )}
-          </div>
-        }
+        dateLabel={fmtDate(t.date, { weekday: 'long', day: 'numeric', month: 'long' })}
+        after={afterText(data)}
       />
       <div className="flex min-w-0 flex-col gap-[3.2vh]" style={{ width: side ? Math.min(vp.w * 0.34, 720) : '100%' }}>
         {name && <div className="text-muted" style={{ fontSize: u * 1.1 }}>{greeting(t.h)}, {name}</div>}
@@ -406,26 +408,20 @@ function greeting(h: number) {
   return h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 }
 
-function DayView({ data, t, vp }: { data: ScreenData; t: Zoned; vp: VP }) {
+function DayView({ data, t, vp, face }: { data: ScreenData; t: Zoned; vp: VP; face: FaceId }) {
   const side = vp.w > vp.h * 1.2
   const size = Math.floor(side ? Math.min(vp.h * 0.7, vp.w * 0.36) : Math.min(vp.w * 0.7, vp.h * 0.38))
-  const { now } = nowNext(data.day.blocks, t.minutes)
   return (
     <div className={`flex h-full ${side ? 'flex-row items-center gap-[4vw] px-[4vw]' : 'flex-col gap-6 px-6 py-8'}`}>
       <div className="flex shrink-0 flex-col items-center">
-        <DayDial
-          blocks={dialBlocks(data.day.blocks)}
+        <ClockFace
+          face={face}
+          blocks={toFace(data.day.blocks)}
           busy={data.day.busy}
           nowMin={t.minutes}
           size={size}
-          labels="hours"
-          seconds
-          center={
-            <div className="text-center">
-              <div className="num font-[620] leading-none tracking-[-0.045em]" style={{ fontSize: size * 0.18 }}>{t.h}:{String(t.m).padStart(2, '0')}</div>
-              {now && <div className="mt-2 font-[620]" style={{ color: areaColor(now.area?.colorId), fontSize: size * 0.05 }}>{now.title}</div>}
-            </div>
-          }
+          dateLabel={fmtDate(t.date, { weekday: 'long', day: 'numeric', month: 'long' })}
+          after={afterText(data)}
         />
         <div className="mt-6 text-center">
           <div className="text-[3.4vh] font-[650] tracking-[-0.02em]">{fmtDate(t.date, { weekday: 'long', day: 'numeric', month: 'long' })}</div>

@@ -26,6 +26,8 @@ export const Route = createRootRoute({
       { rel: 'icon', href: '/icon.svg', type: 'image/svg+xml' },
       { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
       { rel: 'preconnect', href: 'https://app-static.builtwithscience.com' },
+      // Serif for the "Sentence" clock face.
+      { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap' },
     ],
   }),
   shellComponent: RootDocument,

@@ -15,6 +15,7 @@ import { WhoopSettings } from '#/components/whoop/WhoopConnection'
 import { MusicConnections } from '#/components/music/MusicConnections'
 import { CalendarSettingsRow } from '#/components/calendar/CalendarConnection'
 import { ScreenLinkRow } from '#/components/plan/ScreenLink'
+import { ClockFaceRow } from '#/components/plan/ClockFacePicker'
 import { clearWhoopCache } from '#/components/whoop/useWhoop'
 
 
@@ -111,6 +112,7 @@ function Settings() {
 
       <h2 className="mb-1 mt-7 text-[13px] font-[500] text-muted">Plan</h2>
       <Row label="Usual week" onClick={() => void navigate({ to: '/plan', search: { view: 'rhythm' } })} />
+      <ClockFaceRow />
       <ScreenLinkRow />
 
       <h2 className="mb-1 mt-7 text-[13px] font-[500] text-muted">Connections</h2>

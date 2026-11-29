@@ -56,6 +56,9 @@ export default defineSchema({
     activeProgramId: v.optional(v.id("programs")),
     onboardedAt: v.optional(v.number()),
     bodyweightKg: v.optional(v.number()),
+    /** Clock face on Today and on the wall screen (see src/components/plan/ClockFaces.tsx). */
+    clockFace: v.optional(v.string()),
+    screenFace: v.optional(v.string()),
   }).index("by_userId", ["userId"]),
 
   exercises: defineTable({

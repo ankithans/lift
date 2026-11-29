@@ -7,6 +7,8 @@ export type DialBlock = {
   end: number
   title: string
   colorId?: string | null
+  /** Overrides colorId with a ready colour. */
+  color?: string
   status: 'planned' | 'done' | 'skipped'
 }
 export type DialBusy = { start: number; end: number; title: string }
@@ -104,7 +106,7 @@ export function DayDial({
         ))}
         {/* blocks */}
         {live.map((b) => {
-          const color = areaColor(b.colorId)
+          const color = b.color ?? areaColor(b.colorId)
           const s = b.start + gapMin / 2
           const e = Math.max(s + 1, b.end - gapMin / 2)
           const current = nowMin !== null && b.start <= nowMin && b.end > nowMin

@@ -56,7 +56,7 @@ export const ensureProfile = defineMutation({
 
 export const updateProfile = defineMutation({
   name: "update_profile",
-  description: "Update preferences: display name, unit (kg|lb), week start (0=Sun,1=Mon), default rest seconds, body weight (kg).",
+  description: "Update preferences: display name, unit (kg|lb), week start (0=Sun,1=Mon), default rest seconds, body weight (kg), clock face on Today (clockFace) and on the wall screen (screenFace): classic, halo, island, origin, horizon, tape, focus, sentence or matrix.",
   args: {
     displayName: v.optional(v.string()),
     unit: v.optional(v.union(v.literal("kg"), v.literal("lb"))),
@@ -64,9 +64,15 @@ export const updateProfile = defineMutation({
     defaultRestSec: v.optional(v.number()),
     timezone: v.optional(v.string()),
     bodyweightKg: v.optional(v.number()),
+    clockFace: v.optional(v.string()),
+    screenFace: v.optional(v.string()),
   },
   run: async (ctx, { userId }, patch) => {
     const profile = await ensureProfileFor(ctx, userId);
+    const faces = ['classic', 'halo', 'island', 'origin', 'horizon', 'tape', 'focus', 'sentence', 'matrix'];
+    if ((patch.clockFace !== undefined && !faces.includes(patch.clockFace)) || (patch.screenFace !== undefined && !faces.includes(patch.screenFace))) {
+      throw new ConvexError(`Clock face must be one of ${faces.join(', ')}`);
+    }
     if (patch.weekStartsOn !== undefined && ![0, 1, 6].includes(patch.weekStartsOn)) throw new ConvexError("weekStartsOn must be 0, 1 or 6");
     if (patch.defaultRestSec !== undefined) patch.defaultRestSec = Math.max(0, Math.min(900, patch.defaultRestSec));
     await ctx.db.patch(profile._id, patch);

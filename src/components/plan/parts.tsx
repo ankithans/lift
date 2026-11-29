@@ -10,6 +10,7 @@ import { WEEKDAY_SHORT } from '#/components/plan/fields'
 import { useUndoable, type DayBlock, type DayData } from '#/components/plan/sheets'
 import type { TLBlock } from '#/components/plan/Timeline'
 import { DayDial } from '#/components/plan/DayDial'
+import { ClockFace, isFace, type FaceBlock } from '#/components/plan/ClockFaces'
 import { tap } from '#/lib/haptics'
 import { dateKey, fromDateKey } from '#/lib/time'
 import { useNow } from '#/lib/useNow'
@@ -489,5 +490,30 @@ export function WeekPulse({ week, className = '' }: { week: Week | undefined; cl
         })}
       </div>
     </section>
+  )
+}
+
+/** Day blocks in the shape the clock faces draw. */
+export function toFaceBlocks(blocks: DayData['blocks']): FaceBlock[] {
+  return blocks.map((b) => ({ key: b.key, start: b.start, end: b.end, title: b.title, intent: b.intent ?? null, color: areaColor(b.area?.colorId), area: b.area?.name ?? null, status: b.status }))
+}
+
+/** Today's live clock in the face picked in Settings (Classic by default). Ticks every second. */
+export function LiveClock({ day, size, onOpen, after, face }: { day: DayData; size: number; onOpen: (key: string) => void; after?: string | null; face?: string | null }) {
+  const now = useNow(1000)
+  const d = new Date(now)
+  const nowMin = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60
+  const blocks = useMemo(() => toFaceBlocks(day.blocks), [day.blocks])
+  return (
+    <ClockFace
+      face={isFace(face) ? face : 'classic'}
+      blocks={blocks}
+      busy={day.busy}
+      nowMin={nowMin}
+      size={size}
+      dateLabel={new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(now)}
+      after={after}
+      onOpen={onOpen}
+    />
   )
 }

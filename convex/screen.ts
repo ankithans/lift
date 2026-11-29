@@ -149,6 +149,7 @@ export const meta = query({
       name: profile?.displayName ?? user?.name?.split(' ')[0] ?? null,
       timezone: profile?.timezone ?? 'UTC',
       weekStartsOn: profile?.weekStartsOn ?? 1,
+      face: profile?.screenFace ?? 'classic',
       control: {
         mode: link?.mode ?? null,
         cycleSec: link?.cycleSec ?? null,

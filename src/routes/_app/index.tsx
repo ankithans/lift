@@ -7,7 +7,7 @@ import { PageHeader } from '#/components/PageHeader'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { useCalendarReturnNotice } from '#/components/calendar/CalendarConnection'
 import { Agenda } from '#/components/plan/Agenda'
-import { CheckIn, LiveDial, NowActions, SyncPill, WeekPulse, minutesNow, shiftDate, useDialSize, useIsDesktop, weekStart } from '#/components/plan/parts'
+import { CheckIn, LiveClock, NowActions, SyncPill, WeekPulse, minutesNow, shiftDate, useDialSize, useIsDesktop, weekStart } from '#/components/plan/parts'
 import { ScreenRemoteButton } from '#/components/plan/ScreenLink'
 import { clock as fmtClock, duration } from '#/components/plan/colors'
 import { AdjustSheet, BlockSheet, CloseoutSheet, useUndoable } from '#/components/plan/sheets'
@@ -135,7 +135,7 @@ function Today() {
 
   const clock = (
     <section aria-label="Clock">
-      <LiveDial day={day} isToday size={size} onOpen={open} after={after} />
+      <LiveClock day={day} size={size} onOpen={open} after={after} face={me.profile?.clockFace} />
       <NowActions day={day} nowMin={nowMin} onOpen={open} onAdjust={() => setSheet({ t: 'adjust' })} />
     </section>
   )
