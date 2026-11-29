@@ -112,3 +112,8 @@ icons
   icon.x = icon(svg "icons/x.svg")
   icon.zap = icon(svg "icons/zap.svg")
   icon.chevron-up = icon(svg "icons/chevron-up.svg")
+  icon.audio-lines = icon(svg "icons/audio-lines.svg")
+  icon.laptop = icon(svg "icons/laptop.svg")
+  icon.speaker = icon(svg "icons/speaker.svg")
+  icon.tv = icon(svg "icons/tv.svg")
+  icon.unplug = icon(svg "icons/unplug.svg")
