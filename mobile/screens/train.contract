@@ -206,7 +206,7 @@ component TrainScreens
         TrainDayPreview(entry=entry, dayId=id, me=me, now=now, today=today, rev=rev, active=active, changed=changed, open=open, back=back)
       else if route == "program" or route == "programDay"
         TrainProgram(entry=entry, focus=id, me=me, rev=rev, changed=changed, open=open, back=back)
-      else if route == "welcome"
+      else if route == "trainWelcome"
         TrainChoose(entry=entry, me=me, rev=rev, switching=true, changed=changed, done=open, cancel=back)
 
 // First run: pick a program (the web's /welcome). The root shows it until `me.onboarded`.
