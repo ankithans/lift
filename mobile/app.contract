@@ -211,7 +211,7 @@ component Mobile
                       shown=(nav.tab == "progress"), changed=changed, open=open, back=back)
                   if ready and (e.name.startsWith("history") or e.name.startsWith("session"))
                     HistoryScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=rev,
-                      shown=(nav.tab == "history"), changed=changed, open=open, back=back)
+                      shown=(nav.tab == "history"), done=(searchParam(e, "done") == "1"), changed=changed, open=open, back=back)
           // The dock: a workout in progress, over every tab root but Train (which shows its own hero).
           if ready and active.has and isRoot(shownRoute) and shownRoute != "train"
             button appearance="none" press=openWorkout testId="dock" position="absolute" left=16 right=16

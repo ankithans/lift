@@ -160,6 +160,7 @@ component HistoryScreens
     today: string
     rev: number
     shown: bool
+    done: bool
     changed: action
     open: action
     back: action
@@ -167,7 +168,7 @@ component HistoryScreens
     if route == "history"
       HistoryListScreen(me=me, today=today, rev=rev, changed=changed, open=open)
     else if route == "session"
-      HistorySessionScreen(id=id, entry=entry, me=me, rev=rev, changed=changed, open=open, back=back)
+      HistorySessionScreen(id=id, entry=entry, done=done, me=me, rev=rev, changed=changed, open=open, back=back)
 
 // The list: month groups of finished sessions, 20 at first, 30 more each time the end comes near.
 component HistoryListScreen
@@ -325,6 +326,10 @@ component HistoryTallSheet
         animation="historyRise 240ms cubic-bezier(.2, .8, .2, 1) both"
         children
 
+keyframes historyPop
+  from scale=0.4 opacity=0
+  to scale=1 opacity=1
+
 keyframes historyRise
   from translate="0 40px" opacity=0
   to translate="0 0" opacity=1
@@ -465,11 +470,13 @@ component HistoryActivityCard
                     row width=`${z.frac * 100}%` height="100%" border-radius=3 background-color="area.c7"
                   text z.minutes width=52 text-align="right" font-size=12 color="muted" font-variant-numeric="tabular-nums"
 
-// A finished workout: what was done, and every way to change it. Progress opens it too.
+// A finished workout: what was done, and every way to change it. Opened with `done` right after
+// Finish, it is the "complete" moment instead: a check, the title, the numbers, and Done.
 component HistorySessionScreen
   props
     id: string
     entry: number
+    done: bool
     me: Account
     rev: number
     changed: action
@@ -542,9 +549,9 @@ component HistorySessionScreen
       editError = ""
       send setSaved = historySetValue(setId, field, v, me.unit)
   action afterSetSaved
-    let done = match first(committing) { case some(k) => k, case none => "" }
+    let landed = match first(committing) { case some(k) => k, case none => "" }
     committing = committing.slice(1)
-    drafts = drafts.filter(d => d.key != done)
+    drafts = drafts.filter(d => d.key != landed)
     match setSaved
       case some(r)
         if not r.ok
@@ -602,12 +609,15 @@ component HistorySessionScreen
       send edited = historyRetime(id, w.date, startDraft.trim(), endDraft.trim())
   action exercise(slug: string)
     open(`/library/${slug}`)
+  action finish
+    open("/")
 
   view
     column flex=1 min-height=0 testId="history-session"
-      TopBar(title="", back=back)
-        if current(session) and w.found
-          IconButton(icon="symbol:icon.ellipsis", label="Workout options", press=showOptions, tid="session-options")
+      if not done
+        TopBar(title="", back=back)
+          if current(session) and w.found
+            IconButton(icon="symbol:icon.ellipsis", label="Workout options", press=showOptions, tid="session-options")
       scroll flex=1 min-height=0
         if not current(session) and failed(session)
           ErrorLine(message=(match failure(session) { case some(f) => f.message, case none => "" }), retry=retry)
@@ -625,9 +635,18 @@ component HistorySessionScreen
               SecondaryButton(label="Back to history", icon="", press=back, disabled=false, tid="session-gone-back")
         else
           column padding-bottom=40
-            column gap=4 padding="4px 20px 20px 20px"
-              text w.eyebrow font-size=15 font-weight=500 color="muted" font-variant-numeric="tabular-nums"
-              text w.title role="heading" aria-level=1 font-size=32 font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink" testId="session-title"
+            if done
+              column gap=4 padding="40px 20px 24px 20px" testId="session-complete" animation="historyRise 360ms cubic-bezier(.2, .8, .2, 1) both"
+                column width=56 height=56 border-radius=28 background-color="accent.fill" align-items="center" justify-content="center"
+                  animation="historyPop 420ms cubic-bezier(.2, .9, .3, 1.3) 120ms both"
+                  image "symbol:icon.check" color="accent.ink" font-size=28
+                text w.eyebrow padding-top=20 font-size=15 font-weight=500 color="muted" font-variant-numeric="tabular-nums"
+                text `${w.title} complete` role="heading" aria-level=1 font-size=32 font-weight=700 letter-spacing="-0.03em" line-height=1.15
+                  color="ink" testId="session-title"
+            else
+              column gap=4 padding="4px 20px 20px 20px"
+                text w.eyebrow font-size=15 font-weight=500 color="muted" font-variant-numeric="tabular-nums"
+                text w.title role="heading" aria-level=1 font-size=32 font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink" testId="session-title"
             if w.stats.length > 0
               row gap=8 padding="0 16px" role="group" aria-label="Session totals"
                 for s in w.stats key=s.key
@@ -734,6 +753,9 @@ component HistorySessionScreen
               if editing
                 SecondaryButton(label="Add exercise", icon="symbol:icon.plus", press=showPicker, disabled=false, tid="session-add-exercise")
                 PrimaryButton(label="Done editing", icon="symbol:icon.check", press=stopEdit, disabled=false, tid="session-edit-finish")
+              else if done
+                PrimaryButton(label="Done", icon="", press=finish, disabled=false, tid="session-done")
+                SecondaryButton(label="Edit workout", icon="symbol:icon.pencil", press=startEdit, disabled=false, tid="session-edit")
               else
                 SecondaryButton(label="Edit workout", icon="symbol:icon.pencil", press=startEdit, disabled=false, tid="session-edit")
               text w.when text-align="center" font-size=13 color="muted" font-variant-numeric="tabular-nums" padding-top=4 testId="session-when"
