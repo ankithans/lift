@@ -398,7 +398,8 @@ component PlanBlockBox
     column position="absolute" top=((start - from) * ppm + 1) height=h left=`calc(${it.lane / it.of * 100}% + 2px)`
       width=`calc(${100 / it.of}% - 4px)` border-radius=9 overflow="hidden" opacity=(past ? 0.55 : 1)
       box-shadow=(lifted ? "0 12px 30px rgba(0, 0, 0, 0.45)" : "none") z-index=(lifted ? 20 : 1)
-      background-color=(lifted ? "canvas" : "transparent")
+      // An opaque base under the tint, so the hour lines behind a block never show through its text.
+      background-color="canvas"
       if lifted
         button appearance="none" press=drop pan=pan panrelease=release touch-action="none" position="absolute" inset=0
           aria-label=`Move ${it.title}: drag, then let go` testId=`drag-${it.id}`
