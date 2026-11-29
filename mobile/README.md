@@ -69,7 +69,7 @@ production. Use the dev deployment to try writes safely:
   - Numbers use `font-variant-numeric="tabular-nums"`.
   - Never use stock platform styling: a control that should look like Lift says `appearance="none"` and is drawn here.
 - **Light and dark.** Use tokens only, never a hex value, so both modes work.
-- **Routes.** Every route is declared in `app.contract`'s `routes nav`, under its area's tab. Its params are named only `id`, `date`, `key` or `slug`; the root passes `key` to the screen as `bkey`. A screen pushes a location with `link href=…` or by calling `open(url)`, and pops with `back`. A sheet is a route with `navigationPresentation="modal"`, or a `dialog`.
+- **Routes.** Every route is declared in `app.contract`'s `routes nav`, under its area's tab. The root picks a route's screen by its **name**, not its tab, because `open()` can push a route onto any tab. So a new route's name must start with its area's prefix: `today…`, `plan…`/`rhythm…`, `train…`/`day…`/`program…`, `workout…`, `progress…`, `history…`/`session…`, `library…`/`exercise…`, `settings…`. Its params are named only `id`, `date`, `key` or `slug`; the root passes `key` to the screen as `bkey`. A screen pushes a location with `link href=…` or by calling `open(url)`, and pops with `back`. A sheet is a route with `navigationPresentation="modal"`, or a `dialog`.
 - **Data.**
   - Each resource takes `rev` as its last argument, so it refreshes after any write.
   - Call `changed` after a write lands, so every other screen refreshes too.
