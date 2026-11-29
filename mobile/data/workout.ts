@@ -248,7 +248,7 @@ function present(w: RawWorkout | null, unit: string, queued: number, offline: bo
         repsTarget: fmtReps(we.repLow, we.repHigh),
         repLow: we.repLow ?? 0,
         repHigh: we.repHigh ?? we.repLow ?? 0,
-        best: best && (best.weightKg || best.reps) ? (t === 'reps' || !best.weightKg ? `${best.reps} reps` : `${fmtWeight(best.weightKg, unit)}×${best.reps ?? '—'}`) : '',
+        best: best && (best.weightKg || best.reps) ? (t === 'reps' || !best.weightKg ? `${best.reps} reps` : `${t === 'weighted_bodyweight' ? '+' : ''}${fmtWeight(best.weightKg, unit)}×${best.reps ?? '—'}`) : '',
         bestSet: best ? fmtSet({ weightKg: best.weightKg, reps: best.reps }, t, unit) : '',
         bestE1rm: best?.e1rmKg ? `≈ ${fmtWeight(best.e1rmKg, unit)} ${unit}` : '',
         weightLabel: t === 'weighted_bodyweight' ? `+${unit}` : unit,
@@ -303,7 +303,7 @@ async function loadOutbox(storage: Storage) {
   try {
     const kept = JSON.parse(new TextDecoder().decode(await storage.fs.readFile(OUTBOX))) as Op[];
     // Three days old is stale (a finished or deleted workout): drop it, as the web does.
-    if (Array.isArray(kept)) outbox = kept.filter((o) => typeof o.at !== 'number' || o.at === 0 || true).concat(outbox);
+    if (Array.isArray(kept)) outbox = kept.concat(outbox);
     opSeq = Math.max(opSeq, ...outbox.map((o) => o.id));
   } catch (e) {
     if (isBake(e)) throw e; // no file yet, or no grant: the outbox is this run's only

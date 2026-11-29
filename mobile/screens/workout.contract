@@ -223,6 +223,8 @@ component WorkoutScreen
   state seenSeq = 0
   state tapId = ""
   state tapAt = 0
+  // After Add exercise: scroll to the end once the answer has this many exercises.
+  state toEnd = 0
 
   resource wk = workoutActive(me.unit, rev) as shape WorkoutView else empty(has=false, blocks=[], unit="kg")
   resource info = workoutInfo(sExercise, me.unit, rev) when sheet == "info" and sExercise != "" as shape WorkoutInfo else empty(steps=[], dots=[], sessions=[])
@@ -246,7 +248,7 @@ component WorkoutScreen
   derive restEnds = restLocal != 0 ? max(0, restLocal) : wk.restEndsAt
   derive restTotal = restLocal > 0 ? restLocalTotal : wk.restTotal
   derive restLeft = restEnds > 0 ? (restEnds - now) / 1000 : 0
-  derive resting = restLeft > 0
+  derive resting = now > 0 and restLeft > 0
   derive restOver = not resting and restFired > 0 and restDismissed != restFired and now - restEndedAt < 300000
   derive upNext = allEx.map(x => x.sets.filter(s => not wGone(echo, s) and not wDone(echo, s)).map(s => s.upNext)).flat()
 
@@ -261,7 +263,7 @@ component WorkoutScreen
   derive savedSeq = match saved { case some(r) => r.seq, case none => 0 }
   derive gold = now - prFlash < 1600
 
-  task restDone when restEnds > 0 and now >= restEnds and restFired != restEnds
+  task restDone when now > 0 and restEnds > 0 and now >= restEnds and restFired != restEnds
     after(1, fireRest)
   task settle when (echo.length > 0 or restLocal != 0) and not writing and not pending(wk) and current(wk) and wk.queued == 0 and not wk.offline
     after(400, clearEcho)
@@ -269,6 +271,8 @@ component WorkoutScreen
     after(1, afterSaved)
   task hideToast when toast != "" key=toastKey
     after(5000, dropToast)
+  task scrollEnd when toEnd > 0 and wk.count >= toEnd
+    after(60, showEnd)
   task toSet when kSet != "" key=kSet
     after(80, showEditing)
   // While sets wait for a connection, ask again now and then (each ask sends what waits).
@@ -336,8 +340,11 @@ component WorkoutScreen
     toastUndo = ""
 
   // --- The keypad ---
+  action showEnd
+    toEnd = 0
+    scrollIntoView("add-exercise", block="end", behavior="smooth")
   action showEditing
-    scrollIntoView(`ws-set-${kSet}`, block="center", behavior="smooth")
+    scrollIntoView(`ws-set-${kSet}`, block="start", behavior="smooth")
   // A typo-looking number asks once more; one over the hard limit is refused.
   action stopDraft
     if kHard
@@ -625,6 +632,7 @@ component WorkoutScreen
       exerciseEdit("swap_workout_exercise", `{"workoutExerciseId":"${sWe}","exerciseId":"${exerciseId}"}`, `Replaced ${sName}`)
     else
       haptic("success")
+      toEnd = wk.count + 1
       exerciseEdit("add_workout_exercise", `{"workoutId":"${wk.id}","exerciseId":"${exerciseId}"}`, "Exercise added")
 
   // --- Finish and discard ---
@@ -671,7 +679,7 @@ component WorkoutScreen
             background-color="accent.fill" display="flex" align-items="center"
             text "Go to Train" font-size=16 font-weight=650 color="accent.ink"
       else
-        WorkoutHeader(title=wk.title, clock=wClock((now - wk.startedAt) / 1000), done=doneN, total=totalN, offline=offline,
+        WorkoutHeader(title=wk.title, clock=(now > 0 ? wClock((now - wk.startedAt) / 1000) : "0:00"), done=doneN, total=totalN, offline=offline,
           gold=gold, me=me, now=now, rev=rev, changed=changed, back=back, finish=openSheet("finish", "", ""))
         scroll id="ws-scroll" flex=1 min-height=0 testId="workout-scroll"
           column padding=(kOpen ? "12px 12px 470px 12px" : "12px 12px 170px 12px") gap=12 max-width=680 width="100%" margin="0 auto" box-sizing="border-box"
@@ -782,15 +790,19 @@ component WorkoutHeader
           row align-items="center" gap=6 min-width=0
             text `${clock} · ${done}/${total} ${total == 1 ? "set" : "sets"}` font-size=13 color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" testId="workout-progress"
             if offline
-              row align-items="center" gap=4 padding="2px 8px" border-radius=999 background-color="raised" min-width=0 testId="workout-offline"
+              row align-items="center" gap=4 padding="2px 8px" border-radius=999 background-color="raised" flex-shrink=0 testId="workout-offline"
+                aria-label="Offline. Sets save when you are back online."
                 image "symbol:icon.cloud-off" color="warning" font-size=12
-                text "Offline · saving when back" font-size=12 font-weight=600 color="warning" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text "Offline" font-size=12 font-weight=600 color="warning" white-space="nowrap"
         MusicControl(me=me, now=now, rev=rev, changed=changed)
         button appearance="none" press=finish testId="finish" height=44 padding="0 18px" border-radius=22 background-color="accent.fill"
           display="flex" align-items="center" margin-right=4
           :active
             opacity=0.8
           text "Finish" font-size=16 font-weight=650 color="accent.ink"
+      if offline
+        row align-items="center" gap=8 padding="6px 16px" background-color="raised" testId="workout-offline-note"
+          text "Sets you log are kept and save as soon as you’re back online." font-size=13 color="muted" role="status"
       row height=2 background-color="line" role="progressbar" aria-label="Sets done" aria-valuemin=0 aria-valuemax=total aria-valuenow=done
         row height=2 width=(total > 0 ? `${done / total * 100}%` : "0%") background-color=(gold ? "pr" : "accent")
           transition="background-color 500ms ease-out" -exact-layout-transition="500ms ease-out"
@@ -941,9 +953,11 @@ component WorkoutSetRow
   derive kind = wKind(echo, s)
   derive label = wLabel(echo, s)
   view
-    row id=`ws-set-${s.id}` testId=`set-${s.id}` min-height=54 align-items="center" gap=6 padding="0 4px" border-radius=14 position="relative"
+    row id=`ws-set-${s.id}` testId=`set-${s.id}` scroll-margin-top=150 min-height=54 align-items="center" gap=6 padding="0 4px" border-radius=14 position="relative"
       background-color=(pr ? "pr.dim" : (done ? "accent.dim" : (active ? "raised" : "transparent")))
-      swipe=remove swipe-follow="left" touch-action="pan-y"
+      swipe=remove swipe-follow="left" touch-action="pan-y" transition="translate -exact-spring(300, 30, 1)"
+      image "symbol:icon.trash-2" swipeIndicator=true position="absolute" right=-34 top=17 color="danger" font-size=20 opacity=0 scale=0.5
+        transition="opacity -exact-spring(300, 30, 1), scale -exact-spring(300, 30, 1)" aria-hidden=true
       if pr
         column position="absolute" left=0 top=9 bottom=9 width=2 border-radius=1 background-color="pr" aria-hidden=true
       button appearance="none" press=menu testId=`set-menu-${s.id}` width=36 height=44 border-radius=12 padding=0 flex-shrink=0
@@ -1062,7 +1076,7 @@ component WorkoutKeypad
               if t == field
                 text (draft == "" ? (t == "rir" ? "–" : "0") : draft) font-size=24 font-weight=650 letter-spacing="-0.02em" font-variant-numeric="tabular-nums"
                   color=(draft == "" ? "edge" : "canvas") padding="0 3px" border-radius=5
-                  background-color=(fresh and draft != "" ? "muted" : "transparent") testId="keypad-value"
+                  background-color=(fresh and draft != "" ? "edge" : "transparent") testId="keypad-value"
                 column width=2 height=22 border-radius=1 background-color="canvas"
               else
                 text (wText(echo, x, s, t) == "" ? "—" : wText(echo, x, s, t)) font-size=24 font-weight=650 letter-spacing="-0.02em"
@@ -1278,7 +1292,8 @@ component WorkoutSheet
   derive title = kind == "exercise" ? name : (kind == "set" ? (match s.at(0) { case some(t) => `Set ${wLabel(echo, t)}`, case none => "Set" }) : (kind == "rest" ? "Rest timer" : (kind == "rir" ? "Reps in reserve" : (kind == "notes" ? "Note" : (kind == "info" ? name : (kind == "finish" ? "Finish workout?" : (kind == "discard" ? "Discard this workout?" : "")))))))
   view
     column background-color="surface" border-top-left-radius=26 border-top-right-radius=26 testId=`sheet-${kind}`
-      height=(tall ? "88%" : "auto") max-height="88%" padding="8px 20px calc(16px + var(--exact-safe-area-inset-bottom)) 20px" box-sizing="border-box"
+      height=(tall ? "88%" : "auto") max-height="88%" box-sizing="border-box" overflow="hidden"
+      padding=(kind == "add" or kind == "swap" ? "8px 0 0 0" : "8px 20px calc(16px + var(--exact-safe-area-inset-bottom)) 20px")
       column width=40 height=5 border-radius=3 background-color="line.strong" align-self="center" margin-bottom=8
       if kind == "add" or kind == "swap"
         ExercisePicker(rev=rev, title=(kind == "add" ? "Add exercise" : "Replace with"), pick=picked, cancel=close)
