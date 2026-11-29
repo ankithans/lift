@@ -1,20 +1,843 @@
-// Music: a stub the music builder replaces. The workout's header shows MusicControl; Settings
-// shows MusicConnections.
+// Music, the web's src/components/music/*: the workout's music (MusicControl, in the workout
+// screen's header) and the music connections in Settings (MusicConnections).
+//
+// Spotify plays on a Spotify Connect device (this phone's Spotify app first): Lift sends the
+// commands through control_spotify and polls get_spotify_playback, as the web's useSpotify does
+// when its browser player is unavailable. YouTube plays here, in YouTube's own embedded player
+// (an `iframe` of youtube.com/embed with its JavaScript API), driven by `postMessage` and heard
+// through `message=`. The video is the header chip's cover art and, while the sheet is open on a
+// phone, the sheet's stage (a `portal`): the same player moves, so it plays on.
 use Account, Reply from "../shapes.contract"
+use openBrowser, BrowserResult from "@exact/in-app-browser"
 
+shape MusicItem
+  id: string
+  title: string
+  subtitle: string
+  image: string
+  url: string
+  uri: string
+  kind: string
+
+shape MusicLink
+  provider: string
+  // "none", "connected" or "reconnect"
+  status: string
+  premium: bool
+
+shape MusicLinks
+  loaded: bool
+  spotify: MusicLink
+  youtube: MusicLink
+
+shape MusicPage
+  loaded: bool
+  items: MusicItem[]
+  next: bool
+  notice: string
+  error: string
+
+shape MusicPlayback
+  ok: bool
+  // The view's clock when it asked, so the progress runs on from there.
+  at: number
+  playing: bool
+  has: bool
+  item: MusicItem
+  device: string
+  deviceId: string
+  progressMs: number
+  durationMs: number
+  restricted: bool
+  error: string
+  noDevice: bool
+
+shape MusicDevice
+  id: string
+  name: string
+  type: string
+  active: bool
+  restricted: bool
+
+shape MusicDevices
+  ok: bool
+  devices: MusicDevice[]
+  error: string
+
+shape MusicAct
+  ok: bool
+  error: string
+  noDevice: bool
+  deviceId: string
+  device: string
+
+shape MusicOpen
+  ok: bool
+  error: string
+  url: string
+
+shape MusicScreen
+  platform: string
+  visibilityState: string
+
+shape MusicMotion
+  prefersReducedMotion: bool
+
+fn musicProvider(p: string): string = p == "spotify" ? "Spotify" : "YouTube Music"
+fn musicCollection(c: string): string = c == "liked" ? "Liked" : (c == "top" ? "Top" : (c == "playlists" ? "Playlists" : (c == "recent" ? "Recent" : (c == "queue" ? "Queue" : "Playlist"))))
+fn musicPad(n: number): string = n < 10 ? `0${n}` : `${n}`
+fn musicClock(ms: number): string = `${floor(ms / 60000)}:${musicPad(floor(ms / 1000) % 60)}`
+fn musicDeviceIcon(type: string): string = type == "Computer" ? "symbol:icon.laptop" : (type == "Smartphone" ? "symbol:icon.smartphone" : (type == "TV" or type == "CastVideo" ? "symbol:icon.tv" : "symbol:icon.speaker"))
+fn musicLinkLabel(l: MusicLink, loaded: bool): string = not loaded ? "…" : (l.status == "reconnect" ? "Reconnect" : (l.status == "connected" ? "Connected" : "Connect"))
+fn musicIntro(p: string): string = p == "spotify" ? "Browse your liked songs, top tracks, playlists and recent music during a workout. Spotify Premium is required to control playback." : "Browse playlists and likes from your YouTube account. YouTube may include non-music videos and may not expose every YouTube Music favourite."
+
+// YouTube's embedded player and its JavaScript API's messages (the IFrame API's own protocol).
+fn musicEmbed(id: string, start: number, auto: bool): string = `https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&autoplay=${auto ? 1 : 0}&start=${floor(start)}&controls=0&disablekb=1&iv_load_policy=3&rel=0&fs=0`
+fn musicYT(func: string, arg: string): string = arg == "" ? `{"event":"command","func":"${func}","args":[],"id":"lift","channel":"widget"}` : `{"event":"command","func":"${func}","args":["${arg}"],"id":"lift","channel":"widget"}`
+fn musicField(text: string, key: string): string = match text.split(`"${key}":`).at(1) { case some(rest) => (match rest.replaceAll("}", ",").split(",").at(0) { case some(v) => v.trim(), case none => "" }), case none => "" }
+fn musicNumber(text: string, key: string): number = match parseNumber(musicField(text, key)) { case some(n) => n, case none => -9 }
+
+// The sheets rise from the bottom edge.
+keyframes musicRise
+  from opacity=0 translate="0px 40px"
+
+fn musicNone(): MusicItem = MusicItem(id="", title="", subtitle="", image="", url="", uri="", kind="track")
+fn musicNoUris(): string[] = []
+
+// The workout's music: a chip in the header (the playing track's cover, or YouTube's video, with
+// play/pause and next) that opens the music sheet: the source, the player, devices and favourites.
 component MusicControl
   props
     me: Account
     now: number
     rev: number
     changed: action
-  view
-    row testId="music-control"
+  // The source the person chose; "" follows what is connected (Spotify first).
+  state chosen = ""
+  state collection = "liked"
+  state playlistId = ""
+  state playlistTitle = ""
+  state playlistUri = ""
+  state pages = 1
+  state sheetOpen = false
+  state deviceOpen = false
+  state deviceAsk = 0
+  state error = ""
+  state waiting = false
+  state waitUntil = 0
+  // Spotify: a re-ask a moment after a command lands, the choice still on its way, the last command.
+  state settleAt = 0
+  state picked = musicNone()
+  state pickedAt = 0
+  state localPlaying = false
+  state localAt = 0
+  state command = ""
+  state queueUris = []
+  state contextUri = ""
+  state chosenDevice = ""
+  state noDevice = false
+  state probeUntil = 0
+  // YouTube: the queue, where it is, what the player reports.
+  state ytQueue = []
+  state ytIndex = -1
+  state ytSrcId = ""
+  state ytStart = 0
+  state ytAuto = false
+  state ytReady = false
+  state ytPlaying = false
+  state ytSwitching = false
+  state ytTime = 0
+  state ytDuration = 0
 
+  resource screen = exactPage() as shape MusicScreen
+  resource motion = exactViewport() as shape MusicMotion
+  resource links = musicLinks(rev, waiting and now < waitUntil ? floor(now / 3000) : 0) as shape MusicLinks else empty(loaded=false)
+  derive spotifyOn = links.spotify.status == "connected"
+  derive youtubeOn = links.youtube.status == "connected"
+  derive src = chosen != "" ? chosen : (spotifyOn ? "spotify" : (youtubeOn ? "youtube" : "spotify"))
+  derive link = src == "spotify" ? links.spotify : links.youtube
+  derive connected = link.status == "connected"
+  derive premium = src != "spotify" or links.spotify.premium
+  derive native = screen.platform == "ios" or screen.platform == "android"
+  // The video moves into the sheet while it is open (same player, still playing).
+  derive stageOn = true
+
+  // Spotify's playback, asked every 15 seconds (while the page shows) and a moment after a command.
+  derive polledAt = max(floor(now / 15000) * 15000, settleAt > 0 and now >= settleAt ? settleAt : 0)
+  resource pb = musicPlayback(polledAt, rev) when spotifyOn and src == "spotify" and now > 0 and screen.visibilityState != "hidden" as shape MusicPlayback else empty(ok=true)
+  resource lib = musicBrowse(src, collection, playlistId, pages, rev) when sheetOpen and connected and not (src == "youtube" and collection == "queue") as shape MusicPage else empty(loaded=false)
+  resource devs = musicDevices(deviceAsk, rev) when deviceOpen and spotifyOn as shape MusicDevices else empty(ok=true)
+  // No device: look again every few seconds for a while (the person may have just opened Spotify).
+  resource probe = musicDevices(floor(now / 3000), 0) when noDevice and spotifyOn and now < probeUntil as shape MusicDevices else empty(ok=true)
+  derive found = match probe.devices.filter(d => not d.restricted).at(0) { case some(d) => d.name, case none => "" }
+
+  mutation acted as shape MusicAct then afterAct
+  mutation moved as shape MusicAct then afterMove
+  mutation linked as shape MusicOpen then afterLink
+  mutation browsed as shape BrowserResult
+
+  derive busy = pending(acted) or pending(moved)
+  // Spotify's track: the one just chosen until a newer playback answer lands.
+  derive spItem = pickedAt > 0 and (not pb.has or pb.at < pickedAt) ? picked : pb.item
+  derive spHas = (pickedAt > 0 and pb.at < pickedAt) or pb.has
+  derive spPlaying = localAt > 0 and pb.at < localAt ? localPlaying : pb.playing
+  derive spProgress = min(pb.durationMs, pb.progressMs + (spPlaying and pb.at > 0 and pb.at >= localAt ? max(0, now - pb.at) : 0))
+  derive ytItem = match ytQueue.at(ytIndex) { case some(t) => t, case none => musicNone() }
+  derive item = src == "spotify" ? spItem : ytItem
+  derive hasItem = src == "spotify" ? spHas : ytIndex >= 0 and ytItem.id != ""
+  derive playing = src == "spotify" ? spPlaying : ytPlaying
+  derive video = src == "youtube" and youtubeOn and hasItem
+  derive deviceName = src == "spotify" ? pb.device : ""
+  derive gesture = "Tap the small video to allow audio."
+  derive gestureText = video and sheetOpen and stageOn ? "Tap the video to allow audio." : gesture
+  derive controlsOff = busy or not connected or (src == "spotify" and not premium) or not hasItem
+  derive nextOff = controlsOff or (src == "youtube" and ytIndex >= ytQueue.length - 1)
+  derive prevOff = controlsOff or (src == "youtube" and ytIndex <= 0)
+  derive collections = src == "spotify" ? ["liked", "top", "playlists", "recent", "queue"] : ["liked", "playlists", "queue"]
+  derive rows = src == "youtube" and collection == "queue" ? ytQueue.slice(ytIndex + 1) : lib.items
+  derive loading = pending(lib) and not current(lib)
+  derive shownError = error != "" ? error : (lib.error != "" ? lib.error : (pb.error != "" and not pb.noDevice ? pb.error : ""))
+  derive deviceLost = src == "spotify" and (noDevice or pb.noDevice)
+  derive stuck = deviceLost and found == ""
+
+  action repoll
+    settleAt = now + 1
+  // YouTube's player answers once something says it listens: on its load, and on a press until it has.
+  action ytLoaded
+    ytReady = false
+    postMessage(`{"event":"listening","id":"lift","channel":"widget"}`, "music-yt")
+  action ytHello
+    if ytSrcId != "" and not ytReady
+      postMessage(`{"event":"listening","id":"lift","channel":"widget"}`, "music-yt")
+
+  // The sheet.
+  action openSheet
+    sheetOpen = true
+    pages = 1
+    showModal("music-sheet")
+  action closeSheet
+    close("music-sheet")
+  action sheetClosed
+    sheetOpen = false
+    deviceOpen = false
+
+  action selectSource(p: string)
+    if p != src
+      if src == "spotify" and spPlaying and connected
+        spSend("pause")
+      if src == "youtube" and ytPlaying
+        postMessage(musicYT("pauseVideo", ""), "music-yt")
+      ytPlaying = false
+      chosen = p
+      collection = "liked"
+      playlistId = ""
+      playlistTitle = ""
+      playlistUri = ""
+      pages = 1
+      error = ""
+      deviceOpen = false
+  action pickCollection(c: string)
+    collection = c
+    playlistId = ""
+    playlistTitle = ""
+    playlistUri = ""
+    pages = 1
+  action backToPlaylists
+    collection = "playlists"
+    playlistId = ""
+    playlistTitle = ""
+    playlistUri = ""
+    pages = 1
+  action more
+    pages = pages + 1
+  action retryLoad
+    error = ""
+    refresh lib
+  action tryAgain
+    if src == "spotify" and hasItem
+      retry()
+    else
+      retryLoad()
+
+  // Choosing from the list: a playlist opens; a track plays, with what follows it queued.
+  action choose(t: MusicItem)
+    if t.kind == "playlist"
+      collection = "playlist"
+      playlistId = t.id
+      playlistTitle = t.title
+      playlistUri = t.uri
+      pages = 1
+    else if src == "spotify"
+      let at = max(0, rows.map(x => x.id).indexOf(t.id))
+      picked = t
+      pickedAt = now
+      queueUris = rows.slice(at, at + 50).filter(x => x.uri != "").map(x => x.uri)
+      contextUri = ""
+      spPlay(rows.slice(at, at + 50).filter(x => x.uri != "").map(x => x.uri), "")
+    else
+      let tracks = rows.filter(x => x.kind == "track")
+      ytQueue = tracks
+      ytIndex = max(0, tracks.map(x => x.id).indexOf(t.id))
+      ytTime = 0
+      ytDuration = 0
+      ytLoad(t.id, 0, ytReady)
+  action playPlaylist
+    picked = MusicItem(id=playlistId, title=playlistTitle, subtitle="Playlist", image="", url="", uri=playlistUri, kind="playlist")
+    pickedAt = now
+    queueUris = musicNoUris()
+    contextUri = playlistUri
+    spPlay(musicNoUris(), playlistUri)
+
+  // Transport, for either source.
+  action toggle
+    if playing
+      transport("pause")
+    else
+      transport("play")
+  action transport(c: string)
+    ytHello()
+    if src == "spotify"
+      if c == "play"
+        spPlay(queueUris, contextUri)
+      else
+        spSend(c)
+    else if c == "next"
+      ytGo(1, ytReady)
+    else if c == "previous"
+      ytGo(-1, ytReady)
+    else if c == "play"
+      postMessage(musicYT("playVideo", ""), "music-yt")
+      ytPlaying = true
+    else
+      postMessage(musicYT("pauseVideo", ""), "music-yt")
+      ytPlaying = false
+
+  // Spotify: play what's chosen (or resume) on the best device; other commands where it plays.
+  action spPlay(uris: string[], context: string)
+    if not pending(acted)
+      error = ""
+      command = "play"
+      send acted = musicAct("play", uris, context, screen.platform, chosenDevice, pb.deviceId)
+  action spSend(c: string)
+    if not pending(acted)
+      error = ""
+      command = c
+      send acted = musicAct(c, musicNoUris(), "", screen.platform, chosenDevice, pb.deviceId)
+  action afterAct
+    match acted
+      case some(r)
+        if r.ok
+          noDevice = false
+          if command == "play" or command == "pause"
+            localPlaying = command == "play"
+            localAt = now
+          if command == "play"
+            queueUris = musicNoUris()
+            contextUri = ""
+          settleAt = now + 1200
+        else
+          error = r.error
+          if r.noDevice
+            noDevice = true
+            probeUntil = now + 20000
+      case none
+        error = error
+  action retry
+    error = ""
+    noDevice = false
+    spPlay(queueUris, contextUri)
+
+  // Devices.
+  action toggleDevices
+    deviceOpen = not deviceOpen
+    deviceAsk = deviceAsk + 1
+  action chooseDevice(d: MusicDevice)
+    if not busy
+      error = ""
+      chosenDevice = d.id
+      deviceOpen = false
+      send moved = musicChoose(d.id, d.name)
+  action afterMove
+    match moved
+      case some(r)
+        if r.ok
+          noDevice = false
+          settleAt = now + 1200
+        else
+          error = r.error
+      case none
+        error = error
+  action openSpotify
+    openURL("https://open.spotify.com/")
+  action openItem
+    openURL(item.url)
+
+  // YouTube: load a track (by the API once the player answers, else a fresh player), skip, hear.
+  action ytLoad(id: string, start: number, ready: bool)
+    error = ""
+    ytPlaying = true
+    if ready and ytSrcId != ""
+      ytSwitching = true
+      postMessage(musicYT("loadVideoById", id), "music-yt")
+    else
+      ytSrcId = id
+      ytStart = start
+      ytAuto = true
+  action ytGo(delta: number, ready: bool)
+    let next = ytIndex + delta
+    if next < 0 or next >= ytQueue.length
+      ytPlaying = false
+    else
+      ytIndex = next
+      ytTime = 0
+      ytDuration = 0
+      ytLoad(match ytQueue.at(next) { case some(t) => t.id, case none => "" }, 0, ready)
+  action heard(text: string)
+    let event = musicField(text, "event").replaceAll("\"", "")
+    let state = event == "onStateChange" ? musicNumber(text, "info") : musicNumber(text, "playerState")
+    let time = musicNumber(text, "currentTime")
+    let length = musicNumber(text, "duration")
+    // The player sends its events once asked for each (as the IFrame API's addEventListener does).
+    if (event == "onReady" or event == "initialDelivery") and not ytReady
+      postMessage(musicYT("addEventListener", "onStateChange"), "music-yt")
+      postMessage(musicYT("addEventListener", "onError"), "music-yt")
+      postMessage(musicYT("addEventListener", "onAutoplayBlocked"), "music-yt")
+    if event == "onReady" or event == "initialDelivery" or event == "infoDelivery"
+      ytReady = true
+    // YouTube allows no hidden player: a page in the background pauses it.
+    if screen.visibilityState == "hidden" and state == 1
+      postMessage(musicYT("pauseVideo", ""), "music-yt")
+    if time >= 0
+      ytTime = time
+    if length > 0
+      ytDuration = length
+    if state == 1
+      ytPlaying = true
+      ytSwitching = false
+      if error == gesture
+        error = ""
+    else if state == 2 and not ytSwitching
+      ytPlaying = false
+    else if state == 0 and not ytSwitching
+      ytGo(1, true)
+    if event == "onError"
+      ytSwitching = false
+      ytPlaying = false
+      error = `This video cannot play in Lift. Choose another track. (YouTube ${musicField(text, "info")})`
+    if event == "onAutoplayBlocked"
+      ytSwitching = false
+      ytPlaying = false
+      error = gesture
+
+  // Connecting from the sheet: the link opens in the browser; Lift looks until it lands.
+  action connect
+    error = ""
+    send linked = musicConnect(src)
+  action afterLink
+    match linked
+      case some(r)
+        if r.ok
+          waiting = true
+          waitUntil = now + 600000
+          send browsed = openBrowser(url=r.url)
+        else
+          error = r.error
+      case none
+        error = error
+  action stopWaiting
+    waiting = false
+
+  view
+    row testId="music-control" align-items="center" flex-shrink=1 min-width=0
+      if connected and hasItem
+        row testId="music-chip" height=44 min-width=0 flex-shrink=1 border-radius=22 background-color="raised" padding="4px" gap=2 align-items="center"
+          if video
+            // exact-accept lower-colour-one-scheme
+            box id="music-chip-video" width=64 height=36 border-radius=18 overflow="hidden" background-color="#000000" flex-shrink=0
+          // The cover opens the sheet (the video's own taps are YouTube's: play, and allow audio).
+          if video
+            button appearance="none" press=openSheet testId="music-cover" aria-label=`Now playing: ${item.title}, open music controls`
+              width=24 height=36 border-radius=12 display="flex" align-items="center" justify-content="center" padding=0 flex-shrink=0
+              image "symbol:icon.chevron-down" color=(error != "" ? "warning" : "muted") font-size=16
+          else
+            button appearance="none" press=openSheet testId="music-cover"
+              aria-label=(stuck ? `${item.title}: no Spotify device available, open music controls` : `Now playing: ${item.title}, open music controls`)
+              width=36 height=36 border-radius=18 overflow="hidden" background-color="pressed" display="flex" align-items="center" justify-content="center" padding=0 flex-shrink=0
+              border-width=(error != "" or stuck ? 2 : 0) border-style="solid" border-color="warning" box-sizing="border-box"
+              if item.image != ""
+                image item.image alt="" width=36 height=36 object-fit="cover"
+              else
+                image "symbol:icon.music-2" color="muted" font-size=16
+          if stuck
+            button appearance="none" press=retry disabled=busy testId="music-chip-retry" aria-label="Retry Spotify"
+              height=36 padding="0 10px" border-radius=18 display="flex" align-items="center" flex-shrink=0
+              text "Retry" font-size=13 font-weight=600 color="accent"
+          else
+            button appearance="none" press=toggle disabled=controlsOff testId="music-chip-toggle" aria-label=(playing ? "Pause music" : "Play music")
+              width=36 height=36 border-radius=18 display="flex" align-items="center" justify-content="center" padding=0 flex-shrink=0 opacity=(controlsOff ? 0.45 : 1)
+              image (playing ? "symbol:icon.pause" : "symbol:icon.play") color="ink" font-size=18
+            button appearance="none" press=transport("next") disabled=nextOff testId="music-chip-next" aria-label="Next song"
+              width=36 height=36 border-radius=18 display="flex" align-items="center" justify-content="center" padding=0 flex-shrink=0 opacity=(nextOff ? 0.45 : 1)
+              image "symbol:icon.skip-forward" color="ink" font-size=18
+      else
+        button appearance="none" press=openSheet testId="music-open" aria-label="Open workout music"
+          width=44 height=44 border-radius=22 background-color="raised" display="flex" align-items="center" justify-content="center" padding=0
+          image "symbol:icon.music-2" color="ink" font-size=20
+
+      // YouTube's player, written once: the chip's cover, or the sheet's stage on a phone.
+      if ytSrcId != ""
+        iframe id="music-yt" src=musicEmbed(ytSrcId, ytStart, ytAuto) message=heard load=ytLoaded testId="music-yt"
+          portal=(sheetOpen and stageOn ? "music-stage" : "music-chip-video") title="YouTube video player"
+          // exact-accept lower-colour-one-scheme
+          width="100%" height="100%" border="none" background-color="#000000"
+
+      dialog id="music-sheet" close=sheetClosed cancel=sheetClosed closedby="any" aria-label="Music" testId="music-sheet"
+        width="100%" max-width="40rem" max-height="92%" box-sizing="border-box" padding=0 margin="auto auto 0 auto"
+        border-radius="28px 28px 0 0" border="none" background-color="surface" color="ink" font-family="Inter"
+        animation=(motion.prefersReducedMotion ? "none" : "musicRise 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both")
+        scroll max-height="92vh"
+          column padding="8px 20px 32px 20px" gap=0
+            row height=4 width=40 border-radius=2 background-color="line.strong" align-self="center" margin-bottom=12
+            row align-items="center" gap=12 margin-bottom=16
+              text "Music" role="heading" aria-level=2 flex=1 font-size=22 font-weight=700 letter-spacing="-0.02em" color="ink"
+              button appearance="none" press=closeSheet testId="music-close" aria-label="Close music"
+                width=36 height=36 border-radius=18 background-color="raised" display="flex" align-items="center" justify-content="center" padding=0
+                image "symbol:icon.x" color="ink" font-size=18
+
+            // Source: Spotify or YouTube Music.
+            row role="group" aria-label="Music source" gap=4 padding=4 border-radius=14 background-color="raised"
+              for p in ["spotify", "youtube"] key=p
+                button appearance="none" press=selectSource(p) aria-pressed=(src == p) testId=`music-source-${p}`
+                  flex=1 min-height=40 border-radius=10 padding="0 8px" display="flex" align-items="center" justify-content="center"
+                  background-color=(src == p ? "surface" : "raised")
+                  text musicProvider(p) font-size=14 font-weight=600 color=(src == p ? "ink" : "muted")
+
+            if not links.loaded and pending(links)
+              column align-items="center" padding=32
+                progress aria-label="Loading music"
+            else if not connected
+              column gap=8 padding="28px 0 8px 0" testId="music-connect"
+                column width=56 height=56 border-radius=28 background-color="accent.dim" align-items="center" justify-content="center"
+                  image (src == "spotify" ? "symbol:icon.headphones" : "symbol:icon.music-2") color="accent" font-size=26
+                text "Your music, between sets" font-size=20 font-weight=650 color="ink" margin-top=8
+                text (src == "spotify" ? "Connect to play favourites in Lift. Spotify Premium is required." : "Connect to play your YouTube favourites. A small video stays visible while you train.")
+                  font-size=15 color="muted" line-height=1.45
+                column margin-top=16 gap=10
+                  if waiting
+                    row gap=10 align-items="center" padding="12px 0"
+                      progress aria-label="Waiting for approval"
+                      text `Waiting for ${musicProvider(src)}… Approve access in the browser.` flex=1 font-size=14 color="muted"
+                    row gap=12
+                      button appearance="none" press=connect testId="music-connect-again" height=44 padding="0 16px" border-radius=22 background-color="raised"
+                        text "Open the page again" font-size=15 font-weight=600 color="ink"
+                      button appearance="none" press=stopWaiting testId="music-connect-cancel" height=44 padding="0 12px"
+                        text "Cancel" font-size=15 font-weight=600 color="muted"
+                  else
+                    button appearance="none" press=connect disabled=pending(linked) testId="music-connect-go"
+                      height=52 border-radius=26 background-color="accent.fill" opacity=(pending(linked) ? 0.5 : 1)
+                      display="flex" align-items="center" justify-content="center" padding="0 24px"
+                      text (pending(linked) ? "Opening…" : (link.status == "reconnect" ? `Reconnect ${musicProvider(src)}` : `Connect ${musicProvider(src)}`))
+                        color="accent.ink" font-size=16 font-weight=650
+            else
+              // Now playing: the cover (or the video), title, where it plays, progress, transport.
+              column gap=14 margin-top=20 testId="music-now"
+                if video and stageOn
+                  // exact-accept lower-colour-one-scheme
+                  box id="music-stage" width="100%" aspect-ratio="16 / 9" border-radius=16 overflow="hidden" background-color="#000000"
+                row gap=14 align-items="center"
+                  if hasItem and not (video and stageOn)
+                    if item.image != ""
+                      image item.image alt="" width=64 height=64 border-radius=12 object-fit="cover" flex-shrink=0
+                    else
+                      column width=64 height=64 border-radius=12 background-color="raised" align-items="center" justify-content="center" flex-shrink=0
+                        image "symbol:icon.music-2" color="muted" font-size=24
+                  column flex=1 min-width=0 gap=3
+                    if hasItem
+                      text item.title testId="music-title" font-size=17 font-weight=650 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                      text item.subtitle font-size=14 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                    else
+                      text "Choose a favourite to set the mood." font-size=15 color="muted"
+                if src == "spotify" and hasItem and pb.durationMs > 0
+                  column gap=6
+                    row height=4 border-radius=2 background-color="raised" overflow="hidden"
+                      row height=4 border-radius=2 background-color="accent" width=`${min(100, spProgress / pb.durationMs * 100)}%`
+                    row
+                      text musicClock(spProgress) flex=1 font-size=12 color="muted" font-variant-numeric="tabular-nums"
+                      text musicClock(pb.durationMs) font-size=12 color="muted" font-variant-numeric="tabular-nums"
+                if src == "youtube" and hasItem and ytDuration > 0
+                  column gap=6
+                    row height=4 border-radius=2 background-color="raised" overflow="hidden"
+                      row height=4 border-radius=2 background-color="accent" width=`${min(100, ytTime / ytDuration * 100)}%`
+                    row
+                      text musicClock(ytTime * 1000) flex=1 font-size=12 color="muted" font-variant-numeric="tabular-nums"
+                      text musicClock(ytDuration * 1000) font-size=12 color="muted" font-variant-numeric="tabular-nums"
+                if src == "youtube" and error == gesture
+                  text gestureText testId="music-gesture" font-size=13 color="warning" line-height=1.4
+                row role="group" aria-label="Playback controls" justify-content="center" align-items="center" gap=24 padding="4px 0"
+                  button appearance="none" press=transport("previous") disabled=prevOff testId="music-prev" aria-label="Previous song"
+                    width=48 height=48 border-radius=24 display="flex" align-items="center" justify-content="center" padding=0 opacity=(prevOff ? 0.4 : 1)
+                    image "symbol:icon.skip-back" color="ink" font-size=24
+                  button appearance="none" press=toggle disabled=controlsOff testId="music-toggle" aria-label=(playing ? "Pause music" : "Play music")
+                    width=64 height=64 border-radius=32 background-color="ink" display="flex" align-items="center" justify-content="center" padding=0
+                    opacity=(controlsOff ? 0.4 : 1)
+                    image (playing ? "symbol:icon.pause" : "symbol:icon.play") color="canvas" font-size=26
+                  button appearance="none" press=transport("next") disabled=nextOff testId="music-next" aria-label="Next song"
+                    width=48 height=48 border-radius=24 display="flex" align-items="center" justify-content="center" padding=0 opacity=(nextOff ? 0.4 : 1)
+                    image "symbol:icon.skip-forward" color="ink" font-size=24
+
+              if src == "spotify"
+                column gap=8 margin-top=8
+                  if not premium
+                    text "Spotify Premium is needed for playback in Lift." font-size=13 color="muted" line-height=1.4
+                  if deviceLost
+                    column gap=8 padding=14 border-radius=16 border-width=1 border-style="solid" border-color="line" testId="music-no-device"
+                      if found != ""
+                        text `Spotify is ready on ${found}.` font-size=13 color="muted" line-height=1.45
+                        button appearance="none" press=retry disabled=busy testId="music-retry" min-height=40 align-self="flex-start" padding=0
+                          text "Play there" font-size=14 font-weight=600 color="accent"
+                      else
+                        text (error != "" ? error : "No Spotify device available. Open Spotify on this phone once, then tap Retry.") font-size=13 color="muted" line-height=1.45
+                        row gap=20
+                          button appearance="none" press=retry disabled=busy testId="music-retry" min-height=40 padding=0
+                            text "Retry" font-size=14 font-weight=600 color="accent"
+                          button appearance="none" press=openSpotify testId="music-open-spotify" min-height=40 padding=0
+                            text "Open Spotify" font-size=14 font-weight=600 color="accent"
+                  button appearance="none" press=toggleDevices disabled=busy testId="music-devices" aria-expanded=deviceOpen
+                    min-height=48 padding="0 14px" border-radius=14 background-color="raised" display="flex" flex-direction="row" align-items="center" gap=10
+                    image "symbol:icon.speaker" color="muted" font-size=18
+                    text (deviceName != "" ? `Listening on ${deviceName}` : (busy ? "Finding playback device…" : "Playback devices")) flex=1 min-width=0
+                      font-size=14 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" text-align="left"
+                    image (deviceOpen ? "symbol:icon.chevron-down" : "symbol:icon.chevron-right") color="muted" font-size=16
+                  if deviceOpen
+                    column padding="4px 0" border-radius=16 border-width=1 border-style="solid" border-color="line" testId="music-device-list"
+                      if pending(devs) and not current(devs)
+                        row padding=14 justify-content="center"
+                          progress aria-label="Finding devices"
+                      else if devs.error != ""
+                        text devs.error font-size=13 color="muted" padding=14
+                      else if devs.devices.length == 0
+                        text "No active devices. Open Spotify once, then Retry." font-size=13 color="muted" padding=14 line-height=1.45
+                      for d in devs.devices key=d.id
+                        button appearance="none" press=chooseDevice(d) disabled=(d.restricted or busy) testId=`music-device-${d.id}`
+                          min-height=52 padding="0 14px" display="flex" flex-direction="row" align-items="center" gap=12 opacity=(d.restricted ? 0.45 : 1)
+                          image musicDeviceIcon(d.type) color=(d.active ? "accent" : "muted") font-size=18
+                          text (d.restricted ? `${d.name} · unavailable` : d.name) flex=1 min-width=0 font-size=15 color="ink" text-align="left"
+                            white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                          if d.active
+                            text "Active" font-size=13 font-weight=600 color="accent"
+                  text "Lift plays Spotify on your phone’s Spotify app or any Spotify Connect speaker, without leaving the workout."
+                    font-size=12 color="muted" line-height=1.45
+              if src == "youtube"
+                text "The video stays visible while you train. Audio pauses if you lock your screen or leave Lift."
+                  font-size=12 color="muted" line-height=1.45 margin-top=8
+
+              // Favourites.
+              row role="group" aria-label="Music favourites" gap=6 margin-top=20 padding-bottom=10 flex-wrap="wrap"
+                border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
+                for c in collections key=c
+                  button appearance="none" press=pickCollection(c) aria-pressed=(collection == c or (c == "playlists" and collection == "playlist"))
+                    testId=`music-collection-${c}` min-height=36 padding="0 12px" border-radius=18
+                    background-color=(collection == c or (c == "playlists" and collection == "playlist") ? "ink" : "raised")
+                    text musicCollection(c) font-size=13 font-weight=600
+                      color=(collection == c or (c == "playlists" and collection == "playlist") ? "canvas" : "muted")
+              if collection == "playlist"
+                column gap=8 margin-top=12
+                  button appearance="none" press=backToPlaylists testId="music-back" min-height=36 display="flex" flex-direction="row" align-items="center" gap=4 align-self="flex-start" padding=0
+                    image "symbol:icon.chevron-left" color="muted" font-size=16
+                    text "Playlists" font-size=14 color="muted"
+                  text playlistTitle role="heading" aria-level=3 font-size=19 font-weight=650 color="ink"
+                  if src == "spotify" and premium
+                    button appearance="none" press=playPlaylist disabled=busy testId="music-play-playlist"
+                      height=48 border-radius=24 background-color="raised" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
+                      image "symbol:icon.play" color="ink" font-size=16
+                      text "Play playlist" font-size=15 font-weight=600 color="ink"
+              if lib.notice != "" and not (src == "youtube" and collection == "queue")
+                text lib.notice font-size=13 color="muted" line-height=1.45 margin-top=12
+              if loading
+                row gap=10 align-items="center" padding="24px 0" role="status"
+                  progress aria-label="Loading favourites"
+                  text "Loading favourites…" font-size=14 color="muted"
+              else if rows.length == 0 and (lib.loaded or (src == "youtube" and collection == "queue")) and lib.error == ""
+                column align-items="center" gap=8 padding="36px 0" testId="music-empty"
+                  image "symbol:icon.list-music" color="muted" font-size=26
+                  text (collection == "queue" ? "Nothing queued yet." : "No favourites in this list yet.") font-size=14 color="muted"
+              column testId="music-rows"
+                // A queue can hold a track twice, so its place is part of the key.
+                // exact-accept lower-key-position
+                for t, i in rows key=`${t.id}-${i}`
+                  button appearance="none" press=choose(t) disabled=(busy or (t.kind == "track" and src == "spotify" and not premium)) testId=`music-row-${i}`
+                    aria-label=`${t.kind == "playlist" ? "Open playlist" : "Play"} ${t.title}, ${t.subtitle}`
+                    min-height=64 padding="8px 0" display="flex" flex-direction="row" align-items="center" gap=12
+                    border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
+                    if t.image != ""
+                      image t.image alt="" width=44 height=44 border-radius=(t.kind == "playlist" ? 10 : 8) object-fit="cover" flex-shrink=0
+                    else
+                      column width=44 height=44 border-radius=8 background-color="raised" align-items="center" justify-content="center" flex-shrink=0
+                        image "symbol:icon.music-2" color="muted" font-size=18
+                    column flex=1 min-width=0 gap=2
+                      text t.title font-size=15 font-weight=550 color=(hasItem and t.id == item.id ? "accent" : "ink") text-align="left"
+                        white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                      text t.subtitle font-size=13 color="muted" text-align="left" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                    if hasItem and t.id == item.id
+                      image "symbol:icon.audio-lines" color="accent" font-size=18 aria-label="Now playing"
+                    else if t.kind == "playlist"
+                      image "symbol:icon.chevron-right" color="muted" font-size=16
+              if lib.next and not (src == "youtube" and collection == "queue")
+                button appearance="none" press=more disabled=pending(lib) testId="music-more"
+                  height=48 margin-top=16 border-radius=24 background-color="raised" display="flex" align-items="center" justify-content="center"
+                  text (pending(lib) ? "Loading…" : "Load more") font-size=15 font-weight=600 color="ink"
+
+            if connected and hasItem and item.url != ""
+              button appearance="none" press=openItem testId="music-open-in" min-height=44 margin-top=16
+                display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
+                text `Open in ${musicProvider(src)}` font-size=13 color="muted"
+                image "symbol:icon.external-link" color="muted" font-size=13
+            if shownError != "" and shownError != gesture and not deviceLost
+              column gap=4 margin-top=16 padding=14 border-radius=16 border-width=1 border-style="solid" border-color="line" testId="music-error"
+                text shownError font-size=13 color="muted" line-height=1.45 role="alert"
+                button appearance="none" press=tryAgain disabled=busy testId="music-try-again" min-height=40 align-self="flex-start" padding=0
+                  text "Try again" font-size=14 font-weight=600 color="accent"
+
+// Settings → Connections: Spotify and YouTube Music, each opening a sheet to connect,
+// reconnect or disconnect, with where to manage the provider's own access.
 component MusicConnections
   props
     me: Account
     rev: number
     changed: action
+  state shown = ""
+  state ask = 0
+  state error = ""
+  state notice = ""
+  state waiting = ""
+  resource motion = exactViewport() as shape MusicMotion
+  resource links = musicLinks(rev, ask) as shape MusicLinks else empty(loaded=false)
+  derive link = shown == "spotify" ? links.spotify : links.youtube
+  mutation linked as shape MusicOpen then afterLink
+  mutation unlinked as shape Reply then afterUnlink
+  // The browser closing (iOS) or opening (Android) asks again; so does Check now, and the app's poll.
+  mutation browsed as shape BrowserResult then check
+  derive waitingLink = waiting == "spotify" ? links.spotify : links.youtube
+  derive landed = waiting != "" and waitingLink.status == "connected"
+
+  action openRow(p: string)
+    if landed
+      changed()
+    waiting = ""
+    shown = p
+    error = ""
+    showModal("music-connection")
+  action closeSheet
+    close("music-connection")
+  action sheetClosed
+    shown = shown
+  action connect
+    error = ""
+    notice = ""
+    send linked = musicConnect(shown)
+  action afterLink
+    match linked
+      case some(r)
+        if r.ok
+          waiting = shown
+          send browsed = openBrowser(url=r.url)
+        else
+          error = r.error
+      case none
+        error = error
+  action check
+    ask = ask + 1
+  action stopWaiting
+    waiting = ""
+  action disconnect
+    error = ""
+    send unlinked = musicDisconnect(shown)
+  action afterUnlink
+    match unlinked
+      case some(r)
+        if r.ok
+          notice = `Disconnected ${musicProvider(shown)}`
+          close("music-connection")
+          changed()
+        else
+          error = r.error
+      case none
+        error = error
+  action manage
+    send browsed = openBrowser(url=(shown == "youtube" ? "https://myaccount.google.com/permissions" : "https://www.spotify.com/account/apps/"))
+  action privacy
+    send browsed = openBrowser(url="https://lift.ankithans.com/privacy")
+
   view
     column testId="music-connections"
+      // A grouped card of two rows, as Settings draws its other connections.
+      column margin="0 16px" border-radius=20 background-color="surface" overflow="hidden"
+        for p in ["spotify", "youtube"] key=p
+          button appearance="none" press=openRow(p) testId=`music-link-${p}`
+            min-height=56 padding="10px 14px 10px 16px" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start"
+            border-bottom-width=(p == "spotify" ? 1 : 0) border-bottom-style="solid" border-bottom-color="line"
+            column flex=1 min-width=0 gap=2
+              text musicProvider(p) font-size=16 color="ink"
+              if p == "spotify" and links.spotify.status == "connected" and not links.spotify.premium
+                text "Premium needed for playback" font-size=13 color="muted"
+            text musicLinkLabel(p == "spotify" ? links.spotify : links.youtube, links.loaded) font-size=15
+              color=((p == "spotify" ? links.spotify : links.youtube).status == "reconnect" ? "warning" : "muted")
+            image "symbol:icon.chevron-right" color="faint" font-size=16
+      if landed or notice != ""
+        text (landed ? `${musicProvider(waiting)} connected` : notice) role="status" testId="music-link-notice" font-size=13 color="muted" padding="8px 20px 0 20px"
+
+      dialog id="music-connection" close=sheetClosed closedby="any" aria-label=musicProvider(shown) testId="music-connection-sheet"
+        width="100%" max-width="40rem" box-sizing="border-box" padding=0 margin="auto auto 0 auto"
+        border-radius="28px 28px 0 0" border="none" background-color="surface" color="ink" font-family="Inter"
+        animation=(motion.prefersReducedMotion ? "none" : "musicRise 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both")
+        column padding="8px 20px 32px 20px" gap=12
+          row height=4 width=40 border-radius=2 background-color="line.strong" align-self="center" margin-bottom=4
+          row align-items="center" gap=12
+            text musicProvider(shown) role="heading" aria-level=2 flex=1 font-size=22 font-weight=700 letter-spacing="-0.02em" color="ink"
+            button appearance="none" press=closeSheet testId="music-connection-close" aria-label="Close"
+              width=36 height=36 border-radius=18 background-color="raised" display="flex" align-items="center" justify-content="center" padding=0
+              image "symbol:icon.x" color="ink" font-size=18
+          row align-items="center" gap=8
+            row padding="3px 9px" border-radius=999 background-color=(link.status == "connected" ? "accent.dim" : (link.status == "reconnect" ? "danger.dim" : "raised"))
+              text (link.status == "connected" ? "Connected" : (link.status == "reconnect" ? "Needs reconnecting" : "Not connected")) font-size=12 font-weight=600
+                color=(link.status == "connected" ? "accent" : (link.status == "reconnect" ? "danger" : "muted"))
+            if shown == "spotify" and link.status == "connected"
+              text (link.premium ? "Premium" : "Premium needed for playback") font-size=12 color="muted"
+          text musicIntro(shown) font-size=15 color="muted" line-height=1.5
+          if shown == "youtube"
+            text "The video stays visible while it plays in Lift. Locking your screen or leaving Lift pauses it. Google may show an unverified-app warning for this optional read-only connection."
+              font-size=13 color="muted" line-height=1.45
+          text "Music authorization is separate from Lift sign-in. Tokens stay on Lift’s server. Disconnect deletes the connection and cached favourites."
+            font-size=13 color="muted" line-height=1.45
+          column gap=10 margin-top=12
+            if waiting == shown and shown != "" and link.status != "connected"
+              row gap=10 align-items="center" padding="8px 0" testId="music-link-waiting"
+                progress aria-label="Waiting for approval"
+                text `Waiting for ${musicProvider(shown)}… Approve access in the browser, then come back.` flex=1 font-size=14 color="muted"
+              row gap=12 flex-wrap="wrap"
+                button appearance="none" press=check testId="music-link-check" height=44 padding="0 16px" border-radius=22 background-color="accent.fill"
+                  text "Check now" font-size=15 font-weight=650 color="accent.ink"
+                button appearance="none" press=connect testId="music-link-again" height=44 padding="0 16px" border-radius=22 background-color="raised"
+                  text "Open the page again" font-size=15 font-weight=600 color="ink"
+                button appearance="none" press=stopWaiting testId="music-link-cancel" height=44 padding="0 12px"
+                  text "Cancel" font-size=15 font-weight=600 color="muted"
+            else if link.status != "connected"
+              button appearance="none" press=connect disabled=pending(linked) testId="music-link-connect"
+                height=52 border-radius=26 background-color="accent.fill" opacity=(pending(linked) ? 0.5 : 1)
+                display="flex" align-items="center" justify-content="center" padding="0 24px"
+                text (pending(linked) ? "Opening…" : (link.status == "reconnect" ? `Reconnect ${musicProvider(shown)}` : `Connect ${musicProvider(shown)}`))
+                  color="accent.ink" font-size=16 font-weight=650
+            if link.status != "none"
+              button appearance="none" press=disconnect disabled=pending(unlinked) testId="music-link-disconnect"
+                height=52 border-radius=26 background-color="raised" opacity=(pending(unlinked) ? 0.5 : 1)
+                display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8 padding="0 24px"
+                image "symbol:icon.unplug" color="danger" font-size=18
+                text (pending(unlinked) ? "Disconnecting…" : `Disconnect ${musicProvider(shown)}`) color="danger" font-size=16 font-weight=600
+          if error != ""
+            text error role="alert" testId="music-link-error" font-size=13 color="danger" line-height=1.45
+          column margin-top=4
+            button appearance="none" press=manage testId="music-link-manage" min-height=44 display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
+              text "Manage provider access" font-size=13 color="muted" text-decoration="underline"
+              image "symbol:icon.external-link" color="muted" font-size=13
+            button appearance="none" press=privacy testId="music-link-privacy" min-height=44 display="flex" align-items="center" justify-content="center"
+              text "Privacy policy" font-size=13 color="muted" text-decoration="underline"
