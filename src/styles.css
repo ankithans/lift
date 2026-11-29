@@ -258,6 +258,8 @@ button {
     padding: 16px 32px 80px;
   }
   .page-wide { max-width: 1100px; }
+  /* Calendar views: use the whole width beside the sidebar. */
+  .page-full { max-width: none; padding-left: 40px; padding-right: 40px; }
 }
 
 /* Inputs */

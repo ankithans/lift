@@ -92,7 +92,7 @@ export async function refreshAccess(refreshToken: string) {
 /** Human-readable sync error for the app. */
 export function describeError(e: unknown) {
   if (e instanceof GoogleError) {
-    if (e.reason === 'accessNotConfigured' || e.reason === 'SERVICE_DISABLED') return 'The Google Calendar API is not enabled for Lift’s Google Cloud project yet.';
+    if (e.reason === 'accessNotConfigured' || e.reason === 'SERVICE_DISABLED') return 'The Google Calendar API is not enabled for Lift’s Google Cloud project yet. Enable it in Google Cloud Console (APIs & Services → Library → Google Calendar API), then tap Sync now.';
     if (e.status === 401 || e.reason === 'invalid_grant') return 'Google access expired. Reconnect Google Calendar.';
     if (e.status === 403 && /insufficient/i.test(e.reason)) return 'Calendar permission was not granted. Reconnect and allow access to calendar events.';
     if (e.status === 429 || e.reason === 'rateLimitExceeded' || e.reason === 'userRateLimitExceeded') return 'Google is rate limiting Lift. It will retry shortly.';

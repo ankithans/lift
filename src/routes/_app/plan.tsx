@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, RotateCcw, Sparkles, Zap } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { PageHeader } from '#/components/PageHeader'
 import { BlockSkeleton } from '#/components/Skeletons'
@@ -93,7 +93,7 @@ function Plan() {
   const sheetDay = sheet && 'date' in sheet ? (sheet.date === date ? day : undefined) : day
 
   return (
-    <main className={`page ${view !== 'day' || desktop ? 'page-wide' : ''}`}>
+    <main className={`page ${desktop && view !== 'day' ? 'page-full' : desktop ? 'page-wide' : ''}`}>
       <PageHeader
         eyebrow={view === 'rhythm' ? 'The rhythm every day starts from' : `Plan · ${new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(fromDateKey(date))}`}
         title={view === 'rhythm' ? 'Usual week' : view === 'week' ? weekLabel(wStart) : dayTitle(date, today)}
@@ -140,7 +140,8 @@ function Plan() {
       {view === 'rhythm' ? (
         <RhythmEditor areas={areas} blocks={rhythm.blocks} desktop={desktop} startsOn={startsOn} />
       ) : view === 'week' ? (
-        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-6">
+        <div>
+          <Scoreboard week={week} variant="strip" className="mb-4" />
           <WeekGrid
             week={week}
             today={today}
@@ -148,9 +149,6 @@ function Plan() {
             onTap={(d, key) => (d === date ? setSheet({ t: 'block', date: d, key }) : (go({ date: d }), setSheet({ t: 'block', date: d, key })))}
             onEmpty={(d, m) => { go({ date: d }); setSheet({ t: 'new', date: d, start: m, end: m + 60 }) }}
           />
-          <aside className="mt-6 space-y-4 lg:sticky lg:top-20 lg:mt-0 lg:self-start">
-            <Scoreboard week={week} />
-          </aside>
         </div>
       ) : (
         <div>
@@ -165,7 +163,6 @@ function Plan() {
             onOpen={(key) => setSheet({ t: 'block', date, key })}
             onNew={(start) => setSheet({ t: 'new', date, start, end: start + 60 })}
             onAdjust={() => setSheet({ t: 'adjust' })}
-            onSwipe={(dir) => go({ date: shiftDate(date, dir) })}
           />
         </div>
       )}
@@ -205,7 +202,6 @@ function DayView({
   onOpen,
   onNew,
   onAdjust,
-  onSwipe,
 }: {
   day: DayData | undefined
   date: string
@@ -216,11 +212,9 @@ function DayView({
   onOpen: (key: string) => void
   onNew: (start: number) => void
   onAdjust: () => void
-  onSwipe: (dir: 1 | -1) => void
 }) {
   const update = useMutation(api.planner.updateBlock)
   const undoable = useUndoable()
-  const touch = useRef<{ x: number; y: number } | null>(null)
   if (!day) return <BlockSkeleton h={520} />
   const isToday = date === today
   const live = day.blocks.filter((b) => b.status !== 'skipped')
@@ -286,17 +280,7 @@ function DayView({
     )
   }
   return (
-    <div
-      onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
-      onTouchEnd={(e) => {
-        const t = touch.current
-        touch.current = null
-        if (!t) return
-        const dx = e.changedTouches[0].clientX - t.x
-        const dy = e.changedTouches[0].clientY - t.y
-        if (Math.abs(dx) > 70 && Math.abs(dy) < 40) onSwipe(dx < 0 ? 1 : -1)
-      }}
-    >
+    <div>
       {calendar}
       <Scoreboard week={week} className="mt-8" />
     </div>
@@ -319,6 +303,11 @@ function WeekGrid({ week, today, nowMin, onTap, onEmpty }: { week: Week | undefi
   const blocks = week.days.flatMap((d, i) => toTL(d.blocks as DayBlock[], i, d.date, today, nowMin))
   const busy = week.days.flatMap((d, i) => d.busy.map((b) => ({ ...b, col: i })))
   const nowCol = week.days.findIndex((d) => d.date === today)
+  // Fit the week's actual hours to the screen height instead of a fixed 6–23 scroll box.
+  const spans = [...blocks, ...busy]
+  const from = spans.length ? Math.max(0, Math.floor(Math.min(...spans.map((b) => b.start)) / 60) * 60) : 7 * 60
+  const to = spans.length ? Math.min(24 * 60, Math.ceil(Math.max(...spans.map((b) => b.end)) / 60) * 60) : 22 * 60
+  const ppm = Math.max(0.75, Math.min(1.6, (window.innerHeight - 395) / Math.max(60, to - from)))
   return (
     <Timeline
       columns={columns}
@@ -326,9 +315,9 @@ function WeekGrid({ week, today, nowMin, onTap, onEmpty }: { week: Week | undefi
       busy={busy}
       nowMin={nowMin}
       nowCol={nowCol >= 0 ? nowCol : null}
-      pxPerMin={0.95}
-      maxHeight="calc(100dvh - 230px)"
-      scrollTo={Math.max(6 * 60, nowMin - 120)}
+      pxPerMin={ppm}
+      from={from}
+      to={to}
       onTapBlock={(id) => { const [d, k] = id.split('|'); onTap(d, k) }}
       onTapEmpty={(col, m) => onEmpty(week.days[col].date, m)}
       onChange={(id, start, end) => {

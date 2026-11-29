@@ -398,13 +398,34 @@ export function NowPanel({ day, today, nowMin, onOpen, onAdjust }: { day: DayDat
   )
 }
 
-export function Scoreboard({ week, className = '' }: { week: Week | undefined; className?: string }) {
+export function Scoreboard({ week, className = '', variant = 'card' }: { week: Week | undefined; className?: string; variant?: 'card' | 'strip' }) {
   if (!week) return null
   const rows = week.scoreboard.filter((r) => r.plannedMin > 0)
   if (!rows.length) return null
   const max = Math.max(...rows.map((r) => r.plannedMin))
   const done = rows.reduce((n, r) => n + r.doneMin, 0)
   const planned = rows.reduce((n, r) => n + r.plannedMin, 0)
+  if (variant === 'strip') {
+    return (
+      <section aria-label="This week" className={`flex flex-wrap items-center gap-x-8 gap-y-3 rounded-[16px] bg-surface px-4 py-3 ${className}`}>
+        <div className="shrink-0">
+          <div className="text-[13px] font-[620]">This week</div>
+          <div className="num text-[12px] text-muted">{duration(done)} of {duration(planned)}</div>
+        </div>
+        {rows.map((r) => (
+          <div key={r.areaId} className="min-w-[150px] flex-1">
+            <div className="flex items-baseline justify-between gap-3 text-[12.5px]">
+              <span className="truncate font-[560]">{r.name}</span>
+              <span className="num shrink-0 text-muted">{(r.doneMin / 60).toFixed(1)} / {(r.plannedMin / 60).toFixed(1)}h</span>
+            </div>
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-raised">
+              <div className="h-full rounded-full" style={{ width: `${(r.doneMin / Math.max(1, r.plannedMin)) * 100}%`, background: areaColor(r.colorId) }} />
+            </div>
+          </div>
+        ))}
+      </section>
+    )
+  }
   return (
     <section className={`rounded-[20px] bg-surface p-4 ${className}`}>
       <div className="flex items-baseline justify-between">

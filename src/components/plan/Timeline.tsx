@@ -106,6 +106,8 @@ export function Timeline({
   dragRef.current = drag
   const press = useRef<ReturnType<typeof setTimeout> | null>(null)
   const moved = useRef(false)
+  /** The click that follows a drag or a long press must not also open the block. */
+  const suppressClick = useRef(false)
   const scroller = useRef<HTMLDivElement>(null)
   /** Optimistic positions until the server catches up. */
   const [pending, setPending] = useState<Record<string, { start: number; end: number }>>({})
@@ -144,11 +146,12 @@ export function Timeline({
     if (!b.movable || !onChange) return
     e.stopPropagation()
     moved.current = false
+    suppressClick.current = false
     const d: Drag = { id: b.id, mode, pointerId: e.pointerId, y0: e.clientY, start: b.start, end: b.end, dy: 0, active: false }
     setDrag(d)
     ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
     // Mouse and the resize grip start straight away; a finger on the block must hold first (so the page still scrolls).
-    if (e.pointerType === 'mouse' || mode === 'resize') return
+    if (e.pointerType === 'mouse') return
     press.current = setTimeout(() => {
       setDrag((cur) => (cur && cur.id === b.id ? { ...cur, active: true } : cur))
       tap()
@@ -161,7 +164,7 @@ export function Timeline({
     const dy = e.clientY - d.y0
     if (!d.active) {
       if (Math.abs(dy) > 6) {
-        if (e.pointerType === 'mouse' || d.mode === 'resize') {
+        if (e.pointerType === 'mouse') {
           moved.current = true
           setDrag({ ...d, active: true, dy })
         } else {
@@ -194,11 +197,14 @@ export function Timeline({
         if (d.mode === 'move') next.end = next.start + (d.end - d.start)
         setPending((p) => ({ ...p, [b.id]: next }))
         onChange?.(b.id, next.start, next.end)
+        suppressClick.current = true
         tap('success')
       }
+      suppressClick.current = true
       return
     }
-    if (!d.active || !moved.current) onTapBlock?.(b.id)
+    // A finger held long enough to lift the block but let go in place: just put it down.
+    if (d.active) suppressClick.current = true
   }
 
   const hours = useMemo(() => {
@@ -274,7 +280,15 @@ export function Timeline({
                       if (b.movable && onChange) begin(b, 'move', e)
                     }}
                     onPointerMove={onMove}
-                    onPointerUp={(e) => (dragRef.current ? onUp(b, e) : onTapBlock?.(b.id))}
+                    onPointerUp={(e) => dragRef.current && onUp(b, e)}
+                    onClick={() => {
+                      // Taps use the browser's click, which never fires at the end of a scroll.
+                      if (suppressClick.current) {
+                        suppressClick.current = false
+                        return
+                      }
+                      onTapBlock?.(b.id)
+                    }}
                     onPointerCancel={() => {
                       if (press.current) clearTimeout(press.current)
                       setDrag(null)
@@ -306,7 +320,7 @@ export function Timeline({
                       <div
                         aria-hidden
                         onPointerDown={(e) => begin(b, 'resize', e)}
-                        className="absolute inset-x-0 bottom-0 flex h-3 cursor-ns-resize touch-none items-end justify-center pb-[3px] opacity-0 transition-opacity group-hover:opacity-100 [@media(pointer:coarse)]:opacity-60"
+                        className="absolute inset-x-0 bottom-0 flex h-3 cursor-ns-resize items-end justify-center pb-[3px] opacity-0 transition-opacity group-hover:opacity-100 [@media(pointer:coarse)]:opacity-60"
                       >
                         <div className="h-[3px] w-6 rounded-full bg-ink/50" />
                       </div>

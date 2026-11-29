@@ -7,6 +7,9 @@ import { useOnline } from '#/lib/convex'
 import { useMe } from '#/lib/me'
 import { toast } from '#/lib/toast'
 
+/** Google Cloud project number behind Lift's OAuth client (for the 'enable the API' link). */
+const GCP_PROJECT = '27656444172'
+
 export function useCalendarStatus() {
   return useQuery(api.calendar.status, {})
 }
@@ -93,6 +96,16 @@ export function CalendarSettingsRow() {
               {status.syncing ? 'Syncing…' : status.lastSyncedAt ? `Last synced ${new Date(status.lastSyncedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : 'First sync is on its way.'}
             </p>
             {status.error && <p role="alert" className="mt-3 text-[13px] leading-5 text-warning">{status.error}</p>}
+            {status.error?.includes('not enabled') && (
+              <a
+                className="btn btn-secondary mt-3 w-full"
+                href={`https://console.cloud.google.com/apis/library/calendar-json.googleapis.com${GCP_PROJECT ? `?project=${GCP_PROJECT}` : ''}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Enable the Calendar API <ExternalLink aria-hidden className="size-4" />
+              </a>
+            )}
             {status.status === 'reconnect' ? (
               <div className="mt-5"><ConnectCalendarButton label="Reconnect Google Calendar" /></div>
             ) : (
