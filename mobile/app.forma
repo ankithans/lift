@@ -24,6 +24,8 @@ theme
   pr.dim = light-dark(#e9c77840, #e9c7781f)
   warning = light-dark(#b45309, #f0b574)
   danger = light-dark(#c42b32, #ff8e8e)
+  // Exercise photos are shot on white; their tile stays white in both schemes.
+  photo = #ffffff  scheme=fixed
   danger.dim = light-dark(#c42b321f, #ff8e8e26)
   // Planner areas: Google Calendar's eleven colours, as the web's plan/colors.ts draws them.
   area.c1 = light-dark(#7986cb, #9aa5e0)

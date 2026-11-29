@@ -37,7 +37,7 @@ component TopBar
   view
     row align-items="center" gap=8 height=56 padding="0 12px" testId="topbar"
       button id="back" appearance="none" press=back aria-label="Back" width=44 height=44 border-radius=22
-        background-color="raised" align-items="center" justify-content="center" testId="back"
+        display="flex" background-color="raised" align-items="center" justify-content="center" testId="back"
         image "symbol:icon.chevron-left" color="ink" font-size=22
       text title role="heading" aria-level=2 flex=1 min-width=0 font-size=17 font-weight=600 color="ink"
         text-align="center" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
@@ -156,7 +156,7 @@ component Thumb
     size: number
   view
     if src != ""
-      image src alt="" width=size height=size border-radius=10 object-fit="cover" background-color="#ffffff" flex-shrink=0
+      image src alt="" width=size height=size border-radius=10 object-fit="cover" background-color="photo" flex-shrink=0
     else
       column width=size height=size border-radius=10 background-color="raised" align-items="center" justify-content="center" flex-shrink=0
         text name.slice(0, 1) font-size=17 font-weight=600 color="muted"
