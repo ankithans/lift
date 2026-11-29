@@ -162,3 +162,18 @@ describe('MCP covers WHOOP, music and tokens', () => {
     expect((await call('sync_whoop')).text).toMatch(/connect_whoop/);
   });
 });
+
+describe('display screen over MCP', () => {
+  test('make a link, remote-control it, turn it off', async () => {
+    const { call } = await fixture();
+    expect((await call('get_screen_link')).data).toBeNull();
+    expect((await call('control_screen', { mode: 'week' })).text).toMatch(/Create a screen link first/);
+    const made = await call('create_screen_link');
+    expect(made.data.url).toMatch(/^https:\/\/lift\.ankithans\.com\/screen\/[A-Za-z0-9_-]{32}$/);
+    await call('control_screen', { mode: 'day', note: ' On a  call ', noteTone: 'call', dim: true });
+    const link = (await call('get_screen_link')).data;
+    expect(link).toMatchObject({ mode: 'day', note: 'On a call', noteTone: 'call', dim: true, url: made.data.url });
+    await call('revoke_screen_link');
+    expect((await call('get_screen_link')).data).toBeNull();
+  });
+});

@@ -4,9 +4,10 @@
  * capability, like a calendar's secret iCal address: regenerate it to revoke.
  */
 import { getAuthUserId } from '@convex-dev/auth/server';
-import { ConvexError, v } from 'convex/values';
+import { ConvexError, v, type ObjectType } from 'convex/values';
 import { internal } from './_generated/api';
-import { action, internalMutation, mutation, query, type QueryCtx } from './_generated/server';
+import type { Id } from './_generated/dataModel';
+import { action, internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
 import { latestRecovery } from './core/calendar';
 import { getDay, getWeek } from './core/planner';
 import { getProfile } from './core/profile';
@@ -20,69 +21,81 @@ async function ownerOf(ctx: QueryCtx, token: string) {
 const modeV = v.union(v.literal('clock'), v.literal('day'), v.literal('week'));
 const toneV = v.union(v.literal('focus'), v.literal('call'), v.literal('gym'), v.literal('dnd'), v.literal('custom'));
 
+/** A user's current screen link and its remote-control state, if any. */
+export async function screenLinkOf(ctx: QueryCtx, userId: Id<'users'>) {
+  const link = await ctx.db.query('screenLinks').withIndex('by_userId', (q) => q.eq('userId', userId)).first();
+  if (!link) return null;
+  return {
+    token: link.token,
+    createdAt: link.createdAt,
+    mode: link.mode ?? null,
+    cycleSec: link.cycleSec ?? null,
+    dim: link.dim ?? false,
+    note: link.note ?? null,
+    noteTone: link.noteTone ?? null,
+    noteSince: link.noteSince ?? null,
+    noteUntil: link.noteUntil ?? null,
+    fullscreen: link.fullscreen ?? false,
+    seenAt: link.seenAt ?? null,
+    seenMode: link.seenMode ?? null,
+    seenFullscreen: link.seenFullscreen ?? false,
+  };
+}
+
 /** The signed-in user's current screen link and its remote-control state, if any. */
 export const myLink = query({
   args: {},
   handler: async (ctx) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) return null;
-    const link = await ctx.db.query('screenLinks').withIndex('by_userId', (q) => q.eq('userId', userId)).first();
-    if (!link) return null;
-    return {
-      token: link.token,
-      createdAt: link.createdAt,
-      mode: link.mode ?? null,
-      cycleSec: link.cycleSec ?? null,
-      dim: link.dim ?? false,
-      note: link.note ?? null,
-      noteTone: link.noteTone ?? null,
-      noteSince: link.noteSince ?? null,
-      noteUntil: link.noteUntil ?? null,
-      fullscreen: link.fullscreen ?? false,
-      seenAt: link.seenAt ?? null,
-      seenMode: link.seenMode ?? null,
-      seenFullscreen: link.seenFullscreen ?? false,
-    };
+    return await screenLinkOf(ctx, userId);
   },
 });
 
+export const controlArgs = {
+  mode: v.optional(modeV),
+  cycleSec: v.optional(v.union(v.number(), v.null())),
+  dim: v.optional(v.boolean()),
+  note: v.optional(v.union(v.string(), v.null())),
+  noteTone: v.optional(toneV),
+  /** Epoch ms the note ends; null = until cleared. */
+  noteUntil: v.optional(v.union(v.number(), v.null())),
+  fullscreen: v.optional(v.boolean()),
+  /** Reload every open screen now. */
+  reload: v.optional(v.boolean()),
+};
+
+/** Remote control for `userId`: change what every open screen shows. */
+export async function controlScreen(ctx: MutationCtx, userId: Id<'users'>, a: ObjectType<typeof controlArgs>) {
+  const link = await ctx.db.query('screenLinks').withIndex('by_userId', (q) => q.eq('userId', userId)).first();
+  if (!link) throw new ConvexError('Create a screen link first');
+  await ctx.db.patch(link._id, {
+    ...(a.mode !== undefined ? { mode: a.mode } : {}),
+    ...(a.cycleSec !== undefined ? { cycleSec: a.cycleSec === null ? undefined : Math.max(10, Math.min(3600, Math.round(a.cycleSec))) } : {}),
+    ...(a.dim !== undefined ? { dim: a.dim } : {}),
+    ...(a.note !== undefined
+      ? (() => {
+          const text = a.note?.replace(/\s+/g, ' ').trim().slice(0, 140) || undefined;
+          // Clearing the note clears its type and timing too.
+          if (!text) return { note: undefined, noteTone: undefined, noteSince: undefined, noteUntil: undefined };
+          return { note: text, noteTone: a.noteTone ?? 'custom', noteSince: link.note === text ? link.noteSince ?? Date.now() : Date.now() };
+        })()
+      : {}),
+    ...(a.noteUntil !== undefined ? { noteUntil: a.noteUntil === null ? undefined : a.noteUntil } : {}),
+    ...(a.fullscreen !== undefined ? { fullscreen: a.fullscreen } : {}),
+    ...(a.reload ? { reloadAt: Date.now() } : {}),
+    controlAt: Date.now(),
+  });
+}
+
 /** Remote control: change what every open screen shows. */
 export const control = mutation({
-  args: {
-    mode: v.optional(modeV),
-    cycleSec: v.optional(v.union(v.number(), v.null())),
-    dim: v.optional(v.boolean()),
-    note: v.optional(v.union(v.string(), v.null())),
-    noteTone: v.optional(toneV),
-    /** Epoch ms the note ends; null = until cleared. */
-    noteUntil: v.optional(v.union(v.number(), v.null())),
-    fullscreen: v.optional(v.boolean()),
-    /** Reload every open screen now. */
-    reload: v.optional(v.boolean()),
-  },
+  args: controlArgs,
   returns: v.null(),
   handler: async (ctx, a) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new ConvexError('Not signed in');
-    const link = await ctx.db.query('screenLinks').withIndex('by_userId', (q) => q.eq('userId', userId)).first();
-    if (!link) throw new ConvexError('Create a screen link first');
-    await ctx.db.patch(link._id, {
-      ...(a.mode !== undefined ? { mode: a.mode } : {}),
-      ...(a.cycleSec !== undefined ? { cycleSec: a.cycleSec === null ? undefined : Math.max(10, Math.min(3600, Math.round(a.cycleSec))) } : {}),
-      ...(a.dim !== undefined ? { dim: a.dim } : {}),
-      ...(a.note !== undefined
-        ? (() => {
-            const text = a.note?.replace(/\s+/g, ' ').trim().slice(0, 140) || undefined;
-            // Clearing the note clears its type and timing too.
-            if (!text) return { note: undefined, noteTone: undefined, noteSince: undefined, noteUntil: undefined };
-            return { note: text, noteTone: a.noteTone ?? 'custom', noteSince: link.note === text ? link.noteSince ?? Date.now() : Date.now() };
-          })()
-        : {}),
-      ...(a.noteUntil !== undefined ? { noteUntil: a.noteUntil === null ? undefined : a.noteUntil } : {}),
-      ...(a.fullscreen !== undefined ? { fullscreen: a.fullscreen } : {}),
-      ...(a.reload ? { reloadAt: Date.now() } : {}),
-      controlAt: Date.now(),
-    });
+    await controlScreen(ctx, userId, a);
     return null;
   },
 });

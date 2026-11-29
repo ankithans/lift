@@ -13,8 +13,15 @@ import * as workouts from "../core/workouts";
 import * as planner from "../core/planner";
 import * as calendar from "../core/calendar";
 import * as whoop from "../core/whoop";
+import * as screen from "../core/screen";
 
 export const TOOLS: AnyCommand[] = [
+  screen.getScreenLink,
+  screen.createScreenLink,
+  screen.revokeScreenLink,
+  screen.controlScreenTool,
+  screen.connectCalendar,
+
   profile.me,
   profile.updateProfile,
 
