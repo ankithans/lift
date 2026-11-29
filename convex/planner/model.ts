@@ -82,6 +82,11 @@ export const plannerTables = {
     dim: v.optional(v.boolean()),
     /** A line shown big across the screen ("Deep work till 10"). */
     note: v.optional(v.string()),
+    /** What kind of note: sets its colour and icon on the screen. */
+    noteTone: v.optional(v.union(v.literal('focus'), v.literal('call'), v.literal('gym'), v.literal('dnd'), v.literal('custom'))),
+    /** When the note was put up, and when it ends by itself (undefined = until cleared). */
+    noteSince: v.optional(v.number()),
+    noteUntil: v.optional(v.number()),
     /** Ask open screens to go full screen (they need one tap/keypress there to do it). */
     fullscreen: v.optional(v.boolean()),
     /** Screens loaded before this time reload (e.g. to pick up a deploy). */
@@ -104,6 +109,11 @@ export const plannerTables = {
     /** Morning check-in, 1 (drained) .. 5 (great). */
     energy: v.optional(v.number()),
     note: v.optional(v.string()),
+    /** What kind of note: sets its colour and icon on the screen. */
+    noteTone: v.optional(v.union(v.literal('focus'), v.literal('call'), v.literal('gym'), v.literal('dnd'), v.literal('custom'))),
+    /** When the note was put up, and when it ends by itself (undefined = until cleared). */
+    noteSince: v.optional(v.number()),
+    noteUntil: v.optional(v.number()),
     /** Nightly closeout done. */
     closedAt: v.optional(v.number()),
   }).index('by_userId_and_date', ['userId', 'date']),

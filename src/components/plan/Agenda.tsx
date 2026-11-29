@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Dumbbell, Lock, Plus } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, Dumbbell, Lock, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { alpha, areaColor, clock, duration } from './colors'
 
@@ -75,7 +75,7 @@ export function Agenda({
       {foldPast && past.length > 0 && (
         <button
           onClick={() => setShowPast((v) => !v)}
-          className={`press flex w-full items-center gap-2 text-left text-subtle hover:text-muted ${lg ? 'h-12 text-[20px]' : 'h-9 pl-[52px] text-[12.5px]'}`}
+          className={`press flex w-full items-center gap-2 text-left text-subtle hover:text-muted ${lg ? 'h-12 pl-[131px] text-[20px]' : 'h-9 pl-[61px] text-[12.5px]'}`}
         >
           <Check className={lg ? 'size-5' : 'size-3.5'} strokeWidth={2.6} />
           {showPast ? 'Hide earlier' : `${done.length} done · ${past.map((b) => b.title).slice(0, 2).join(', ')}${past.length > 2 ? '…' : ''}`}
@@ -89,7 +89,7 @@ export function Agenda({
               key={`g${r.start}`}
               disabled={!onAdd}
               onClick={() => onAdd?.(Math.ceil(r.start / 5) * 5)}
-              className={`group flex w-full items-center gap-2 text-left text-subtle ${lg ? 'h-10 pl-[112px] text-[18px]' : 'h-8 pl-[52px] text-[12px]'} ${onAdd ? 'hover:text-ink' : ''}`}
+              className={`group flex w-full items-center gap-2 text-left text-subtle ${lg ? 'h-10 pl-[131px] text-[18px]' : 'h-8 pl-[61px] pr-1.5 text-[12px]'} ${onAdd ? 'hover:text-ink' : ''}`}
             >
               <span>{duration(r.end - r.start)} free</span>
               <span className="h-px flex-1 border-t border-dashed border-line-strong" />
@@ -99,11 +99,20 @@ export function Agenda({
         }
         if (r.t === 'busy') {
           return (
-            <div key={`x${r.x.start}${r.x.title}`} className={`grid items-center ${lg ? 'min-h-[64px] grid-cols-[96px_6px_1fr_auto] gap-4' : 'min-h-[40px] grid-cols-[42px_3px_1fr_auto] gap-[10px]'}`}>
-              <span className={`num text-right text-subtle ${lg ? 'text-[20px]' : 'text-[12px]'}`}>{clock(r.x.start)}</span>
-              <span className="self-stretch rounded-full border border-dashed border-edge" style={{ marginBlock: lg ? 10 : 6 }} />
-              <span className={`truncate text-muted ${lg ? 'text-[22px]' : 'text-[13.5px]'}`}>{r.x.title}</span>
-              <span className={`num text-subtle ${lg ? 'text-[18px]' : 'text-[11.5px]'}`}>{duration(r.x.end - r.x.start)}</span>
+            <div
+              key={`x${r.x.start}${r.x.title}`}
+              className={`grid w-full items-center ${
+                lg ? 'min-h-[64px] grid-cols-[96px_6px_1fr_auto] gap-4 px-3 py-2' : 'min-h-[40px] grid-cols-[42px_3px_1fr_auto] gap-[10px] px-1.5 py-1'
+              } ${nowMin !== null && r.x.end <= nowMin ? 'opacity-50' : ''}`}
+              title="From Google Calendar"
+            >
+              <span className={`num text-right text-subtle ${lg ? 'text-[22px] font-[600]' : 'text-[12.5px] font-[550]'}`}>{clock(r.x.start)}</span>
+              <span className="self-stretch rounded-full bg-[repeating-linear-gradient(180deg,var(--color-edge)_0_3px,transparent_3px_6px)]" style={{ marginBlock: lg ? 8 : 4 }} />
+              <span className={`flex min-w-0 items-center gap-1.5 text-muted ${lg ? 'text-[24px]' : 'text-[14px]'}`}>
+                <CalendarDays className={`${lg ? 'size-5' : 'size-3.5'} shrink-0 text-subtle`} />
+                <span className="truncate">{r.x.title}</span>
+              </span>
+              <span className={`num text-right text-subtle ${lg ? 'text-[18px]' : 'text-[11.5px]'}`}>{duration(r.x.end - r.x.start)}</span>
             </div>
           )
         }

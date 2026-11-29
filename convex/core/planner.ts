@@ -152,6 +152,12 @@ const DAY_SNAPSHOT = v.object({ mode: dayMode, blocks: v.array(blockValidator) }
 // ---------------------------------------------------------------------------
 // Reading
 
+type BusyView = { title: string; start: number; end: number };
+/** Other calendar events, minus exact copies of a Lift block (e.g. the routine you used to add by hand). */
+function dedupeBusy(busy: BusyView[], blocks: { start: number; end: number; status: string }[]) {
+  return busy.filter((x) => !blocks.some((b) => b.status !== 'skipped' && b.start === x.start && b.end === x.end));
+}
+
 function view(day: ResolvedDay, areas: Map<string, Doc<'areas'>>, training: Awaited<ReturnType<typeof trainingByDate>>, tz: string) {
   const blocks = day.blocks
     .map((b) => {
@@ -183,7 +189,7 @@ export const getDay = defineQuery({
     const { now, next } = nowAndNext(out.blocks as Block[], m);
     return {
       ...out,
-      busy: busy.map((b) => ({ title: b.title, start: clampMin(Math.round((b.startAt - base) / 60_000)), end: clampMin(Math.round((b.endAt - base) / 60_000)) })),
+      busy: dedupeBusy(busy.map((b) => ({ title: b.title, start: clampMin(Math.round((b.startAt - base) / 60_000)), end: clampMin(Math.round((b.endAt - base) / 60_000)) })), out.blocks),
       nowKey: now?.key ?? null,
       nextKey: next?.key ?? null,
       /** Exactly what is stored, for undo (restore_day). */
@@ -215,9 +221,9 @@ export const getWeek = defineQuery({
         const base = localToEpoch(d.date, '00:00', tz);
         return {
           ...d,
-          busy: busyRows
+          busy: dedupeBusy(busyRows
             .filter((b) => b.date === d.date)
-            .map((b) => ({ title: b.title, start: clampMin(Math.round((b.startAt - base) / 60_000)), end: clampMin(Math.round((b.endAt - base) / 60_000)) })),
+            .map((b) => ({ title: b.title, start: clampMin(Math.round((b.startAt - base) / 60_000)), end: clampMin(Math.round((b.endAt - base) / 60_000)) })), d.blocks),
         };
       }),
       scoreboard: areaList

@@ -18,6 +18,7 @@ async function ownerOf(ctx: QueryCtx, token: string) {
 }
 
 const modeV = v.union(v.literal('clock'), v.literal('day'), v.literal('week'));
+const toneV = v.union(v.literal('focus'), v.literal('call'), v.literal('gym'), v.literal('dnd'), v.literal('custom'));
 
 /** The signed-in user's current screen link and its remote-control state, if any. */
 export const myLink = query({
@@ -34,6 +35,9 @@ export const myLink = query({
       cycleSec: link.cycleSec ?? null,
       dim: link.dim ?? false,
       note: link.note ?? null,
+      noteTone: link.noteTone ?? null,
+      noteSince: link.noteSince ?? null,
+      noteUntil: link.noteUntil ?? null,
       fullscreen: link.fullscreen ?? false,
       seenAt: link.seenAt ?? null,
       seenMode: link.seenMode ?? null,
@@ -49,6 +53,9 @@ export const control = mutation({
     cycleSec: v.optional(v.union(v.number(), v.null())),
     dim: v.optional(v.boolean()),
     note: v.optional(v.union(v.string(), v.null())),
+    noteTone: v.optional(toneV),
+    /** Epoch ms the note ends; null = until cleared. */
+    noteUntil: v.optional(v.union(v.number(), v.null())),
     fullscreen: v.optional(v.boolean()),
     /** Reload every open screen now. */
     reload: v.optional(v.boolean()),
@@ -63,7 +70,15 @@ export const control = mutation({
       ...(a.mode !== undefined ? { mode: a.mode } : {}),
       ...(a.cycleSec !== undefined ? { cycleSec: a.cycleSec === null ? undefined : Math.max(10, Math.min(3600, Math.round(a.cycleSec))) } : {}),
       ...(a.dim !== undefined ? { dim: a.dim } : {}),
-      ...(a.note !== undefined ? { note: a.note?.replace(/\s+/g, ' ').trim().slice(0, 140) || undefined } : {}),
+      ...(a.note !== undefined
+        ? (() => {
+            const text = a.note?.replace(/\s+/g, ' ').trim().slice(0, 140) || undefined;
+            // Clearing the note clears its type and timing too.
+            if (!text) return { note: undefined, noteTone: undefined, noteSince: undefined, noteUntil: undefined };
+            return { note: text, noteTone: a.noteTone ?? 'custom', noteSince: link.note === text ? link.noteSince ?? Date.now() : Date.now() };
+          })()
+        : {}),
+      ...(a.noteUntil !== undefined ? { noteUntil: a.noteUntil === null ? undefined : a.noteUntil } : {}),
       ...(a.fullscreen !== undefined ? { fullscreen: a.fullscreen } : {}),
       ...(a.reload ? { reloadAt: Date.now() } : {}),
       controlAt: Date.now(),
@@ -139,6 +154,9 @@ export const meta = query({
         cycleSec: link?.cycleSec ?? null,
         dim: link?.dim ?? false,
         note: link?.note ?? null,
+        noteTone: link?.noteTone ?? null,
+        noteSince: link?.noteSince ?? null,
+        noteUntil: link?.noteUntil ?? null,
         fullscreen: link?.fullscreen ?? false,
         reloadAt: link?.reloadAt ?? 0,
         at: link?.controlAt ?? 0,

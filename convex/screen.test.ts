@@ -19,9 +19,11 @@ test('the remote drives the screen; the screen checks in; bad tokens see nothing
   await t.mutation(internal.screen.store, { userId, token });
   const user = t.withIdentity({ subject: `${userId}|session` });
 
-  await user.mutation(api.screen.control, { mode: 'week', cycleSec: 60, note: '  Deep   work ', dim: true });
+  const until = Date.now() + 3600_000;
+  await user.mutation(api.screen.control, { mode: 'week', cycleSec: 60, note: '  Deep   work ', noteTone: 'focus', noteUntil: until, dim: true });
   const meta = await t.query(api.screen.meta, { token });
-  expect(meta?.control).toMatchObject({ mode: 'week', cycleSec: 60, note: 'Deep work', dim: true });
+  expect(meta?.control).toMatchObject({ mode: 'week', cycleSec: 60, note: 'Deep work', noteTone: 'focus', noteUntil: until, dim: true });
+  expect(meta?.control.noteSince).toBeGreaterThan(0);
   expect(meta?.timezone).toBe('Asia/Kolkata');
 
   await user.mutation(api.screen.control, { fullscreen: true, reload: true });
@@ -36,7 +38,7 @@ test('the remote drives the screen; the screen checks in; bad tokens see nothing
   expect(link?.seenFullscreen).toBe(true);
 
   await user.mutation(api.screen.control, { note: null, cycleSec: null });
-  expect((await t.query(api.screen.meta, { token }))?.control).toMatchObject({ note: null, cycleSec: null });
+  expect((await t.query(api.screen.meta, { token }))?.control).toMatchObject({ note: null, noteTone: null, noteUntil: null, cycleSec: null });
 
   expect(await t.query(api.screen.meta, { token: 'wrongTokenButLongEnough_000' })).toBeNull();
   await user.mutation(api.screen.revokeLink, {});

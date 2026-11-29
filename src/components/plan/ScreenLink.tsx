@@ -1,5 +1,5 @@
 import { useAction, useMutation, useQuery } from 'convex/react'
-import { ChevronRight, Clock3, Copy, ExternalLink, LayoutList, Maximize, Minimize, MonitorSmartphone, RefreshCw, RotateCw, Rows3, Send, X } from 'lucide-react'
+import { ChevronRight, Clock3, Copy, ExternalLink, LayoutList, Maximize, Minimize, MonitorSmartphone, RefreshCw, RotateCw, Rows3 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { Sheet } from '#/components/Sheet'
@@ -7,6 +7,8 @@ import { tap } from '#/lib/haptics'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
 import { Toggle } from './fields'
+import { alpha, clock, duration } from './colors'
+import { NOTE_TONES, noteActive, type NoteTone } from './screenNotes'
 
 type Mode = 'clock' | 'day' | 'week'
 const MODES: { id: Mode; label: string; icon: typeof Clock3 }[] = [
@@ -20,7 +22,6 @@ const ROTATE: { value: number | null; label: string }[] = [
   { value: 60, label: '1 min' },
   { value: 300, label: '5 min' },
 ]
-const NOTES = ['Deep work, back at 10', 'On a call', 'Gym, back soon', 'Do not disturb']
 
 /** Settings row for the display screen. */
 export function ScreenLinkRow() {
@@ -70,12 +71,10 @@ function ScreenSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   const now = useNow(15_000)
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<null | 'new' | 'off'>(null)
-  const [note, setNote] = useState('')
   const [manage, setManage] = useState(false)
   useEffect(() => {
     if (open) {
       setConfirm(null)
-      setNote('')
     }
   }, [open])
   const url = link ? `${location.origin}/screen/${link.token}` : ''
@@ -178,35 +177,8 @@ function ScreenSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
             ))}
           </div>
 
-          <h3 className="mb-2 mt-5 text-[13px] font-[550] text-muted">Note on the screen</h3>
-          {link.note ? (
-            <div className="flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent-dim px-4 py-3">
-              <span className="min-w-0 flex-1 text-[15px] font-[580] text-accent">{link.note}</span>
-              <button className="icon-btn size-9" aria-label="Clear the note" onClick={() => void send({ note: null })}>
-                <X className="size-4" />
-              </button>
-            </div>
-          ) : (
-            <>
-              <form
-                className="flex gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  if (note.trim()) void send({ note }).then(() => setNote(''))
-                }}
-              >
-                <input id="screen-note" className="field h-11 flex-1" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Shown big across the top" maxLength={140} />
-                <button className="btn btn-primary btn-sm h-11 px-4" disabled={!note.trim()} aria-label="Show note">
-                  <Send className="size-4" />
-                </button>
-              </form>
-              <div className="no-scrollbar -mx-5 mt-2 flex gap-2 overflow-x-auto px-5">
-                {NOTES.map((n) => (
-                  <button key={n} className="chip h-9 shrink-0" onClick={() => void send({ note: n })}>{n}</button>
-                ))}
-              </div>
-            </>
-          )}
+          <h3 className="mb-2 mt-6 text-[13px] font-[550] text-muted">Status on the screen</h3>
+          <NoteComposer link={link} send={send} />
 
           <div className="mt-4 border-y border-line">
             <Toggle on={link.dim} onChange={(dim) => void send({ dim })} label="Dim the screen" hint="For the evening, or when you're not looking at it" />
@@ -254,5 +226,126 @@ function ScreenSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
         </div>
       )}
     </Sheet>
+  )
+}
+
+const LENGTHS: { min: number | null; label: string }[] = [
+  { min: null, label: 'Until I clear it' },
+  { min: 30, label: '30 min' },
+  { min: 60, label: '1 hour' },
+  { min: 120, label: '2 hours' },
+]
+
+type LinkState = NonNullable<ReturnType<typeof useQuery<typeof api.screen.myLink>>>
+
+/**
+ * Put a status on the wall screen: pick a kind (deep work, call, gym, do not
+ * disturb or your own words), how long it stays up, then send. While one is up,
+ * it shows as the screen shows it, with +30 min and Clear.
+ */
+function NoteComposer({ link, send }: { link: LinkState; send: (p: Parameters<ReturnType<typeof useMutation<typeof api.screen.control>>>[0]) => Promise<void> }) {
+  const now = useNow(15_000)
+  const [tone, setTone] = useState<NoteTone | null>(null)
+  const [text, setText] = useState('')
+  const [length, setLength] = useState<number | null>(60)
+
+  if (noteActive(link, now)) {
+    const t = NOTE_TONES[link.noteTone ?? 'custom']
+    const Icon = t.icon
+    const left = link.noteUntil ? link.noteUntil - now : null
+    return (
+      <div className="overflow-hidden rounded-2xl" style={{ background: `linear-gradient(110deg, ${alpha(t.color, 0.22)}, ${alpha(t.color, 0.06)})`, boxShadow: `inset 0 0 0 1px ${alpha(t.color, 0.35)}` }}>
+        <div className="flex items-center gap-3 p-4">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full" style={{ background: alpha(t.color, 0.2), color: t.color }}>
+            <Icon className="size-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[11px] font-[700] uppercase tracking-[0.12em]" style={{ color: t.color }}>{t.label} · on the screen</span>
+            <span className="block truncate text-[16px] font-[620]">{link.note}</span>
+            <span className="num block text-[12.5px] text-muted">
+              {left !== null ? `Until ${new Date(link.noteUntil!).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · ${duration(Math.max(1, Math.ceil(left / 60_000)))} left` : 'Until you clear it'}
+            </span>
+          </span>
+        </div>
+        <div className="grid grid-cols-2 border-t" style={{ borderColor: alpha(t.color, 0.25) }}>
+          <button
+            className="press h-11 text-[14px] font-[600]"
+            onClick={() => void send({ note: link.note, noteTone: link.noteTone ?? 'custom', noteUntil: Math.max(now, link.noteUntil ?? now) + 30 * 60_000 })}
+          >
+            +30 min
+          </button>
+          <button className="press h-11 border-l text-[14px] font-[600] text-danger" style={{ borderColor: alpha(t.color, 0.25) }} onClick={() => void send({ note: null })}>
+            Clear
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  if (!tone) {
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        {(['focus', 'call', 'gym', 'dnd'] as const).map((id) => {
+          const t = NOTE_TONES[id]
+          const Icon = t.icon
+          return (
+            <button
+              key={id}
+              onClick={() => { setTone(id); setText(t.text); setLength(id === 'call' ? 30 : id === 'focus' ? 120 : 60) }}
+              className="press flex h-[58px] items-center gap-3 rounded-2xl px-3.5 text-left text-[14px] font-[600]"
+              style={{ background: alpha(t.color, 0.1), boxShadow: `inset 0 0 0 1px ${alpha(t.color, 0.22)}` }}
+            >
+              <Icon className="size-[18px] shrink-0" style={{ color: t.color }} />
+              {t.label}
+            </button>
+          )
+        })}
+        <button
+          onClick={() => { setTone('custom'); setText(''); setLength(null) }}
+          className="press col-span-2 flex h-12 items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong text-[14px] text-muted hover:text-ink"
+        >
+          <NOTE_TONES.custom.icon className="size-4" /> Write your own
+        </button>
+      </div>
+    )
+  }
+
+  const t = NOTE_TONES[tone]
+  const Icon = t.icon
+  const ends = length ? now + length * 60_000 : null
+  return (
+    <form
+      className="rounded-2xl p-3"
+      style={{ background: alpha(t.color, 0.08), boxShadow: `inset 0 0 0 1px ${alpha(t.color, 0.3)}` }}
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!text.trim()) return
+        void send({ note: text, noteTone: tone, noteUntil: ends }).then(() => setTone(null))
+      }}
+    >
+      <div className="flex items-center gap-2 text-[12px] font-[700] uppercase tracking-[0.12em]" style={{ color: t.color }}>
+        <Icon className="size-4" /> {t.label}
+        <button type="button" className="ml-auto text-[12px] font-[500] normal-case tracking-normal text-muted" onClick={() => setTone(null)}>Cancel</button>
+      </div>
+      <input
+        id="screen-note"
+        autoFocus
+        className="field mt-2 h-12 text-[16px] font-[560]"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="What should the screen say?"
+        maxLength={140}
+      />
+      <div className="no-scrollbar -mx-3 mt-2 flex gap-2 overflow-x-auto px-3">
+        {LENGTHS.map((l) => (
+          <button key={String(l.min)} type="button" className="chip h-9 shrink-0" data-on={length === l.min} onClick={() => setLength(l.min)}>
+            {l.label}
+          </button>
+        ))}
+      </div>
+      <button className="btn mt-3 h-11 w-full text-[15px]" style={{ background: t.color, color: '#000' }} disabled={!text.trim()}>
+        Show on screen{ends ? ` until ${clock(new Date(ends).getHours() * 60 + new Date(ends).getMinutes())}` : ''}
+      </button>
+    </form>
   )
 }

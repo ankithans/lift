@@ -244,6 +244,22 @@ export default defineSchema({
     .index("by_tokenHash", ["tokenHash"])
     .index("by_userId", ["userId"]),
 
+  // A phone or tablet asking to sign in (the native app): it shows `code`, the person approves it on the web
+  // while signed in, and the device collects a fresh API token with `secretHash`'s secret. Short-lived:
+  // each row is deleted when claimed or ten minutes after it was made.
+  devicePairings: defineTable({
+    code: v.string(),
+    secretHash: v.string(),
+    deviceName: v.string(),
+    createdAt: v.number(),
+    approvedBy: v.optional(v.id("users")),
+    approvedAt: v.optional(v.number()),
+    /** The new token's plaintext, held only until the device claims it. */
+    token: v.optional(v.string()),
+  })
+    .index("by_code", ["code"])
+    .index("by_secretHash", ["secretHash"]),
+
   // Audit trail of every command, by whom. Lets agents explain and undo.
   activity: defineTable({
     userId: v.id("users"),

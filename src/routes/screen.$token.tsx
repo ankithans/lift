@@ -6,6 +6,7 @@ import { api } from '../../convex/_generated/api'
 import { Agenda, type AgendaBlock } from '#/components/plan/Agenda'
 import { DayDial } from '#/components/plan/DayDial'
 import { alpha, areaColor, clock, duration } from '#/components/plan/colors'
+import { NoteBand, noteActive } from '#/components/plan/screenNotes'
 import { useNow } from '#/lib/useNow'
 
 declare const __BUILD_ID__: string
@@ -213,6 +214,11 @@ function Screen() {
     meta ? { token, date: t.date, weekStart, nowMin: Math.floor(t.minutes / 15) * 15, at: Math.floor(now / 900_000) * 900_000 } : 'skip',
   )
 
+  // A note from the remote sits in a band across the top; the views get the rest of the height.
+  const noteOn = noteActive(control, now)
+  const bandH = Math.round(Math.max(84, Math.min(150, vp.h * 0.12)))
+  const area = { w: vp.w, h: vp.h - (noteOn ? bandH : 0) }
+
   // A slow few-pixel drift so a static layout doesn't burn into an OLED or plasma panel.
   const minute = Math.floor(now / 60_000)
   const drift = { x: ((minute * 7) % 9) - 4, y: ((minute * 5) % 7) - 3 }
@@ -237,28 +243,21 @@ function Screen() {
           </div>
         </div>
       )}
-      {control?.note && (
-        <div className="pointer-events-none absolute inset-x-0 top-[3vh] z-20 flex justify-center px-[4vw]">
-          <div className="max-w-[80vw] rounded-full border border-accent/40 bg-accent-dim px-[2.2vw] py-[1.2vh] text-center font-[640] leading-tight tracking-[-0.02em] text-accent" style={{ fontSize: 'max(18px, 3.2vh)' }}>
-            {control.note}
-          </div>
+      <div className="flex h-full flex-col transition-opacity duration-[2000ms]" style={{ opacity: control?.dim ? 0.32 : 1 }}>
+        {noteOn && <NoteBand note={control!} now={now} timeZone={tz} height={bandH} />}
+        <div className="min-h-0 w-full flex-1 transition-transform duration-[2000ms]" style={{ transform: `translate(${drift.x}px, ${drift.y}px)` }}>
+          {!data ? (
+            <div className="grid h-full place-items-center">
+              <div className="num text-[12vh] font-[640] tracking-[-0.04em]">{t.h}:{String(t.m).padStart(2, '0')}</div>
+            </div>
+          ) : mode === 'clock' ? (
+            <ClockView data={data} t={t} vp={area} name={meta?.name ?? null} />
+          ) : mode === 'day' ? (
+            <DayView data={data} t={t} vp={area} />
+          ) : (
+            <WeekView data={data} t={t} vp={area} />
+          )}
         </div>
-      )}
-      <div
-        className="h-full w-full transition-[transform,opacity] duration-[2000ms]"
-        style={{ transform: `translate(${drift.x}px, ${drift.y}px)`, opacity: control?.dim ? 0.32 : 1 }}
-      >
-        {!data ? (
-          <div className="grid h-full place-items-center">
-            <div className="num text-[12vh] font-[640] tracking-[-0.04em]">{t.h}:{String(t.m).padStart(2, '0')}</div>
-          </div>
-        ) : mode === 'clock' ? (
-          <ClockView data={data} t={t} vp={vp} name={meta?.name ?? null} />
-        ) : mode === 'day' ? (
-          <DayView data={data} t={t} vp={vp} />
-        ) : (
-          <WeekView data={data} t={t} vp={vp} />
-        )}
       </div>
 
       <nav

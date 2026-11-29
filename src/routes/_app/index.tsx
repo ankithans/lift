@@ -99,7 +99,7 @@ function Today() {
   const tomorrowFirst = tomorrow?.blocks.filter((b) => b.status !== 'skipped').sort((a, b) => a.start - b.start)[0]
   const after = tomorrowFirst ? `Tomorrow ${fmtClock(tomorrowFirst.start)} · ${tomorrowFirst.title}` : null
   const sectionHead = (title: string, meta: string, to?: () => void) => (
-    <div className="mb-2 flex items-baseline justify-between pl-[52px] pr-1.5">
+    <div className="mb-1 flex items-baseline justify-between pl-[61px] pr-1.5">
       <h2 className="text-[12px] font-[650] uppercase tracking-[0.08em] text-subtle">{title}</h2>
       {to ? (
         <button onClick={to} className="flex items-center gap-1 text-[12px] text-subtle hover:text-ink">{meta} <ChevronRight className="size-3.5" /></button>
@@ -150,7 +150,7 @@ function Today() {
       )}
       {sectionHead('Today', dayOver ? `${duration(doneMin)} done` : `${left.length} to go · ${duration(doneMin)} done`)}
       <Agenda blocks={day.blocks} busy={day.busy} nowMin={nowMin} onOpen={open} onAdd={add} />
-      <button onClick={() => add(Math.ceil(nowMin / 15) * 15)} className="press mt-2 flex h-11 w-full items-center gap-2 rounded-[14px] pl-[52px] text-[13.5px] text-muted hover:text-ink">
+      <button onClick={() => add(Math.ceil(nowMin / 15) * 15)} className="press mt-1 flex h-10 w-full items-center gap-2 rounded-[14px] pl-[61px] text-[13.5px] text-subtle hover:text-ink">
         <Plus className="size-4" /> Add a block
       </button>
       {skipped.length > 0 && (
