@@ -22,6 +22,10 @@ routes nav
   tab today "/"
     settings "/settings"
     settingsTokens "/settings/ai"
+    todayBlock "/today/block/:key"
+    todayAdd "/today/add/:id"
+    todayAdjust "/today/adjust"
+    todayClose "/today/close"
   tab plan "/plan"
     planDay "/plan/:date"
     planBlock "/plan/:date/:key"
@@ -166,32 +170,34 @@ component Mobile
       column flex=1 min-height=0 position="relative" display=(ready and me.onboarded ? "flex" : "none")
         for t in nav.tabs key=t.name
           column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
-            for e in (ready ? t.stack : []) key=e.id
-              column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 display="flex" flex-direction="column"
-                background-color="canvas" padding-top="var(--exact-safe-area-inset-top)" box-sizing="border-box"
-                padding-bottom=(isRoot(e.name) ? (active.has and e.name != "train" ? "calc(136px + var(--exact-safe-area-inset-bottom))" : "calc(64px + var(--exact-safe-area-inset-bottom))") : "var(--exact-safe-area-inset-bottom)")
-                if t.name == "today" and not e.name.startsWith("settings")
-                  TodayScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
-                    me=me, now=now, today=today, rev=rev, active=active, shown=(nav.tab == "today"), changed=changed, open=open, back=back)
-                if e.name.startsWith("settings")
-                  SettingsScreens(route=e.name, entry=e.id, me=me, now=now, rev=rev, appearance=appearance,
-                    changed=changed, open=open, back=back, setAppearance=setAppearance, signOut=signOut)
-                if t.name == "plan"
-                  PlanScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
-                    me=me, now=now, today=today, rev=rev, active=active, shown=(nav.tab == "plan"), changed=changed, open=open, back=back)
-                if t.name == "train" and e.name != "workout" and e.name != "library" and not e.name.startsWith("exercise")
-                  TrainScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
-                    me=me, now=now, today=today, rev=rev, active=active, shown=(nav.tab == "train"), changed=changed, open=open, back=back)
-                if e.name == "workout"
-                  WorkoutScreen(entry=e.id, me=me, now=now, today=today, rev=rev, changed=changed, open=open, back=back)
-                if e.name == "library" or e.name.startsWith("exercise")
-                  LibraryScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, rev=rev, changed=changed, open=open, back=back)
-                if t.name == "progress"
-                  ProgressScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, today=today, rev=rev,
-                    shown=(nav.tab == "progress"), changed=changed, open=open, back=back)
-                if t.name == "history"
-                  HistoryScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=rev,
-                    shown=(nav.tab == "history"), changed=changed, open=open, back=back)
+            // Gated by `if`, not by an empty list, so the screens below may own their requests (type-child-resource).
+            if ready
+              for e in t.stack key=e.id
+                column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 display="flex" flex-direction="column"
+                  background-color="canvas" padding-top="var(--exact-safe-area-inset-top)" box-sizing="border-box"
+                  padding-bottom=(isRoot(e.name) ? (active.has and e.name != "train" ? "calc(136px + var(--exact-safe-area-inset-bottom))" : "calc(64px + var(--exact-safe-area-inset-bottom))") : "var(--exact-safe-area-inset-bottom)")
+                  if t.name == "today" and not e.name.startsWith("settings")
+                    TodayScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
+                      me=me, now=now, today=today, rev=rev, active=active, shown=(nav.tab == "today"), changed=changed, open=open, back=back)
+                  if e.name.startsWith("settings")
+                    SettingsScreens(route=e.name, entry=e.id, me=me, now=now, rev=rev, appearance=appearance,
+                      changed=changed, open=open, back=back, setAppearance=setAppearance, signOut=signOut)
+                  if t.name == "plan"
+                    PlanScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
+                      me=me, now=now, today=today, rev=rev, active=active, shown=(nav.tab == "plan"), changed=changed, open=open, back=back)
+                  if t.name == "train" and e.name != "workout" and e.name != "library" and not e.name.startsWith("exercise")
+                    TrainScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
+                      me=me, now=now, today=today, rev=rev, active=active, shown=(nav.tab == "train"), changed=changed, open=open, back=back)
+                  if e.name == "workout"
+                    WorkoutScreen(entry=e.id, me=me, now=now, today=today, rev=rev, changed=changed, open=open, back=back)
+                  if e.name == "library" or e.name.startsWith("exercise")
+                    LibraryScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, rev=rev, changed=changed, open=open, back=back)
+                  if t.name == "progress"
+                    ProgressScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, today=today, rev=rev,
+                      shown=(nav.tab == "progress"), changed=changed, open=open, back=back)
+                  if t.name == "history"
+                    HistoryScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=rev,
+                      shown=(nav.tab == "history"), changed=changed, open=open, back=back)
         // The dock: a workout in progress, over every tab root but Train (which shows its own hero).
         if ready and active.has and isRoot(shownRoute) and shownRoute != "train"
           button appearance="none" press=openWorkout testId="dock" position="absolute" left=16 right=16
