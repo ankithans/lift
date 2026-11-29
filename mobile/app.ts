@@ -15,7 +15,16 @@ import { sources as library } from './data/library.ts';
 import { sources as settings } from './data/settings.ts';
 import { sources as music } from './data/music.ts';
 
-export const grants = [`net.fetch ${SITE}`, `secret.keep ${TOKEN}`, `secret.keep ${PAIR}`].join('\n');
+export const grants = [
+  `net.fetch ${SITE}`,
+  `secret.keep ${TOKEN}`,
+  `secret.keep ${PAIR}`,
+  // The workout's set outbox (data/workout.ts), so sets logged offline survive a relaunch.
+  'fs.read app:/data/workout-outbox.json',
+  'fs.write app:/data/workout-outbox.json',
+  // "Rest over" alerts (screens/workout.contract).
+  'device.notifications notificationsPurpose',
+].join('\n');
 
 const sources: Sources = { ...account, ...today, ...plan, ...train, ...workout, ...progress, ...history, ...library, ...settings, ...music };
 

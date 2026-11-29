@@ -109,8 +109,11 @@ component Mobile
   // Navigation, for every screen: a link's href arrives at `follow`; `open` pushes a location.
   action follow(url: string)
     nav = go(nav, url)
+  // A location opens in its own tab (a finished workout's /history/<id> in History); leaving the
+  // workout screen this way pops it, so no stale "no workout" page stays behind.
   action open(url: string)
-    nav = go(nav, url)
+    let from = top(nav).name.startsWith("workout") ? back(nav) : nav
+    nav = open(from, url)
   action back
     nav = back(nav)
   action pick(name: string)
