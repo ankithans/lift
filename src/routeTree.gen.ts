@@ -27,6 +27,8 @@ import { Route as AppHistoryIndexRouteImport } from './routes/_app/history/index
 import { Route as AppHistoryWorkoutIdRouteImport } from './routes/_app/history/$workoutId'
 import { Route as AppLibraryIndexRouteImport } from './routes/_app/library/index'
 import { Route as AppLibrarySlugRouteImport } from './routes/_app/library/$slug'
+import { Route as AppPairIndexRouteImport } from './routes/_app/pair.index'
+import { Route as AppPairCodeRouteImport } from './routes/_app/pair.$code'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const AppRoute = AppRouteImport.update({
@@ -118,6 +120,16 @@ const AppLibrarySlugRoute = AppLibrarySlugRouteImport.update({
   path: '/library/$slug',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPairIndexRoute = AppPairIndexRouteImport.update({
+  id: '/pair/',
+  path: '/pair/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPairCodeRoute = AppPairCodeRouteImport.update({
+  id: '/pair/$code',
+  path: '/pair/$code',
+  getParentRoute: () => AppRoute,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -140,9 +152,11 @@ export interface FileRoutesByFullPath {
   '/day/$dayId': typeof AppDayDayIdRoute
   '/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/library/$slug': typeof AppLibrarySlugRoute
+  '/pair/$code': typeof AppPairCodeRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/history/': typeof AppHistoryIndexRoute
   '/library/': typeof AppLibraryIndexRoute
+  '/pair/': typeof AppPairIndexRoute
 }
 export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
@@ -160,9 +174,11 @@ export interface FileRoutesByTo {
   '/day/$dayId': typeof AppDayDayIdRoute
   '/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/library/$slug': typeof AppLibrarySlugRoute
+  '/pair/$code': typeof AppPairCodeRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/history': typeof AppHistoryIndexRoute
   '/library': typeof AppLibraryIndexRoute
+  '/pair': typeof AppPairIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -182,9 +198,11 @@ export interface FileRoutesById {
   '/_app/day/$dayId': typeof AppDayDayIdRoute
   '/_app/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/_app/library/$slug': typeof AppLibrarySlugRoute
+  '/_app/pair/$code': typeof AppPairCodeRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/_app/history/': typeof AppHistoryIndexRoute
   '/_app/library/': typeof AppLibraryIndexRoute
+  '/_app/pair/': typeof AppPairIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -204,9 +222,11 @@ export interface FileRouteTypes {
     | '/day/$dayId'
     | '/history/$workoutId'
     | '/library/$slug'
+    | '/pair/$code'
     | '/api/auth/$'
     | '/history/'
     | '/library/'
+    | '/pair/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/mcp'
@@ -224,9 +244,11 @@ export interface FileRouteTypes {
     | '/day/$dayId'
     | '/history/$workoutId'
     | '/library/$slug'
+    | '/pair/$code'
     | '/api/auth/$'
     | '/history'
     | '/library'
+    | '/pair'
   id:
     | '__root__'
     | '/_app'
@@ -245,9 +267,11 @@ export interface FileRouteTypes {
     | '/_app/day/$dayId'
     | '/_app/history/$workoutId'
     | '/_app/library/$slug'
+    | '/_app/pair/$code'
     | '/api/auth/$'
     | '/_app/history/'
     | '/_app/library/'
+    | '/_app/pair/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -387,6 +411,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLibrarySlugRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/pair/': {
+      id: '/_app/pair/'
+      path: '/pair'
+      fullPath: '/pair/'
+      preLoaderRoute: typeof AppPairIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/pair/$code': {
+      id: '/_app/pair/$code'
+      path: '/pair/$code'
+      fullPath: '/pair/$code'
+      preLoaderRoute: typeof AppPairCodeRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -409,8 +447,10 @@ interface AppRouteChildren {
   AppDayDayIdRoute: typeof AppDayDayIdRoute
   AppHistoryWorkoutIdRoute: typeof AppHistoryWorkoutIdRoute
   AppLibrarySlugRoute: typeof AppLibrarySlugRoute
+  AppPairCodeRoute: typeof AppPairCodeRoute
   AppHistoryIndexRoute: typeof AppHistoryIndexRoute
   AppLibraryIndexRoute: typeof AppLibraryIndexRoute
+  AppPairIndexRoute: typeof AppPairIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -425,8 +465,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppDayDayIdRoute: AppDayDayIdRoute,
   AppHistoryWorkoutIdRoute: AppHistoryWorkoutIdRoute,
   AppLibrarySlugRoute: AppLibrarySlugRoute,
+  AppPairCodeRoute: AppPairCodeRoute,
   AppHistoryIndexRoute: AppHistoryIndexRoute,
   AppLibraryIndexRoute: AppLibraryIndexRoute,
+  AppPairIndexRoute: AppPairIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
@@ -442,12 +484,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

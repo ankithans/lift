@@ -9,6 +9,7 @@ import { sha256Hex } from "./tokens";
 
 import { callback as whoopCallback, webhook as whoopWebhook } from "./whoopHttp";
 import { gcalCallback, spotifyCallback, youtubeCallback } from './musicHttp';
+import { pollHttp as pairPoll, startHttp as pairStart } from './pairing';
 
 const http = httpRouter();
 http.route({ path: '/spotify/callback', method: 'GET', handler: spotifyCallback });
@@ -17,6 +18,11 @@ http.route({ path: '/gcal/callback', method: 'GET', handler: gcalCallback });
 http.route({ path: "/whoop/callback", method: "GET", handler: whoopCallback });
 http.route({ path: "/whoop/webhook", method: "POST", handler: whoopWebhook });
 auth.addHttpRoutes(http);
+// Device pairing for the native app (convex/pairing.ts).
+for (const method of ['POST', 'OPTIONS'] as const) {
+  http.route({ path: '/app/pair/start', method, handler: pairStart });
+  http.route({ path: '/app/pair/poll', method, handler: pairPoll });
+}
 
 // ---------------------------------------------------------------------------
 // MCP (Model Context Protocol) over Streamable HTTP, JSON responses.

@@ -1,0 +1,10 @@
+// No test reaches Lift: signed out needs no network, and the signed-in screens run on
+// typed answers (`answer source`), so nothing is written to a real account.
+
+test "signed out, the app asks to sign in and checks a pasted token"
+  clock data
+  expect tree has "sign-in"
+  type "token" "not-a-token"
+  tap "token-go"
+  clock data
+  expect text "signin-error" == "That isn’t a Lift access token. They start with lift_."

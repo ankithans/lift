@@ -40,6 +40,7 @@ import type * as music_api from "../music/api.js";
 import type * as music_model from "../music/model.js";
 import type * as musicHttp from "../musicHttp.js";
 import type * as musicStore from "../musicStore.js";
+import type * as pairing from "../pairing.js";
 import type * as planner from "../planner.js";
 import type * as planner_colors from "../planner/colors.js";
 import type * as planner_engine from "../planner/engine.js";
@@ -102,6 +103,7 @@ declare const fullApi: ApiFromModules<{
   "music/model": typeof music_model;
   musicHttp: typeof musicHttp;
   musicStore: typeof musicStore;
+  pairing: typeof pairing;
   planner: typeof planner;
   "planner/colors": typeof planner_colors;
   "planner/engine": typeof planner_engine;

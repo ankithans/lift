@@ -1,0 +1,45 @@
+{
+  "host": {
+    "web": {},
+    "ios": {
+      "minimumOS": "17.0",
+      "deviceFamily": [
+        "iphone",
+        "ipad"
+      ]
+    },
+    "android": {
+      "permissions": [
+        "android.permission.ACCESS_NETWORK_STATE"
+      ]
+    }
+  },
+  "deploy": {
+    "store": {
+      "web": "0",
+      "ios": "0"
+    }
+  },
+  "$schema": ".exact/checkout/scripts/app.schema.json",
+  "name": "Lift",
+  "short_name": "Lift",
+  "id": "com.ankithans.lift",
+  "start_url": "/",
+  "display": "standalone",
+  "app": {
+    "id": "com.ankithans.lift",
+    "name": "Lift"
+  },
+  "env": [
+    "LIFT_SITE"
+  ],
+  "icons": [
+    {
+      "src": "assets/icon-1024.png",
+      "purpose": "any maskable"
+    }
+  ],
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "description": "Your training and your day: the Lift app, on every platform."
+}
