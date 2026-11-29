@@ -109,3 +109,8 @@ icons
   icon.undo-2 = icon(svg "icons/undo-2.svg")
   icon.x = icon(svg "icons/x.svg")
   icon.zap = icon(svg "icons/zap.svg")
+  icon.chevron-up = icon(svg "icons/chevron-up.svg")
+  icon.delete = icon(svg "icons/delete.svg")
+  icon.link-2-off = icon(svg "icons/link-2-off.svg")
+  icon.notebook-pen = icon(svg "icons/notebook-pen.svg")
+  icon.trending-down = icon(svg "icons/trending-down.svg")
