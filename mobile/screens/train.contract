@@ -176,7 +176,7 @@ fn trainSwapText(there: TrainDay): string = there.rest ? "Move here (rest day)" 
 fn trainClock(sec: number): string = `${floor(sec / 60)}:${sec % 60 < 10 ? "0" : ""}${sec % 60}`
 fn trainReps(lo: number, hi: number): string = lo == hi ? `${hi}` : `${lo}–${hi}`
 fn trainGreeting(h: number): string = h < 5 ? "Late night" : (h < 12 ? "Morning" : (h < 17 ? "Afternoon" : "Evening"))
-fn trainShade(i: number): string = i == 0 ? "accent" : (i == 1 ? "success" : (i == 2 ? "edge" : "faint"))
+fn trainShade(i: number): string = i == 0 ? "accent" : (i == 1 ? "area.c7" : (i == 2 ? "pr" : (i == 3 ? "edge" : "faint")))
 
 // ---------------------------------------------------------------------------------------------
 // The router: the root hands every Train route (but the workout and the library) to this.
@@ -691,10 +691,10 @@ component TrainWeekRow
           text item.planTitle font-size=16 font-weight=550 color="faint"
       row flex=1 min-width=0 margin="5px 0" border-radius=16 align-items="center" testId=`day-${i}`
         translate=`0px ${dragDy}px` scale=(dragging ? 1.025 : 1) transition=(dragging ? "none" : "translate 220ms ease-out, scale 220ms ease-out, background-color 300ms")
-        background-color=(dragging ? "raised" : (target ? "accent.dim" : (flash ? "accent.dim" : (slot.isToday and not editing ? "surface" : "canvas"))))
+        background-color=(dragging ? "raised" : (target ? "accent.dim" : (flash ? "accent.dim" : ((slot.isToday and not editing) or (editing and slot.movable) ? "surface" : "canvas"))))
         border-width=1 border-style="solid" border-color=(target ? "accent" : (dragging ? "line.strong" : (slot.isToday and not editing ? "line" : "canvas")))
         box-shadow=(dragging ? "0 10px 28px rgba(0, 0, 0, 0.35)" : "none") opacity=(locked ? 0.45 : 1)
-        button appearance="none" press=press contextmenu=hold testId=`day-open-${i}` flex=1 min-width=0 height="100%" padding="0 4px 0 14px"
+        button appearance="none" press=press contextmenu=hold testId=`day-open-${i}` flex=1 min-width=0 height="100%" padding="0 4px 0 14px" border-radius=16
           display="flex" flex-direction="row" align-items="center" gap=10 text-align="left"
           aria-label=`${slot.long}${slot.isToday ? ", today" : ""}: ${title}${status == "done" ? ", done" : ""}`
           column flex=1 min-width=0 gap=2
@@ -1001,6 +1001,8 @@ component TrainProgram
     showModal(`dayed-${entry}`)
   action setKind(k: string)
     kind = k
+    if k == "workout" and titleDraft == "Rest"
+      titleDraft = "Workout"
     haptic("selection")
     send daySaved = trainDayKind(dayId, k, editDay.name)
   action editTitle(v: string)
@@ -1143,7 +1145,7 @@ component TrainProgram
           button appearance="none" press=saveName disabled=(nameDraft.trim() == "") testId="program-name-save" height=52 padding="0 22px" border-radius=26
             background-color="accent.fill" opacity=(nameDraft.trim() == "" ? 0.5 : 1)
             text "Save" font-size=16 font-weight=650 color="accent.ink"
-      dialog id=`picker-${entry}` close=pickClosed background-color="canvas" width="100%" height="100%" max-width="100%" max-height="100%" margin=0 padding=0
+      dialog id=`picker-${entry}` close=pickClosed background-color="canvas" width="100%" height="100%" max-width="100%" max-height="100%" margin=0 padding=0 border-radius=0
         border="none" box-sizing="border-box" color="ink" font-family="Inter"
         column height="100%" padding-top="var(--exact-safe-area-inset-top)" padding-bottom="var(--exact-safe-area-inset-bottom)" box-sizing="border-box"
           if pickMode != ""

@@ -96,7 +96,7 @@ export const sources: Pick<Sources,
       const stats = d.workout?.stats;
       const detail = d.workout && stats
         ? `${durationText(stats.durationSec)} · ${plural(stats.sets, 'set', 'sets')} · ${thousands(stats.volumeKg)} kg`
-        : rest || !d.planned ? '' : `${plural(d.planned.exerciseCount, 'exercise', 'exercises')} · ~${d.planned.estimatedMinutes} min`;
+        : rest || !d.planned ? '' : d.planned.exerciseCount ? `${plural(d.planned.exerciseCount, 'exercise', 'exercises')} · ~${d.planned.estimatedMinutes} min` : 'No exercises yet';
       const { d: dn, weekday } = ymd(d.date);
       return {
         index,
@@ -284,7 +284,7 @@ export const sources: Pick<Sources,
           rest: d.kind === 'rest',
           oneOff: !!d.date,
           weekday: wd,
-          detail: d.kind === 'rest' ? '' : `${plural(d.exercises.length, 'exercise', 'exercises')} · ~${d.estimatedMinutes} min`,
+          detail: d.kind === 'rest' ? '' : d.exercises.length ? `${plural(d.exercises.length, 'exercise', 'exercises')} · ~${d.estimatedMinutes} min` : 'No exercises yet',
           exercises: d.exercises.map((s, i) => {
             const prev = d.exercises[i - 1], next = d.exercises[i + 1];
             const grouped = !!(s.group && d.exercises.filter((x) => x.group === s.group).length > 1);
