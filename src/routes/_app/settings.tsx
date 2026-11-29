@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useAuthActions } from '@convex-dev/auth/react'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { Check, ChevronRight, Copy, KeyRound, Plus } from 'lucide-react'
@@ -14,6 +14,7 @@ import { toast } from '#/lib/toast'
 import { WhoopSettings } from '#/components/whoop/WhoopConnection'
 import { MusicConnections } from '#/components/music/MusicConnections'
 import { CalendarSettingsRow } from '#/components/calendar/CalendarConnection'
+import { ScreenLinkRow } from '#/components/plan/ScreenLink'
 import { clearWhoopCache } from '#/components/whoop/useWhoop'
 
 
@@ -90,6 +91,7 @@ function Settings() {
   const update = useMutation(api.profile.update)
   const { signOut } = useAuthActions()
   const program = useQuery(api.programs.active)
+  const navigate = useNavigate()
   const [sheet, setSheet] = useState<null | 'unit' | 'week' | 'rest' | 'ai'>(null)
 
   return (
@@ -106,6 +108,10 @@ function Settings() {
       <Row label="Weight unit" value={p.unit} onClick={() => setSheet('unit')} />
       <Row label="Week starts" value={WEEKDAYS_LONG[p.weekStartsOn]} onClick={() => setSheet('week')} />
       <Row label="Default rest" value={fmtClock(p.defaultRestSec)} onClick={() => setSheet('rest')} />
+
+      <h2 className="mb-1 mt-7 text-[13px] font-[500] text-muted">Plan</h2>
+      <Row label="Usual week" onClick={() => void navigate({ to: '/plan', search: { view: 'rhythm' } })} />
+      <ScreenLinkRow />
 
       <h2 className="mb-1 mt-7 text-[13px] font-[500] text-muted">Connections</h2>
       <CalendarSettingsRow />

@@ -221,6 +221,7 @@ export const deleteUserData = internalMutation({
     for (const r of await ctx.db.query("activity").withIndex("by_userId_and_at", (q) => q.eq("userId", userId)).take(5000)) await ctx.db.delete(r._id);
     for (const r of await ctx.db.query("areas").withIndex("by_userId", (q) => q.eq("userId", userId)).take(100)) await ctx.db.delete(r._id);
     for (const r of await ctx.db.query("rhythmBlocks").withIndex("by_userId", (q) => q.eq("userId", userId)).take(1000)) await ctx.db.delete(r._id);
+    for (const r of await ctx.db.query("screenLinks").withIndex("by_userId", (q) => q.eq("userId", userId)).take(10)) await ctx.db.delete(r._id);
     for (const r of await ctx.db.query("planDays").withIndex("by_userId_and_date", (q) => q.eq("userId", userId)).take(2000)) await ctx.db.delete(r._id);
     for (const r of await ctx.db.query("profiles").withIndex("by_userId", (q) => q.eq("userId", userId)).take(5)) await ctx.db.delete(r._id);
     for (const r of await ctx.db.query("exercises").withIndex("by_userId_and_name", (q) => q.eq("userId", userId)).take(500)) await ctx.db.delete(r._id);

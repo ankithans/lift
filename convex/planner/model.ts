@@ -70,6 +70,15 @@ export const plannerTables = {
     endAt: v.number(),
   }).index('by_userId_and_date', ['userId', 'date']),
 
+  /** Read-only display link (/screen/<token>) for a monitor or TV. One per user; regenerating replaces it. */
+  screenLinks: defineTable({
+    userId: v.id('users'),
+    token: v.string(),
+    createdAt: v.number(),
+  })
+    .index('by_token', ['token'])
+    .index('by_userId', ['userId']),
+
   planDays: defineTable({
     userId: v.id('users'),
     date: v.string(),

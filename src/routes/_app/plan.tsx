@@ -1,23 +1,22 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
-import { CalendarCheck2, CalendarDays, Check, ChevronLeft, ChevronRight, Moon, Pencil, Play, Plus, RotateCcw, Sparkles, Zap } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, RotateCcw, Sparkles, Zap } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { PageHeader } from '#/components/PageHeader'
 import { BlockSkeleton } from '#/components/Skeletons'
-import { ConnectCalendarButton, useCalendarReturnNotice, useCalendarStatus } from '#/components/calendar/CalendarConnection'
-import { alpha, areaColor, clock, duration, span } from '#/components/plan/colors'
+import { useCalendarReturnNotice } from '#/components/calendar/CalendarConnection'
+import { alpha, areaColor, span } from '#/components/plan/colors'
 import { WEEKDAY_SHORT, type Area } from '#/components/plan/fields'
 import {
   AdjustSheet, AreaSheet, BlockSheet, CloseoutSheet, RhythmBlockSheet, useUndoable, type DayBlock, type DayData, type RhythmBlock,
 } from '#/components/plan/sheets'
 import { Timeline, type TLBlock, type TLColumn } from '#/components/plan/Timeline'
-import { tap } from '#/lib/haptics'
 import { useMe } from '#/lib/me'
 import { dateKey, fromDateKey } from '#/lib/time'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
-import { useWhoop } from '#/components/whoop/useWhoop'
+import { shiftDate, weekdayOf, weekStart, minutesNow, useIsDesktop, dayTitle, findInWeek, weekLabel, SyncPill, WeekStrip, toTL, Scoreboard, type Week } from '#/components/plan/parts'
 
 type View = 'day' | 'week' | 'rhythm'
 
@@ -29,36 +28,6 @@ export const Route = createFileRoute('/_app/plan')({
   }),
   component: Plan,
 })
-
-const shiftDate = (date: string, n: number) => {
-  const d = new Date(`${date}T12:00:00`)
-  d.setDate(d.getDate() + n)
-  return dateKey(d.getTime())
-}
-const weekdayOf = (date: string) => new Date(`${date}T12:00:00`).getDay()
-const weekStart = (date: string, startsOn: number) => shiftDate(date, -((weekdayOf(date) - startsOn + 7) % 7))
-const minutesNow = (at: number) => {
-  const d = new Date(at)
-  return d.getHours() * 60 + d.getMinutes()
-}
-
-function useIsDesktop() {
-  const [desktop, setDesktop] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches)
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1024px)')
-    const on = () => setDesktop(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  return desktop
-}
-
-function dayTitle(date: string, today: string) {
-  if (date === today) return 'Today'
-  if (date === shiftDate(today, 1)) return 'Tomorrow'
-  if (date === shiftDate(today, -1)) return 'Yesterday'
-  return new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(fromDateKey(date))
-}
 
 function Plan() {
   const me = useMe()
@@ -126,7 +95,7 @@ function Plan() {
   return (
     <main className={`page ${view !== 'day' || desktop ? 'page-wide' : ''}`}>
       <PageHeader
-        eyebrow={view === 'rhythm' ? 'The rhythm every day starts from' : new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(fromDateKey(date))}
+        eyebrow={view === 'rhythm' ? 'The rhythm every day starts from' : `Plan · ${new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(fromDateKey(date))}`}
         title={view === 'rhythm' ? 'Usual week' : view === 'week' ? weekLabel(wStart) : dayTitle(date, today)}
         compactTitle={view === 'rhythm' ? 'Usual week' : view === 'week' ? 'Week' : dayTitle(date, today)}
         action={
@@ -138,7 +107,7 @@ function Plan() {
         }
       />
 
-      <div className="-mt-3 mb-4 flex flex-wrap items-center gap-2">
+      <div className="-mt-3 mb-4 flex items-center gap-1.5 lg:flex-wrap lg:gap-2">
         <div role="tablist" aria-label="View" className="flex rounded-full bg-surface p-1">
           {(desktop ? (['day', 'week', 'rhythm'] as const) : (['day', 'rhythm'] as const)).map((v) => (
             <button
@@ -146,7 +115,7 @@ function Plan() {
               role="tab"
               aria-selected={view === v}
               onClick={() => go({ view: v })}
-              className={`press h-9 rounded-full px-4 text-[13.5px] font-[580] ${view === v ? 'bg-raised text-ink' : 'text-muted hover:text-ink'}`}
+              className={`press h-9 whitespace-nowrap rounded-full px-3 text-[13.5px] font-[580] lg:px-4 ${view === v ? 'bg-raised text-ink' : 'text-muted hover:text-ink'}`}
             >
               {v === 'day' ? 'Day' : v === 'week' ? 'Week' : 'Usual week'}
             </button>
@@ -165,7 +134,7 @@ function Plan() {
             </button>
           </div>
         )}
-        <SyncPill />
+        <SyncPill compact={!desktop} />
       </div>
 
       {view === 'rhythm' ? (
@@ -180,36 +149,24 @@ function Plan() {
             onEmpty={(d, m) => { go({ date: d }); setSheet({ t: 'new', date: d, start: m, end: m + 60 }) }}
           />
           <aside className="mt-6 space-y-4 lg:sticky lg:top-20 lg:mt-0 lg:self-start">
-            {date === today || wStart === weekStart(today, startsOn) ? (
-              <NowPanel day={date === today ? day : undefined} today={today} nowMin={nowMin} onOpen={(key) => setSheet({ t: 'block', date: today, key })} onAdjust={() => setSheet({ t: 'adjust' })} />
-            ) : null}
             <Scoreboard week={week} />
           </aside>
         </div>
       ) : (
-        <div className={desktop ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-6' : ''}>
-          <div>
-            {!desktop && <WeekStrip week={week} date={date} today={today} onPick={(d) => go({ date: d })} />}
-            <DayView
-              day={day}
-              date={date}
-              today={today}
-              nowMin={nowMin}
-              desktop={desktop}
-              onOpen={(key) => setSheet({ t: 'block', date, key })}
-              onNew={(start) => setSheet({ t: 'new', date, start, end: start + 60 })}
-              onAdjust={() => setSheet({ t: 'adjust' })}
-              onCloseout={() => setSheet({ t: 'closeout' })}
-              onSwipe={(dir) => go({ date: shiftDate(date, dir) })}
-            />
-            {!desktop && <Scoreboard week={week} className="mt-8" />}
-          </div>
-          {desktop && (
-            <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-              <NowPanel day={date === today ? day : undefined} today={today} nowMin={nowMin} onOpen={(key) => setSheet({ t: 'block', date: today, key })} onAdjust={() => setSheet({ t: 'adjust' })} />
-              <Scoreboard week={week} />
-            </aside>
-          )}
+        <div>
+          <WeekStrip week={week} date={date} today={today} onPick={(d) => go({ date: d })} />
+          <DayView
+            day={day}
+            date={date}
+            today={today}
+            nowMin={nowMin}
+            desktop={desktop}
+            week={week}
+            onOpen={(key) => setSheet({ t: 'block', date, key })}
+            onNew={(start) => setSheet({ t: 'new', date, start, end: start + 60 })}
+            onAdjust={() => setSheet({ t: 'adjust' })}
+            onSwipe={(dir) => go({ date: shiftDate(date, dir) })}
+          />
         </div>
       )}
 
@@ -237,94 +194,17 @@ function Plan() {
   )
 }
 
-type Week = NonNullable<ReturnType<typeof useQuery<typeof api.planner.week>>>
-
-function findInWeek(week: Week | undefined, date: string, key: string) {
-  return (week?.days.find((d) => d.date === date)?.blocks.find((b) => b.key === key) as DayBlock | undefined) ?? null
-}
-
-function weekLabel(start: string) {
-  const a = fromDateKey(start)
-  const b = fromDateKey(shiftDate(start, 6))
-  const f = (t: number, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(undefined, o).format(t)
-  return new Date(a).getMonth() === new Date(b).getMonth() ? `${f(a, { day: 'numeric' })}–${f(b, { day: 'numeric', month: 'short' })}` : `${f(a, { day: 'numeric', month: 'short' })} – ${f(b, { day: 'numeric', month: 'short' })}`
-}
-
-// ---------------------------------------------------------------------------
-
-function SyncPill() {
-  const status = useCalendarStatus()
-  if (status === undefined) return null
-  if (!status?.connected) {
-    return <ConnectCalendarButton className="chip ml-auto h-9" label="Sync to Google Calendar" />
-  }
-  return (
-    <a
-      href="https://calendar.google.com/calendar/r"
-      target="_blank"
-      rel="noreferrer"
-      className={`ml-auto flex h-9 items-center gap-1.5 rounded-full px-3 text-[12.5px] ${status.error ? 'text-warning' : 'text-subtle'} hover:text-ink`}
-      title={status.error ?? (status.lastSyncedAt ? `Synced ${new Date(status.lastSyncedAt).toLocaleTimeString()}` : 'Syncing')}
-    >
-      <CalendarCheck2 className="size-4" />
-      {status.status === 'reconnect' ? 'Reconnect calendar' : status.error ? 'Calendar needs attention' : status.syncing ? 'Syncing…' : 'In Google Calendar'}
-    </a>
-  )
-}
-
-function WeekStrip({ week, date, today, onPick }: { week: Week | undefined; date: string; today: string; onPick: (d: string) => void }) {
-  return (
-    <div className="mb-5 grid grid-cols-7 gap-1">
-      {(week?.days ?? []).map((d) => {
-        const on = d.date === date
-        const live = d.blocks.filter((b) => b.status !== 'skipped')
-        const total = live.reduce((n, b) => n + (b.end - b.start), 0) || 1
-        return (
-          <button key={d.date} onClick={() => onPick(d.date)} className={`press flex flex-col items-center rounded-2xl py-2 ${on ? 'bg-raised' : ''}`} aria-pressed={on} aria-label={d.date}>
-            <span className={`text-[11px] font-[600] ${d.date === today ? 'text-accent' : 'text-subtle'}`}>{WEEKDAY_SHORT[weekdayOf(d.date)].slice(0, 2)}</span>
-            <span className={`num mt-0.5 text-[17px] font-[640] ${d.date === today && !on ? 'text-accent' : ''}`}>{Number(d.date.slice(8))}</span>
-            <span className="mt-1.5 flex h-1 w-8 overflow-hidden rounded-full bg-line">
-              {d.mode === 'off' ? null : live.map((b) => (
-                <span key={b.key} style={{ width: `${((b.end - b.start) / total) * 100}%`, background: areaColor(b.area?.colorId) }} />
-              ))}
-            </span>
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
-function toTL(blocks: DayBlock[], col: number, date: string, today: string, nowMin: number, nowKey?: string | null): TLBlock[] {
-  return blocks
-    .filter((b) => b.status !== 'skipped')
-    .map((b) => ({
-      id: `${date}|${b.key}`,
-      col,
-      start: b.start,
-      end: b.end,
-      title: b.title,
-      detail: b.intent ?? null,
-      colorId: b.area?.colorId,
-      done: b.status === 'done',
-      past: date < today || (date === today && b.end <= nowMin),
-      fixed: b.fixed,
-      workout: b.kind === 'workout',
-      movable: !(b.kind === 'workout' && b.workout?.workoutId) && date >= today,
-      highlight: b.key === nowKey,
-    }))
-}
-
+/** A date as a calendar: a time grid trimmed to its blocks, with a now line on today. */
 function DayView({
   day,
   date,
   today,
   nowMin,
   desktop,
+  week,
   onOpen,
   onNew,
   onAdjust,
-  onCloseout,
   onSwipe,
 }: {
   day: DayData | undefined
@@ -332,10 +212,10 @@ function DayView({
   today: string
   nowMin: number
   desktop: boolean
+  week: Week | undefined
   onOpen: (key: string) => void
   onNew: (start: number) => void
   onAdjust: () => void
-  onCloseout: () => void
   onSwipe: (dir: 1 | -1) => void
 }) {
   const update = useMutation(api.planner.updateBlock)
@@ -344,37 +224,14 @@ function DayView({
   if (!day) return <BlockSkeleton h={520} />
   const isToday = date === today
   const live = day.blocks.filter((b) => b.status !== 'skipped')
-  const current = isToday ? live.find((b) => b.start <= nowMin && b.end > nowMin) : undefined
   const skipped = day.blocks.filter((b) => b.status === 'skipped')
+  const spans = [...live, ...day.busy]
+  const first = spans.length ? Math.min(...spans.map((b) => b.start)) : 9 * 60
+  const last = spans.length ? Math.max(...spans.map((b) => b.end)) : 18 * 60
+  const current = isToday ? live.find((b) => b.start <= nowMin && b.end > nowMin) : undefined
 
-  return (
-    <div
-      onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
-      onTouchEnd={(e) => {
-        const t = touch.current
-        touch.current = null
-        if (!t) return
-        const dx = e.changedTouches[0].clientX - t.x
-        const dy = e.changedTouches[0].clientY - t.y
-        if (Math.abs(dx) > 70 && Math.abs(dy) < 40) onSwipe(dx < 0 ? 1 : -1)
-      }}
-    >
-      {isToday && !desktop && (
-        <>
-          <CheckIn day={day} date={date} nowMin={nowMin} onAdjust={onAdjust} />
-          <NowCard day={day} nowMin={nowMin} onOpen={onOpen} onAdjust={onAdjust} />
-        </>
-      )}
-      {isToday && nowMin >= 20 * 60 + 30 && !day.closedAt && (
-        <button onClick={onCloseout} className="press mb-4 flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-left">
-          <Moon className="size-5 text-accent" />
-          <span className="flex-1">
-            <span className="block text-[15px] font-[600]">Close the day</span>
-            <span className="block text-[13px] text-muted">Two minutes: what got done, and tomorrow's first move.</span>
-          </span>
-          <ChevronRight className="size-4 text-muted" />
-        </button>
-      )}
+  const calendar = (
+    <>
       {day.mode !== 'normal' && (
         <div className="mb-4 flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-[14px]">
           <Sparkles className="size-4 text-accent" />
@@ -385,8 +242,8 @@ function DayView({
       {live.length === 0 && (
         <div className="mb-4 rounded-2xl border border-dashed border-line-strong p-6 text-center">
           <CalendarDays className="mx-auto size-6 text-subtle" />
-          <p className="mt-2 text-[15px] font-[560]">{day.mode === 'off' ? 'Nothing planned. Enjoy it.' : 'An open day'}</p>
-          <p className="mt-1 text-[13px] text-muted">Tap the timeline to add a block, or set up your usual week.</p>
+          <p className="mt-2 text-[15px] font-[560]">{day.mode === 'off' ? 'Day off.' : 'An open day'}</p>
+          <p className="mt-1 text-[13px] text-muted">Tap the calendar to add a block.</p>
         </div>
       )}
       <Timeline
@@ -395,7 +252,9 @@ function DayView({
         busy={day.busy.map((b) => ({ ...b, col: 0 }))}
         nowMin={isToday ? nowMin : null}
         nowCol={0}
-        pxPerMin={desktop ? 1.05 : 1.15}
+        from={Math.max(0, first - 30)}
+        to={Math.min(24 * 60, last + 30)}
+        pxPerMin={desktop ? 0.9 : 0.95}
         onTapBlock={(id) => onOpen(id.split('|')[1])}
         onTapEmpty={(_, m) => (date >= today ? onNew(m) : undefined)}
         onChange={(id, start, end) => {
@@ -409,215 +268,38 @@ function DayView({
           <h3 className="mb-2 text-[13px] font-[550] text-muted">Skipped</h3>
           <div className="flex flex-wrap gap-2">
             {skipped.map((b) => (
-              <button
-                key={b.key}
-                className="chip h-9"
-                onClick={() => void undoable(date, day.snapshot, () => update({ date, key: b.key, status: 'planned' }), `${b.title} is back on`)}
-              >
+              <button key={b.key} className="chip h-9" onClick={() => void undoable(date, day.snapshot, () => update({ date, key: b.key, status: 'planned' }), `${b.title} is back on`)}>
                 <RotateCcw className="size-3.5" /> {b.title}
               </button>
             ))}
           </div>
         </div>
       )}
-    </div>
-  )
-}
-
-/** Morning check-in: energy (and WHOOP recovery) → suggest a minimum day when low. */
-function CheckIn({ day, date, nowMin, onAdjust }: { day: DayData; date: string; nowMin: number; onAdjust: () => void }) {
-  const checkIn = useMutation(api.planner.checkIn)
-  const setMode = useMutation(api.planner.setDayMode)
-  const undoable = useUndoable()
-  const today = fromDateKey(date)
-  const whoop = useWhoop(today - 12 * 3600_000, today + 12 * 3600_000)
-  const recovery = whoop.data?.today?.metrics.recovery ?? null
-  const low = (day.energy !== null && day.energy <= 2) || (recovery !== null && recovery < 34)
-  if (day.mode !== 'normal') return null
-  if (day.energy === null && nowMin < 14 * 60) {
-    return (
-      <section className="mb-4 rounded-[20px] bg-surface p-4 animate-rise">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-[15px] font-[620]">How's your energy?</h2>
-          {recovery !== null && <span className="num text-[12.5px] text-muted">WHOOP recovery {Math.round(recovery)}%</span>}
-        </div>
-        <div className="mt-3 grid grid-cols-5 gap-2">
-          {['😵', '🥱', '🙂', '😄', '🔥'].map((e, i) => (
-            <button key={e} aria-label={`Energy ${i + 1} of 5`} className="press grid h-12 place-items-center rounded-xl bg-raised text-[22px]" onClick={() => { tap(); void checkIn({ date, energy: i + 1 }) }}>
-              {e}
-            </button>
-          ))}
-        </div>
-      </section>
-    )
-  }
-  if (low && nowMin < 18 * 60) {
-    return (
-      <section className="mb-4 flex items-center gap-3 rounded-[20px] bg-surface p-4 animate-rise">
-        <Sparkles className="size-5 shrink-0 text-warning" />
-        <div className="min-w-0 flex-1">
-          <div className="text-[15px] font-[600]">Low tank today</div>
-          <div className="text-[13px] leading-[18px] text-muted">A minimum day keeps the streak without burning you out. Never miss twice.</div>
-        </div>
-        <div className="flex shrink-0 flex-col gap-1">
-          <button className="btn btn-primary btn-sm h-9 px-3 text-[13px]" onClick={() => void undoable(date, day.snapshot, () => setMode({ date, mode: 'minimum', nowMin }), 'Minimum day. Small wins count.')}>Go minimum</button>
-          <button className="h-8 text-[12px] text-muted" onClick={onAdjust}>Other options</button>
-        </div>
-      </section>
-    )
-  }
-  return null
-}
-
-function NowCard({ day, nowMin, onOpen, onAdjust, panel }: { day: DayData | undefined; nowMin: number; onOpen: (key: string) => void; onAdjust: () => void; panel?: boolean }) {
-  const update = useMutation(api.planner.updateBlock)
-  const extend = useMutation(api.planner.extendBlock)
-  const startWorkout = useMutation(api.workouts.start)
-  const navigate = useNavigate()
-  const undoable = useUndoable()
-  const date = day?.date ?? ''
-  const { now, next } = useMemo(() => {
-    const live = (day?.blocks ?? []).filter((b) => b.status !== 'skipped').sort((a, b) => a.start - b.start)
-    const now = live.find((b) => b.start <= nowMin && b.end > nowMin) ?? null
-    const next = live.find((b) => b.start >= (now ? now.end : nowMin) && b !== now) ?? null
-    return { now, next }
-  }, [day, nowMin])
-  if (!day) return null
-
-  if (!now) {
-    const until = next ? next.start - nowMin : null
-    return (
-      <section className={`${panel ? '' : 'mb-5'} rounded-[22px] bg-surface p-5`}>
-        <div className="text-[12px] font-[650] uppercase tracking-[0.08em] text-subtle">Now</div>
-        <div className="mt-1 text-[22px] font-[640] tracking-[-0.02em]">{next ? 'Free time' : nowMin >= 20 * 60 ? 'Wind down' : 'Nothing planned'}</div>
-        {next && (
-          <button onClick={() => onOpen(next.key)} className="mt-3 flex w-full items-center gap-3 text-left">
-            <span className="h-9 w-1 rounded-full" style={{ background: areaColor(next.area?.colorId) }} />
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13px] text-muted">Next{until !== null ? ` in ${duration(until)}` : ''} · {clock(next.start)}</span>
-              <span className="block truncate text-[15px] font-[580]">{next.title}</span>
-            </span>
-          </button>
-        )}
-      </section>
-    )
-  }
-
-  const color = areaColor(now.area?.colorId)
-  const left = now.end - nowMin
-  const progress = (nowMin - now.start) / Math.max(1, now.end - now.start)
-  const workout = now.kind === 'workout' ? now.workout : null
-  return (
-    <section className={`${panel ? '' : 'mb-5'} relative overflow-hidden rounded-[22px] p-5`} style={{ background: `linear-gradient(160deg, ${alpha(color, 0.22)}, ${alpha(color, 0.07)} 70%)` }}>
-      <div className="flex items-center gap-2 text-[12px] font-[650] uppercase tracking-[0.08em]" style={{ color }}>
-        <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full opacity-60" style={{ background: color }} /><span className="relative inline-flex size-2 rounded-full" style={{ background: color }} /></span>
-        Now · {now.area?.name}
-        <span className="num ml-auto normal-case tracking-normal text-ink/80">{duration(left)} left</span>
-      </div>
-      <button onClick={() => onOpen(now.key)} className="mt-2 block w-full text-left">
-        <div className="text-[24px] font-[660] leading-[29px] tracking-[-0.025em]">{now.title}</div>
-        <div className={`mt-1 text-[14.5px] leading-5 ${now.intent ? 'text-ink/85' : 'text-muted'}`}>
-          {now.intent ? `→ ${now.intent}` : <span className="inline-flex items-center gap-1"><Pencil className="size-3.5" /> Add what exactly you'll do</span>}
-        </div>
-      </button>
-      {now.todos && now.todos.length > 0 && (
-        <ul className="mt-3 space-y-1.5">
-          {now.todos.map((t, i) => (
-            <li key={i}>
-              <button
-                className="flex items-center gap-2 text-left text-[14px]"
-                onClick={() => void update({ date, key: now.key, todos: now.todos!.map((x, j) => (j === i ? { ...x, done: !x.done } : x)) })}
-              >
-                <span className={`grid size-5 place-items-center rounded-md border ${t.done ? 'border-transparent' : 'border-ink/40'}`} style={t.done ? { background: color } : undefined}>
-                  {t.done && <Check className="size-3.5 text-black" strokeWidth={3} />}
-                </span>
-                <span className={t.done ? 'text-muted line-through' : ''}>{t.text}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="mt-4 h-1 overflow-hidden rounded-full bg-black/40">
-        <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${Math.min(100, progress * 100)}%`, background: color }} />
-      </div>
-      <div className="mt-4 flex gap-2">
-        {workout && !workout.workoutId && workout.programDayId ? (
-          <button
-            className="btn btn-primary btn-sm flex-1"
-            onClick={async () => { await startWorkout({ programDayId: workout.programDayId! }); navigate({ to: '/workout' }) }}
-          >
-            <Play className="size-4 fill-current" /> Start workout
-          </button>
-        ) : workout?.status === 'active' ? (
-          <button className="btn btn-primary btn-sm flex-1" onClick={() => navigate({ to: '/workout' })}><Play className="size-4 fill-current" /> Resume</button>
-        ) : (
-          <button
-            className="btn btn-primary btn-sm flex-1"
-            disabled={now.status === 'done'}
-            onClick={() => void undoable(date, day.snapshot, () => update({ date, key: now.key, status: 'done' }), `${now.title} done`)}
-          >
-            <Check className="size-4" strokeWidth={2.6} /> {now.status === 'done' ? 'Done' : 'Done'}
-          </button>
-        )}
-        <button className="btn btn-secondary btn-sm px-4" onClick={() => void undoable(date, day.snapshot, () => extend({ date, key: now.key, minutes: 15 }), `${now.title} +15 min, rest of the day pushed`)}>
-          +15
-        </button>
-        <button className="btn btn-secondary btn-sm px-4" aria-label="Adjust the day" onClick={onAdjust}>
-          <Zap className="size-4" />
-        </button>
-      </div>
-      {next && (
-        <button onClick={() => onOpen(next.key)} className="mt-4 flex w-full items-center gap-2 border-t border-white/10 pt-3 text-left text-[13px] text-muted">
-          <span className="size-2 rounded-full" style={{ background: areaColor(next.area?.colorId) }} />
-          Next {clock(next.start)} · <span className="truncate text-ink/90">{next.title}</span>
-        </button>
-      )}
-    </section>
-  )
-}
-
-function NowPanel({ day, today, nowMin, onOpen, onAdjust }: { day: DayData | undefined; today: string; nowMin: number; onOpen: (key: string) => void; onAdjust: () => void }) {
-  const fallback = useQuery(api.planner.day, day ? 'skip' : { date: today })
-  const d = day ?? fallback
-  return (
-    <>
-      {d && <CheckIn day={d} date={today} nowMin={nowMin} onAdjust={onAdjust} />}
-      <NowCard day={d} nowMin={nowMin} onOpen={onOpen} onAdjust={onAdjust} panel />
     </>
   )
-}
-
-function Scoreboard({ week, className = '' }: { week: Week | undefined; className?: string }) {
-  if (!week) return null
-  const rows = week.scoreboard.filter((r) => r.plannedMin > 0)
-  if (!rows.length) return null
-  const max = Math.max(...rows.map((r) => r.plannedMin))
-  const done = rows.reduce((n, r) => n + r.doneMin, 0)
-  const planned = rows.reduce((n, r) => n + r.plannedMin, 0)
+  if (desktop) {
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)_320px] gap-10">
+        <div>{calendar}</div>
+        <aside className="sticky top-20 self-start"><Scoreboard week={week} /></aside>
+      </div>
+    )
+  }
   return (
-    <section className={`rounded-[20px] bg-surface p-4 ${className}`}>
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-[15px] font-[620]">This week</h2>
-        <span className="num text-[12.5px] text-muted">{duration(done)} of {duration(planned)}</span>
-      </div>
-      <div className="mt-3 space-y-3">
-        {rows.map((r) => {
-          const c = areaColor(r.colorId)
-          return (
-            <div key={r.areaId}>
-              <div className="flex items-baseline justify-between text-[13px]">
-                <span className="font-[560]">{r.name}</span>
-                <span className="num text-muted">{(r.doneMin / 60).toFixed(1)} / {(r.plannedMin / 60).toFixed(1)} h</span>
-              </div>
-              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-raised" style={{ width: `${Math.max(18, (r.plannedMin / max) * 100)}%` }}>
-                <div className="h-full rounded-full" style={{ width: `${(r.doneMin / Math.max(1, r.plannedMin)) * 100}%`, background: c }} />
-              </div>
-            </div>
-          )
-        })}
-      </div>
-      <p className="mt-3 text-[11.5px] leading-4 text-subtle">Ended blocks count as done unless you skip them. Lead measures, not to-do lists.</p>
-    </section>
+    <div
+      onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
+      onTouchEnd={(e) => {
+        const t = touch.current
+        touch.current = null
+        if (!t) return
+        const dx = e.changedTouches[0].clientX - t.x
+        const dy = e.changedTouches[0].clientY - t.y
+        if (Math.abs(dx) > 70 && Math.abs(dy) < 40) onSwipe(dx < 0 ? 1 : -1)
+      }}
+    >
+      {calendar}
+      <Scoreboard week={week} className="mt-8" />
+    </div>
   )
 }
 

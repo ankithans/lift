@@ -18,6 +18,8 @@ export function ConnectCalendarButton({ label = 'Connect Google Calendar', class
   return (
     <button
       className={className}
+      aria-label={label || 'Connect Google Calendar'}
+      title={label ? undefined : 'Connect Google Calendar'}
       disabled={busy || !online}
       onClick={async () => {
         setBusy(true)
@@ -29,7 +31,7 @@ export function ConnectCalendarButton({ label = 'Connect Google Calendar', class
         }
       }}
     >
-      <CalendarDays aria-hidden className="size-[18px]" /> {busy ? 'Opening Google…' : label}
+      <CalendarDays aria-hidden className="size-[18px]" /> {label ? (busy ? 'Opening Google…' : label) : null}
     </button>
   )
 }

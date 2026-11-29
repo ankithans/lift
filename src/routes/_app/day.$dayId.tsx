@@ -176,7 +176,7 @@ function DayPreview() {
                 try {
                   await clearOverride({ date: day.date! })
                   toast(`${whenLabel} is back to the usual plan`)
-                  navigate({ to: '/' })
+                  navigate({ to: '/train' })
                 } catch (e) {
                   toast(e instanceof Error && /already started/.test(e.message) ? 'A workout was already started from this day.' : 'Could not undo the change.', { tone: 'error' })
                 }

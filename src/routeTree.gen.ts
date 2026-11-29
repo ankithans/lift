@@ -18,8 +18,10 @@ import { Route as AppPlanRouteImport } from './routes/_app/plan'
 import { Route as AppProgramRouteImport } from './routes/_app/program'
 import { Route as AppProgressRouteImport } from './routes/_app/progress'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppTrainRouteImport } from './routes/_app/train'
 import { Route as AppWelcomeRouteImport } from './routes/_app/welcome'
 import { Route as AppWorkoutRouteImport } from './routes/_app/workout'
+import { Route as ScreenTokenRouteImport } from './routes/screen.$token'
 import { Route as AppDayDayIdRouteImport } from './routes/_app/day.$dayId'
 import { Route as AppHistoryIndexRouteImport } from './routes/_app/history/index'
 import { Route as AppHistoryWorkoutIdRouteImport } from './routes/_app/history/$workoutId'
@@ -71,6 +73,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTrainRoute = AppTrainRouteImport.update({
+  id: '/train',
+  path: '/train',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppWelcomeRoute = AppWelcomeRouteImport.update({
   id: '/welcome',
   path: '/welcome',
@@ -80,6 +87,11 @@ const AppWorkoutRoute = AppWorkoutRouteImport.update({
   id: '/workout',
   path: '/workout',
   getParentRoute: () => AppRoute,
+} as any)
+const ScreenTokenRoute = ScreenTokenRouteImport.update({
+  id: '/screen/$token',
+  path: '/screen/$token',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AppDayDayIdRoute = AppDayDayIdRouteImport.update({
   id: '/day/$dayId',
@@ -121,8 +133,10 @@ export interface FileRoutesByFullPath {
   '/program': typeof AppProgramRoute
   '/progress': typeof AppProgressRoute
   '/settings': typeof AppSettingsRoute
+  '/train': typeof AppTrainRoute
   '/welcome': typeof AppWelcomeRoute
   '/workout': typeof AppWorkoutRoute
+  '/screen/$token': typeof ScreenTokenRoute
   '/day/$dayId': typeof AppDayDayIdRoute
   '/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/library/$slug': typeof AppLibrarySlugRoute
@@ -138,8 +152,10 @@ export interface FileRoutesByTo {
   '/program': typeof AppProgramRoute
   '/progress': typeof AppProgressRoute
   '/settings': typeof AppSettingsRoute
+  '/train': typeof AppTrainRoute
   '/welcome': typeof AppWelcomeRoute
   '/workout': typeof AppWorkoutRoute
+  '/screen/$token': typeof ScreenTokenRoute
   '/': typeof AppIndexRoute
   '/day/$dayId': typeof AppDayDayIdRoute
   '/history/$workoutId': typeof AppHistoryWorkoutIdRoute
@@ -158,8 +174,10 @@ export interface FileRoutesById {
   '/_app/program': typeof AppProgramRoute
   '/_app/progress': typeof AppProgressRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/_app/train': typeof AppTrainRoute
   '/_app/welcome': typeof AppWelcomeRoute
   '/_app/workout': typeof AppWorkoutRoute
+  '/screen/$token': typeof ScreenTokenRoute
   '/_app/': typeof AppIndexRoute
   '/_app/day/$dayId': typeof AppDayDayIdRoute
   '/_app/history/$workoutId': typeof AppHistoryWorkoutIdRoute
@@ -179,8 +197,10 @@ export interface FileRouteTypes {
     | '/program'
     | '/progress'
     | '/settings'
+    | '/train'
     | '/welcome'
     | '/workout'
+    | '/screen/$token'
     | '/day/$dayId'
     | '/history/$workoutId'
     | '/library/$slug'
@@ -196,8 +216,10 @@ export interface FileRouteTypes {
     | '/program'
     | '/progress'
     | '/settings'
+    | '/train'
     | '/welcome'
     | '/workout'
+    | '/screen/$token'
     | '/'
     | '/day/$dayId'
     | '/history/$workoutId'
@@ -215,8 +237,10 @@ export interface FileRouteTypes {
     | '/_app/program'
     | '/_app/progress'
     | '/_app/settings'
+    | '/_app/train'
     | '/_app/welcome'
     | '/_app/workout'
+    | '/screen/$token'
     | '/_app/'
     | '/_app/day/$dayId'
     | '/_app/history/$workoutId'
@@ -231,6 +255,7 @@ export interface RootRouteChildren {
   McpRoute: typeof McpRoute
   PrivacyRoute: typeof PrivacyRoute
   SigninRoute: typeof SigninRoute
+  ScreenTokenRoute: typeof ScreenTokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
@@ -299,6 +324,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/train': {
+      id: '/_app/train'
+      path: '/train'
+      fullPath: '/train'
+      preLoaderRoute: typeof AppTrainRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/welcome': {
       id: '/_app/welcome'
       path: '/welcome'
@@ -312,6 +344,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/workout'
       preLoaderRoute: typeof AppWorkoutRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/screen/$token': {
+      id: '/screen/$token'
+      path: '/screen/$token'
+      fullPath: '/screen/$token'
+      preLoaderRoute: typeof ScreenTokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_app/day/$dayId': {
       id: '/_app/day/$dayId'
@@ -363,6 +402,7 @@ interface AppRouteChildren {
   AppProgramRoute: typeof AppProgramRoute
   AppProgressRoute: typeof AppProgressRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppTrainRoute: typeof AppTrainRoute
   AppWelcomeRoute: typeof AppWelcomeRoute
   AppWorkoutRoute: typeof AppWorkoutRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -378,6 +418,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppProgramRoute: AppProgramRoute,
   AppProgressRoute: AppProgressRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppTrainRoute: AppTrainRoute,
   AppWelcomeRoute: AppWelcomeRoute,
   AppWorkoutRoute: AppWorkoutRoute,
   AppIndexRoute: AppIndexRoute,
@@ -395,6 +436,7 @@ const rootRouteChildren: RootRouteChildren = {
   McpRoute: McpRoute,
   PrivacyRoute: PrivacyRoute,
   SigninRoute: SigninRoute,
+  ScreenTokenRoute: ScreenTokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport

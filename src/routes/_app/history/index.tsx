@@ -27,7 +27,7 @@ function HistoryList() {
       {status === 'LoadingFirstPage' ? (
         <ListSkeleton rows={6} />
       ) : results.length === 0 ? (
-        <Empty icon={HistoryIcon} title="No workouts yet" body="Completed sessions appear here." action={<Link to="/" className="btn btn-primary">Start training</Link>} />
+        <Empty icon={HistoryIcon} title="No workouts yet" body="Completed sessions appear here." action={<Link to="/train" className="btn btn-primary">Start training</Link>} />
       ) : (
         <div className="space-y-7">
           {groups.map((g) => (

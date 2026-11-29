@@ -48,6 +48,7 @@ import type * as plannerSeed from "../plannerSeed.js";
 import type * as profile from "../profile.js";
 import type * as programs from "../programs.js";
 import type * as progress from "../progress.js";
+import type * as screen from "../screen.js";
 import type * as seed from "../seed.js";
 import type * as spotify from "../spotify.js";
 import type * as tokens from "../tokens.js";
@@ -109,6 +110,7 @@ declare const fullApi: ApiFromModules<{
   profile: typeof profile;
   programs: typeof programs;
   progress: typeof progress;
+  screen: typeof screen;
   seed: typeof seed;
   spotify: typeof spotify;
   tokens: typeof tokens;

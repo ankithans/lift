@@ -77,7 +77,7 @@ function Training() {
   const summary = useQuery(api.progress.summary, { weekEnd: weekBoundaries(now, weekStartsOn)[7], weeks: 12 })
 
   if (summary && summary.totalWorkouts === 0) {
-    return <Empty icon={ChartNoAxesColumn} title="No workouts yet" body="Coverage and records appear after your first session." action={<Link to="/" className="btn btn-primary">Go train</Link>} />
+    return <Empty icon={ChartNoAxesColumn} title="No workouts yet" body="Coverage and records appear after your first session." action={<Link to="/train" className="btn btn-primary">Go train</Link>} />
   }
 
   const groups = (data?.groups ?? []).filter((g) => g.sets > 0).sort((x, y) => y.sets - x.sets)

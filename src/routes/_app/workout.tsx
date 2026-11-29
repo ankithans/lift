@@ -359,7 +359,7 @@ function LiveWorkout() {
       <main className="page flex min-h-dvh flex-col items-center justify-center text-center">
         <h1 className="t-screen">No workout in progress</h1>
         <p className="mt-2 text-muted">Start one from your week.</p>
-        <Link to="/" className="btn btn-primary mt-6">Go to Train</Link>
+        <Link to="/train" className="btn btn-primary mt-6">Go to Train</Link>
       </main>
     )
   }
@@ -987,7 +987,7 @@ function Header({
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-black/80 pt-[var(--safe-top)] backdrop-blur-xl backdrop-saturate-150">
       <div className="mx-auto flex h-[60px] max-w-[680px] items-center gap-2 px-2">
-        <Link to="/" className="icon-btn" aria-label="Minimize workout">
+        <Link to="/train" className="icon-btn" aria-label="Minimize workout">
           <ChevronDown className="size-6" />
         </Link>
         <div className="min-w-0 flex-1">

@@ -1,15 +1,17 @@
 import { Link, useRouterState } from '@tanstack/react-router'
-import { BookOpen, CalendarClock, ChartNoAxesColumn, Dumbbell, History, type LucideIcon } from 'lucide-react'
+import { BookOpen, CalendarClock, ChartNoAxesColumn, Clock3, Dumbbell, History, type LucideIcon } from 'lucide-react'
 import type { CSSProperties, ReactNode } from 'react'
 import { useMe } from '#/lib/me'
 import { Logo } from './Logo'
 import { Avatar } from './Avatar'
 import { WorkoutBar } from './WorkoutBar'
 
-const TABS: { to: '/' | '/plan' | '/library' | '/progress' | '/history'; label: string; icon: LucideIcon }[] = [
-  { to: '/', label: 'Train', icon: Dumbbell },
+type Tab = { to: '/' | '/plan' | '/train' | '/library' | '/progress' | '/history'; label: string; icon: LucideIcon; desktopOnly?: boolean }
+const TABS: Tab[] = [
+  { to: '/', label: 'Today', icon: Clock3 },
   { to: '/plan', label: 'Plan', icon: CalendarClock },
-  { to: '/library', label: 'Library', icon: BookOpen },
+  { to: '/train', label: 'Train', icon: Dumbbell },
+  { to: '/library', label: 'Library', icon: BookOpen, desktopOnly: true },
   { to: '/progress', label: 'Progress', icon: ChartNoAxesColumn },
   { to: '/history', label: 'History', icon: History },
 ]
@@ -20,7 +22,8 @@ const FULLSCREEN = ['/workout', '/welcome']
 const PUSHED = [/^\/day\//, /^\/history\/.+/, /^\/library\/.+/, /^\/program/, /^\/settings/]
 
 function isActive(pathname: string, to: string) {
-  if (to === '/') return pathname === '/' || pathname.startsWith('/day')
+  if (to === '/') return pathname === '/'
+  if (to === '/train') return pathname.startsWith('/train') || pathname.startsWith('/day')
   return pathname.startsWith(to)
 }
 
@@ -30,7 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const fullscreen = FULLSCREEN.some((p) => pathname.startsWith(p))
   const pushed = PUSHED.some((r) => r.test(pathname))
   // Train shows its own Resume hero, so the dock would be a duplicate there.
-  const dock = Boolean(me.activeWorkout) && !fullscreen && pathname !== '/' && !pathname.startsWith('/day/')
+  const dock = Boolean(me.activeWorkout) && !fullscreen && pathname !== '/train' && !pathname.startsWith('/day/')
   const tabs = !fullscreen && !pushed
 
   const vars = {
@@ -95,7 +98,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {tabs && (
             <nav aria-label="Main" className="border-t border-line bg-black pb-[var(--safe-bottom)]">
               <div className="mx-auto flex h-16 max-w-[640px] items-stretch">
-                {TABS.map(({ to, label, icon: Icon }) => {
+                {TABS.filter((t) => !t.desktopOnly).map(({ to, label, icon: Icon }) => {
                   const on = isActive(pathname, to)
                   return (
                     <Link
