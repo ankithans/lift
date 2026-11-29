@@ -134,10 +134,8 @@ export async function buildPlan(ctx: Ctx, userId: Id<'users'>, now: number, purg
           items.push(await workoutItem(day.date, key, w, raw, area?.colorId));
           continue;
         }
-        if (workout?.rest) {
-          items.push({ key, date: day.date, kind: 'planned', summary: `${raw.title.split(' · ')[0]} · rest day`, description: `Rest day in your program: mobility, a walk, or take the time back.\n\nOpen in Lift: ${link}`, startAt, endAt, reminderMin, colorId: area?.colorId, link });
-          continue;
-        }
+        // Rest day in the program: no gym event, the time stays free.
+        if (workout?.rest) continue;
         const programDay = t?.day && t.day.kind === 'workout' ? t.day : null;
         if (programDay) {
           const detail = await loadDayDetail(ctx, programDay);

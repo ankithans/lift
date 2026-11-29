@@ -155,4 +155,23 @@ describe('planner commands', () => {
     const purge = await t.query(internal.calendarSync.plan, { userId, now: Date.now(), purge: true });
     expect(purge.items).toEqual([]);
   });
+
+  test('a gym slot on a program rest day stays off the plan and the calendar', async () => {
+    const { t, user, userId, prep } = await fixture();
+    await t.run(async (ctx) => {
+      const programId = await ctx.db.insert('programs', { userId, name: 'P' });
+      await ctx.db.insert('programDays', { userId, programId, order: 0, weekday: 1, title: 'Upper', kind: 'workout' });
+      await ctx.db.insert('programDays', { userId, programId, order: 1, weekday: 2, title: 'Rest', kind: 'rest' });
+      const profile = (await ctx.db.query('profiles').withIndex('by_userId', (q) => q.eq('userId', userId)).unique())!;
+      await ctx.db.patch(profile._id, { activeProgramId: programId });
+      await ctx.db.insert('rhythmBlocks', { userId, variant: 'standard', weekdays: [1, 2], start: H(15, 30), end: H(17, 30), areaId: prep, title: 'Gym', kind: 'workout', fixed: false });
+    });
+    const mon = await user.query(api.planner.day, { date: MON });
+    expect(mon!.blocks.find((b) => b.kind === 'workout')?.title).toBe('Gym · Upper');
+    const tue = await user.query(api.planner.day, { date: '2026-12-01' });
+    expect(tue!.blocks.some((b) => b.kind === 'workout')).toBe(false);
+    const plan = await t.query(internal.calendarSync.plan, { userId, now: Date.parse('2026-11-30T01:00:00Z'), purge: false });
+    expect(plan.items.filter((i) => i.date === '2026-12-01').map((i) => i.summary)).not.toContain('Gym · rest day');
+    expect(plan.items.filter((i) => i.date === '2026-12-01').some((i) => i.summary.startsWith('Gym'))).toBe(false);
+  });
 });

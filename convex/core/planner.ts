@@ -90,8 +90,10 @@ export function withTraining(b: Block, t: { day: Doc<'programDays'> | null; work
   if (b.kind !== 'workout') return { block: b, workout: null };
   const w = t?.workouts.find((x) => x.status === 'active') ?? t?.workouts.find((x) => t.day && x.programDayId === t.day._id) ?? t?.workouts[0] ?? null;
   const planned = t?.day?.kind === 'workout' ? t.day : null;
-  const title = w ? w.title : planned ? planned.title : 'Rest day';
-  let out: Block = { ...b, title: `${b.title.split(' · ')[0]} · ${title}` };
+  // Rest only when the program says so for this date; with no program the slot is just "Gym".
+  const rest = !w && t?.day?.kind === 'rest';
+  const title = w ? w.title : planned ? planned.title : null;
+  let out: Block = { ...b, title: title ? `${b.title.split(' · ')[0]} · ${title}` : b.title };
   if (w) {
     const base = localToEpoch(date, '00:00', tz);
     const start = clampMin(Math.round((w.startedAt - base) / 60_000));
@@ -100,7 +102,7 @@ export function withTraining(b: Block, t: { day: Doc<'programDays'> | null; work
   }
   return {
     block: out,
-    workout: { programDayId: planned?._id ?? null, rest: !planned && !w, workoutId: w?._id ?? null, status: w?.status ?? null },
+    workout: { programDayId: planned?._id ?? null, rest, workoutId: w?._id ?? null, status: w?.status ?? null },
   };
 }
 
@@ -151,11 +153,14 @@ const DAY_SNAPSHOT = v.object({ mode: dayMode, blocks: v.array(blockValidator) }
 // Reading
 
 function view(day: ResolvedDay, areas: Map<string, Doc<'areas'>>, training: Awaited<ReturnType<typeof trainingByDate>>, tz: string) {
-  const blocks = day.blocks.map((b) => {
-    const { block, workout } = withTraining(b, training.get(day.date), tz, day.date);
-    const area = areas.get(b.areaId);
-    return { ...block, area: area ? { _id: area._id, name: area.name, colorId: area.colorId } : null, workout };
-  });
+  const blocks = day.blocks
+    .map((b) => {
+      const { block, workout } = withTraining(b, training.get(day.date), tz, day.date);
+      const area = areas.get(b.areaId);
+      return { ...block, area: area ? { _id: area._id, name: area.name, colorId: area.colorId } : null, workout };
+    })
+    // A gym slot on a rest day in the program is free time, not an empty block.
+    .filter((b) => !(b.kind === 'workout' && b.workout?.rest));
   return { date: day.date, mode: day.mode, custom: day.custom, energy: day.energy ?? null, closedAt: day.closedAt ?? null, note: day.note ?? null, blocks };
 }
 
