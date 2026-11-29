@@ -24,6 +24,7 @@ import {
   type QueryCtx,
 } from "../_generated/server";
 import { fail } from "./util";
+import { CALENDAR_TRIGGERS, requestCalendarSync } from "../calendar/trigger";
 
 export type Actor = "user" | "agent" | "import" | "system";
 export type Caller = { userId: Id<"users">; actor: Actor; actorName?: string };
@@ -121,6 +122,7 @@ export async function runMutationCommand<A extends PropertyValidators, R>(
   args: ObjectType<A>,
 ): Promise<R> {
   const result = await cmd.run(ctx, caller, args);
+  if (CALENDAR_TRIGGERS.has(cmd.name)) await requestCalendarSync(ctx, caller.userId);
   if (caller.actor !== "user" || cmd.audit) {
     await ctx.db.insert("activity", {
       userId: caller.userId,

@@ -1,12 +1,14 @@
-import { httpAction } from './_generated/server';
+import { httpAction, type ActionCtx } from './_generated/server';
+import { calendarCallback, isCalendarCallback } from './calendarHttp';
 import { internal } from './_generated/api';
 import { sha256Hex } from './tokens';
 import { config, num, obj, parseTokens, ProviderError, request, SPOTIFY_SCOPES, YOUTUBE_SCOPE } from './music/api';
 import type { Provider } from './music/model';
 import type { Doc } from './_generated/dataModel';
 
-function callback(provider: Provider): ReturnType<typeof httpAction> {
-  return httpAction(async (ctx, req): Promise<Response> => {
+/** OAuth callback logic for a music provider (exported so the shared Google route can hand over to it). */
+export function musicCallbackHandler(provider: Provider) {
+  return async (ctx: ActionCtx, req: Request): Promise<Response> => {
     const url = new URL(req.url), rawState = url.searchParams.get('state');
     if (!rawState || rawState.length > 128) return new Response('Invalid music connection state.', { status: 400 });
     const state: Doc<'musicStates'> | null = await ctx.runMutation(internal.musicStore.consumeState, { provider, stateHash: await sha256Hex(rawState) });
@@ -39,7 +41,10 @@ function callback(provider: Provider): ReturnType<typeof httpAction> {
     destination.searchParams.set('music', outcome);
     destination.searchParams.set('source', provider);
     return new Response(null, { status: 303, headers: { Location: destination.toString(), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
-  });
+  };
 }
-export const spotifyCallback = callback('spotify');
-export const youtubeCallback = callback('youtube');
+export const spotifyCallback = httpAction(musicCallbackHandler('spotify'));
+const youtube = musicCallbackHandler('youtube');
+/** Google's registered redirect is shared: calendar connections and YouTube both land here. */
+export const youtubeCallback = httpAction(async (ctx, req) => ((await isCalendarCallback(ctx, req)) ? calendarCallback(ctx, req) : youtube(ctx, req)));
+export const gcalCallback = httpAction(calendarCallback);

@@ -13,6 +13,7 @@ import { useMe } from '#/lib/me'
 import { toast } from '#/lib/toast'
 import { WhoopSettings } from '#/components/whoop/WhoopConnection'
 import { MusicConnections } from '#/components/music/MusicConnections'
+import { CalendarSettingsRow } from '#/components/calendar/CalendarConnection'
 import { clearWhoopCache } from '#/components/whoop/useWhoop'
 
 
@@ -107,6 +108,7 @@ function Settings() {
       <Row label="Default rest" value={fmtClock(p.defaultRestSec)} onClick={() => setSheet('rest')} />
 
       <h2 className="mb-1 mt-7 text-[13px] font-[500] text-muted">Connections</h2>
+      <CalendarSettingsRow />
       <WhoopSettings />
       <MusicConnections />
       <Row label="AI access" onClick={() => setSheet('ai')} />

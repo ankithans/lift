@@ -79,7 +79,7 @@ export async function programDays(ctx: Ctx, programId: Id<"programs">) {
 }
 
 /** One-off days between two local dates (inclusive). */
-async function oneOffDays(ctx: Ctx, programId: Id<"programs">, from: string, to: string) {
+export async function oneOffDays(ctx: Ctx, programId: Id<"programs">, from: string, to: string) {
   return await ctx.db
     .query("programDays")
     .withIndex("by_programId_and_date_and_order", (q) => q.eq("programId", programId).gte("date", from).lte("date", to))
@@ -89,7 +89,7 @@ async function oneOffDays(ctx: Ctx, programId: Id<"programs">, from: string, to:
 /** Weekday (0 = Sunday) of a YYYY-MM-DD date. */
 const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
-async function activeProgram(ctx: Ctx, userId: Id<"users">) {
+export async function activeProgram(ctx: Ctx, userId: Id<"users">) {
   const profile = await getProfile(ctx, userId);
   if (!profile?.activeProgramId) return null;
   const program = await ctx.db.get(profile.activeProgramId);

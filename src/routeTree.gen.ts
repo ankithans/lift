@@ -14,11 +14,10 @@ import { Route as McpRouteImport } from './routes/mcp'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
-import { Route as AppNowRouteImport } from './routes/_app/now'
+import { Route as AppPlanRouteImport } from './routes/_app/plan'
 import { Route as AppProgramRouteImport } from './routes/_app/program'
 import { Route as AppProgressRouteImport } from './routes/_app/progress'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
-import { Route as AppTodayRouteImport } from './routes/_app/today'
 import { Route as AppWelcomeRouteImport } from './routes/_app/welcome'
 import { Route as AppWorkoutRouteImport } from './routes/_app/workout'
 import { Route as AppDayDayIdRouteImport } from './routes/_app/day.$dayId'
@@ -52,9 +51,9 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
-const AppNowRoute = AppNowRouteImport.update({
-  id: '/now',
-  path: '/now',
+const AppPlanRoute = AppPlanRouteImport.update({
+  id: '/plan',
+  path: '/plan',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProgramRoute = AppProgramRouteImport.update({
@@ -70,11 +69,6 @@ const AppProgressRoute = AppProgressRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppTodayRoute = AppTodayRouteImport.update({
-  id: '/today',
-  path: '/today',
   getParentRoute: () => AppRoute,
 } as any)
 const AppWelcomeRoute = AppWelcomeRouteImport.update({
@@ -123,11 +117,10 @@ export interface FileRoutesByFullPath {
   '/mcp': typeof McpRoute
   '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
-  '/now': typeof AppNowRoute
+  '/plan': typeof AppPlanRoute
   '/program': typeof AppProgramRoute
   '/progress': typeof AppProgressRoute
   '/settings': typeof AppSettingsRoute
-  '/today': typeof AppTodayRoute
   '/welcome': typeof AppWelcomeRoute
   '/workout': typeof AppWorkoutRoute
   '/day/$dayId': typeof AppDayDayIdRoute
@@ -141,11 +134,10 @@ export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
   '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
-  '/now': typeof AppNowRoute
+  '/plan': typeof AppPlanRoute
   '/program': typeof AppProgramRoute
   '/progress': typeof AppProgressRoute
   '/settings': typeof AppSettingsRoute
-  '/today': typeof AppTodayRoute
   '/welcome': typeof AppWelcomeRoute
   '/workout': typeof AppWorkoutRoute
   '/': typeof AppIndexRoute
@@ -162,11 +154,10 @@ export interface FileRoutesById {
   '/mcp': typeof McpRoute
   '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
-  '/_app/now': typeof AppNowRoute
+  '/_app/plan': typeof AppPlanRoute
   '/_app/program': typeof AppProgramRoute
   '/_app/progress': typeof AppProgressRoute
   '/_app/settings': typeof AppSettingsRoute
-  '/_app/today': typeof AppTodayRoute
   '/_app/welcome': typeof AppWelcomeRoute
   '/_app/workout': typeof AppWorkoutRoute
   '/_app/': typeof AppIndexRoute
@@ -184,11 +175,10 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/privacy'
     | '/signin'
-    | '/now'
+    | '/plan'
     | '/program'
     | '/progress'
     | '/settings'
-    | '/today'
     | '/welcome'
     | '/workout'
     | '/day/$dayId'
@@ -202,11 +192,10 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/privacy'
     | '/signin'
-    | '/now'
+    | '/plan'
     | '/program'
     | '/progress'
     | '/settings'
-    | '/today'
     | '/welcome'
     | '/workout'
     | '/'
@@ -222,11 +211,10 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/privacy'
     | '/signin'
-    | '/_app/now'
+    | '/_app/plan'
     | '/_app/program'
     | '/_app/progress'
     | '/_app/settings'
-    | '/_app/today'
     | '/_app/welcome'
     | '/_app/workout'
     | '/_app/'
@@ -283,11 +271,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/now': {
-      id: '/_app/now'
-      path: '/now'
-      fullPath: '/now'
-      preLoaderRoute: typeof AppNowRouteImport
+    '/_app/plan': {
+      id: '/_app/plan'
+      path: '/plan'
+      fullPath: '/plan'
+      preLoaderRoute: typeof AppPlanRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/program': {
@@ -309,13 +297,6 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/today': {
-      id: '/_app/today'
-      path: '/today'
-      fullPath: '/today'
-      preLoaderRoute: typeof AppTodayRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/welcome': {
@@ -378,11 +359,10 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
-  AppNowRoute: typeof AppNowRoute
+  AppPlanRoute: typeof AppPlanRoute
   AppProgramRoute: typeof AppProgramRoute
   AppProgressRoute: typeof AppProgressRoute
   AppSettingsRoute: typeof AppSettingsRoute
-  AppTodayRoute: typeof AppTodayRoute
   AppWelcomeRoute: typeof AppWelcomeRoute
   AppWorkoutRoute: typeof AppWorkoutRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -394,11 +374,10 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppNowRoute: AppNowRoute,
+  AppPlanRoute: AppPlanRoute,
   AppProgramRoute: AppProgramRoute,
   AppProgressRoute: AppProgressRoute,
   AppSettingsRoute: AppSettingsRoute,
-  AppTodayRoute: AppTodayRoute,
   AppWelcomeRoute: AppWelcomeRoute,
   AppWorkoutRoute: AppWorkoutRoute,
   AppIndexRoute: AppIndexRoute,

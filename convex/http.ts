@@ -8,11 +8,12 @@ import { TOOL_BY_NAME } from "./tools/registry";
 import { sha256Hex } from "./tokens";
 
 import { callback as whoopCallback, webhook as whoopWebhook } from "./whoopHttp";
-import { spotifyCallback, youtubeCallback } from './musicHttp';
+import { gcalCallback, spotifyCallback, youtubeCallback } from './musicHttp';
 
 const http = httpRouter();
 http.route({ path: '/spotify/callback', method: 'GET', handler: spotifyCallback });
 http.route({ path: '/youtube/callback', method: 'GET', handler: youtubeCallback });
+http.route({ path: '/gcal/callback', method: 'GET', handler: gcalCallback });
 http.route({ path: "/whoop/callback", method: "GET", handler: whoopCallback });
 http.route({ path: "/whoop/webhook", method: "POST", handler: whoopWebhook });
 auth.addHttpRoutes(http);
@@ -23,8 +24,8 @@ auth.addHttpRoutes(http);
 
 const SERVER_INFO = { name: "lift", title: "Lift — workout tracker", version: "1.0.0" };
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const INSTRUCTIONS = `Lift is the user's strength-training log and program, plus a small day planner.
-- Planner: get_tasks with the user's local date shows today (ordered, first three are the focus), upcoming, later and done. add_task / update_task / complete_task / move_task / start_task cover the rest. There are no times or categories: keep today short and put the most important task first.
+const INSTRUCTIONS = `Lift is the user's strength-training log and program, and their day planner (time blocks mirrored to Google Calendar).
+- Planner: the Rhythm is the usual week (get_rhythm; set_rhythm_block, variant 'standard' or the 'minimum' bad-day version); each date starts from it and is bent per date without touching the Rhythm. get_day_plan / get_week_plan read a date (times are minutes from local midnight). Bend a day with shift_day (running late), extend_block (overran), set_day_mode (minimum | off | normal), update_block (move, intent = what exactly, status done/skipped), add_block, swap_blocks, close_day (nightly shutdown + tomorrow's first move). Only change the Rhythm when the user wants every week to change. A kind 'workout' block is the gym slot: its title and exercises come from the training program.
 - Weights are always kilograms; RIR = reps in reserve (0 = failure).
 - Find exercise ids with search_exercises before adding/swapping exercises.
 - get_week / get_program show the plan; list_workouts + get_workout show history; get_exercise shows per-exercise history and PRs.

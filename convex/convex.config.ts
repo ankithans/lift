@@ -9,6 +9,8 @@ const app = defineApp({ env: {
   SPOTIFY_APP_URL: v.optional(v.string()), SPOTIFY_REDIRECT_URI: v.optional(v.string()),
   YOUTUBE_CLIENT_ID: v.optional(v.string()), YOUTUBE_CLIENT_SECRET: v.optional(v.string()),
   YOUTUBE_APP_URL: v.optional(v.string()), YOUTUBE_REDIRECT_URI: v.optional(v.string()),
+  GCAL_CLIENT_ID: v.optional(v.string()), GCAL_CLIENT_SECRET: v.optional(v.string()),
+  GCAL_APP_URL: v.optional(v.string()), GCAL_REDIRECT_URI: v.optional(v.string()),
 } });
 app.use(rateLimiter);
 export default app;

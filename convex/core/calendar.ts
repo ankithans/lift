@@ -1,0 +1,230 @@
+/**
+ * Google Calendar mirror of the planner: one event per block (coloured by its
+ * area), with workout blocks carrying the session's exercises, live state and
+ * results. The sync (convex/calendarSync.ts) diffs `buildPlan` against what it
+ * last wrote, so any change anywhere just requests a sync.
+ */
+import type { Doc, Id } from '../_generated/dataModel';
+import { internal } from '../_generated/api';
+import { requestCalendarSync } from '../calendar/trigger';
+import { defineMutation, defineQuery } from '../lib/commands';
+import { localDate } from '../lib/time';
+import { exerciseLoader, fail, type Ctx } from '../lib/util';
+import {
+  addDays, doneDescription, fmtMinutes, liveDescription, localToEpoch, paceFromHistory, plannedDescription, topSet, trainingMinutes, type DoneExercise,
+} from '../calendar/render';
+import { hhmm } from '../planner/engine';
+import type { Block } from '../planner/model';
+import { loadAreas, resolveRange, timezoneOf, trainingByDate, withTraining } from './planner';
+import { loadDayDetail } from './programs';
+import { getProfile } from './profile';
+
+const HOUR = 3600_000;
+const appUrl = () => (process.env.SITE_URL ?? 'https://lift.ankithans.com').replace(/\/$/, '');
+
+export async function getConnection(ctx: Ctx, userId: Id<'users'>) {
+  return await ctx.db.query('calendarConnections').withIndex('by_userId', (q) => q.eq('userId', userId)).unique();
+}
+
+/** Recent completed sessions, newest first (for pace). */
+async function recentSessions(ctx: Ctx, userId: Id<'users'>) {
+  const rows = await ctx.db.query('workouts').withIndex('by_userId_and_startedAt', (q) => q.eq('userId', userId)).order('desc').take(30);
+  return rows.filter((w) => w.status === 'completed' && w.stats);
+}
+
+/** Latest scored WHOOP recovery from the last day, if any. */
+export async function latestRecovery(ctx: Ctx, userId: Id<'users'>, now: number) {
+  const rows = await ctx.db
+    .query('whoopRecords')
+    .withIndex('by_userId_and_startAt', (q) => q.eq('userId', userId).gte('startAt', now - 30 * HOUR))
+    .take(40);
+  const scored = rows.filter((r) => r.kind === 'recovery' && r.scoreState === 'SCORED' && r.metrics.recovery !== undefined);
+  return scored.length ? scored[scored.length - 1].metrics.recovery! : null;
+}
+
+export type PlanItem = {
+  key: string;
+  date: string;
+  kind: 'planned' | 'live' | 'done';
+  summary: string;
+  description: string;
+  startAt: number;
+  endAt: number;
+  reminderMin: number | null;
+  colorId?: string;
+  link: string;
+};
+
+async function doneExercises(ctx: Ctx, workout: Doc<'workouts'>) {
+  const load = exerciseLoader(ctx);
+  const rows = await ctx.db.query('workoutExercises').withIndex('by_workoutId_and_order', (q) => q.eq('workoutId', workout._id)).take(80);
+  const out: DoneExercise[] = [];
+  for (const we of rows) {
+    const e = await load(we.exerciseId);
+    const sets = await ctx.db.query('sets').withIndex('by_workoutExerciseId_and_order', (q) => q.eq('workoutExerciseId', we._id)).take(40);
+    out.push({ name: e?.name ?? 'Exercise', tracking: e?.tracking ?? 'weight_reps', sets: sets.filter((s) => s.done && s.kind !== 'warmup') });
+  }
+  return out;
+}
+
+/**
+ * Desired events from yesterday to a week ahead. With `purge` (disconnecting)
+ * nothing is desired, so the sync removes Lift's events from today on.
+ */
+export async function buildPlan(ctx: Ctx, userId: Id<'users'>, now: number, purge = false) {
+  const tz = await timezoneOf(ctx, userId);
+  const unit = (await getProfile(ctx, userId))?.unit ?? 'kg';
+  const today = localDate(now, tz);
+  const from = addDays(today, -1);
+  const to = addDays(today, 7);
+  const existing = await ctx.db.query('calendarEvents').withIndex('by_userId_and_date', (q) => q.eq('userId', userId).gte('date', from)).take(400);
+  const items: PlanItem[] = [];
+  if (purge) return { timezone: tz, today, from, to, items, existing, deleteFrom: today };
+
+  const days = await resolveRange(ctx, userId, from, to);
+  const areas = new Map((await loadAreas(ctx, userId)).map((a) => [a._id as string, a]));
+  const training = await trainingByDate(ctx, userId, from, to, tz);
+  const pace = paceFromHistory((await recentSessions(ctx, userId)).map((w) => ({ durationSec: w.stats!.durationSec, sets: w.stats!.sets })));
+  const recovery = await latestRecovery(ctx, userId, now);
+
+  const workoutItem = async (date: string, key: string, w: Doc<'workouts'>, block: Block | null, colorId?: string): Promise<PlanItem> => {
+    if (w.status === 'completed') {
+      const stats = w.stats ?? { durationSec: Math.round(((w.finishedAt ?? w.startedAt) - w.startedAt) / 1000), sets: 0, reps: 0, volumeKg: 0, prs: 0 };
+      const link = `${appUrl()}/history/${w._id}`;
+      return {
+        key, date, kind: 'done',
+        summary: `✅ ${w.title}${stats.prs ? ` · ${stats.prs} PR${stats.prs > 1 ? 's' : ''}` : ''}`,
+        description: doneDescription({ ...stats, unit, exercises: await doneExercises(ctx, w), notes: w.notes, link }),
+        startAt: w.startedAt,
+        endAt: Math.max(w.finishedAt ?? w.startedAt + stats.durationSec * 1000, w.startedAt + 15 * 60_000),
+        reminderMin: null, colorId: '10', link,
+      };
+    }
+    const link = `${appUrl()}/workout`;
+    const names = (await doneExercises(ctx, w)).map((e) => e.name);
+    const minutes = block ? block.end - block.start : 60;
+    return {
+      key, date, kind: 'live',
+      summary: `🏋️ ${w.title} · in progress`,
+      description: liveDescription({ title: w.title, startedLocal: new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(w.startedAt), exercises: names, link }),
+      startAt: w.startedAt,
+      endAt: w.startedAt + minutes * 60_000,
+      reminderMin: null, colorId, link,
+    };
+  };
+
+  for (const day of days) {
+    const t = training.get(day.date);
+    const used = new Set<string>();
+    const base = localToEpoch(day.date, '00:00', tz);
+    for (const raw of day.blocks) {
+      if (raw.status === 'skipped') continue;
+      const area = areas.get(raw.areaId);
+      const key = `${day.date}:${raw.key}`;
+      const { block, workout } = withTraining(raw, t, tz, day.date);
+      const startAt = base + block.start * 60_000;
+      const endAt = base + block.end * 60_000;
+      const link = `${appUrl()}/plan?date=${day.date}`;
+      const reminderMin = block.status === 'planned' && block.remindMin !== undefined ? block.remindMin : null;
+
+      if (block.kind === 'workout') {
+        const w = workout?.workoutId ? t?.workouts.find((x) => x._id === workout.workoutId) : undefined;
+        if (w) {
+          used.add(w._id);
+          items.push(await workoutItem(day.date, key, w, raw, area?.colorId));
+          continue;
+        }
+        if (workout?.rest) {
+          items.push({ key, date: day.date, kind: 'planned', summary: `${raw.title.split(' · ')[0]} · rest day`, description: `Rest day in your program: mobility, a walk, or take the time back.\n\nOpen in Lift: ${link}`, startAt, endAt, reminderMin, colorId: area?.colorId, link });
+          continue;
+        }
+        const programDay = t?.day && t.day.kind === 'workout' ? t.day : null;
+        if (programDay) {
+          const detail = await loadDayDetail(ctx, programDay);
+          const slots = detail.exercises.map((s) => ({
+            name: s.exercise.name, sets: s.sets, repLow: s.repLow, repHigh: s.repHigh, restSec: s.restSec, targetRir: s.targetRir, notes: s.notes, group: s.group,
+            tracking: s.exercise.tracking, last: s.last ? topSet(s.last.sets) : null,
+          }));
+          const sets = slots.reduce((n, s) => n + s.sets, 0);
+          const need = trainingMinutes(sets || 15, detail.estimatedMinutes, pace);
+          const blockMin = block.end - block.start;
+          const dayLink = `${appUrl()}/day/${programDay._id}`;
+          items.push({
+            key, date: day.date, kind: 'planned',
+            summary: `🏋️ ${programDay.title}`,
+            description: plannedDescription({
+              title: programDay.title, slots, trainingMin: Math.min(need, blockMin), bufferMin: Math.max(0, blockMin - need), paceSec: pace, unit,
+              notes: [programDay.notes, raw.intent].filter(Boolean).join('\n') || undefined,
+              recovery: day.date === today ? recovery : null, link: dayLink,
+              extra: need > blockMin ? [`Your usual pace needs about ${fmtMinutes(need)}; this block is ${fmtMinutes(blockMin)}.`] : [],
+            }),
+            startAt, endAt, reminderMin, colorId: area?.colorId, link: dayLink,
+          });
+          continue;
+        }
+      }
+
+      const lines: string[] = [];
+      if (block.intent) lines.push(`→ ${block.intent}`);
+      for (const todo of block.todos ?? []) lines.push(`${todo.done ? '☑' : '☐'} ${todo.text}`);
+      if (lines.length) lines.push('');
+      lines.push(`${area?.name ?? 'Plan'} · ${hhmm(block.start)}–${hhmm(block.end)}${day.mode === 'minimum' ? ' · minimum day' : ''}`);
+      lines.push(`Open in Lift: ${link}`, 'Managed by Lift: change it in the app and this event follows.');
+      items.push({
+        key, date: day.date, kind: block.status === 'done' ? 'done' : 'planned',
+        summary: block.status === 'done' ? `✓ ${block.title}` : block.title,
+        description: lines.join('\n'), startAt, endAt, reminderMin, colorId: area?.colorId, link,
+      });
+    }
+    // Workouts nobody planned a block for ("Train anyway"): still on the calendar.
+    for (const w of t?.workouts ?? []) if (!used.has(w._id)) items.push(await workoutItem(day.date, `${day.date}:w:${w._id}`, w, null, '10'));
+  }
+  return { timezone: tz, today, from, to, items, existing, deleteFrom: from };
+}
+
+export const getCalendarSync = defineQuery({
+  name: 'get_calendar_sync',
+  description: 'Google Calendar sync status: connected or not, the Google account, last sync and any error. The planner and workouts are mirrored to the primary calendar, one event per block, coloured by area.',
+  args: {},
+  run: async (ctx, { userId }) => {
+    const c = await getConnection(ctx, userId);
+    return {
+      connected: Boolean(c && c.status !== 'disconnecting'),
+      status: c?.status ?? null,
+      email: c?.email ?? null,
+      lastSyncedAt: c?.lastSyncedAt ?? null,
+      syncing: Boolean(c && (c.queuedAt || c.lease)),
+      error: c?.error ?? null,
+    };
+  },
+});
+
+export const syncCalendar = defineMutation({
+  name: 'sync_calendar',
+  description: 'Bring Google Calendar up to date now (Lift also syncs on every change and every hour).',
+  args: {},
+  run: async (ctx, { userId }) => {
+    const c = await getConnection(ctx, userId);
+    if (!c) fail('Google Calendar is not connected. The user can connect it in Lift → Settings.');
+    if (c.status === 'reconnect') fail('Google Calendar access expired. Reconnect it in Settings.');
+    // A queued sync that never started (e.g. crashed) shouldn't block a manual one.
+    if (c.queuedAt && !(c.lease && (c.leaseUntil ?? 0) > Date.now())) await ctx.db.patch(c._id, { queuedAt: undefined });
+    await requestCalendarSync(ctx, userId, 0);
+    return null;
+  },
+});
+
+export const disconnectCalendar = defineMutation({
+  name: 'disconnect_google_calendar',
+  description: 'Stop syncing to Google Calendar: removes upcoming Lift events from the calendar, then forgets the Google connection. Past events stay. Confirm with the user first.',
+  args: {},
+  audit: true,
+  run: async (ctx, { userId }) => {
+    const c = await getConnection(ctx, userId);
+    if (!c) return null;
+    await ctx.db.patch(c._id, { status: 'disconnecting', queuedAt: Date.now() });
+    await ctx.scheduler.runAfter(0, internal.calendarSync.run, { userId });
+    return null;
+  },
+  summarize: () => 'Disconnected Google Calendar',
+});

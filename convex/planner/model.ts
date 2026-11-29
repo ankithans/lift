@@ -1,0 +1,84 @@
+import { defineTable } from 'convex/server';
+import { v, type Infer } from 'convex/values';
+
+/**
+ * The day planner: a Rhythm (your usual week as coloured time blocks) and Days
+ * (each date's plan). A date with no planDays row is the Rhythm for its weekday;
+ * the first change to a date copies it into a planDays row, so bending a day
+ * never touches the Rhythm and Rhythm edits flow into every untouched day.
+ *
+ * Times are minutes from local midnight (0..1440) in the profile's time zone.
+ */
+
+export const blockKind = v.union(v.literal('block'), v.literal('workout'), v.literal('ritual'));
+export type BlockKind = Infer<typeof blockKind>;
+export const blockStatus = v.union(v.literal('planned'), v.literal('done'), v.literal('skipped'));
+export const dayMode = v.union(v.literal('normal'), v.literal('minimum'), v.literal('off'));
+export type DayMode = Infer<typeof dayMode>;
+
+export const todo = v.object({ text: v.string(), done: v.boolean() });
+
+/** One block on a date. `key` is the rhythm block id it came from, or a random id for one-offs. */
+export const block = v.object({
+  key: v.string(),
+  areaId: v.id('areas'),
+  title: v.string(),
+  start: v.number(),
+  end: v.number(),
+  kind: blockKind,
+  /** Never pushed by "running late" (work hours, calls). */
+  fixed: v.boolean(),
+  intent: v.optional(v.string()),
+  todos: v.optional(v.array(todo)),
+  status: blockStatus,
+  remindMin: v.optional(v.number()),
+});
+export type Block = Infer<typeof block>;
+
+export const plannerTables = {
+  areas: defineTable({
+    userId: v.id('users'),
+    name: v.string(),
+    /** Google Calendar colour id "1".."11"; the app uses the same palette. */
+    colorId: v.string(),
+    order: v.number(),
+    archived: v.optional(v.boolean()),
+  }).index('by_userId', ['userId']),
+
+  rhythmBlocks: defineTable({
+    userId: v.id('users'),
+    /** 'standard' = your usual week; 'minimum' = the fallback for a bad day. */
+    variant: v.union(v.literal('standard'), v.literal('minimum')),
+    weekdays: v.array(v.number()), // 0 = Sunday
+    start: v.number(),
+    end: v.number(),
+    areaId: v.id('areas'),
+    title: v.string(),
+    kind: blockKind,
+    fixed: v.boolean(),
+    /** Default "what exactly" for this block. */
+    intent: v.optional(v.string()),
+    remindMin: v.optional(v.number()),
+  }).index('by_userId', ['userId']),
+
+  /** Other events on the user's Google Calendar (read during sync), drawn as grey blocks. */
+  calendarBusy: defineTable({
+    userId: v.id('users'),
+    date: v.string(),
+    title: v.string(),
+    startAt: v.number(),
+    endAt: v.number(),
+  }).index('by_userId_and_date', ['userId', 'date']),
+
+  planDays: defineTable({
+    userId: v.id('users'),
+    date: v.string(),
+    mode: dayMode,
+    blocks: v.array(block),
+    /** Morning check-in, 1 (drained) .. 5 (great). */
+    energy: v.optional(v.number()),
+    note: v.optional(v.string()),
+    /** Nightly closeout done. */
+    closedAt: v.optional(v.number()),
+  }).index('by_userId_and_date', ['userId', 'date']),
+};

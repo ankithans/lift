@@ -3,6 +3,8 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { whoopTables } from "./whoop/model";
 import { musicTables } from "./music/model";
+import { calendarTables } from "./calendar/model";
+import { plannerTables } from "./planner/model";
 
 /**
  * Lift data model.
@@ -41,6 +43,8 @@ export default defineSchema({
   ...authTables,
   ...whoopTables,
   ...musicTables,
+  ...calendarTables,
+  ...plannerTables,
 
   profiles: defineTable({
     userId: v.id("users"),
@@ -239,26 +243,6 @@ export default defineSchema({
   })
     .index("by_tokenHash", ["tokenHash"])
     .index("by_userId", ["userId"]),
-
-  // The day planner: one flat list. Open tasks live on a date (or "later"); done
-  // tasks keep the date they were finished on, so the same index answers
-  // "today", "tomorrow", "later" and "done on <date>".
-  tasks: defineTable({
-    userId: v.id("users"),
-    title: v.string(),
-    /** Optional one-line first step. */
-    note: v.optional(v.string()),
-    status: v.union(v.literal("open"), v.literal("done")),
-    /** Open: planned date `YYYY-MM-DD` or "later". Done: the date it was finished. */
-    when: v.string(),
-    /** Sort key; lists are ordered by it, lowest first. */
-    order: v.number(),
-    doneAt: v.optional(v.number()),
-    /** Set while the task is the one being worked on now. */
-    startedAt: v.optional(v.number()),
-    /** Focus time already banked from earlier sessions. */
-    spentSec: v.optional(v.number()),
-  }).index("by_userId_and_status_and_when", ["userId", "status", "when"]),
 
   // Audit trail of every command, by whom. Lets agents explain and undo.
   activity: defineTable({

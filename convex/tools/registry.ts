@@ -8,9 +8,10 @@ import * as music from "../core/music";
 import * as profile from "../core/profile";
 import * as programs from "../core/programs";
 import * as progress from "../core/progress";
-import * as tasks from "../core/tasks";
 import * as tokens from "../core/tokens";
 import * as workouts from "../core/workouts";
+import * as planner from "../core/planner";
+import * as calendar from "../core/calendar";
 import * as whoop from "../core/whoop";
 
 export const TOOLS: AnyCommand[] = [
@@ -66,15 +67,30 @@ export const TOOLS: AnyCommand[] = [
   progress.deleteBodyMetric,
   progress.recentActivity,
 
-  tasks.getTasks,
-  tasks.listDone,
-  tasks.addTask,
-  tasks.updateTask,
-  tasks.completeTask,
-  tasks.startTask,
-  tasks.stopTask,
-  tasks.moveTask,
-  tasks.deleteTask,
+
+  planner.getDay,
+  planner.getWeek,
+  planner.getRhythm,
+  planner.addBlock,
+  planner.updateBlock,
+  planner.removeBlock,
+  planner.shiftDay,
+  planner.extendBlock,
+  planner.setDayMode,
+  planner.resetDay,
+  planner.swapBlocks,
+  planner.restoreDay,
+  planner.checkIn,
+  planner.closeout,
+  planner.upsertRhythmBlock,
+  planner.removeRhythmBlock,
+  planner.applyRhythmToDay,
+  planner.upsertArea,
+  planner.setupPlanner,
+
+  calendar.getCalendarSync,
+  calendar.syncCalendar,
+  calendar.disconnectCalendar,
 
   whoop.getWhoop,
   whoop.getWhoopForWorkout,

@@ -3,6 +3,7 @@ import { RateLimiter, MINUTE, DAY } from '@convex-dev/rate-limiter';
 import schema from './schema';
 import { components, internal } from './_generated/api';
 import { internalMutation } from './_generated/server';
+import { requestCalendarSync } from './calendar/trigger';
 import { record, job, kind } from './whoop/model';
 
 const limits = new RateLimiter(components.rateLimiter, {
@@ -130,6 +131,8 @@ export const finishPage = internalMutation({
     await ctx.db.patch(c._id,{job:nextJob,lease:undefined,leaseUntil:undefined,retryCount:0,error:undefined,
       ...(nextJob?{}:{status:'connected' as const,lastSyncedAt:Date.now(),backfilledAt:c.backfilledAt??Date.now()})});
     if(nextJob)await ctx.scheduler.runAfter(1100,internal.whoopSync.page,{connectionId});
+    // Fresh recovery shows on today's gym event.
+    if(records.some(r=>r.kind==='recovery'))await requestCalendarSync(ctx,c.userId,5000);
     return null;
   },
 });

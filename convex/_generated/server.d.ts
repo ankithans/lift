@@ -30,6 +30,10 @@ import type { DataModel } from "./dataModel.js";
 type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
+  readonly GCAL_APP_URL: string | undefined;
+  readonly GCAL_CLIENT_ID: string | undefined;
+  readonly GCAL_CLIENT_SECRET: string | undefined;
+  readonly GCAL_REDIRECT_URI: string | undefined;
   readonly SPOTIFY_APP_URL: string | undefined;
   readonly SPOTIFY_CLIENT_ID: string | undefined;
   readonly SPOTIFY_CLIENT_SECRET: string | undefined;
