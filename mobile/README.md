@@ -59,7 +59,7 @@ production. Use the dev deployment to try writes safely:
 
 ### Exact patch (Android Back)
 
-Some Android builds (vivo's OriginOS 7) keep an app's `OnBackInvokedCallback` off even when the manifest asks for it, and send Back the old way, to `onBackPressed()`. Exact's Android host only takes that path before Android 13, so on those phones Back left the app from every screen. `patches/exact-android-legacy-back.patch` makes the host take `onBackPressed()` on every release. Apply it to the Exact checkout before building for Android: `git -C .exact/checkout apply ../../mobile/patches/exact-android-legacy-back.patch` (or from the checkout: `git apply <path>`). It belongs upstream in expo/exact.
+Some Android builds (vivo's OriginOS 7) keep an app's `OnBackInvokedCallback` off even when the manifest asks for it, and send Back the old way, to `onBackPressed()`. Exact's Android host only takes that path before Android 13, so on those phones Back left the app from every screen. `patches/exact-android-legacy-back.patch` makes the host take `onBackPressed()` on every release. Apply it to the Exact checkout before building for Android; from `mobile/`, run `git -C .exact/checkout apply "$PWD/patches/exact-android-legacy-back.patch"`. It belongs upstream in expo/exact.
 
 ## How the app is put together
 
