@@ -48,3 +48,33 @@ bun exact.mjs ios                                                # iOS Simulator
 `LIFT_SITE` points a build at another Convex deployment's `.convex.site` origin. The default is
 production. Use the dev deployment to try writes safely:
 `LIFT_SITE=https://giddy-goldfish-291.convex.site bun exact.mjs android --no-install`.
+
+## How the app is put together
+
+| File | What it is |
+|---|---|
+| `app.contract` | The root. It owns sign-in, the clock (`now`, epoch ms, ticking every second), `rev` (a counter that every write and a 30-second poll bump; every resource takes it), the routes, the tab bar, the workout dock and appearance. It hands each route to its area's component. |
+| `shapes.contract` | Shapes shared across files: Account, ActiveBrief, Reply and others. |
+| `parts.contract` | The design parts: PageTitle, TopBar, SectionLabel, Card, PrimaryButton, SmallPrimary, SecondaryButton, TextButton, IconButton, Tag, Thumb, Avatar, Empty, Loading, ErrorLine, and the `hm` / `elapsed` / `dur` / `plural` fns. |
+| `app.forma` | Colour tokens, each with a light side and a dark side. The dark side is the web's palette from `src/styles.css`. Also the icons: `symbol:icon.<lucide-name>`, filled outlines in `assets/icons/`. |
+| `screens/<area>.contract` | One area's screens. Its component switches on `route` and owns its resources and mutations. |
+| `data/<area>.ts` | That area's sources. Each calls an MCP tool with `tool()` / `write()` from `data/core.ts`. |
+
+### Building a screen
+
+- **Match the web, or do better.** The source of truth is the web route and components in `src/`. Port every feature and state, and keep the visual language:
+  - The canvas is `canvas`; panels are `surface` with a 20 px radius; controls on a panel are `raised`.
+  - Primary actions are mint pills (`accent.fill` with `accent.ink`).
+  - Big titles are 34 px, weight 700, letter-spacing −0.03em. Eyebrows are 15 px `muted`. Section labels are 13 px small caps.
+  - Numbers use `font-variant-numeric="tabular-nums"`.
+  - Never use stock platform styling: a control that should look like Lift says `appearance="none"` and is drawn here.
+- **Light and dark.** Use tokens only, never a hex value, so both modes work.
+- **Routes.** Every route is declared in `app.contract`'s `routes nav`, under its area's tab. Its params are named only `id`, `date`, `key` or `slug`; the root passes `key` to the screen as `bkey`. A screen pushes a location with `link href=…` or by calling `open(url)`, and pops with `back`. A sheet is a route with `navigationPresentation="modal"`, or a `dialog`.
+- **Data.**
+  - Each resource takes `rev` as its last argument, so it refreshes after any write.
+  - Call `changed` after a write lands, so every other screen refreshes too.
+  - Prefix each source and shape with the area's name (`planWeek`, `PlanBlock`) so files never collide.
+  - Sources may not read the clock. Pass `now` or `today` in from the view.
+- **Testing.**
+  - Signed in against production, the agent may only read.
+  - Writes go to the dev deployment: build with `LIFT_SITE=https://giddy-goldfish-291.convex.site`.

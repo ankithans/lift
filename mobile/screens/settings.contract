@@ -1,0 +1,20 @@
+// Settings: a stub the screen's builder replaces (see mobile/README.md, "Building a screen").
+use Account, ActiveBrief, Reply from "../shapes.contract"
+use PageTitle from "../parts.contract"
+
+component SettingsScreens
+  props
+    route: string
+    entry: number
+    me: Account
+    now: number
+    rev: number
+    appearance: string
+    changed: action
+    open: action
+    back: action
+    setAppearance: action
+    signOut: action
+  view
+    scroll flex=1 min-height=0 testId="route-settings"
+      PageTitle(eyebrow="", title="Settings")

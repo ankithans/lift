@@ -1,274 +1,110 @@
-// Lift, native: the same account as lift.ankithans.com, on iOS, Android and the web.
-// app.ts answers every source by calling Lift's MCP tools with this device's own
-// token, which the person grants by approving a pairing code on the web.
-//
-// Tabs: Today (live clock, recovery, the gym slot, the day's blocks), Train (the
-// week, a day's plan, the workout in progress), History, Me.
+// Lift, native: the same account and the same app as lift.ankithans.com, on iOS, Android and the
+// web, in one source. This root owns signing in, the clock, the shared refresh counter, the
+// routes, the tab bar (Today, Plan, Train, Progress, History, as the web's AppShell) and the dock
+// of a workout in progress. Each screen is a component in screens/<area>.contract that owns its
+// data; app.ts merges the data modules in data/<area>.ts, which call Lift's MCP tools.
+use Reply, Account, ActiveBrief, Pairing, PairPoll, Time, Page from "./shapes.contract"
+use elapsed, PrimaryButton from "./parts.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
-use RingProgress, StatBar, EmptyState, Badge from "exact:content"
+use TodayScreens from "./screens/today.contract"
+use PlanScreens from "./screens/plan.contract"
+use TrainScreens, Welcome from "./screens/train.contract"
+use WorkoutScreen from "./screens/workout.contract"
+use ProgressScreens from "./screens/progress.contract"
+use HistoryScreens from "./screens/history.contract"
+use LibraryScreens from "./screens/library.contract"
+use SettingsScreens from "./screens/settings.contract"
 
+font "Inter" = "assets/fonts/InterVariable.ttf"
+
+// Route params are named id, date, key or slug only: the root passes those four to every screen.
 routes nav
   tab today "/"
-    block "/block/:date/:key"
+    settings "/settings"
+    settingsTokens "/settings/ai"
+  tab plan "/plan"
+    planDay "/plan/:date"
+    planBlock "/plan/:date/:key"
+    rhythm "/rhythm"
   tab train "/train"
     day "/day/:id"
+    program "/program"
+    programDay "/program/:id"
     workout "/workout"
+    library "/library"
+    exercise "/library/:slug"
+  tab progress "/progress"
+    progressExercise "/progress/:slug"
   tab history "/history"
-    session "/session/:id"
-  tab me "/me"
+    session "/history/:id"
 
-shape Time
-  epochAtZero: number
-  utcOffset: number
-
-shape Page
-  platform: string
-
-shape Reply
-  ok: bool
-  error: string
-
-shape Account
-  signedIn: bool
-  name: string
-  email: string
-  timezone: string
-  offset: number
-  unit: string
-  activeId: string
-
-shape Pairing
-  ok: bool
-  error: string
-  code: string
-  url: string
-
-shape PairPoll
-  status: string
-  error: string
-
-shape Block
-  key: string
-  title: string
-  area: string
-  tint: string
-  intent: string
-  kind: string
-  start: number
-  end: number
-  time: string
-  status: string
-  fixed: bool
-  dayId: string
-
-shape Busy
-  title: string
-  time: string
-
-shape DayPlan
-  date: string
-  label: string
-  mode: string
-  blocks: Block[]
-  busy: Busy[]
-  workoutTitle: string
-  workoutDayId: string
-  workoutTime: string
-  workoutStart: number
-  workoutDone: bool
-
-shape Readiness
-  connected: bool
-  recovery: number
-  hrv: string
-  restingHr: string
-  sleep: string
-  sleepScore: number
-  strain: string
-
-shape WeekDay
-  date: string
-  label: string
-  title: string
-  status: string
-  kind: string
-  dayId: string
-  detail: string
-  workoutId: string
-  isToday: bool
-
-shape Week
-  program: string
-  days: WeekDay[]
-
-shape PlanExercise
-  id: string
-  name: string
-  thumb: string
-  target: string
-  last: string
-
-shape ProgramDay
-  id: string
-  title: string
-  detail: string
-  exercises: PlanExercise[]
-
-shape SetRow
-  id: string
-  label: string
-  weight: string
-  reps: string
-  done: bool
-  previous: string
-  pr: bool
-  doneAt: number
-
-shape WorkExercise
-  id: string
-  name: string
-  thumb: string
-  target: string
-  sets: SetRow[]
-  doneCount: number
-
-shape Active
-  has: bool
-  id: string
-  title: string
-  startedAt: number
-  lastDoneAt: number
-  doneSets: number
-  totalSets: number
-  volume: string
-  exercises: WorkExercise[]
-
-shape Started
-  ok: bool
-  error: string
-  id: string
-
-shape PastSet
-  id: string
-  label: string
-  text: string
-  pr: bool
-
-shape PastExercise
-  id: string
-  name: string
-  thumb: string
-  sets: PastSet[]
-
-shape Past
-  id: string
-  title: string
-  when: string
-  detail: string
-  prs: number
-  exercises: PastExercise[]
-
-shape PastItem
-  id: string
-  title: string
-  when: string
-  detail: string
-  prs: number
-  thumb: string
-
-shape History
-  items: PastItem[]
-
-shape WeekStat
-  label: string
-  workouts: number
-  volume: string
-  fraction: number
-
-shape Summary
-  total: number
-  streak: number
-  weeks: WeekStat[]
-
-fn pad2(n: number): string = n < 10 ? `0${n}` : `${n}`
-fn hm(min: number): string = `${pad2(floor(min / 60) % 24)}:${pad2(floor(min) % 60)}`
-fn clock(ms: number): string = ms < 3600000 ? `${floor(ms / 60000)}:${pad2(floor(ms / 1000) % 60)}` : `${floor(ms / 3600000)}:${pad2(floor(ms / 60000) % 60)}:${pad2(floor(ms / 1000) % 60)}`
-fn left(min: number): string = min < 60 ? `${round(min)} min` : (min % 60 < 1 ? `${floor(min / 60)} h` : `${floor(min / 60)} h ${round(min % 60)} min`)
-fn statusSymbol(s: string): string = s == "done" ? "symbol:checkmark" : (s == "skipped" ? "symbol:minus" : "symbol:circle")
-fn dayStatus(s: string): string = s == "done" ? "Done" : (s == "missed" ? "Missed" : (s == "today" ? "Today" : (s == "rest" ? "Rest" : (s == "active" ? "In progress" : ""))))
-fn dayTint(s: string): string = s == "done" ? "-exact-system-green" : (s == "missed" ? "-exact-system-orange" : (s == "active" ? "-exact-system-blue" : "-exact-secondary-label"))
-fn recoveryTint(r: number): string = r < 0 ? "-exact-secondary-label" : r >= 67 ? "-exact-system-green" : (r >= 34 ? "-exact-system-yellow" : "-exact-system-red")
-fn blockById(blocks: Block[], key: string): option<Block> = first(blocks.filter(b => b.key == key))
+// The tab roots; everything else is pushed (no tab bar), as on the web.
+fn isRoot(name: string): bool = name == "today" or name == "plan" or name == "train" or name == "progress" or name == "history"
+fn tabIcon(name: string): string = name == "today" ? "symbol:icon.clock-3" : (name == "plan" ? "symbol:icon.calendar-clock" : (name == "train" ? "symbol:icon.dumbbell" : (name == "progress" ? "symbol:icon.chart-no-axes-column" : "symbol:icon.history")))
+fn tabLabel(name: string): string = name == "today" ? "Today" : (name == "plan" ? "Plan" : (name == "train" ? "Train" : (name == "progress" ? "Progress" : "History")))
 
 component Mobile
   state now = 0
-  // Bumped when this device signs in or out, so every source asks again.
+  // Bumped on sign-in and sign-out, so every source asks again.
   state signin = 0 persist
+  // Bumped after any write and by the poll: every screen's resources take it.
+  state rev = 0
+  // "system", "dark" or "light" (Settings → Appearance).
+  state appearance = "system" persist
   state tokenDraft = ""
   state pairing = false
   state signinError = ""
 
   resource time = exactTime() as shape Time
   resource page = exactPage() as shape Page
-  resource account = account(signin, floor(now / 3600000)) as shape Account else empty(signedIn=false, offset=330, unit="kg")
-  derive ready = account.signedIn
-  derive dayKey = now > 0 ? formatDate(now, account.offset, "iso") : ""
-  derive nowMin = now > 0 ? floor((now / 60000 + account.offset) % 1440) : 0
-
-  resource day = dayPlan(dayKey, signin) when ready and dayKey != "" as shape DayPlan else empty(blocks=[], busy=[], label="", mode="normal")
-  resource readiness = readiness(dayKey, signin) when ready and dayKey != "" as shape Readiness else empty(connected=false, recovery=-1)
-  resource week = week(dayKey, signin) when ready and dayKey != "" as shape Week else empty(days=[])
-  resource active = activeWorkout(signin) when ready as shape Active else empty(has=false, exercises=[])
-  resource history = history(signin) when ready as shape History else empty(items=[])
-  resource summary = summary(dayKey, signin) when ready and dayKey != "" as shape Summary else empty(weeks=[])
-  derive openDay = match stack(nav).filter(e => e.name == "day").at(-1) { case some(e) => e.params.id, case none => "" }
-  resource plan = programDay(openDay, signin) when ready and openDay != "" as shape ProgramDay else empty(exercises=[])
-  derive openPast = match stack(nav).filter(e => e.name == "session").at(-1) { case some(e) => e.params.id, case none => "" }
-  resource past = pastWorkout(openPast, signin) when ready and openPast != "" as shape Past else empty(exercises=[])
+  resource me = account(signin, floor(now / 3600000)) as shape Account else empty(signedIn=false, offset=330, unit="kg", restSec=120, weekStartsOn=1, onboarded=true)
+  resource active = activeBrief(signin, rev) when me.signedIn as shape ActiveBrief else empty(has=false)
+  derive ready = me.signedIn
+  derive today = now > 0 ? formatDate(now, me.offset, "iso") : ""
+  derive shownRoute = top(nav).name
+  derive device = page.platform == "ios" ? "iPhone" : (page.platform == "android" ? "Android phone" : (page.platform == "macos" ? "Mac" : "browser"))
 
   mutation paired as shape Pairing then afterPair
   mutation polled as shape PairPoll then afterPoll
   mutation browsed as shape BrowserResult
   mutation tokened as shape Reply then afterToken
   mutation signedOut as shape Reply then afterSignOut
-  mutation marked as shape Reply queue refreshes day
-  mutation started as shape Started refreshes active, week, day then afterStart
-  mutation wrote as shape Reply queue refreshes active
-  mutation finished as shape Reply refreshes active, week, day, history, summary then afterFinish
-
-  derive nowBlock = first(day.blocks.filter(b => b.start <= nowMin and nowMin < b.end and b.status == "planned"))
-  derive nextBlock = first(day.blocks.filter(b => b.start > nowMin and b.status == "planned"))
-  derive doneCount = day.blocks.filter(b => b.status == "done").length
-  derive pairError = match paired { case some(p) => p.error, case none => "" }
   derive pairCode = match paired { case some(p) => p.code, case none => "" }
   derive pairUrl = match paired { case some(p) => p.url, case none => "" }
-  derive writeError = match wrote { case some(r) => r.error, case none => "" }
-  derive startError = match started { case some(r) => r.error, case none => "" }
-  derive finishError = match finished { case some(r) => r.error, case none => "" }
-  derive device = page.platform == "ios" ? "iPhone" : (page.platform == "android" ? "Android phone" : (page.platform == "macos" ? "Mac" : "browser"))
+  derive pairError = match paired { case some(p) => p.error, case none => "" }
 
   task tick mount
     every(1000, step)
   task poll when ready
-    every(30000, pull)
+    every(30000, changed)
   task waitPair when pairing
     every(2000, checkPair)
+  task scheme when now > 0 key=appearance
+    after(1, applyScheme)
 
   action step
     now = time.epochAtZero + performanceNow()
-  action pull
-    refresh day
-    refresh active
-    refresh readiness
-  action pullAll
-    refresh day
-    refresh active
-    refresh readiness
-    refresh week
-    refresh history
-    refresh summary
+  action changed
+    rev = rev + 1
+  action applyScheme
+    setScheme(appearance)
+  action setAppearance(a: string)
+    appearance = a
+    setScheme(a)
 
-  // Signing in: a code the person approves on the web.
+  // Navigation, for every screen: a link's href arrives at `follow`; `open` pushes a location.
+  action follow(url: string)
+    nav = go(nav, url)
+  action open(url: string)
+    nav = go(nav, url)
+  action back
+    nav = back(nav)
+  action pick(name: string)
+    nav = select(nav, name)
+  action openWorkout
+    nav = go(nav, "/workout")
+
+  // Signing in: a code the person approves on the web, or a pasted token.
   action startPair
     signinError = ""
     send paired = startPairing(device)
@@ -292,9 +128,7 @@ component Mobile
           signin = signin + 1
         else if p.status == "expired"
           pairing = false
-          signinError = "That code expired. Tap Sign In for a new one."
-        else if p.status == "error"
-          signinError = p.error
+          signinError = "That code expired. Tap Sign in for a new one."
       case none
         pairing = pairing
   action cancelPair
@@ -321,441 +155,66 @@ component Mobile
     signin = signin + 1
     nav = select(nav, "today")
 
-  // Navigation.
-  action follow(url: string)
-    nav = go(nav, url)
-  action back
-    nav = back(nav)
-  action pick(name: string)
-    nav = select(nav, name)
-  action openWorkout
-    nav = push(select(nav, "train"), "/workout")
-
-  // The day.
-  action mark(date: string, key: string, status: string)
-    send marked = setBlockStatus(date, key, status)
-    nav = back(nav)
-
-  // Training.
-  action start(dayId: string)
-    send started = startWorkout(dayId)
-  action afterStart
-    if startError == ""
-      nav = push(select(nav, "train"), "/workout")
-  action setWeight(setId: string, v: string)
-    send wrote = updateSet(setId, "weight", v)
-  action setReps(setId: string, v: string)
-    send wrote = updateSet(setId, "reps", v)
-  action toggleSet(setId: string, weight: string, reps: string, on: bool)
-    if on
-      haptic("success")
-      send wrote = completeSet(setId, weight, reps)
-    else
-      send wrote = uncompleteSet(setId)
-  action addSet(exerciseId: string)
-    send wrote = addSetTo(exerciseId)
-  action removeSet(setId: string)
-    send wrote = deleteSet(setId)
-  action finish
-    send finished = finishWorkout(active.id)
-  action afterFinish
-    if finishError == ""
-      haptic("success")
-      nav = select(back(nav), "history")
-
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app" width="100%" height="100%"
-      display="flex" flex-direction="column"
+      font-family="Inter" background-color="canvas" color="ink" display="flex" flex-direction="column" position="relative"
       if not ready
-        SignIn(
-          checking=(pending(account) and not current(account)),
-          pairing=pairing,
-          code=pairCode,
-          busy=(pending(paired) or pending(tokened)),
-          error=signinError,
-          tokenDraft=tokenDraft,
-          startPair=startPair,
-          reopen=reopen,
-          cancelPair=cancelPair,
-          editToken=editToken,
-          useToken=useToken
-        )
-      column flex=1 min-height=0 position="relative" display=(ready ? "flex" : "none")
+        SignIn(checking=(pending(me) and not current(me)), pairing=pairing, code=pairCode, busy=(pending(paired) or pending(tokened)),
+          error=signinError, tokenDraft=tokenDraft, startPair=startPair, reopen=reopen, cancelPair=cancelPair, editToken=editToken, useToken=useToken)
+      else if not me.onboarded
+        Welcome(me=me, rev=rev, changed=changed)
+      column flex=1 min-height=0 position="relative" display=(ready and me.onboarded ? "flex" : "none")
         for t in nav.tabs key=t.name
           column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
             for e in (ready ? t.stack : []) key=e.id
-              if e.name == "today"
-                column navigationKey=`${e.id}` navigationScroll=`today-${e.id}` position="absolute" inset=0
-                  display="flex" flex-direction="column" testId="route-today"
-                  header display="flex" align-items="center" padding="8px 16px"
-                    text "Today" role="heading" aria-level=1 flex=1
-                    text day.label
-                  list id=`today-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                    refresh=pullAll refreshing=(pending(day) and current(day))
-                    section
-                      column align-items="center" padding-top=12 padding-bottom=12 gap=6
-                        row align-items="baseline" gap=4
-                          text hm(nowMin) font-size=64 font-weight=600 font-variant-numeric="tabular-nums" testId="clock"
-                          text pad2(floor(now / 1000) % 60) font="-exact-title3" font-variant-numeric="tabular-nums"
-                            color="-exact-secondary-label"
-                        match nowBlock
-                          case some(b)
-                            text `Now · ${b.title}` font="-exact-headline" text-align="center" testId="now"
-                            text `${left(b.end - nowMin)} left · until ${hm(b.end)}` color="-exact-secondary-label"
-                              font-variant-numeric="tabular-nums"
-                          case none
-                            match nextBlock
-                              case some(b)
-                                text `Free · next ${b.title}` font="-exact-headline" text-align="center" testId="now"
-                                text `in ${left(b.start - nowMin)}, at ${hm(b.start)}` color="-exact-secondary-label"
-                                  font-variant-numeric="tabular-nums"
-                              case none
-                                text (day.blocks.length == 0 ? "Nothing planned" : "Done for today") font="-exact-headline" testId="now"
-                                if day.blocks.length > 0
-                                  text `${doneCount} of ${day.blocks.length} blocks done` color="-exact-secondary-label"
-                    if readiness.connected and readiness.recovery >= 0
-                      section
-                        row gap=16 align-items="center" padding-top=6 padding-bottom=6
-                          RingProgress(label="Recovery", value=`${readiness.recovery}%`, fraction=(readiness.recovery / 100), tint=some(recoveryTint(readiness.recovery)))
-                          column flex=1 min-width=0 gap=4
-                            text `Sleep ${readiness.sleep}` font="-exact-subheadline" testId="sleep"
-                            text `HRV ${readiness.hrv} · RHR ${readiness.restingHr}` font="-exact-footnote" color="-exact-secondary-label"
-                            text `Strain ${readiness.strain}` font="-exact-footnote" color="-exact-secondary-label"
-                    if active.has
-                      section
-                        button press=openWorkout testId="resume"
-                          column flex=1 min-width=0 gap=2 align-items="flex-start"
-                            text active.title font="-exact-headline"
-                            text `In progress · ${clock(now - active.startedAt)} · sets ${active.doneSets}/${active.totalSets}`
-                              font="-exact-footnote" color="-exact-secondary-label" font-variant-numeric="tabular-nums"
-                          text "Resume"
-                    else if day.workoutTitle != ""
-                      section
-                        header
-                          text "Gym"
-                        row gap=12 align-items="center"
-                          column flex=1 min-width=0 gap=2
-                            text day.workoutTitle font="-exact-headline" testId="gym-title"
-                            text (day.workoutDone ? "Done today" : `At ${day.workoutTime}`) font="-exact-footnote" color="-exact-secondary-label"
-                          if day.workoutDayId != "" and not day.workoutDone
-                            button press=start(day.workoutDayId) buttonStyle="filled" disabled=pending(started) testId="start-today"
-                              text "Start"
-                        if startError != ""
-                          row
-                            text startError color="-exact-system-red" font="-exact-footnote" testId="start-error"
-                    section
-                      header
-                        text (day.mode == "minimum" ? "Minimum day" : (day.mode == "off" ? "Day off" : "Plan"))
-                      if day.blocks.length == 0 and current(day)
-                        row
-                          text "No blocks today. Plan your week at lift.ankithans.com/plan." color="-exact-secondary-label" testId="no-blocks"
-                      for b in day.blocks key=b.key
-                        link href=path("block", day.date, b.key) testId=`block-${b.key}`
-                          row gap=12 align-items="center" flex=1 min-width=0
-                            column width=4 align-self="stretch" border-radius=2 background-color=b.tint
-                            column width="3.25rem"
-                              text hm(b.start) font="-exact-subheadline" font-variant-numeric="tabular-nums"
-                                color=(b.end <= nowMin ? "-exact-secondary-label" : "-exact-label")
-                              text hm(b.end) font="-exact-caption1" font-variant-numeric="tabular-nums" color="-exact-secondary-label"
-                            column flex=1 min-width=0 gap=2
-                              text b.title font=(b.start <= nowMin and nowMin < b.end ? "-exact-headline" : "-exact-body")
-                                color=(b.status == "skipped" ? "-exact-secondary-label" : "-exact-label")
-                              if b.intent != ""
-                                text b.intent font="-exact-footnote" color="-exact-secondary-label"
-                            image statusSymbol(b.status) aria-label=b.status
-                              color=(b.status == "done" ? "-exact-system-green" : "-exact-tertiary-label")
-                      for x in day.busy key=`${x.time}-${x.title}`
-                        row gap=12
-                          image "symbol:calendar" color="-exact-secondary-label"
-                          text x.title flex=1 min-width=0 color="-exact-secondary-label"
-                          text x.time font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label"
-              if e.name == "block"
-                column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll=`block-${e.id}`
-                  position="absolute" inset=0 display="flex" flex-direction="column" testId="route-block"
-                  header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
-                    button id="back" press=back aria-label="Close" testId="block-close"
-                      image "symbol:close"
-                    text (match blockById(day.blocks, e.params.key) { case some(b) => b.title, case none => "Block" }) role="heading"
-                  list id=`block-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                    for b in day.blocks.filter(x => x.key == e.params.key) key=b.key
-                      section
-                        row
-                          text "Time"
-                          text `${hm(b.start)}–${hm(b.end)}` font-variant-numeric="tabular-nums" color="-exact-secondary-label"
-                        row
-                          text "Area"
-                          text b.area color="-exact-secondary-label"
-                        if b.intent != ""
-                          row padding-top=8 padding-bottom=8
-                            text b.intent flex=1 min-width=0 testId="block-intent"
-                      section
-                        if b.status != "done"
-                          button press=mark(e.params.date, b.key, "done") testId="block-done"
-                            image "symbol:checkmark"
-                            text "Mark done"
-                        if b.status != "skipped"
-                          button press=mark(e.params.date, b.key, "skipped") testId="block-skip"
-                            image "symbol:minus"
-                            text "Skip"
-                        if b.status != "planned"
-                          button press=mark(e.params.date, b.key, "planned") testId="block-reset"
-                            image "symbol:repeat"
-                            text "Back to planned"
-                        if b.kind == "workout" and b.dayId != "" and not active.has and b.status == "planned"
-                          button press=start(b.dayId) disabled=pending(started) testId="block-start"
-                            image "symbol:play"
-                            text "Start workout"
-              if e.name == "train"
-                column navigationKey=`${e.id}` navigationScroll=`train-${e.id}` position="absolute" inset=0
-                  display="flex" flex-direction="column" testId="route-train"
-                  header display="flex" align-items="center" padding="8px 16px"
-                    text "Train" role="heading" aria-level=1 flex=1
-                    text week.program
-                  list id=`train-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                    refresh=pullAll refreshing=(pending(week) and current(week))
-                    if active.has
-                      section
-                        link href=path("workout") testId="train-resume"
-                          column flex=1 min-width=0 gap=2
-                            text active.title font="-exact-headline"
-                            text `In progress · ${clock(now - active.startedAt)} · sets ${active.doneSets}/${active.totalSets}`
-                              font="-exact-footnote" color="-exact-secondary-label" font-variant-numeric="tabular-nums"
-                          Badge(label="Live", tint=some("-exact-system-green"))
-                    section
-                      header
-                        text "This week"
-                      for d in week.days key=d.date
-                        if d.kind == "rest" or d.dayId == ""
-                          row gap=12 testId=`week-${d.date}`
-                            text d.label width="4rem" font-variant-numeric="tabular-nums"
-                              color=(d.isToday ? "AccentColor" : "-exact-secondary-label")
-                            text d.title flex=1 min-width=0 color="-exact-secondary-label"
-                        else
-                          link href=path("day", d.dayId) testId=`week-${d.date}`
-                            row gap=12 flex=1 min-width=0 align-items="center"
-                              text d.label width="4rem" font-variant-numeric="tabular-nums"
-                                color=(d.isToday ? "AccentColor" : "-exact-secondary-label")
-                                font-weight=(d.isToday ? 600 : 400)
-                              column flex=1 min-width=0 gap=2
-                                text d.title
-                                text d.detail font="-exact-footnote" color="-exact-secondary-label"
-                              text dayStatus(d.status) font="-exact-footnote" color=dayTint(d.status)
-                      if week.days.length == 0 and current(week)
-                        row
-                          text "No program yet. Pick one at lift.ankithans.com." color="-exact-secondary-label"
-              if e.name == "day"
-                column navigationKey=`${e.id}` navigationScroll=`day-${e.id}` position="absolute" inset=0
-                  display="flex" flex-direction="column" testId="route-day"
-                  header display="flex" align-items="center" padding="8px 16px"
-                    text plan.title role="heading" aria-level=2
-                  list id=`day-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                    section
-                      row
-                        text plan.detail color="-exact-secondary-label" flex=1 min-width=0 testId="plan-detail"
-                      if not active.has and plan.id != ""
-                        button press=start(plan.id) disabled=pending(started) testId="plan-start"
-                          text (pending(started) ? "Starting…" : "Start workout")
-                      if startError != ""
-                        row
-                          text startError color="-exact-system-red" font="-exact-footnote"
-                    section
-                      header
-                        text "Exercises"
-                      for x in plan.exercises key=x.id
-                        row gap=12 align-items="center"
-                          ExerciseThumb(src=x.thumb, name=x.name)
-                          column flex=1 min-width=0 gap=2
-                            text x.name
-                            text x.target font="-exact-footnote" color="-exact-secondary-label" font-variant-numeric="tabular-nums"
-                            if x.last != ""
-                              text x.last font="-exact-caption1" color="-exact-tertiary-label" font-variant-numeric="tabular-nums"
-              if e.name == "workout"
-                column navigationKey=`${e.id}` navigationScroll=`workout-${e.id}` position="absolute" inset=0
-                  display="flex" flex-direction="column" testId="route-workout"
-                  header display="flex" align-items="center" padding="8px 16px"
-                    text (active.has ? active.title : "Workout") role="heading" aria-level=2
-                    if active.has
-                      button commandfor="finish" command="show-modal" buttonStyle="bordered-prominent" testId="finish"
-                        disabled=pending(finished)
-                        text "Finish"
-                  if not active.has
-                    if current(active)
-                      EmptyState(symbol="symbol:stopwatch", title="No workout in progress", message="Start one from Today or a day in Train.")
-                    else
-                      column flex=1 justify-content="center" align-items="center"
-                        progress aria-label="Loading"
-                  else
-                    list id=`workout-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                      refresh=pullAll refreshing=(pending(active) and current(active))
-                      section
-                        row gap=16
-                          column flex=1 gap=2
-                            text "Time" font="-exact-caption1" color="-exact-secondary-label"
-                            text clock(now - active.startedAt) font="-exact-title2" font-variant-numeric="tabular-nums" testId="elapsed"
-                          column flex=1 gap=2
-                            text "Sets" font="-exact-caption1" color="-exact-secondary-label"
-                            text `${active.doneSets}/${active.totalSets}` font="-exact-title2" font-variant-numeric="tabular-nums" testId="sets-done"
-                          column flex=1 gap=2
-                            text "Rest" font="-exact-caption1" color="-exact-secondary-label"
-                            text (active.lastDoneAt > 0 ? clock(now - active.lastDoneAt) : "–") font="-exact-title2"
-                              font-variant-numeric="tabular-nums" testId="rest"
-                        if writeError != "" and not pending(wrote)
-                          row
-                            text writeError color="-exact-system-red" font="-exact-footnote" testId="write-error"
-                      for x in active.exercises key=x.id
-                        section
-                          header
-                            text x.name
-                          row gap=12 align-items="center"
-                            ExerciseThumb(src=x.thumb, name=x.name)
-                            text x.target font="-exact-footnote" color="-exact-secondary-label" flex=1 min-width=0
-                            text `${x.doneCount}/${x.sets.length}` font="-exact-footnote" font-variant-numeric="tabular-nums"
-                          for s in x.sets key=s.id
-                            row gap=8 align-items="center" delete=removeSet(s.id) testId=`set-${s.id}`
-                              text s.label width="1.5rem" font-variant-numeric="tabular-nums" color="-exact-secondary-label"
-                              column flex=1 min-width=0
-                                text (s.previous != "" ? s.previous : "–") font="-exact-caption1" color="-exact-tertiary-label"
-                                  font-variant-numeric="tabular-nums"
-                              input value=s.weight change=setWeight(s.id) inputmode="decimal" placeholder="kg"
-                                aria-label=`${x.name} set ${s.label} weight in kilograms` testId=`weight-${s.id}` width="4.5rem"
-                              text "×" color="-exact-secondary-label"
-                              input value=s.reps change=setReps(s.id) inputmode="numeric" placeholder="reps"
-                                aria-label=`${x.name} set ${s.label} reps` testId=`reps-${s.id}` width="3.5rem"
-                              input type="checkbox" checked=s.done change=toggleSet(s.id, s.weight, s.reps)
-                                aria-label=`${x.name} set ${s.label} done` testId=`done-${s.id}`
-                              if s.pr
-                                image "symbol:star-fill" color="-exact-system-yellow" aria-label="Personal record"
-                          button press=addSet(x.id) testId=`add-set-${x.id}`
-                            image "symbol:add"
-                            text "Add set"
-                      if finishError != ""
-                        section
-                          row
-                            text finishError color="-exact-system-red" testId="finish-error"
-                  dialog id="finish" role="alertdialog" aria-label="Finish this workout?"
-                    text `${active.doneSets} of ${active.totalSets} sets done. Sets not done are dropped.`
-                    button press=finish commandfor="finish" command="close" testId="finish-confirm"
-                      text "Finish"
-                    button commandfor="finish" command="close"
-                      text "Keep going"
-              if e.name == "history"
-                column navigationKey=`${e.id}` navigationScroll=`history-${e.id}` position="absolute" inset=0
-                  display="flex" flex-direction="column" testId="route-history"
-                  header display="flex" align-items="center" padding="8px 16px"
-                    text "History" role="heading" aria-level=1 flex=1
-                  if history.items.length == 0 and current(history)
-                    EmptyState(symbol="symbol:history", title="No workouts yet", message="Finished workouts show up here.")
-                  else
-                    list id=`history-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                      refresh=pullAll refreshing=(pending(history) and current(history))
-                      section
-                        for w in history.items key=w.id
-                          link href=path("session", w.id) testId=`past-${w.id}`
-                            row gap=12 align-items="center" flex=1 min-width=0
-                              ExerciseThumb(src=w.thumb, name=w.title)
-                              column flex=1 min-width=0 gap=2
-                                text w.title
-                                text `${w.when} · ${w.detail}` font="-exact-footnote" color="-exact-secondary-label"
-                              if w.prs > 0
-                                Badge(label=`${w.prs} PR`, tint=some("-exact-system-yellow"))
-              if e.name == "session"
-                column navigationKey=`${e.id}` navigationScroll=`session-${e.id}` position="absolute" inset=0
-                  display="flex" flex-direction="column" testId="route-session"
-                  header display="flex" align-items="center" padding="8px 16px"
-                    text past.title role="heading" aria-level=2
-                  list id=`session-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                    section
-                      row
-                        text `${past.when} · ${past.detail}` color="-exact-secondary-label" flex=1 min-width=0 testId="past-detail"
-                    for x in past.exercises key=x.id
-                      section
-                        header
-                          text x.name
-                        for s in x.sets key=s.id
-                          row gap=12
-                            text s.label width="1.5rem" color="-exact-secondary-label" font-variant-numeric="tabular-nums"
-                            text s.text flex=1 font-variant-numeric="tabular-nums"
-                            if s.pr
-                              Badge(label="PR", tint=some("-exact-system-yellow"))
-              if e.name == "me"
-                column navigationKey=`${e.id}` navigationScroll=`me-${e.id}` position="absolute" inset=0
-                  display="flex" flex-direction="column" testId="route-me"
-                  header display="flex" align-items="center" padding="8px 16px"
-                    text "Me" role="heading" aria-level=1 flex=1
-                  list id=`me-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                    refresh=pullAll refreshing=(pending(summary) and current(summary))
-                    section
-                      row
-                        column flex=1 min-width=0 gap=2
-                          text account.name font="-exact-headline" testId="me-name"
-                          text account.email font="-exact-footnote" color="-exact-secondary-label"
-                    section
-                      header
-                        text "Training"
-                      row
-                        text "Workouts logged"
-                        text `${summary.total}` font-variant-numeric="tabular-nums" testId="me-total"
-                      row
-                        text "Week streak"
-                        text `${summary.streak}` font-variant-numeric="tabular-nums"
-                      for w in summary.weeks key=w.label
-                        row
-                          StatBar(label=w.label, value=`${w.workouts} · ${w.volume}`, fraction=w.fraction, tint=none)
-                    if readiness.connected
-                      section
-                        header
-                          text "WHOOP today"
-                        row
-                          text "Recovery"
-                          text (readiness.recovery >= 0 ? `${readiness.recovery}%` : "–") color=recoveryTint(readiness.recovery)
-                        row
-                          text "Sleep"
-                          text readiness.sleep
-                        row
-                          text "HRV"
-                          text readiness.hrv
-                        row
-                          text "Resting heart rate"
-                          text readiness.restingHr
-                    section
-                      button commandfor="signout" command="show-modal" destructive=true testId="sign-out"
-                        text "Sign out"
-                      footer
-                        text "Programs, the weekly rhythm, music and connections are edited on the web at lift.ankithans.com."
-                  dialog id="signout" role="alertdialog" aria-label="Sign out of Lift on this device?"
-                    text "This device's access token is revoked. Your data stays in your account."
-                    button press=signOut destructive=true commandfor="signout" command="close" testId="sign-out-confirm"
-                      text "Sign out"
-                    button commandfor="signout" command="close"
-                      text "Cancel"
-      row role="tablist" testId="tabs" display=(ready ? "flex" : "none")
-        button role="tab" aria-controls="panel-today" aria-selected=(nav.tab == "today") press=pick("today") testId="tab-today" flex=1
-          image "symbol:home"
-          text "Today"
-        button role="tab" aria-controls="panel-train" aria-selected=(nav.tab == "train") press=pick("train") testId="tab-train" flex=1
-          image "symbol:activity"
-          text "Train"
-          if active.has
-            row background-color="-exact-system-green" border-radius=12
-              text "1"
-        button role="tab" aria-controls="panel-history" aria-selected=(nav.tab == "history") press=pick("history") testId="tab-history" flex=1
-          image "symbol:history"
-          text "History"
-        button role="tab" aria-controls="panel-me" aria-selected=(nav.tab == "me") press=pick("me") testId="tab-me" flex=1
-          image "symbol:person"
-          text "Me"
-
-// A square thumbnail of an exercise, or its initial when there is none.
-component ExerciseThumb
-  props
-    src: string
-    name: string
-  view
-    if src != ""
-      image src alt="" width="2.75rem" height="2.75rem" border-radius=8 object-fit="cover" background-color="-exact-secondary-fill"
-    else
-      column width="2.75rem" height="2.75rem" border-radius=8 background-color="-exact-secondary-fill" align-items="center" justify-content="center"
-        text name.slice(0, 1) font="-exact-headline" color="-exact-secondary-label"
+              column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 display="flex" flex-direction="column"
+                background-color="canvas" padding-top="var(--exact-safe-area-inset-top)" box-sizing="border-box"
+                padding-bottom=(isRoot(e.name) ? (active.has and e.name != "train" ? "calc(136px + var(--exact-safe-area-inset-bottom))" : "calc(64px + var(--exact-safe-area-inset-bottom))") : "var(--exact-safe-area-inset-bottom)")
+                if t.name == "today" and not e.name.startsWith("settings")
+                  TodayScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
+                    me=me, now=now, today=today, rev=rev, active=active, shown=(nav.tab == "today"), changed=changed, open=open, back=back)
+                if e.name.startsWith("settings")
+                  SettingsScreens(route=e.name, entry=e.id, me=me, now=now, rev=rev, appearance=appearance,
+                    changed=changed, open=open, back=back, setAppearance=setAppearance, signOut=signOut)
+                if t.name == "plan"
+                  PlanScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
+                    me=me, now=now, today=today, rev=rev, active=active, shown=(nav.tab == "plan"), changed=changed, open=open, back=back)
+                if t.name == "train" and e.name != "workout" and e.name != "library" and not e.name.startsWith("exercise")
+                  TrainScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
+                    me=me, now=now, today=today, rev=rev, active=active, shown=(nav.tab == "train"), changed=changed, open=open, back=back)
+                if e.name == "workout"
+                  WorkoutScreen(entry=e.id, me=me, now=now, today=today, rev=rev, changed=changed, open=open, back=back)
+                if e.name == "library" or e.name.startsWith("exercise")
+                  LibraryScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, rev=rev, changed=changed, open=open, back=back)
+                if t.name == "progress"
+                  ProgressScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, today=today, rev=rev,
+                    shown=(nav.tab == "progress"), changed=changed, open=open, back=back)
+                if t.name == "history"
+                  HistoryScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=rev,
+                    shown=(nav.tab == "history"), changed=changed, open=open, back=back)
+        // The dock: a workout in progress, over every tab root but Train (which shows its own hero).
+        if ready and active.has and isRoot(shownRoute) and shownRoute != "train"
+          button appearance="none" press=openWorkout testId="dock" position="absolute" left=16 right=16
+            bottom="calc(72px + var(--exact-safe-area-inset-bottom))" height=56 border-radius=28 background-color="raised"
+            border-width=1 border-style="solid" border-color="line.strong"
+            display="flex" flex-direction="row" align-items="center" gap=12 padding="0 8px 0 20px"
+            column flex=1 min-width=0
+              text active.title font-size=15 font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              text `${elapsed(now - active.startedAt)} · sets ${active.doneSets}/${active.totalSets}` font-size=13 color="muted"
+                font-variant-numeric="tabular-nums"
+            row height=40 border-radius=20 background-color="accent.fill" padding="0 16px" align-items="center" gap=6
+              image "symbol:icon.play" color="accent.ink" font-size=14
+              text "Resume" font-size=15 font-weight=650 color="accent.ink"
+      // The tab bar, drawn as the web's: icons over labels, mint when selected.
+      row role="tablist" appearance="none" testId="tabs" position="absolute" left=0 right=0 bottom=0
+        display=(ready and me.onboarded and isRoot(shownRoute) ? "flex" : "none")
+        height="calc(64px + var(--exact-safe-area-inset-bottom))" padding-bottom="var(--exact-safe-area-inset-bottom)"
+        box-sizing="border-box" background-color="canvas" border-top-width=1 border-top-style="solid" border-top-color="line"
+        for t in nav.tabs key=t.name
+          button role="tab" appearance="none" aria-controls=`panel-${t.name}` aria-selected=(nav.tab == t.name) press=pick(t.name)
+            testId=`tab-${t.name}` flex=1 padding=0 display="flex" flex-direction="column" align-items="center" justify-content="center" gap=4
+            image tabIcon(t.name) font-size=24 color=(nav.tab == t.name ? "accent" : "muted")
+            text tabLabel(t.name) font-size=11 font-weight=500 color=(nav.tab == t.name ? "accent" : "muted")
 
 // Signed out: pair this device with the account on the web, or paste an access token.
 component SignIn
@@ -772,37 +231,39 @@ component SignIn
     editToken: action
     useToken: action
   view
-    scroll flex=1 min-height=0 testId="signin"
-      column max-width="26.25rem" margin="0 auto" padding=24 gap=20 align-items="stretch"
-        column align-items="center" gap=8 padding-top=48
-          image "symbol:activity" font-size=48 color="AccentColor"
-          text "Lift" role="heading" aria-level=1 font-size=40 font-weight=700
-          text "Your training and your day, on this device." color="-exact-secondary-label" text-align="center"
+    scroll flex=1 min-height=0 testId="signin" background-color="canvas"
+      column max-width="26rem" margin="0 auto" padding="0 24px" gap=16
+        column gap=16 padding-top=96 padding-bottom=24
+          image "assets/icon-1024.png" alt="" width=64 height=64 border-radius=16
+          text "Lift" role="heading" aria-level=1 font-size=40 font-weight=750 letter-spacing="-0.03em" color="ink"
+          text "Your training and your day, wherever you are." font-size=17 color="muted"
         if checking
-          column align-items="center"
+          column align-items="center" padding=24
             progress aria-label="Checking sign-in"
         else if pairing
-          column gap=12 align-items="center" testId="pairing"
-            text "Approve this code at lift.ankithans.com" text-align="center"
-            text code font-size=36 font-weight=600 letter-spacing=4 font-variant-numeric="tabular-nums" testId="pair-code"
-            row gap=8 align-items="center"
+          column gap=16 background-color="surface" border-radius=20 padding=20 testId="pairing"
+            text "Approve this code at lift.ankithans.com" font-size=15 color="muted"
+            text code font-size=40 font-weight=700 letter-spacing="0.12em" font-variant-numeric="tabular-nums" color="ink" testId="pair-code"
+            row gap=10 align-items="center"
               progress aria-label="Waiting for approval"
-              text "Waiting for approval…" color="-exact-secondary-label"
-            button press=reopen testId="pair-reopen"
-              text "Open the page again"
-            button press=cancelPair testId="pair-cancel"
-              text "Cancel"
+              text "Waiting for approval…" font-size=15 color="muted"
+            row gap=12
+              button appearance="none" press=reopen testId="pair-reopen" height=44 padding="0 16px" border-radius=22 background-color="raised"
+                text "Open the page again" font-size=15 font-weight=600 color="ink"
+              button appearance="none" press=cancelPair testId="pair-cancel" height=44 padding="0 12px"
+                text "Cancel" font-size=15 font-weight=600 color="muted"
         else
-          button press=startPair buttonStyle="filled" disabled=busy testId="sign-in"
-            text (busy ? "Starting…" : "Sign In")
-          text "You approve this device on the web while signed in with Google. It gets its own token, which you can revoke in Settings → AI access."
-            font="-exact-footnote" color="-exact-secondary-label" text-align="center"
-          column gap=8 padding-top=12
-            text "Or paste an access token" font="-exact-subheadline" color="-exact-secondary-label"
+          PrimaryButton(label=(busy ? "Starting…" : "Sign in"), icon="symbol:icon.smartphone", press=startPair, disabled=busy, tid="sign-in")
+          text "You approve this device on the web, signed in with Google. It gets its own token, which you can revoke in Settings → AI access."
+            font-size=13 color="muted" line-height=1.45
+          column gap=8 padding-top=16
+            text "Or paste an access token" font-size=13 font-weight=600 letter-spacing="0.06em" color="muted"
             row gap=8
-              input value=tokenDraft input=editToken submit=useToken placeholder="lift_…" autocapitalize="none" autocorrect="off"
-                spellcheck=false aria-label="Access token" testId="token" flex=1 min-width=0
-              button press=useToken buttonStyle="bordered" disabled=(tokenDraft.trim() == "" or busy) testId="token-go"
-                text "Use"
+              input appearance="none" value=tokenDraft input=editToken submit=useToken placeholder="lift_…" autocapitalize="none" autocorrect="off"
+                spellcheck=false aria-label="Access token" testId="token" flex=1 min-width=0 height=48 padding="0 14px"
+                border-radius=12 background-color="raised" color="ink" font-size=15
+              button appearance="none" press=useToken disabled=(tokenDraft.trim() == "" or busy) testId="token-go"
+                height=48 padding="0 18px" border-radius=12 background-color="raised" opacity=(tokenDraft.trim() == "" ? 0.5 : 1)
+                text "Use" font-size=15 font-weight=600 color="ink"
         if error != ""
-          text error color="-exact-system-red" text-align="center" role="alert" testId="signin-error"
+          text error color="danger" font-size=14 role="alert" testId="signin-error"

@@ -1,5 +1,4 @@
-// No test reaches Lift: signed out needs no network, and the signed-in screens run on
-// typed answers (`answer source`), so nothing is written to a real account.
+// No test reaches Lift: signed out needs no network.
 
 test "signed out, the app asks to sign in and checks a pasted token"
   clock data

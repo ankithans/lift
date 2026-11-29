@@ -1,0 +1,34 @@
+// Train: a stub the screen's builder replaces (see mobile/README.md, "Building a screen").
+use Account, ActiveBrief, Reply from "../shapes.contract"
+use PageTitle from "../parts.contract"
+
+component TrainScreens
+  props
+    route: string
+    entry: number
+    id: string
+    date: string
+    bkey: string
+    slug: string
+    me: Account
+    now: number
+    today: string
+    rev: number
+    active: ActiveBrief
+    shown: bool
+    changed: action
+    open: action
+    back: action
+  view
+    scroll flex=1 min-height=0 testId="route-train"
+      PageTitle(eyebrow="", title="Train")
+
+// First run: pick a program (the web's /welcome).
+component Welcome
+  props
+    me: Account
+    rev: number
+    changed: action
+  view
+    scroll flex=1 min-height=0 testId="route-welcome"
+      PageTitle(eyebrow="", title="Welcome")

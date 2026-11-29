@@ -1,0 +1,47 @@
+// Shapes more than one file uses. A screen's own shapes live in its screens/<name>.contract,
+// prefixed with the screen's name so no two files declare the same one.
+
+shape Reply
+  ok: bool
+  error: string
+
+shape Account
+  signedIn: bool
+  name: string
+  firstName: string
+  email: string
+  image: string
+  timezone: string
+  // Minutes east of UTC in the person's zone (their Lift profile's), now.
+  offset: number
+  unit: string
+  restSec: number
+  weekStartsOn: number
+  onboarded: bool
+  activeId: string
+
+// A workout in progress, for the dock over every tab.
+shape ActiveBrief
+  has: bool
+  id: string
+  title: string
+  startedAt: number
+  doneSets: number
+  totalSets: number
+
+shape Pairing
+  ok: bool
+  error: string
+  code: string
+  url: string
+
+shape PairPoll
+  status: string
+  error: string
+
+shape Time
+  epochAtZero: number
+  utcOffset: number
+
+shape Page
+  platform: string

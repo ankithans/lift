@@ -1,0 +1,18 @@
+// Library: a stub the screen's builder replaces (see mobile/README.md, "Building a screen").
+use Account, ActiveBrief, Reply from "../shapes.contract"
+use PageTitle from "../parts.contract"
+
+component LibraryScreens
+  props
+    route: string
+    entry: number
+    slug: string
+    me: Account
+    now: number
+    rev: number
+    changed: action
+    open: action
+    back: action
+  view
+    scroll flex=1 min-height=0 testId="route-library"
+      PageTitle(eyebrow="", title="Library")

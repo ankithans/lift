@@ -1,0 +1,17 @@
+// Workout: a stub the screen's builder replaces (see mobile/README.md, "Building a screen").
+use Account, ActiveBrief, Reply from "../shapes.contract"
+use PageTitle from "../parts.contract"
+
+component WorkoutScreen
+  props
+    entry: number
+    me: Account
+    now: number
+    today: string
+    rev: number
+    changed: action
+    open: action
+    back: action
+  view
+    scroll flex=1 min-height=0 testId="route-workout"
+      PageTitle(eyebrow="", title="Workout")

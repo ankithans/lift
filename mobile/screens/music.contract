@@ -1,0 +1,20 @@
+// Music: a stub the music builder replaces. The workout's header shows MusicControl; Settings
+// shows MusicConnections.
+use Account, Reply from "../shapes.contract"
+
+component MusicControl
+  props
+    me: Account
+    now: number
+    rev: number
+    changed: action
+  view
+    row testId="music-control"
+
+component MusicConnections
+  props
+    me: Account
+    rev: number
+    changed: action
+  view
+    column testId="music-connections"

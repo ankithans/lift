@@ -1,0 +1,203 @@
+// Lift's design parts: the web app's look (src/styles.css, src/components/*), in Contract.
+// Colours are app.forma's tokens (each with a light and a dark side), type is Inter.
+// Every screen builds from these so the app reads as one thing on every platform.
+//
+// Tokens: canvas (the page), surface (a card), raised (a control on a card), pressed, line,
+// line.strong, ink (text), muted (secondary text), subtle, faint (decoration only), edge,
+// accent (mint text/icon), accent.fill + accent.ink (a primary button), accent.dim, success,
+// pr (gold, personal records), pr.dim, warning, danger, danger.dim, area.c1 … area.c11.
+// Icons: image "symbol:icon.<lucide-name>" (assets/icons), e.g. "symbol:icon.dumbbell".
+
+fn pad2(n: number): string = n < 10 ? `0${n}` : `${n}`
+// Minutes from midnight as 24-hour "07:30".
+fn hm(min: number): string = `${pad2(floor(min / 60) % 24)}:${pad2(floor(min) % 60)}`
+// A duration in ms as "4:05" or "1:02:03".
+fn elapsed(ms: number): string = ms < 3600000 ? `${floor(ms / 60000)}:${pad2(floor(ms / 1000) % 60)}` : `${floor(ms / 3600000)}:${pad2(floor(ms / 60000) % 60)}:${pad2(floor(ms / 1000) % 60)}`
+// A duration in minutes as "1h 30m".
+fn dur(min: number): string = min < 60 ? `${round(min)}m` : (round(min % 60) == 0 ? `${floor(min / 60)}h` : `${floor(min / 60)}h ${round(min % 60)}m`)
+fn plural(n: number, one: string, many: string): string = n == 1 ? `1 ${one}` : `${n} ${many}`
+
+// A screen's large header: an eyebrow line over a bold title, as PageHeader draws it.
+component PageTitle
+  props
+    eyebrow: string
+    title: string
+  view
+    column gap=4 padding="8px 20px 20px 20px"
+      if eyebrow != ""
+        text eyebrow font-size=15 font-weight=500 color="muted" font-variant-numeric="tabular-nums"
+      text title role="heading" aria-level=1 font-size=34 font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink"
+
+// A pushed screen's bar: a round back button, a centred title, and an optional action.
+component TopBar
+  props
+    title: string
+    back: action
+  slot
+  view
+    row align-items="center" gap=8 height=56 padding="0 12px" testId="topbar"
+      button id="back" appearance="none" press=back aria-label="Back" width=44 height=44 border-radius=22
+        background-color="raised" align-items="center" justify-content="center" testId="back"
+        image "symbol:icon.chevron-left" color="ink" font-size=22
+      text title role="heading" aria-level=2 flex=1 min-width=0 font-size=17 font-weight=600 color="ink"
+        text-align="center" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+      row min-width=44 justify-content="flex-end" gap=8
+        children
+
+// The section label: small caps over a list ("THIS WEEK", "TODAY").
+component SectionLabel
+  props
+    label: string
+    detail: string
+  view
+    row align-items="baseline" padding="0 20px" margin-top=24 margin-bottom=8
+      text label.toUpperCase() flex=1 font-size=13 font-weight=600 letter-spacing="0.08em" color="muted"
+      if detail != ""
+        text detail font-size=13 color="muted" font-variant-numeric="tabular-nums"
+
+// A card: the web's surface panel.
+component Card
+  slot
+  view
+    column background-color="surface" border-radius=20 padding=16 gap=12 margin="0 16px"
+      children
+
+// The primary action: a mint pill with dark ink, an icon and a label (Start Push, Finish).
+component PrimaryButton
+  props
+    label: string
+    icon: string
+    press: action
+    disabled: bool
+    tid: string
+  view
+    button appearance="none" press=press disabled=disabled testId=tid
+      height=56 border-radius=28 background-color="accent.fill" opacity=(disabled ? 0.5 : 1)
+      display="flex" flex-direction="row" align-items="center" justify-content="center" gap=10 padding="0 24px"
+      if icon != ""
+        image icon color="accent.ink" font-size=20
+      text label color="accent.ink" font-size=17 font-weight=650
+
+// A compact mint pill (a row's Start, the bar's Finish).
+component SmallPrimary
+  props
+    label: string
+    icon: string
+    press: action
+    disabled: bool
+    tid: string
+  view
+    button appearance="none" press=press disabled=disabled testId=tid
+      height=40 border-radius=20 background-color="accent.fill" opacity=(disabled ? 0.5 : 1)
+      display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6 padding="0 16px"
+      if icon != ""
+        image icon color="accent.ink" font-size=16
+      text label color="accent.ink" font-size=15 font-weight=650
+
+// A secondary action: a raised pill.
+component SecondaryButton
+  props
+    label: string
+    icon: string
+    press: action
+    disabled: bool
+    tid: string
+  view
+    button appearance="none" press=press disabled=disabled testId=tid
+      height=52 border-radius=26 background-color="raised" opacity=(disabled ? 0.5 : 1)
+      display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8 padding="0 20px"
+      if icon != ""
+        image icon color="ink" font-size=18
+      text label color="ink" font-size=16 font-weight=600
+
+// A text button (Add set, Discard workout); `danger` reds it.
+component TextButton
+  props
+    label: string
+    icon: string
+    press: action
+    danger: bool
+    tid: string
+  view
+    button appearance="none" press=press testId=tid min-height=44 padding="0 8px"
+      display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
+      if icon != ""
+        image icon color=(danger ? "danger" : "muted") font-size=16
+      text label color=(danger ? "danger" : "muted") font-size=15 font-weight=550
+
+// A round icon button (the header's calendar, the menu's ⋯).
+component IconButton
+  props
+    icon: string
+    label: string
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press aria-label=label testId=tid width=44 height=44 border-radius=22
+      display="flex" align-items="center" justify-content="center"
+      image icon color="ink" font-size=22
+
+// A tag: done, a PR, an area.
+component Tag
+  props
+    label: string
+    tone: string
+  view
+    row padding="3px 9px" border-radius=999 gap=4 align-items="center"
+      background-color=(tone == "pr" ? "pr.dim" : (tone == "accent" ? "accent.dim" : (tone == "danger" ? "danger.dim" : "raised")))
+      text label font-size=12 font-weight=600
+        color=(tone == "pr" ? "pr" : (tone == "accent" ? "accent" : (tone == "danger" ? "danger" : "muted")))
+
+// An exercise's thumbnail on white, as the web shows the photo set.
+component Thumb
+  props
+    src: string
+    name: string
+    size: number
+  view
+    if src != ""
+      image src alt="" width=size height=size border-radius=10 object-fit="cover" background-color="#ffffff" flex-shrink=0
+    else
+      column width=size height=size border-radius=10 background-color="raised" align-items="center" justify-content="center" flex-shrink=0
+        text name.slice(0, 1) font-size=17 font-weight=600 color="muted"
+
+// The person's initial in a circle (the header's avatar → Settings).
+component Avatar
+  props
+    initial: string
+    press: action
+  view
+    button appearance="none" press=press aria-label="Settings" testId="avatar" width=44 height=44 border-radius=22
+      background-color="raised" display="flex" align-items="center" justify-content="center"
+      text initial.toUpperCase() font-size=17 font-weight=600 color="ink"
+
+// An empty state: an icon, a line, a hint, and the caller's button under it.
+component Empty
+  props
+    icon: string
+    title: string
+    message: string
+  slot
+  view
+    column align-items="center" gap=8 padding="48px 32px" testId="empty"
+      image icon color="muted" font-size=32
+      text title font-size=17 font-weight=600 color="ink" text-align="center"
+      text message font-size=15 color="muted" text-align="center"
+      children
+
+// A spinner row while a screen's first answer is on its way.
+component Loading
+  view
+    column flex=1 align-items="center" justify-content="center" padding=48
+      progress aria-label="Loading"
+
+// An error line with Try again.
+component ErrorLine
+  props
+    message: string
+    retry: action
+  view
+    row gap=8 align-items="center" padding="12px 20px"
+      text message flex=1 min-width=0 font-size=14 color="danger" role="alert"
+      button appearance="none" press=retry testId="retry"
+        text "Try again" font-size=14 font-weight=600 color="ink"
