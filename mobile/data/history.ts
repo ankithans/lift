@@ -225,8 +225,8 @@ export const sources: Pick<Sources,
         day: `${d}`,
         detail: statsLine(w.stats, unit),
         prs: w.stats?.prs ?? 0,
-        thumbs: pics.slice(0, 6).map((x, i) => ({ key: `${i}`, src: x.thumbnailUrl ?? '', name: x.name })),
-        extra: Math.max(0, pics.length - 6),
+        thumbs: pics.slice(0, 5).map((x, i) => ({ key: `${i}`, src: x.thumbnailUrl ?? '', name: x.name })),
+        extra: Math.max(0, pics.length - 5),
       });
     }
     return {

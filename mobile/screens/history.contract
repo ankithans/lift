@@ -253,13 +253,13 @@ component HistoryRowView
           text r.detail font-size=14 color="muted" font-variant-numeric="tabular-nums"
         if r.thumbs.length > 0 or mark.strain != ""
           row align-items="center" gap=10 padding-top=6
-            row flex=1 min-width=0 align-items="center"
+            row flex=1 min-width=0 align-items="center" overflow="hidden"
               for t, i in r.thumbs key=t.key
                 // The exercise photos are shot on white, as the web shows them.
                 // exact-accept lower-colour-one-scheme
-                column background-color="#ffffff" width=32 height=32 border-radius=16 margin-left=(i == 0 ? 0 : -8) border-width=1.5
+                column background-color="#ffffff" width=28 height=28 border-radius=14 margin-left=(i == 0 ? 0 : -8) border-width=1.5
                   border-style="solid" border-color="line.strong" overflow="hidden" flex-shrink=0 align-items="center" justify-content="center"
-                  image t.src alt="" width=29 height=29 border-radius=15 object-fit="cover"
+                  image t.src alt="" width=25 height=25 border-radius=13 object-fit="cover"
               if r.extra > 0
                 text `+${r.extra}` margin-left=6 font-size=12 font-weight=600 color="muted" font-variant-numeric="tabular-nums"
             if mark.strain != ""
@@ -308,6 +308,22 @@ component HistorySheet
             image "symbol:icon.x" color="muted" font-size=18
         scroll flex-shrink=1 min-height=0 padding="8px 20px 8px 20px"
           children
+
+// A tall sheet whose content draws its own heading (the exercise picker).
+component HistoryTallSheet
+  props
+    sid: string
+    title: string
+    close: action
+  slot
+  view
+    dialog id=sid aria-label=title cancel=close position="absolute" top=0 left=0 right=0 bottom=0 width="100%" height="100%"
+      max-width="none" max-height="none" margin=0 padding=0 border-width=0 box-sizing="border-box" background-color="transparent"
+      display="flex" flex-direction="column" justify-content="flex-end" testId=sid
+      button appearance="none" press=close aria-label="Close" flex=1 min-height=48 tabindex=-1 testId=`${sid}-scrim`
+      column background-color="surface" border-top-left-radius=28 border-top-right-radius=28 height="88%" overflow="hidden"
+        animation="historyRise 240ms cubic-bezier(.2, .8, .2, 1) both"
+        children
 
 keyframes historyRise
   from translate="0 40px" opacity=0
@@ -749,6 +765,5 @@ component HistorySessionScreen
                 text "Cancel" font-size=16 font-weight=600 color="ink"
               button appearance="none" press=confirmRemove testId="remove-confirm" flex=1 height=52 border-radius=26 background-color="danger.dim"
                 text "Remove" font-size=16 font-weight=650 color="danger"
-        HistorySheet(sid=pickId, title="Add exercise", close=closePicker)
-          column height=520 max-height="70vh"
-            ExercisePicker(rev=rev, title="Add exercise", pick=addExercise, cancel=closePicker)
+        HistoryTallSheet(sid=pickId, title="Add exercise", close=closePicker)
+          ExercisePicker(rev=rev, title="Add exercise", pick=addExercise, cancel=closePicker)
