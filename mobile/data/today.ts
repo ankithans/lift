@@ -131,7 +131,8 @@ async function say(store: Store, now: number, message: string, run: () => Promis
 
 export const sources: Pick<Sources,
   'todayPlan' | 'todayWeek' | 'todayWhoop' | 'todayCalendar' | 'todayToast' | 'todayAct' | 'todayUndo' | 'todayCheckIn'
-  | 'todaySaveBlock' | 'todayAddBlock' | 'todayToggleStep' | 'todayCloseDay' | 'todayStartWorkout'> = {
+  | 'todaySaveBlock' | 'todayAddBlock' | 'todayToggleStep' | 'todayCloseDay' | 'todayStartWorkout'
+  | 'todayScreenLink' | 'todayScreenSend' | 'todayConnectCalendar'> = {
   // Today and tomorrow, the areas (none yet: the planner isn't set up) and the clock face.
   todayPlan: async ([date, tomorrow], store) => {
     type Rhythm = { areas: RawArea[] };
@@ -265,6 +266,58 @@ export const sources: Pick<Sources,
     } catch (e) {
       if (isBake(e)) throw e;
       return refusal((e as Error).message || 'Could not start the workout.');
+    }
+  },
+
+  // The display screen (a wall or TV view of the plan) and what the remote has it showing.
+  todayScreenLink: async (_args, store) => {
+    type L = {
+      url: string; mode: string | null; cycleSec: number | null; dim: boolean; note: string | null; noteTone: string | null;
+      noteSince: number | null; noteUntil: number | null; fullscreen: boolean; seenAt: number | null; seenMode: string | null; seenFullscreen: boolean;
+    } | null;
+    const l = await tool<L>(store, 'get_screen_link');
+    return {
+      has: !!l,
+      url: l?.url ?? '',
+      mode: l?.mode ?? '',
+      cycleSec: l?.cycleSec ?? -1,
+      dim: !!l?.dim,
+      note: l?.note ?? '',
+      noteTone: l?.noteTone ?? 'custom',
+      noteSince: l?.noteSince ?? 0,
+      noteUntil: l?.noteUntil ?? 0,
+      fullscreen: !!l?.fullscreen,
+      seenAt: l?.seenAt ?? 0,
+      seenMode: l?.seenMode ?? '',
+      seenFullscreen: !!l?.seenFullscreen,
+    };
+  },
+
+  // One remote command: mode, cycle (n seconds, -1 off), dim, fullscreen, reload, note (text,
+  // tone, until epoch ms or 0), clear, create (a new link), revoke.
+  todayScreenSend: async ([op, text, n, flag, tone, now], store) => {
+    switch (op) {
+      case 'create': return say(store, now, 'Screen link ready', () => tool(store, 'create_screen_link'));
+      case 'revoke': return say(store, now, 'Screen link turned off', () => tool(store, 'revoke_screen_link'));
+      case 'reload': return say(store, now, 'Reloading the screen', () => tool(store, 'control_screen', { reload: true }));
+      case 'mode': return say(store, now, '', () => tool(store, 'control_screen', { mode: text }));
+      case 'cycle': return say(store, now, '', () => tool(store, 'control_screen', { cycleSec: n < 0 ? null : n }));
+      case 'dim': return say(store, now, '', () => tool(store, 'control_screen', { dim: flag }));
+      case 'fullscreen': return say(store, now, '', () => tool(store, 'control_screen', { fullscreen: flag }));
+      case 'note': return say(store, now, '', () => tool(store, 'control_screen', { note: text, noteTone: tone, noteUntil: n > 0 ? n : null }));
+      case 'clear': return say(store, now, '', () => tool(store, 'control_screen', { note: null }));
+      default: return refusal(`Unknown command ${op}`);
+    }
+  },
+
+  // A Google sign-in link that connects the calendar (opened in the in-app browser).
+  todayConnectCalendar: async ([timezone], store) => {
+    try {
+      const r = await tool<{ url: string }>(store, 'connect_google_calendar', timezone ? { timezone } : {});
+      return { ok: true, error: '', url: r.url };
+    } catch (e) {
+      if (isBake(e)) throw e;
+      return { ok: false, error: (e as Error).message || 'Could not open Google. Try again shortly.', url: '' };
     }
   },
 };
