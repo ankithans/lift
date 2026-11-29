@@ -10,15 +10,23 @@ with its own API token.
 
 ## What's in it
 
-| Tab | Shows |
-|---|---|
-| Today | A live 24-hour clock with what's on now or next, WHOOP recovery and sleep, today's gym slot (Start / Resume), and the day's blocks. Tap a block to mark it done, skip it, or start its workout. |
-| Train | This week's program days. A day shows its exercises, targets and last session. The live workout screen lets you edit weight and reps inline, tick a set to complete it (with a haptic), swipe a set to delete it, add sets, and Finish. It also shows elapsed time, sets done and a rest timer. |
-| History | Finished workouts, each opening to its sets and PRs. |
-| Me | Account, workouts logged, week streak, weekly volume, WHOOP today, and Sign out (which revokes this device's token). |
+The same app as the web, screen for screen, in the web's design language. It is drawn natively on each platform, and it has a light theme as well as the dark one.
 
-Still web-only: editing programs and the weekly rhythm, the exercise library, music, connecting
-WHOOP or Google Calendar, and creating API tokens.
+| Area | Screens |
+|---|---|
+| **Today** | Greeting header. The web's nine clock faces, with the day's blocks on the dial. What exactly to do now. Energy check-in, low-tank and minimum-day banners, Close the day, WHOOP readiness. The agenda: now, free gaps, calendar events, done and skipped blocks, tomorrow, this week's rings. Block detail and edit, New block, Adjust the day (push, minimum day, day off, reset), and Undo on every change. Display-screen remote (`/today/screen`). |
+| **Plan** | Day timeline: lanes, Google Calendar events, now line. Long-press a block to drag or resize it, or tap an empty slot to add one. Week strip. Block, Adjust and Close-day screens. The usual week (Rhythm) with standard and minimum variants, its blocks and areas. Google Calendar status, connect and sync. |
+| **Train** | Today's card: start, resume, done, rest day. The week, with arrange (drag a handle, or a Move sheet) and "this week only" changes, plus WHOOP. Day preview. Program editor: days, exercises, sets, reps, rest, supersets, replace, rename, switch program. Welcome (first-run template pick). Library and exercise detail. |
+| **Workout** | Cards for each exercise with Set, Previous, KG, Reps and RIR columns, and the web's keypad. Warm-up, drop and failure sets. Supersets. Inline PRs with Undo. Rest timer with ±15, Skip, and a "Rest over" notification. Exercise and set menus. Add or replace an exercise with the picker. Finish summary, then "Workout complete". Discard. An offline outbox: sets logged without a connection survive a relaunch. Music in the header. |
+| **Music** | Spotify (Connect playback, devices, liked songs, top, playlists, recent, queue) and YouTube Music (an embedded player that moves between the header chip and the sheet). Connect and disconnect, in Settings. |
+| **Progress** | Consistency, the week's sets per muscle, records, body weight (chart, log, delete). Each exercise's trend chart (top set, estimated 1RM, volume) and sessions. |
+| **History** | Sessions by month with PRs and WHOOP. Session detail with the WHOOP card and sets. Editing a past workout: sets, kinds, exercises, title, times, notes. Delete. |
+| **Settings** | Profile, unit, week start and default rest. Usual week, clock style. Google Calendar, WHOOP, music, the display screen. AI access: tokens with the device's own marked, revoke, MCP setup snippets. Privacy. Appearance (System, Dark, Light). Sign out, which revokes this device's token. |
+
+Still not done:
+- **Creating an API token stays on the web,** on purpose. An MCP tool that mints tokens would let a leaked token create more.
+- **Spotify's in-browser player** (Web Playback SDK) and lock-screen media controls have no native equivalent here, so Spotify plays through Spotify Connect.
+- **Desktop layouts** (two columns, the week grid, keyboard shortcuts) are not ported. This is the phone layout.
 
 ## Signing in
 

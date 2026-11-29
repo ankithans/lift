@@ -20,9 +20,14 @@ Plan a weekly program, log sets from your phone (offline included), and track PR
 
 ```
 src/        UI routes and components
+mobile/     the native app (iOS, Android, web) built with Expo's Exact; see mobile/README.md
 convex/     backend: core commands, MCP tool registry, WHOOP/Spotify/YouTube integrations
 scripts/    deploy, admin, and data import helpers
 ```
+
+## Native app
+
+`mobile/` is the same app for iOS and Android, built with [Exact](https://github.com/expo/exact). It talks to the backend through the MCP tools, with a per-device token from pairing (`convex/pairing.ts`, `/pair` on the web). See [mobile/README.md](mobile/README.md).
 
 ## Development
 
