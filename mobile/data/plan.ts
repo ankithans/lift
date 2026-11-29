@@ -3,7 +3,7 @@
 // get_rhythm; every write that bends a date first keeps the date's snapshot, so the screen's
 // toast can offer Undo (restore_day), as the web's useUndoable does.
 import type { Result, Sources, Store } from '../app.contract.d.ts';
-import { addDays, areaTint, clock, duration, hm, isBake, localDay, MONTHS, tool, WEEKDAYS, WEEKDAYS_LONG, whenLabel, ymd } from './core.ts';
+import { addDays, areaTint, currentZone, clock, duration, hm, isBake, localDay, MONTHS, tool, WEEKDAYS, WEEKDAYS_LONG, whenLabel, ymd } from './core.ts';
 
 // --- What the tools answer (convex/core/planner.ts) -------------------------------------------
 
@@ -175,9 +175,19 @@ type PlanSources =
   | 'planDay' | 'planWeek' | 'planRhythm' | 'planRhythmGrid' | 'planSync' | 'planNotice'
   | 'planStatus' | 'planSwap' | 'planShift' | 'planMode' | 'planReset' | 'planRemove' | 'planMove'
   | 'planSaveBlock' | 'planUndo' | 'planClose' | 'planSaveRhythm' | 'planMoveRhythm' | 'planRemoveRhythm' | 'planSaveArea'
-  | 'planSetup' | 'planSyncNow' | 'planStartWorkout';
+  | 'planSetup' | 'planSyncNow' | 'planStartWorkout' | 'planConnectCalendar';
 
 export const sources: Pick<Sources, PlanSources> = {
+  // Google's sign-in link for the calendar (connect_google_calendar), opened in the in-app browser.
+  planConnectCalendar: async (_args, store) => {
+    try {
+      const r = await tool<{ url: string }>(store, 'connect_google_calendar', { timezone: currentZone() });
+      return { ok: true, url: r.url, error: '' };
+    } catch (e) {
+      if (isBake(e)) throw e;
+      return { ok: false, url: '', error: (e as Error).message };
+    }
+  },
   planDay: async ([date, today], store) => {
     if (!date) return EMPTY_DAY(today || '2026-01-01', today || '2026-01-01');
     const d = await tool<DayT>(store, 'get_day_plan', { date });

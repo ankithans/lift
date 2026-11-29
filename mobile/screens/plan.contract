@@ -8,6 +8,12 @@ use Account, ActiveBrief, Reply from "../shapes.contract"
 use PageTitle, IconButton, Loading, ErrorLine, hm, dur from "../parts.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 
+// A Google Calendar connect link (connect_google_calendar).
+shape PlanConnect
+  ok: bool
+  url: string
+  error: string
+
 shape PlanTodo
   text: string
   done: bool
@@ -1238,12 +1244,21 @@ component PlanCalendarScreen
   resource sync = planSync(rev) as shape PlanSync else empty()
   mutation synced as shape Reply then refresh
   mutation browsed as shape BrowserResult
+  mutation connected as shape PlanConnect then openConnect
   action syncNow
     send synced = planSyncNow()
   action openGoogle
     send browsed = openBrowser(url="https://calendar.google.com/calendar/r")
+  // Google's sign-in, from connect_google_calendar; the calendar syncs once it's approved.
   action connect
-    send browsed = openBrowser(url="https://lift.ankithans.com/settings")
+    send connected = planConnectCalendar()
+  action openConnect
+    match connected
+      case some(c)
+        if c.ok
+          send browsed = openBrowser(url=c.url)
+      case none
+        changed()
   action refresh
     changed()
   view
