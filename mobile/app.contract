@@ -30,6 +30,7 @@ routes nav
     todayAdd "/today/add/:id"
     todayAdjust "/today/adjust"
     todayClose "/today/close"
+    todayScreen "/today/screen"
   tab plan "/plan"
     planDay "/plan/:date"
     planBlock "/plan/:date/:key"
