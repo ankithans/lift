@@ -40,6 +40,7 @@ routes nav
     workout "/workout"
     library "/library"
     exercise "/library/:slug"
+    trainWelcome "/welcome"
   tab progress "/progress"
     progressExercise "/progress/:slug"
   tab history "/history"
