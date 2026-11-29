@@ -21,7 +21,8 @@ export const sources: Pick<
   Sources,
   | 'settingsProfile' | 'settingsSave' | 'settingsTokens' | 'settingsRevoke'
   | 'settingsWhoop' | 'settingsWhoopConnect' | 'settingsWhoopSync' | 'settingsWhoopDisconnect'
-  | 'settingsCalendar' | 'settingsCalendarSync' | 'settingsCalendarDisconnect'
+  | 'settingsCalendar' | 'settingsCalendarSync' | 'settingsCalendarDisconnect' | 'settingsCalendarConnect'
+  | 'settingsScreen' | 'settingsScreenCreate' | 'settingsScreenRevoke' | 'settingsScreenControl' | 'settingsScreenNote'
 > = {
   settingsProfile: async (_args, store) => {
     const me = await tool<ProfileT>(store, 'get_profile');
@@ -102,6 +103,47 @@ export const sources: Pick<
       error: c.error ?? '',
     };
   },
+  settingsCalendarConnect: async ([timezone], store) => {
+    const r = await writeWith<{ url?: string }>(store, 'connect_google_calendar', timezone ? { timezone } : {});
+    if (!r.ok) return { ok: false, error: r.error || 'Could not open Google. Try again shortly.', url: '' };
+    return r.value?.url ? { ok: true, error: '', url: r.value.url } : { ok: false, error: 'Could not open Google. Try again shortly.', url: '' };
+  },
   settingsCalendarSync: async (_args, store) => write(store, 'sync_calendar', {}),
   settingsCalendarDisconnect: async (_args, store) => write(store, 'disconnect_google_calendar', {}),
+
+  // The display screen (the web's ScreenLinkRow): its link and what the remote has it showing.
+  // Absent values are "" / 0 (mode "" = cycling, cycleSec 0 = no rotation, noteUntil 0 = until cleared).
+  settingsScreen: async (_args, store) => {
+    type L = {
+      url: string; mode?: string | null; cycleSec?: number | null; dim?: boolean; note?: string | null; noteTone?: string | null;
+      noteUntil?: number | null; fullscreen?: boolean; seenAt?: number | null; seenMode?: string | null; seenFullscreen?: boolean;
+    } | null;
+    const l = await tool<L>(store, 'get_screen_link');
+    return {
+      has: !!l,
+      url: l?.url ?? '',
+      mode: l?.mode ?? '',
+      cycleSec: l?.cycleSec ?? 0,
+      dim: !!l?.dim,
+      note: l?.note ?? '',
+      noteTone: l?.noteTone ?? '',
+      noteUntil: l?.noteUntil ?? 0,
+      fullscreen: !!l?.fullscreen,
+      seenAt: l?.seenAt ?? 0,
+      seenMode: l?.seenMode ?? '',
+      seenFullscreen: !!l?.seenFullscreen,
+    };
+  },
+  settingsScreenCreate: async (_args, store) => write(store, 'create_screen_link', {}),
+  settingsScreenRevoke: async (_args, store) => write(store, 'revoke_screen_link', {}),
+  // One remote change: mode (clock|day|week), cycleSec ("" stops rotating), dim, fullscreen, reload.
+  settingsScreenControl: async ([key, value], store) => {
+    const arg = key === 'mode' ? value
+      : key === 'cycleSec' ? (value === '' ? null : Number(value))
+      : value === 'true';
+    return write(store, 'control_screen', { [key]: arg });
+  },
+  // The status note: "" clears it; `until` is epoch ms, 0 for until cleared.
+  settingsScreenNote: async ([note, tone, until], store) =>
+    write(store, 'control_screen', note.trim() ? { note: note.trim(), noteTone: tone || 'custom', noteUntil: until > 0 ? until : null } : { note: null }),
 };

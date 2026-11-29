@@ -121,3 +121,5 @@ icons
   icon.link-2-off = icon(svg "icons/link-2-off.svg")
   icon.notebook-pen = icon(svg "icons/notebook-pen.svg")
   icon.trending-down = icon(svg "icons/trending-down.svg")
+  icon.minimize = icon(svg "icons/minimize.svg")
+  icon.rotate-cw = icon(svg "icons/rotate-cw.svg")

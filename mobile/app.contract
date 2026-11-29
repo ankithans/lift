@@ -25,6 +25,7 @@ routes nav
     settingsWhoop "/settings/whoop"
     settingsCalendar "/settings/calendar"
     settingsClock "/settings/clock"
+    settingsScreen "/settings/screen"
     todayBlock "/today/block/:key"
     todayAdd "/today/add/:id"
     todayAdjust "/today/adjust"
