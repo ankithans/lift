@@ -1,6 +1,154 @@
-// History: a stub the screen's builder replaces (see mobile/README.md, "Building a screen").
+// History: finished workouts, newest first in month groups (the web's /history), each opening to
+// its stats, WHOOP readings, records and sets (/history/:id), where the whole workout can be
+// edited (title, notes, times, sets, exercises) or deleted. Also the parts Progress shares:
+// the line chart (the web's LineChart), the sheet, the stat and the session screen itself.
 use Account, ActiveBrief, Reply from "../shapes.contract"
-use PageTitle from "../parts.contract"
+use PageTitle, TopBar, SectionLabel, PrimaryButton, SecondaryButton, TextButton, IconButton, Tag, Thumb, Avatar, Empty, Loading, ErrorLine, plural from "../parts.contract"
+use ExercisePicker from "./library.contract"
+
+shape HistoryThumb
+  key: string
+  src: string
+  name: string
+
+shape HistoryRow
+  id: string
+  title: string
+  weekday: string
+  day: string
+  detail: string
+  prs: number
+  thumbs: HistoryThumb[]
+  extra: number
+
+shape HistoryMonth
+  key: string
+  label: string
+  count: number
+  rows: HistoryRow[]
+
+shape HistoryList
+  months: HistoryMonth[]
+  shown: number
+  more: bool
+  from: string
+  to: string
+
+// A row's WHOOP marks: the strain WHOOP matched to the session and that day's recovery (-1: none).
+shape HistoryMark
+  id: string
+  strain: string
+  recovery: number
+
+shape HistoryStat
+  key: string
+  value: string
+  label: string
+
+shape HistoryPr
+  key: string
+  name: string
+  text: string
+
+shape HistorySet
+  id: string
+  label: string
+  kind: string
+  done: bool
+  pr: bool
+  main: string
+  suffix: string
+  rir: string
+  weight: string
+  reps: string
+  dur: string
+  rirValue: string
+
+shape HistoryExercise
+  id: string
+  slug: string
+  name: string
+  thumb: string
+  letter: string
+  notes: string
+  weighted: bool
+  timed: bool
+  sets: HistorySet[]
+
+shape HistoryBlock
+  key: string
+  grouped: bool
+  items: HistoryExercise[]
+
+shape HistorySession
+  found: bool
+  id: string
+  title: string
+  notes: string
+  eyebrow: string
+  when: string
+  date: string
+  start: string
+  end: string
+  stats: HistoryStat[]
+  prs: HistoryPr[]
+  blocks: HistoryBlock[]
+
+shape HistoryZone
+  key: string
+  label: string
+  frac: number
+  minutes: string
+
+shape HistoryActivity
+  key: string
+  icon: string
+  title: string
+  detail: string
+  avgHr: string
+  maxHr: string
+  energy: string
+  zones: HistoryZone[]
+
+shape HistoryChartDot
+  i: number
+  x: number
+  y: number
+  value: string
+  date: string
+
+shape HistoryChartHit
+  i: number
+  width: number
+  label: string
+
+shape HistoryChart
+  has: bool
+  w: number
+  h: number
+  line: string
+  area: string
+  grid: number[]
+  dots: HistoryChartDot[]
+  hits: HistoryChartHit[]
+  showDots: bool
+  first: string
+  last: string
+  latest: string
+  latestDate: string
+  summary: string
+
+// A number being typed into a set's field, until its save lands.
+shape HistoryDraft
+  key: string
+  text: string
+
+fn historyDraft(drafts: HistoryDraft[], key: string, saved: string): string = match first(drafts.filter(d => d.key == key)) { case some(d) => d.text, case none => saved }
+fn historyMarkOf(marks: HistoryMark[], id: string): HistoryMark = match first(marks.filter(m => m.id == id)) { case some(m) => m, case none => HistoryMark(id=id, strain="", recovery=-1) }
+// WHOOP's recovery bands: green 67–100, yellow 34–66, red 0–33.
+fn historyBand(n: number): string = n >= 67 ? "success" : (n >= 34 ? "warning" : "danger")
+fn historyNextKind(k: string): string = k == "working" ? "warmup" : (k == "warmup" ? "drop" : (k == "drop" ? "failure" : "working"))
+fn historyKindName(k: string): string = k == "warmup" ? "warm-up" : (k == "drop" ? "drop set" : (k == "failure" ? "to failure" : "working"))
 
 component HistoryScreens
   props
@@ -16,5 +164,591 @@ component HistoryScreens
     open: action
     back: action
   view
-    scroll flex=1 min-height=0 testId="route-history"
+    if route == "history"
+      HistoryListScreen(me=me, today=today, rev=rev, changed=changed, open=open)
+    else if route == "session"
+      HistorySessionScreen(id=id, entry=entry, me=me, rev=rev, changed=changed, open=open, back=back)
+
+// The list: month groups of finished sessions, 20 at first, 30 more each time the end comes near.
+component HistoryListScreen
+  props
+    me: Account
+    today: string
+    rev: number
+    changed: action
+    open: action
+  state count = 20
+  resource list = historyList(count, me.unit, rev) as shape HistoryList else empty(months=[], shown=0, more=false, from="", to="")
+  resource marks = historyMarks(list.from, list.to, rev) when list.from != "" as shape HistoryMark[] else empty()
+  derive loadingMore = pending(list) and list.shown < count and list.shown > 0
+  action more
+    if list.more and not pending(list)
+      count = list.shown + 30
+  action nearEnd(e: IntersectionObserverEntry)
+    if e.isIntersecting and list.more and not pending(list)
+      count = list.shown + 30
+  action retry
+    changed()
+  action settings
+    open("/settings")
+  action train
+    open("/train")
+  view
+    scroll flex=1 min-height=0 testId="history"
+      row height=56 padding="0 16px" align-items="center" justify-content="flex-end"
+        Avatar(initial=me.firstName.slice(0, 1), press=settings)
       PageTitle(eyebrow="", title="History")
+      if not current(list) and failed(list)
+        ErrorLine(message=(match failure(list) { case some(f) => f.message, case none => "" }), retry=retry)
+      else if not current(list)
+        HistorySkeleton(rows=6)
+      else if list.months.length == 0
+        Empty(icon="symbol:icon.history", title="No workouts yet", message="Completed sessions appear here.")
+          column padding-top=16 align-self="stretch"
+            PrimaryButton(label="Start training", icon="symbol:icon.dumbbell", press=train, disabled=false, tid="history-train")
+      else
+        column gap=8 padding-bottom=32
+          for m in list.months key=m.key
+            column role="region" aria-label=`${m.label}, ${plural(m.count, "workout", "workouts")}`
+              SectionLabel(label=m.label, detail=plural(m.count, "session", "sessions"))
+              column background-color="surface" border-radius=20 margin="0 16px" overflow="hidden"
+                for r, i in m.rows key=r.id
+                  HistoryRowView(r=r, mark=historyMarkOf(marks, r.id), first=(i == 0), open=open)
+          if list.more
+            column height=1 intersect=nearEnd intersect-margin="0px 0px 600px 0px"
+            column padding="8px 16px 0 16px"
+              if loadingMore
+                HistorySkeleton(rows=2)
+              else
+                SecondaryButton(label="Load more", icon="", press=more, disabled=false, tid="history-more")
+          if failed(list) and current(list)
+            ErrorLine(message=(match failure(list) { case some(f) => f.message, case none => "" }), retry=retry)
+
+// One finished session: its day, title, PRs, numbers, WHOOP marks and the exercises' photos.
+component HistoryRowView
+  props
+    r: HistoryRow
+    mark: HistoryMark
+    first: bool
+    open: action
+  action go
+    open(`/history/${r.id}`)
+  view
+    button appearance="none" press=go testId=`history-row-${r.id}` aria-label=`${r.title}, ${r.weekday} ${r.day}. ${r.detail}${r.prs > 0 ? `, ${plural(r.prs, "personal record", "personal records")}` : ""}`
+      display="flex" flex-direction="row" align-items="flex-start" gap=14 padding="16px 16px 16px 12px" text-align="left"
+      border-top-width=(first ? 0 : 1) border-top-style="solid" border-top-color="line" background-color="surface"
+      :active
+        background-color = "pressed"
+      column width=44 flex-shrink=0 align-items="center" padding-top=2
+        text r.weekday font-size=12 font-weight=600 letter-spacing="0.06em" color="muted"
+        text r.day font-size=24 font-weight=650 color="ink" font-variant-numeric="tabular-nums" line-height=1.2
+      column flex=1 min-width=0 gap=4
+        row gap=8 align-items="center"
+          text r.title flex-shrink=1 min-width=0 font-size=17 font-weight=600 color="ink" line-height=1.3
+          if r.prs > 0
+            row flex-shrink=0 gap=4 align-items="center" padding="2px 8px" border-radius=999 background-color="pr.dim"
+              image "symbol:icon.trophy" color="pr" font-size=12
+              text `${r.prs}` font-size=13 font-weight=650 color="pr" font-variant-numeric="tabular-nums"
+        if r.detail != ""
+          text r.detail font-size=14 color="muted" font-variant-numeric="tabular-nums"
+        if r.thumbs.length > 0 or mark.strain != ""
+          row align-items="center" gap=10 padding-top=6
+            row flex=1 min-width=0 align-items="center"
+              for t, i in r.thumbs key=t.key
+                // The exercise photos are shot on white, as the web shows them.
+                // exact-accept lower-colour-one-scheme
+                column background-color="#ffffff" width=32 height=32 border-radius=16 margin-left=(i == 0 ? 0 : -8) border-width=1.5
+                  border-style="solid" border-color="line.strong" overflow="hidden" flex-shrink=0 align-items="center" justify-content="center"
+                  image t.src alt="" width=29 height=29 border-radius=15 object-fit="cover"
+              if r.extra > 0
+                text `+${r.extra}` margin-left=6 font-size=12 font-weight=600 color="muted" font-variant-numeric="tabular-nums"
+            if mark.strain != ""
+              row gap=6 align-items="center" flex-shrink=0 aria-label=`WHOOP strain ${mark.strain}${mark.recovery >= 0 ? `, recovery ${mark.recovery}%` : ""}`
+                if mark.recovery >= 0
+                  row width=8 height=8 border-radius=4 background-color=historyBand(mark.recovery)
+                  text `${mark.recovery}%` font-size=12 font-weight=600 color="muted" font-variant-numeric="tabular-nums"
+                image "symbol:icon.zap" color="area.c7" font-size=12
+                text mark.strain font-size=12 font-weight=650 color="area.c7" font-variant-numeric="tabular-nums"
+      image "symbol:icon.chevron-right" color="faint" font-size=16 align-self="center" flex-shrink=0
+
+// Placeholder rows while the first answer is on its way.
+component HistorySkeleton
+  props
+    rows: number
+  view
+    column gap=0 margin="8px 16px" background-color="surface" border-radius=20 overflow="hidden" aria-label="Loading" role="status"
+      for i in range(rows) key=i
+        row gap=14 padding=16 align-items="center" border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+          column width=44 height=40 border-radius=10 background-color="raised"
+          column flex=1 gap=8
+            row height=16 width="60%" border-radius=8 background-color="raised"
+            row height=12 width="40%" border-radius=6 background-color="raised"
+
+// A bottom sheet in Lift's look over a dimmed page: a title, a close button, and the content.
+// Open with showModal(sid); `close` (the caller's) calls close(sid).
+component HistorySheet
+  props
+    sid: string
+    title: string
+    close: action
+  slot
+  view
+    dialog id=sid aria-label=title cancel=close position="absolute" top=0 left=0 right=0 bottom=0 width="100%" height="100%"
+      max-width="none" max-height="none" margin=0 padding=0 border-width=0 box-sizing="border-box" background-color="transparent"
+      display="flex" flex-direction="column" justify-content="flex-end" testId=sid
+      button appearance="none" press=close aria-label="Close" flex=1 min-height=48 tabindex=-1 testId=`${sid}-scrim`
+      column background-color="surface" border-top-left-radius=28 border-top-right-radius=28 max-height="88%"
+        padding-bottom="calc(16px + var(--exact-safe-area-inset-bottom))" animation="historyRise 240ms cubic-bezier(.2, .8, .2, 1) both"
+        column align-items="center" padding-top=8
+          row width=36 height=5 border-radius=3 background-color="line.strong"
+        row align-items="center" gap=8 padding="8px 12px 4px 20px"
+          text title role="heading" aria-level=2 flex=1 min-width=0 font-size=20 font-weight=650 letter-spacing="-0.01em" color="ink"
+          button appearance="none" press=close aria-label="Close" testId=`${sid}-close` width=36 height=36 border-radius=18
+            background-color="raised" display="flex" align-items="center" justify-content="center"
+            image "symbol:icon.x" color="muted" font-size=18
+        scroll flex-shrink=1 min-height=0 padding="8px 20px 8px 20px"
+          children
+
+keyframes historyRise
+  from translate="0 40px" opacity=0
+  to translate="0 0" opacity=1
+
+// A sheet row: an icon and a label (Edit, Delete), as the web's SheetAction.
+component HistorySheetAction
+  props
+    icon: string
+    label: string
+    danger: bool
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press testId=tid min-height=56 display="flex" flex-direction="row" align-items="center" gap=16 text-align="left"
+      image icon color=(danger ? "danger" : "ink") font-size=20
+      text label font-size=17 font-weight=500 color=(danger ? "danger" : "ink")
+
+// A number and its name, on a panel (Duration, Sets, Volume).
+component HistoryStatTile
+  props
+    value: string
+    label: string
+  view
+    column flex=1 min-width=0 gap=4 padding="14px 16px" border-radius=20 background-color="surface"
+      text label font-size=13 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+      text value font-size=22 font-weight=650 letter-spacing="-0.01em" color="ink" font-variant-numeric="tabular-nums" white-space="nowrap"
+
+// A line chart: real points over a light grid; tap a point to read it (the web's LineChart).
+// `tone` is a colour token; `readout` shows the latest value above it while nothing is picked.
+component HistoryChartView
+  props
+    chart: HistoryChart
+    unit: string
+    tone: string
+    readout: bool
+    tid: string
+  state sel = -1
+  derive picked = match chart.dots.at(sel) { case some(d) => d, case none => HistoryChartDot(i=-1, x=0, y=0, value="", date="") }
+  action pick(i: number)
+    sel = sel == i ? -1 : i
+  view
+    column gap=6 testId=tid
+      row align-items="baseline" justify-content="space-between" gap=8 min-height=30 opacity=(readout or sel >= 0 ? 1 : 0)
+        aria-live="polite"
+        row align-items="baseline" gap=4
+          text (sel >= 0 ? picked.value : chart.latest) font-size=22 font-weight=650 letter-spacing="-0.02em" color="ink"
+            font-variant-numeric="tabular-nums" testId=`${tid}-value`
+          text unit font-size=14 font-weight=550 color="subtle"
+        text (sel >= 0 ? picked.date : chart.latestDate) font-size=13 color="subtle" font-variant-numeric="tabular-nums"
+      column position="relative"
+        svg width="100%" viewBox=`0 0 ${chart.w} ${chart.h}` role="img" aria-label=chart.summary overflow="visible" color=tone
+          defs
+            linearGradient id=`${tid}-fill` x1=0 x2=0 y1=0 y2=1
+              stop offset=0 stop-color="currentColor" stop-opacity=0.22
+              stop offset=1 stop-color="currentColor" stop-opacity=0
+          for g in chart.grid key=g
+            line x1=8 x2=(chart.w - 8) y1=g y2=g stroke="line" stroke-width=1
+          path d=chart.area fill=`url(#${tid}-fill)`
+          path d=chart.line fill="none" stroke="currentColor" stroke-width=2.25 stroke-linejoin="round" stroke-linecap="round"
+          if sel >= 0
+            line x1=picked.x x2=picked.x y1=10 y2=(chart.h - 10) stroke="line.strong" stroke-width=1 stroke-dasharray="3 4"
+          if chart.showDots
+            for d in chart.dots key=d.i
+              circle cx=d.x cy=d.y r=(d.i == sel ? 5 : 2.6) fill=(d.i == sel ? "currentColor" : "surface") stroke="currentColor" stroke-width=1.75
+        row position="absolute" top=0 left=0 right=0 bottom=0
+          for h in chart.hits key=h.i
+            button appearance="none" press=pick(h.i) aria-label=h.label width=`${h.width}%` height="100%" flex-shrink=0 padding=0
+              testId=`${tid}-hit-${h.i}`
+      row justify-content="space-between"
+        text chart.first font-size=12 color="subtle" font-variant-numeric="tabular-nums"
+        text chart.last font-size=12 color="subtle" font-variant-numeric="tabular-nums"
+
+// A number field on a set row: the raw text, its unit, saved on Enter or leaving the field.
+component HistoryField
+  props
+    value: string
+    suffix: string
+    label: string
+    decimal: bool
+    edit: action
+    commit: action
+    tid: string
+  view
+    row flex=1 min-width=0 height=44 border-radius=12 background-color="raised" align-items="center" gap=4 padding="0 10px"
+      input appearance="none" value=value input=edit change=commit inputmode=(decimal ? "decimal" : "numeric") enterkeyhint="done"
+        aria-label=label testId=tid flex=1 min-width=0 width="100%" font-size=16 font-weight=550 color="ink" background-color="transparent"
+        border-width=0 padding=0 font-variant-numeric="tabular-nums" font-family="Inter"
+      text suffix font-size=12 color="muted" flex-shrink=0
+
+// A text field on a panel (the title and notes while editing).
+component HistoryTextField
+  props
+    value: string
+    label: string
+    placeholder: string
+    edit: action
+    commit: action
+    tid: string
+    big: bool
+  view
+    column gap=6
+      text label font-size=13 font-weight=600 letter-spacing="0.06em" color="muted"
+      input appearance="none" value=value input=edit change=commit placeholder=placeholder aria-label=label testId=tid enterkeyhint="done"
+        height=(big ? 52 : 48) padding="0 14px" border-radius=14 background-color="raised" color="ink" border-width=0
+        font-size=(big ? 20 : 16) font-weight=(big ? 650 : 450) font-family="Inter"
+
+// WHOOP's reading of a session: the sport, strain and minutes; open for heart rate and zones.
+component HistoryActivityCard
+  props
+    a: HistoryActivity
+  state openNow = false
+  action toggle
+    openNow = not openNow
+  view
+    column border-top-width=1 border-top-style="solid" border-top-color="line"
+      button appearance="none" press=toggle aria-expanded=openNow testId=`whoop-${a.key}` min-height=56 display="flex" flex-direction="row"
+        align-items="center" gap=12 text-align="left"
+        column width=36 height=36 border-radius=18 background-color="raised" align-items="center" justify-content="center" flex-shrink=0
+          image a.icon color="area.c7" font-size=18
+        column flex=1 min-width=0
+          text a.title font-size=16 font-weight=550 color="ink"
+          text a.detail font-size=13 color="muted" font-variant-numeric="tabular-nums"
+        text "WHOOP" font-size=10 font-weight=650 letter-spacing="0.1em" color="muted"
+        image (openNow ? "symbol:icon.chevron-down" : "symbol:icon.chevron-right") color="muted" font-size=16
+      if openNow
+        column gap=14 padding="4px 0 14px 0"
+          row gap=12
+            for s in [HistoryStat(key="avg", value=a.avgHr, label="Avg heart rate"), HistoryStat(key="max", value=a.maxHr, label="Max heart rate"), HistoryStat(key="kj", value=a.energy, label="Energy")] key=s.key
+              column flex=1 min-width=0 gap=2
+                text s.label font-size=11 color="muted"
+                text s.value font-size=15 font-weight=550 color="ink" font-variant-numeric="tabular-nums"
+          if a.zones.length > 0
+            column gap=8 aria-label="Time in heart rate zones"
+              for z in a.zones key=z.key
+                row gap=12 align-items="center"
+                  text z.label width=52 font-size=12 color="muted"
+                  row flex=1 height=6 border-radius=3 background-color="raised" overflow="hidden"
+                    row width=`${z.frac * 100}%` height="100%" border-radius=3 background-color="area.c7"
+                  text z.minutes width=52 text-align="right" font-size=12 color="muted" font-variant-numeric="tabular-nums"
+
+// A finished workout: what was done, and every way to change it. Progress opens it too.
+component HistorySessionScreen
+  props
+    id: string
+    entry: number
+    me: Account
+    rev: number
+    changed: action
+    open: action
+    back: action
+  state editing = false
+  state drafts: HistoryDraft[] = []
+  state committing: string[] = []
+  state titleDraft = ""
+  state notesDraft = ""
+  state startDraft = ""
+  state endDraft = ""
+  state aimedId = ""
+  state aimedName = ""
+  state editError = ""
+  resource session = historySession(id, me.unit, rev) when id != "" as shape HistorySession
+  resource whoop = historyWhoop(id, rev) when id != "" as shape HistoryActivity[] else empty()
+  mutation setSaved as shape Reply queue refreshes session then afterSetSaved
+  mutation edited as shape Reply queue refreshes session then afterEdit
+  mutation deleted as shape Reply then afterDelete
+  derive w = session
+  derive optsId = `history-opts-${entry}`
+  derive delId = `history-delete-${entry}`
+  derive rmId = `history-remove-${entry}`
+  derive pickId = `history-pick-${entry}`
+  derive deleteError = match deleted { case some(r) => r.error, case none => "" }
+
+  action retry
+    changed()
+  action showOptions
+    showModal(optsId)
+  action closeOptions
+    close(optsId)
+  action startEdit
+    close(optsId)
+    titleDraft = w.title
+    notesDraft = w.notes
+    startDraft = w.start
+    endDraft = w.end
+    editError = ""
+    editing = true
+  action stopEdit
+    editing = false
+    drafts = []
+  action askDelete
+    close(optsId)
+    showModal(delId)
+  action closeDelete
+    close(delId)
+  action confirmDelete
+    send deleted = historyDelete(id)
+  action afterDelete
+    match deleted
+      case some(r)
+        if r.ok
+          close(delId)
+          changed()
+          back()
+      case none
+        editError = editError
+
+  // A set's field: typed text is kept until its save lands; an unchanged value saves nothing.
+  action editDraft(key: string, v: string)
+    drafts = drafts.filter(d => d.key != key).concat([HistoryDraft(key=key, text=v)])
+  action commitSet(setId: string, field: string, saved: string, v: string)
+    if v.trim() == saved
+      drafts = drafts.filter(d => d.key != `${setId}:${field}`)
+    else
+      committing = committing.concat([`${setId}:${field}`])
+      editError = ""
+      send setSaved = historySetValue(setId, field, v, me.unit)
+  action afterSetSaved
+    let done = match first(committing) { case some(k) => k, case none => "" }
+    committing = committing.slice(1)
+    drafts = drafts.filter(d => d.key != done)
+    match setSaved
+      case some(r)
+        if not r.ok
+          editError = r.error
+      case none
+        editError = editError
+    changed()
+  action afterEdit
+    match edited
+      case some(r)
+        editError = r.ok ? "" : r.error
+      case none
+        editError = editError
+    changed()
+
+  action cycleKind(setId: string, kind: string)
+    send edited = historySetKind(setId, historyNextKind(kind))
+  action removeSet(setId: string)
+    send edited = historyRemoveSet(setId)
+  action addSet(weId: string)
+    send edited = historyAddSet(id, weId)
+  action askRemoveExercise(weId: string, name: string)
+    aimedId = weId
+    aimedName = name
+    showModal(rmId)
+  action closeRemove
+    close(rmId)
+  action confirmRemove
+    close(rmId)
+    send edited = historyRemoveExercise(aimedId)
+  action showPicker
+    showModal(pickId)
+  action closePicker
+    close(pickId)
+  action addExercise(exerciseId: string)
+    close(pickId)
+    send edited = historyAddExercise(id, exerciseId)
+
+  action editTitle(v: string)
+    titleDraft = v
+  action commitTitle(v: string)
+    if v.trim() != "" and v.trim() != w.title
+      send edited = historyRename(id, v.trim(), w.notes)
+  action editNotes(v: string)
+    notesDraft = v
+  action commitNotes(v: string)
+    if v.trim() != w.notes
+      send edited = historyRename(id, w.title, v.trim())
+  action editStart(v: string)
+    startDraft = v
+  action editEnd(v: string)
+    endDraft = v
+  action commitTimes(v: string)
+    if startDraft.trim() != w.start or endDraft.trim() != w.end
+      send edited = historyRetime(id, w.date, startDraft.trim(), endDraft.trim())
+  action exercise(slug: string)
+    open(`/library/${slug}`)
+
+  view
+    column flex=1 min-height=0 testId="history-session"
+      TopBar(title="", back=back)
+        if current(session) and w.found
+          IconButton(icon="symbol:icon.ellipsis", label="Workout options", press=showOptions, tid="session-options")
+      scroll flex=1 min-height=0
+        if not current(session) and failed(session)
+          ErrorLine(message=(match failure(session) { case some(f) => f.message, case none => "" }), retry=retry)
+        else if not current(session)
+          column gap=12 padding="8px 16px"
+            row height=16 width="40%" border-radius=8 background-color="raised"
+            row height=36 width="75%" border-radius=10 background-color="raised"
+            row gap=8 padding-top=12
+              for i in range(3) key=i
+                column flex=1 height=76 border-radius=20 background-color="surface"
+            column height=320 border-radius=20 background-color="surface" margin-top=12
+        else if not w.found
+          Empty(icon="symbol:icon.history", title="This workout is gone", message="It was deleted, here or on another device.")
+            column padding-top=16
+              SecondaryButton(label="Back to history", icon="", press=back, disabled=false, tid="session-gone-back")
+        else
+          column padding-bottom=40
+            column gap=4 padding="4px 20px 20px 20px"
+              text w.eyebrow font-size=15 font-weight=500 color="muted" font-variant-numeric="tabular-nums"
+              text w.title role="heading" aria-level=1 font-size=32 font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink" testId="session-title"
+            if w.stats.length > 0
+              row gap=8 padding="0 16px" role="group" aria-label="Session totals"
+                for s in w.stats key=s.key
+                  HistoryStatTile(value=s.value, label=s.label)
+            if whoop.length > 0
+              column margin="12px 16px 0 16px" padding="12px 16px 2px 16px" border-radius=20 background-color="surface" role="region" aria-label="WHOOP readings for this session"
+                row gap=8 align-items="center" padding-bottom=10
+                  image "symbol:icon.activity" color="area.c7" font-size=14
+                  text "WHOOP · matched to this session" font-size=13 font-weight=550 color="muted"
+                for a in whoop key=a.key
+                  HistoryActivityCard(a=a)
+            if w.prs.length > 0
+              column margin="12px 16px 0 16px" padding="14px 16px" gap=8 border-radius=20 background-color="pr.dim" role="region" aria-label="Personal records"
+                row gap=8 align-items="center"
+                  image "symbol:icon.trophy" color="pr" font-size=16
+                  text plural(w.prs.length, "personal record", "personal records") font-size=15 font-weight=650 color="pr"
+                for p in w.prs key=p.key
+                  row gap=12 align-items="center" min-height=28
+                    text p.name flex=1 min-width=0 font-size=16 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                    text p.text font-size=16 font-weight=650 color="ink" font-variant-numeric="tabular-nums" flex-shrink=0
+            if w.notes != "" and not editing
+              text `“${w.notes}”` padding="16px 20px 0 20px" font-size=15 line-height=1.5 color="muted" testId="session-notes"
+            if editing
+              column margin="20px 16px 0 16px" padding=16 gap=16 border-radius=20 background-color="surface" testId="session-editor"
+                row align-items="center" gap=8
+                  image "symbol:icon.pencil" color="accent" font-size=16
+                  text "Editing this workout" flex=1 font-size=15 font-weight=600 color="ink"
+                  button appearance="none" press=stopEdit testId="session-edit-done" height=36 padding="0 16px" border-radius=18 background-color="accent.fill"
+                    text "Done" font-size=15 font-weight=650 color="accent.ink"
+                HistoryTextField(value=titleDraft, label="TITLE", placeholder="Workout title", edit=editTitle, commit=commitTitle, tid="session-title-field", big=true)
+                HistoryTextField(value=notesDraft, label="NOTES", placeholder="How did it go?", edit=editNotes, commit=commitNotes, tid="session-notes-field", big=false)
+                column gap=6
+                  text "TIME" font-size=13 font-weight=600 letter-spacing="0.06em" color="muted"
+                  row gap=8 align-items="center"
+                    HistoryField(value=startDraft, suffix="start", label="Start time", decimal=false, edit=editStart, commit=commitTimes, tid="session-start")
+                    text "–" font-size=16 color="muted"
+                    HistoryField(value=endDraft, suffix="end", label="Finish time", decimal=false, edit=editEnd, commit=commitTimes, tid="session-end")
+                  text "24-hour, like 18:30. A finish before the start ends the next day." font-size=12 color="muted"
+                if editError != ""
+                  text editError font-size=14 color="danger" role="alert" testId="session-edit-error"
+            column gap=28 padding-top=28
+              for b in w.blocks key=b.key
+                column gap=24 margin-left=(b.grouped ? 16 : 0) padding-left=(b.grouped ? 12 : 0) border-left-width=(b.grouped ? 2 : 0)
+                  border-left-style="solid" border-left-color="line.strong" role=(b.grouped ? "group" : "none") aria-label=(b.grouped ? "Superset" : "")
+                  for x in b.items key=x.id
+                    column gap=10
+                      row align-items="center" gap=12 padding=(b.grouped ? "0 16px 0 0" : "0 16px")
+                        button appearance="none" press=exercise(x.slug) testId=`session-exercise-${x.slug}` flex=1 min-width=0 display="flex"
+                          flex-direction="row" align-items="center" gap=12 text-align="left"
+                          Thumb(src=x.thumb, name=x.name, size=44)
+                          if x.letter != ""
+                            row width=22 height=22 border-radius=6 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
+                              text x.letter font-size=12 font-weight=700 color="accent"
+                          column flex=1 min-width=0
+                            text x.name font-size=17 font-weight=600 color="ink" line-height=1.3
+                            if x.notes != ""
+                              text x.notes font-size=13 color="muted" line-height=1.4
+                        if editing
+                          IconButton(icon="symbol:icon.trash-2", label=`Remove ${x.name}`, press=askRemoveExercise(x.id, x.name), tid=`session-remove-${x.slug}`)
+                      column margin=(b.grouped ? "0 16px 0 0" : "0 16px") border-radius=20 background-color="surface" overflow="hidden"
+                        for s, si in x.sets key=s.id
+                          if editing
+                            row gap=8 align-items="center" padding="6px 8px 6px 12px" min-height=56 border-top-width=(si == 0 ? 0 : 1)
+                              border-top-style="solid" border-top-color="line"
+                              button appearance="none" press=cycleKind(s.id, s.kind) aria-label=`Set ${s.label}, ${historyKindName(s.kind)}. Change the kind`
+                                testId=`set-kind-${s.id}` width=36 height=36 border-radius=10 background-color="raised" flex-shrink=0
+                                display="flex" align-items="center" justify-content="center"
+                                text s.label font-size=13 font-weight=650 color=(s.kind == "warmup" ? "warning" : (s.kind == "working" ? "muted" : "accent")) font-variant-numeric="tabular-nums"
+                              if x.weighted
+                                HistoryField(value=historyDraft(drafts, `${s.id}:weight`, s.weight), suffix=me.unit, label=`Set ${s.label} weight`, decimal=true,
+                                  edit=editDraft(`${s.id}:weight`), commit=commitSet(s.id, "weight", s.weight), tid=`set-weight-${s.id}`)
+                              if x.timed
+                                HistoryField(value=historyDraft(drafts, `${s.id}:dur`, s.dur), suffix="s", label=`Set ${s.label} seconds`, decimal=false,
+                                  edit=editDraft(`${s.id}:dur`), commit=commitSet(s.id, "dur", s.dur), tid=`set-dur-${s.id}`)
+                              else
+                                HistoryField(value=historyDraft(drafts, `${s.id}:reps`, s.reps), suffix="reps", label=`Set ${s.label} reps`, decimal=false,
+                                  edit=editDraft(`${s.id}:reps`), commit=commitSet(s.id, "reps", s.reps), tid=`set-reps-${s.id}`)
+                              row width=76 flex-shrink=0
+                                HistoryField(value=historyDraft(drafts, `${s.id}:rir`, s.rirValue), suffix="RIR", label=`Set ${s.label} reps in reserve`, decimal=false,
+                                  edit=editDraft(`${s.id}:rir`), commit=commitSet(s.id, "rir", s.rirValue), tid=`set-rir-${s.id}`)
+                              button appearance="none" press=removeSet(s.id) aria-label=`Delete set ${s.label}` testId=`set-delete-${s.id}` width=36 height=36
+                                border-radius=18 flex-shrink=0 display="flex" align-items="center" justify-content="center"
+                                image "symbol:icon.trash-2" color="muted" font-size=16
+                          else
+                            row gap=12 align-items="center" padding="0 16px" min-height=52 border-top-width=(si == 0 ? 0 : 1) border-top-style="solid"
+                              border-top-color="line" background-color=(s.pr ? "pr.dim" : "surface") opacity=(s.done ? 1 : 0.55) testId=`set-${s.id}`
+                              aria-label=`Set ${s.label}${s.pr ? ", personal record" : ""}: ${s.main} ${s.suffix}${s.rir != "" ? `, ${s.rir}` : ""}`
+                              text s.label width=28 font-size=13 font-weight=600 color=(s.kind == "warmup" ? "warning" : (s.pr ? "pr" : "muted"))
+                                font-variant-numeric="tabular-nums"
+                              row flex=1 min-width=0 align-items="baseline" gap=4
+                                text s.main font-size=17 font-weight=550 color="ink" font-variant-numeric="tabular-nums"
+                                if s.suffix != ""
+                                  text s.suffix font-size=13 color="muted"
+                              if s.rir != ""
+                                text s.rir font-size=13 color="muted" font-variant-numeric="tabular-nums"
+                              if s.pr
+                                image "symbol:icon.trophy" color="pr" font-size=16
+                        if editing
+                          button appearance="none" press=addSet(x.id) testId=`set-add-${x.slug}` min-height=48 display="flex" flex-direction="row"
+                            align-items="center" gap=8 padding="0 16px" border-top-width=(x.sets.length == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+                            image "symbol:icon.plus" color="accent" font-size=16
+                            text "Add set" font-size=15 font-weight=600 color="accent"
+            column gap=12 padding="32px 16px 0 16px"
+              if editing
+                SecondaryButton(label="Add exercise", icon="symbol:icon.plus", press=showPicker, disabled=false, tid="session-add-exercise")
+                PrimaryButton(label="Done editing", icon="symbol:icon.check", press=stopEdit, disabled=false, tid="session-edit-finish")
+              else
+                SecondaryButton(label="Edit workout", icon="symbol:icon.pencil", press=startEdit, disabled=false, tid="session-edit")
+              text w.when text-align="center" font-size=13 color="muted" font-variant-numeric="tabular-nums" padding-top=4 testId="session-when"
+      if current(session) and w.found
+        HistorySheet(sid=optsId, title=w.title, close=closeOptions)
+          column padding-bottom=8
+            HistorySheetAction(icon="symbol:icon.pencil", label="Edit workout", danger=false, press=startEdit, tid="opts-edit")
+            row min-height=56 align-items="center" gap=16
+              image "symbol:icon.clock" color="muted" font-size=20
+              text w.when font-size=15 color="muted" font-variant-numeric="tabular-nums"
+            row height=1 background-color="line" margin="4px 0"
+            HistorySheetAction(icon="symbol:icon.trash-2", label="Delete workout", danger=true, press=askDelete, tid="opts-delete")
+        HistorySheet(sid=delId, title="Delete this workout?", close=closeDelete)
+          column gap=20 padding-bottom=8
+            text "It will be removed from history and PRs recalculated. This can’t be undone." font-size=15 line-height=1.5 color="muted"
+            if deleteError != "" and not pending(deleted)
+              text deleteError font-size=14 color="danger" role="alert"
+            row gap=10
+              button appearance="none" press=closeDelete testId="delete-cancel" flex=1 height=52 border-radius=26 background-color="raised"
+                text "Cancel" font-size=16 font-weight=600 color="ink"
+              button appearance="none" press=confirmDelete disabled=pending(deleted) testId="delete-confirm" flex=1 height=52 border-radius=26
+                background-color="danger.dim" opacity=(pending(deleted) ? 0.6 : 1)
+                text (pending(deleted) ? "Deleting…" : "Delete") font-size=16 font-weight=650 color="danger"
+        HistorySheet(sid=rmId, title=`Remove ${aimedName}?`, close=closeRemove)
+          column gap=20 padding-bottom=8
+            text "Its sets go with it, and PRs are recalculated." font-size=15 line-height=1.5 color="muted"
+            row gap=10
+              button appearance="none" press=closeRemove testId="remove-cancel" flex=1 height=52 border-radius=26 background-color="raised"
+                text "Cancel" font-size=16 font-weight=600 color="ink"
+              button appearance="none" press=confirmRemove testId="remove-confirm" flex=1 height=52 border-radius=26 background-color="danger.dim"
+                text "Remove" font-size=16 font-weight=650 color="danger"
+        HistorySheet(sid=pickId, title="Add exercise", close=closePicker)
+          column height=520 max-height="70vh"
+            ExercisePicker(rev=rev, title="Add exercise", pick=addExercise, cancel=closePicker)
