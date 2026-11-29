@@ -16,3 +16,15 @@ component LibraryScreens
   view
     scroll flex=1 min-height=0 testId="route-library"
       PageTitle(eyebrow="", title="Library")
+
+// The exercise picker (the web's ExercisePicker), for Train's program editor and the workout's
+// Add / Swap: search and filter the library and pick one. `pick` is called with the exercise's id;
+// `cancel` closes it. The caller presents it (a modal route or a dialog). The library builder owns it.
+component ExercisePicker
+  props
+    rev: number
+    title: string
+    pick: action
+    cancel: action
+  view
+    column flex=1 min-height=0 testId="exercise-picker"
