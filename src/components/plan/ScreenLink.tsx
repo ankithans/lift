@@ -1,5 +1,5 @@
 import { useAction, useMutation, useQuery } from 'convex/react'
-import { ChevronRight, Clock3, Copy, ExternalLink, LayoutList, MonitorSmartphone, RefreshCw, Rows3, Send, X } from 'lucide-react'
+import { ChevronRight, Clock3, Copy, ExternalLink, LayoutList, Maximize, Minimize, MonitorSmartphone, RefreshCw, RotateCw, Rows3, Send, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { Sheet } from '#/components/Sheet'
@@ -127,7 +127,7 @@ function ScreenSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
           <div className="flex items-center gap-2 text-[13px]">
             <span className={`size-2 rounded-full ${live ? 'bg-accent' : 'bg-faint'}`} />
             <span className={live ? 'text-ink' : 'text-muted'}>
-              {live ? `Screen is live · showing ${showing}` : link.seenAt ? `Screen last seen ${new Date(link.seenAt).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : 'No screen has opened the link yet'}
+              {live ? `Screen is live · showing ${showing}${link.seenFullscreen ? ' · full screen' : ''}` : link.seenAt ? `Screen last seen ${new Date(link.seenAt).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : 'No screen has opened the link yet'}
             </span>
           </div>
 
@@ -148,6 +148,26 @@ function ScreenSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
               )
             })}
           </div>
+
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button
+              onClick={() => void send({ fullscreen: !link.fullscreen })}
+              aria-pressed={link.fullscreen}
+              className={`press flex h-12 items-center justify-center gap-2 rounded-2xl text-[14px] font-[600] ${link.fullscreen ? 'bg-ink text-black' : 'bg-raised text-ink'}`}
+            >
+              {link.fullscreen ? <Minimize className="size-4" /> : <Maximize className="size-4" />}
+              {link.fullscreen ? 'Exit full screen' : 'Full screen'}
+            </button>
+            <button
+              onClick={() => void send({ reload: true }).then(() => toast('Reloading the screen'))}
+              className="press flex h-12 items-center justify-center gap-2 rounded-2xl bg-raised text-[14px] font-[600] text-ink"
+            >
+              <RotateCw className="size-4" /> Reload screen
+            </button>
+          </div>
+          {link.fullscreen && live && !link.seenFullscreen && (
+            <p className="mt-2 text-[12.5px] leading-[18px] text-subtle">The screen is asking for one tap or keypress: browsers only go full screen from a touch on that device.</p>
+          )}
 
           <h3 className="mb-2 mt-5 text-[13px] font-[550] text-muted">Rotate views</h3>
           <div className="grid grid-cols-4 gap-2">

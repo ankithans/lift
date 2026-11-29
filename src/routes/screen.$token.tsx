@@ -8,6 +8,8 @@ import { DayDial } from '#/components/plan/DayDial'
 import { alpha, areaColor, clock, duration } from '#/components/plan/colors'
 import { useNow } from '#/lib/useNow'
 
+declare const __BUILD_ID__: string
+
 type Mode = 'clock' | 'day' | 'week'
 const MODES: { id: Mode; label: string; icon: typeof Clock3 }[] = [
   { id: 'clock', label: 'Clock', icon: Clock3 },
@@ -157,11 +159,51 @@ function Screen() {
   const heartbeat = useMutation(api.screen.heartbeat)
   useEffect(() => {
     if (!meta) return
-    const beat = () => void heartbeat({ token, mode }).catch(() => {})
+    const beat = () => void heartbeat({ token, mode, fullscreen: Boolean(document.fullscreenElement) }).catch(() => {})
     beat()
     const t = setInterval(beat, 60_000)
     return () => clearInterval(t)
-  }, [meta === undefined || meta === null, mode, token, heartbeat])
+  }, [meta === undefined || meta === null, mode, full, token, heartbeat])
+
+  // Reload when the remote asks (a link opened before the request), and on its own
+  // when a new version of Lift is deployed: a wall screen is never hidden or
+  // navigated, so the app's usual update-on-navigation would never reach it.
+  const loadedAt = useRef(Date.now())
+  useEffect(() => {
+    if (control?.reloadAt && control.reloadAt > loadedAt.current) location.reload()
+  }, [control?.reloadAt])
+  useEffect(() => {
+    if (__BUILD_ID__ === 'dev') return
+    const check = async () => {
+      try {
+        const res = await fetch('/version.json', { cache: 'no-store' })
+        const { id } = (await res.json()) as { id?: string }
+        if (id && id !== __BUILD_ID__) location.reload()
+      } catch {
+        /* offline: try again later */
+      }
+    }
+    const t = setInterval(() => void check(), 5 * 60_000)
+    return () => clearInterval(t)
+  }, [])
+
+  // Full screen from the remote. Browsers only enter full screen from a gesture on
+  // this device, so ask for one tap or keypress and use it; leaving works remotely.
+  const wantFull = Boolean(control?.fullscreen)
+  useEffect(() => {
+    if (!wantFull) {
+      if (document.fullscreenElement && control?.at === applied.current) void document.exitFullscreen().catch(() => {})
+      return
+    }
+    if (document.fullscreenElement) return
+    const go = () => void document.documentElement.requestFullscreen().catch(() => {})
+    window.addEventListener('pointerdown', go, { once: true })
+    window.addEventListener('keydown', go, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', go)
+      window.removeEventListener('keydown', go)
+    }
+  }, [wantFull, full, control?.at])
 
   const tz = meta?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const t = zoned(now, tz)
@@ -188,6 +230,13 @@ function Screen() {
 
   return (
     <main className={`relative h-dvh overflow-hidden bg-black text-ink ${chrome ? '' : 'cursor-none'}`}>
+      {wantFull && !full && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-[12vh] z-30 flex justify-center">
+          <div className="animate-pulse rounded-full border border-line-strong bg-surface/90 px-6 py-3 text-[max(16px,2.2vh)] font-[600] text-ink backdrop-blur">
+            Tap or press any key for full screen
+          </div>
+        </div>
+      )}
       {control?.note && (
         <div className="pointer-events-none absolute inset-x-0 top-[3vh] z-20 flex justify-center px-[4vw]">
           <div className="max-w-[80vw] rounded-full border border-accent/40 bg-accent-dim px-[2.2vw] py-[1.2vh] text-center font-[640] leading-tight tracking-[-0.02em] text-accent" style={{ fontSize: 'max(18px, 3.2vh)' }}>

@@ -82,11 +82,16 @@ export const plannerTables = {
     dim: v.optional(v.boolean()),
     /** A line shown big across the screen ("Deep work till 10"). */
     note: v.optional(v.string()),
+    /** Ask open screens to go full screen (they need one tap/keypress there to do it). */
+    fullscreen: v.optional(v.boolean()),
+    /** Screens loaded before this time reload (e.g. to pick up a deploy). */
+    reloadAt: v.optional(v.number()),
     /** Last change from the remote, so screens apply it once. */
     controlAt: v.optional(v.number()),
     /** Last check-in from an open screen, and what it showed. */
     seenAt: v.optional(v.number()),
     seenMode: v.optional(v.string()),
+    seenFullscreen: v.optional(v.boolean()),
   })
     .index('by_token', ['token'])
     .index('by_userId', ['userId']),

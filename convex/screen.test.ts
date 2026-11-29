@@ -24,10 +24,16 @@ test('the remote drives the screen; the screen checks in; bad tokens see nothing
   expect(meta?.control).toMatchObject({ mode: 'week', cycleSec: 60, note: 'Deep work', dim: true });
   expect(meta?.timezone).toBe('Asia/Kolkata');
 
-  await t.mutation(api.screen.heartbeat, { token, mode: 'week' });
+  await user.mutation(api.screen.control, { fullscreen: true, reload: true });
+  const c2 = (await t.query(api.screen.meta, { token }))?.control;
+  expect(c2?.fullscreen).toBe(true);
+  expect(c2?.reloadAt).toBeGreaterThan(0);
+
+  await t.mutation(api.screen.heartbeat, { token, mode: 'week', fullscreen: true });
   const link = await user.query(api.screen.myLink, {});
   expect(link?.seenMode).toBe('week');
   expect(link?.seenAt).toBeGreaterThan(0);
+  expect(link?.seenFullscreen).toBe(true);
 
   await user.mutation(api.screen.control, { note: null, cycleSec: null });
   expect((await t.query(api.screen.meta, { token }))?.control).toMatchObject({ note: null, cycleSec: null });

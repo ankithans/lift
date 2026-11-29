@@ -34,8 +34,10 @@ export const myLink = query({
       cycleSec: link.cycleSec ?? null,
       dim: link.dim ?? false,
       note: link.note ?? null,
+      fullscreen: link.fullscreen ?? false,
       seenAt: link.seenAt ?? null,
       seenMode: link.seenMode ?? null,
+      seenFullscreen: link.seenFullscreen ?? false,
     };
   },
 });
@@ -47,6 +49,9 @@ export const control = mutation({
     cycleSec: v.optional(v.union(v.number(), v.null())),
     dim: v.optional(v.boolean()),
     note: v.optional(v.union(v.string(), v.null())),
+    fullscreen: v.optional(v.boolean()),
+    /** Reload every open screen now. */
+    reload: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, a) => {
@@ -59,6 +64,8 @@ export const control = mutation({
       ...(a.cycleSec !== undefined ? { cycleSec: a.cycleSec === null ? undefined : Math.max(10, Math.min(3600, Math.round(a.cycleSec))) } : {}),
       ...(a.dim !== undefined ? { dim: a.dim } : {}),
       ...(a.note !== undefined ? { note: a.note?.replace(/\s+/g, ' ').trim().slice(0, 140) || undefined } : {}),
+      ...(a.fullscreen !== undefined ? { fullscreen: a.fullscreen } : {}),
+      ...(a.reload ? { reloadAt: Date.now() } : {}),
       controlAt: Date.now(),
     });
     return null;
@@ -67,14 +74,14 @@ export const control = mutation({
 
 /** An open screen checking in (at most about once a minute), so the remote can show it's live. */
 export const heartbeat = mutation({
-  args: { token: v.string(), mode: modeV },
+  args: { token: v.string(), mode: modeV, fullscreen: v.optional(v.boolean()) },
   returns: v.null(),
-  handler: async (ctx, { token, mode }) => {
+  handler: async (ctx, { token, mode, fullscreen }) => {
     if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) return null;
     const link = await ctx.db.query('screenLinks').withIndex('by_token', (q) => q.eq('token', token)).unique();
     if (!link) return null;
-    if (link.seenMode === mode && (link.seenAt ?? 0) > Date.now() - 50_000) return null;
-    await ctx.db.patch(link._id, { seenAt: Date.now(), seenMode: mode });
+    if (link.seenMode === mode && Boolean(link.seenFullscreen) === Boolean(fullscreen) && (link.seenAt ?? 0) > Date.now() - 50_000) return null;
+    await ctx.db.patch(link._id, { seenAt: Date.now(), seenMode: mode, seenFullscreen: Boolean(fullscreen) });
     return null;
   },
 });
@@ -132,6 +139,8 @@ export const meta = query({
         cycleSec: link?.cycleSec ?? null,
         dim: link?.dim ?? false,
         note: link?.note ?? null,
+        fullscreen: link?.fullscreen ?? false,
+        reloadAt: link?.reloadAt ?? 0,
         at: link?.controlAt ?? 0,
       },
     };
