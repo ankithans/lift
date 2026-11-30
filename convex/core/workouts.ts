@@ -664,16 +664,21 @@ export const updateWorkoutExercise = defineMutation(access('training', 'write'),
 export const setRest = defineMutation(access('training', 'write'), {
   name: 'set_rest_timer',
   description:
-    'Control the rest timer of the active workout: `addSec` to extend/shorten (negative), or `skip` to end it.',
+    'Control the rest timer of the active workout: `addSec` to extend/shorten (negative; once the rest is over, a positive `addSec` starts a new rest that long from now), or `skip` to end it.',
   args: { workoutId: v.id('workouts'), addSec: v.optional(v.number()), skip: v.optional(v.boolean()) },
   returns: v.null(),
   run: async (ctx, { userId }, { workoutId, addSec, skip }) => {
     const w = await own(ctx, userId, 'workouts', workoutId);
+    const now = Date.now();
+    const more = addSec ?? 0;
+    if (!skip && more > 0 && w.status === 'active' && (!w.restEndsAt || w.restEndsAt <= now)) {
+      await ctx.db.patch(w._id, { restEndsAt: now + more * 1000, restTotalSec: more });
+      return null;
+    }
     if (skip || !w.restEndsAt) {
       await ctx.db.patch(w._id, { restEndsAt: undefined });
       return null;
     }
-    const now = Date.now();
     const ends = Math.max(now, w.restEndsAt + (addSec ?? 0) * 1000);
     await ctx.db.patch(w._id, {
       restEndsAt: ends > now ? ends : undefined,
