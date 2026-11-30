@@ -50,6 +50,8 @@ theme
   photo.scrim = #000000b3  scheme=fixed
   photo.ink = #ffffff  scheme=fixed
   photoshade = #00000099  scheme=fixed
+  // Behind a video (YouTube's player in the music chip and sheet): black in both schemes.
+  video = #000000  scheme=fixed
 
 icons
   icon.activity = icon(svg "icons/activity.svg")

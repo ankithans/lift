@@ -2,8 +2,10 @@
 // screen's header) and the music connections in Settings (MusicConnections).
 //
 // Spotify plays on a Spotify Connect device (this phone's Spotify app first): Lift sends the
-// commands through control_spotify and polls get_spotify_playback, as the web's useSpotify does
-// when its browser player is unavailable. YouTube plays here, in YouTube's own embedded player
+// commands through native:spotifyControl and asks native:spotifyPlayback every 15 seconds while
+// the music shows, as the web's useSpotify does when its browser player is unavailable. Those
+// are actions, not live queries: only the links (which services are connected) are live.
+// YouTube plays here, in YouTube's own embedded player
 // (an `iframe` of youtube.com/embed with its JavaScript API), driven by `postMessage` and heard
 // through `message=`. The video is the header chip's cover art and, while the sheet is open on a
 // phone, the sheet's stage (a `portal`): the same player moves, so it plays on.
@@ -111,7 +113,6 @@ component MusicControl
     me: Account
     now: number
     rev: number
-    changed: action
   // The source the person chose; "" follows what is connected (Spotify first).
   state chosen = ""
   state collection = "liked"
@@ -124,9 +125,10 @@ component MusicControl
   state deviceAsk = 0
   state error = ""
   state waiting = false
-  state waitUntil = 0
-  // Spotify: a re-ask a moment after a command lands, the choice still on its way, the last command.
-  state settleAt = 0
+  // Spotify: when playback was last asked, a re-ask a moment after a command lands, the choice
+  // still on its way, the last command.
+  state askedAt = 0
+  state settles = 0
   state picked = musicNone()
   state pickedAt = 0
   state localPlaying = false
@@ -136,7 +138,9 @@ component MusicControl
   state contextUri = ""
   state chosenDevice = ""
   state noDevice = false
-  state probeUntil = 0
+  state probing = false
+  state probeRound = 0
+  state probeAsk = 0
   // YouTube: the queue, where it is, what the player reports.
   state ytQueue = []
   state ytIndex = -1
@@ -151,7 +155,7 @@ component MusicControl
 
   resource screen = exactPage() as shape MusicScreen
   resource motion = exactViewport() as shape MusicMotion
-  resource links = musicLinks(rev, waiting and now < waitUntil ? floor(now / 3000) : 0) as shape MusicLinks else empty(loaded=false)
+  resource links = musicLinks(rev) as shape MusicLinks else empty(loaded=false)
   derive spotifyOn = links.spotify.status == "connected"
   derive youtubeOn = links.youtube.status == "connected"
   derive src = chosen != "" ? chosen : (spotifyOn ? "spotify" : (youtubeOn ? "youtube" : "spotify"))
@@ -162,13 +166,24 @@ component MusicControl
   // The video moves into the sheet while it is open (same player, still playing).
   derive stageOn = true
 
-  // Spotify's playback, asked every 15 seconds (while the page shows) and a moment after a command.
-  derive polledAt = max(floor(now / 15000) * 15000, settleAt > 0 and now >= settleAt ? settleAt : 0)
-  resource pb = musicPlayback(polledAt, rev) when spotifyOn and src == "spotify" and now > 0 and screen.visibilityState != "hidden" as shape MusicPlayback else empty(ok=true)
-  resource lib = musicBrowse(src, collection, playlistId, pages, rev) when sheetOpen and connected and not (src == "youtube" and collection == "queue") as shape MusicPage else empty(loaded=false)
-  resource devs = musicDevices(deviceAsk, rev) when deviceOpen and spotifyOn as shape MusicDevices else empty(ok=true)
+  // Spotify's playback: asked while the chip or the sheet shows (the page in front), every 15
+  // seconds and a moment after a command. Spotify's queue follows the same asks while it is open.
+  derive polling = spotifyOn and src == "spotify" and now > 0 and screen.visibilityState != "hidden"
+  resource pb = musicPlayback(askedAt) when polling and askedAt > 0 as shape MusicPlayback else empty(ok=true)
+  resource lib = musicBrowse(src, collection, playlistId, pages, collection == "queue" ? askedAt : 0) when sheetOpen and connected and not (src == "youtube" and collection == "queue") as shape MusicPage else empty(loaded=false)
+  resource devs = musicDevices(deviceAsk) when deviceOpen and spotifyOn as shape MusicDevices else empty(ok=true)
   // No device: look again every few seconds for a while (the person may have just opened Spotify).
-  resource probe = musicDevices(floor(now / 3000), 0) when noDevice and spotifyOn and now < probeUntil as shape MusicDevices else empty(ok=true)
+  resource probe = musicDevices(probeAsk) when probing and noDevice and spotifyOn as shape MusicDevices else empty(ok=true)
+  task pollFirst when polling
+    after(1, ask)
+  task poll when polling
+    every(15000, ask)
+  task settle when polling and settles > 0 key=settles
+    after(1200, ask)
+  task probeEvery when probing and noDevice and spotifyOn and screen.visibilityState != "hidden"
+    every(3000, probeAgain)
+  task probeEnd when probing key=probeRound
+    after(20000, endProbe)
   derive found = match probe.devices.filter(d => not d.restricted).at(0) { case some(d) => d.name, case none => "" }
 
   mutation acted as shape MusicAct then afterAct
@@ -200,8 +215,12 @@ component MusicControl
   derive deviceLost = src == "spotify" and (noDevice or pb.noDevice)
   derive stuck = deviceLost and found == ""
 
-  action repoll
-    settleAt = now + 1
+  action ask
+    askedAt = max(now, askedAt + 1)
+  action probeAgain
+    probeAsk = probeAsk + 1
+  action endProbe
+    probing = false
   // YouTube's player answers once something says it listens: on its load, and on a press until it has.
   action ytLoaded
     ytReady = false
@@ -253,6 +272,7 @@ component MusicControl
   action retryLoad
     error = ""
     refresh lib
+    ask()
   action tryAgain
     if src == "spotify" and hasItem
       retry()
@@ -334,12 +354,13 @@ component MusicControl
           if command == "play"
             queueUris = musicNoUris()
             contextUri = ""
-          settleAt = now + 1200
+          settles = settles + 1
         else
           error = r.error
           if r.noDevice
             noDevice = true
-            probeUntil = now + 20000
+            probing = true
+            probeRound = probeRound + 1
       case none
         error = error
   action retry
@@ -362,7 +383,7 @@ component MusicControl
       case some(r)
         if r.ok
           noDevice = false
-          settleAt = now + 1200
+          settles = settles + 1
         else
           error = r.error
       case none
@@ -438,7 +459,6 @@ component MusicControl
       case some(r)
         if r.ok
           waiting = true
-          waitUntil = now + 600000
           send browsed = openBrowser(url=r.url)
         else
           error = r.error
@@ -452,8 +472,7 @@ component MusicControl
       if connected and hasItem
         row testId="music-chip" height=44 min-width=0 flex-shrink=1 border-radius=22 background-color="raised" padding="4px" gap=2 align-items="center"
           if video
-            // exact-accept lower-colour-one-scheme
-            box id="music-chip-video" width=64 height=36 border-radius=18 overflow="hidden" background-color="#000000" flex-shrink=0
+            box id="music-chip-video" width=64 height=36 border-radius=18 overflow="hidden" background-color="video" flex-shrink=0
           // The cover opens the sheet (the video's own taps are YouTube's: play, and allow audio).
           if video
             button appearance="none" press=openSheet testId="music-cover" aria-label=`Now playing: ${item.title}, open music controls`
@@ -488,8 +507,7 @@ component MusicControl
       if ytSrcId != ""
         iframe id="music-yt" src=musicEmbed(ytSrcId, ytStart, ytAuto) message=heard load=ytLoaded testId="music-yt"
           portal=(sheetOpen and stageOn ? "music-stage" : "music-chip-video") title="YouTube video player"
-          // exact-accept lower-colour-one-scheme
-          width="100%" height="100%" border="none" background-color="#000000"
+          width="100%" height="100%" border="none" background-color="video"
 
       dialog id="music-sheet" close=sheetClosed cancel=sheetClosed closedby="any" aria-label="Music" testId="music-sheet"
         width="100%" max-width="40rem" max-height="92%" box-sizing="border-box" padding=0 margin="auto auto 0 auto"
@@ -542,8 +560,7 @@ component MusicControl
               // Now playing: the cover (or the video), title, where it plays, progress, transport.
               column gap=14 margin-top=20 testId="music-now"
                 if video and stageOn
-                  // exact-accept lower-colour-one-scheme
-                  box id="music-stage" width="100%" aspect-ratio="16 / 9" border-radius=16 overflow="hidden" background-color="#000000"
+                  box id="music-stage" width="100%" aspect-ratio="16 / 9" border-radius=16 overflow="hidden" background-color="video"
                 row gap=14 align-items="center"
                   if hasItem and not (video and stageOn)
                     if item.image != ""
@@ -704,25 +721,21 @@ component MusicConnections
   props
     me: Account
     rev: number
-    changed: action
   state shown = ""
-  state ask = 0
   state error = ""
   state notice = ""
   state waiting = ""
   resource motion = exactViewport() as shape MusicMotion
-  resource links = musicLinks(rev, ask) as shape MusicLinks else empty(loaded=false)
+  resource links = musicLinks(rev) as shape MusicLinks else empty(loaded=false)
   derive link = shown == "spotify" ? links.spotify : links.youtube
   mutation linked as shape MusicOpen then afterLink
   mutation unlinked as shape Reply then afterUnlink
-  // The browser closing (iOS) or opening (Android) asks again; so does Check now, and the app's poll.
-  mutation browsed as shape BrowserResult then check
+  // The links are live: a connection made in the browser shows here as it lands.
+  mutation browsed as shape BrowserResult
   derive waitingLink = waiting == "spotify" ? links.spotify : links.youtube
   derive landed = waiting != "" and waitingLink.status == "connected"
 
   action openRow(p: string)
-    if landed
-      changed()
     waiting = ""
     shown = p
     error = ""
@@ -746,7 +759,7 @@ component MusicConnections
       case none
         error = error
   action check
-    ask = ask + 1
+    refresh links
   action stopWaiting
     waiting = ""
   action disconnect
@@ -758,7 +771,6 @@ component MusicConnections
         if r.ok
           notice = `Disconnected ${musicProvider(shown)}`
           close("music-connection")
-          changed()
         else
           error = r.error
       case none
