@@ -4,9 +4,10 @@ An experiment: Lift rebuilt with [Exact](https://github.com/expo/exact), Expo's 
 framework. One source (`app.contract` for the UI, `app.ts` for the data) builds a native UIKit app
 for iOS, a Material 3 app for Android, and a DOM web app.
 
-It is the same account as lift.ankithans.com. `app.ts` calls Lift's MCP tools
-(`convex/tools/registry.ts`) over HTTPS, so the app needs no new backend API. Each device signs in
-with its own API token.
+It is the same account as lift.ankithans.com. The app asks Lift's own Convex functions over one
+live socket (Exact's `@exact/convex`), signed in with a session of its own, so every screen shows a
+change from anywhere (this phone, the web, an agent) as it lands, with no polling.
+`mobile/AGENTS.md` is the working guide: the loop, the feature map, and the rules with what enforces them.
 
 ## What's in it
 
@@ -21,7 +22,7 @@ The same app as the web, screen for screen, in the web's design language. It is 
 | **Music** | Spotify (Connect playback, devices, liked songs, top, playlists, recent, queue) and YouTube Music (an embedded player that moves between the header chip and the sheet). Connect and disconnect, in Settings. |
 | **Progress** | Consistency, the week's sets per muscle, records, body weight (chart, log, delete). Each exercise's trend chart (top set, estimated 1RM, volume) and sessions. |
 | **History** | Sessions by month with PRs and WHOOP. Session detail with the WHOOP card and sets. Editing a past workout: sets, kinds, exercises, title, times, notes. Delete. |
-| **Settings** | Profile, unit, week start and default rest. Usual week, clock style. Google Calendar, WHOOP, music, the display screen. AI access: tokens with the device's own marked, revoke, MCP setup snippets. Privacy. Appearance (System, Dark, Light). Sign out, which revokes this device's token. |
+| **Settings** | Profile, unit, week start and default rest. Usual week, clock style. Google Calendar, WHOOP, music, the display screen. AI access: tokens (listed and revoked here, created on the web), MCP setup snippets. Privacy. Appearance (System, Dark, Light). Sign out, which ends this device's session on Lift (or, offline, on this phone only). |
 
 Still not done:
 - **Creating an API token stays on the web,** on purpose. An MCP tool that mints tokens would let a leaked token create more.
@@ -30,14 +31,17 @@ Still not done:
 
 ## Signing in
 
-1. **Sign In** asks the backend for a pairing code (`POST /app/pair/start`, `convex/pairing.ts`)
-   and opens `lift.ankithans.com/pair/<code>` in the in-app browser.
-2. You approve it there while signed in with Google. That creates an API token named
-   "Lift app · <device>", listed in Settings → AI access.
-3. The app polls `POST /app/pair/poll` with its secret, receives the token once, and keeps it in
-   the Keychain (iOS) or the app's secret store (Android).
+1. **Sign In** starts a pairing (`api.pairing.start`, `convex/pairing.ts`) and opens
+   `lift.ankithans.com/pair/<code>` in the in-app browser. On a computer instead, open
+   lift.ankithans.com/pair and type the code.
+2. You approve it there while signed in with Google.
+3. The app watches the pairing live (`api.pairing.status`) and, once approved, signs in with
+   Convex Auth's `device` provider (`convex/auth.ts`), which redeems the approval once. That opens
+   an ordinary session: a JWT that lives an hour, renewed every ten minutes with a refresh token
+   that rotates on each use. The refresh token is kept in the Keychain (iOS) or Android's
+   Keystore-backed secret store; the web build keeps it in memory only, so a reload signs out.
 
-You can also paste a token from Settings → AI access instead.
+Signing out ends the session on Lift. The phone never holds an API token.
 
 ## Building
 
@@ -46,47 +50,50 @@ overrides that link. Everything here was built on Linux (aarch64), with the Mac 
 iOS Simulator and Android emulator.
 
 ```sh
-bun exact.mjs contract build app.contract --json --errors-only   # Contract + TypeScript check
-bun exact.mjs test web                                           # app.test.contract
-bun exact.mjs web                                                # dev server
-bun exact.mjs android --no-install                               # APK (arm64)
-bun exact.mjs ios                                                # iOS Simulator .app (cross-compiled)
+node tools/gate.mjs                    # rules, build, the app's tests on Lift's backend in memory, backend tests
+node tools/android.mjs --no-install    # APK (arm64), with patches/ applied to Exact first
+bun exact.mjs ios                      # iOS Simulator .app (cross-compiled)
+bun exact.mjs web                      # dev server
 ```
 
-`LIFT_SITE` points a build at another Convex deployment's `.convex.site` origin. The default is
-production. Use the dev deployment to try writes safely:
-`LIFT_SITE=https://giddy-goldfish-291.convex.site bun exact.mjs android --no-install`.
+`LIFT_CONVEX` points a build at another Convex deployment's socket. The default is production.
+Use the dev deployment to try writes safely:
+`LIFT_CONVEX=wss://giddy-goldfish-291.convex.cloud node tools/android.mjs --no-install`.
+Tests and the gate use `ws://127.0.0.1:3210`: `server.ts`, Lift's backend in memory.
 
 ### Exact patch (Android Back)
 
-Some Android builds (vivo's OriginOS 7) keep an app's `OnBackInvokedCallback` off even when the manifest asks for it, and send Back the old way, to `onBackPressed()`. Exact's Android host only takes that path before Android 13, so on those phones Back left the app from every screen. `patches/exact-android-legacy-back.patch` makes the host take `onBackPressed()` on every release. Apply it to the Exact checkout before building for Android; from `mobile/`, run `git -C .exact/checkout apply "$PWD/patches/exact-android-legacy-back.patch"`. It belongs upstream in expo/exact.
+Some Android builds (vivo's OriginOS 7) keep an app's `OnBackInvokedCallback` off even when the manifest asks for it, and send Back the old way, to `onBackPressed()`. Exact's Android host only takes that path before Android 13, so on those phones Back left the app from every screen. `patches/exact-android-legacy-back.patch` makes the host take `onBackPressed()` on every release. `tools/android.mjs` applies it before every Android build. It belongs upstream in expo/exact.
 
 ## How the app is put together
 
 | File | What it is |
 |---|---|
-| `app.contract` | The root. It owns sign-in, the clock (`now`, epoch ms, ticking every second), `rev` (a counter that every write and a 30-second poll bump; every resource takes it), the routes, the tab bar, the workout dock and appearance. It hands each route to its area's component. |
+| `app.contract` | The root. It owns the socket (`live`, whose `rev` every resource takes), the session, the clock (`now`, epoch ms: every 15 s, every second while a clock with seconds shows), the routes, the tab bar, the workout button and appearance. It hands each route to its area's component. |
 | `shapes.contract` | Shapes shared across files: Account, ActiveBrief, Reply and others. |
 | `parts.contract` | The design parts: PageTitle, TopBar, SectionLabel, Card, PrimaryButton, SmallPrimary, SecondaryButton, TextButton, IconButton, Tag, Thumb, Avatar, Empty, Loading, ErrorLine, and the `hm` / `elapsed` / `dur` / `plural` fns. |
 | `app.forma` | Colour tokens, each with a light side and a dark side. The dark side is the web's palette from `src/styles.css`. Also the icons: `symbol:icon.<lucide-name>`, filled outlines in `assets/icons/`. |
 | `screens/<area>.contract` | One area's screens. Its component switches on `route` and owns its resources and mutations. |
-| `data/<area>.ts` | That area's sources. Each calls an MCP tool with `tool()` / `write()` from `data/core.ts`. |
+| `data/<area>.ts` | That area's sources: live reads with `read()` and writes with `write()` / `mutate()` / `act()` from `data/core.ts`. |
+| `data/api.gen.ts` | The Convex functions the app calls, typed; `node tools/api.mjs` writes it from `convex/`. |
+| `server.ts` | The tests' Convex: Lift's real backend in memory (convex-test) behind the sync protocol. |
+| `tools/` | `gate.mjs` (everything), `check.mjs` (the app's rules), `api.mjs`, `android.mjs`. |
 
 ### Building a screen
 
 - **Match the web, or do better.** The source of truth is the web route and components in `src/`. Port every feature and state, and keep the visual language:
   - The canvas is `canvas`; panels are `surface` with a 20 px radius; controls on a panel are `raised`.
   - Primary actions are mint pills (`accent.fill` with `accent.ink`).
-  - Big titles are 34 px, weight 700, letter-spacing −0.03em. Eyebrows are 15 px `muted`. Section labels are 13 px small caps.
+  - Big titles are `-exact-large-title`, weight 700, letter-spacing −0.03em. Eyebrows are `-exact-subheadline` `muted`. Section labels are `-exact-footnote` small caps. Type is a text style or rem, never px, so it follows the person's text size.
   - Numbers use `font-variant-numeric="tabular-nums"`.
   - Never use stock platform styling: a control that should look like Lift says `appearance="none"` and is drawn here.
 - **Light and dark.** Use tokens only, never a hex value, so both modes work.
 - **Routes.** Every route is declared in `app.contract`'s `routes nav`, under its area's tab. The root picks a route's screen by its **name**, not its tab, because `open()` can push a route onto any tab. So a new route's name must start with its area's prefix: `today…`, `plan…`/`rhythm…`, `train…`/`day…`/`program…`, `workout…`, `progress…`, `history…`/`session…`, `library…`/`exercise…`, `settings…`. Its params are named only `id`, `date`, `key` or `slug`; the root passes `key` to the screen as `bkey`. A screen pushes a location with `link href=…` or by calling `open(url)`, and pops with `back`. A sheet is a route with `navigationPresentation="modal"`, or a `dialog`.
 - **Data.**
-  - Each resource takes `rev` as its last argument, so it refreshes after any write.
-  - Call `changed` after a write lands, so every other screen refreshes too.
+  - Each resource takes `rev` (the root's `live.rev`): its query is live, so a write anywhere shows without a refresh.
+  - A form closes only on an ok reply; a refusal keeps what was typed and shows Lift's reason.
   - Prefix each source and shape with the area's name (`planWeek`, `PlanBlock`) so files never collide.
   - Sources may not read the clock. Pass `now` or `today` in from the view.
 - **Testing.**
-  - Signed in against production, the agent may only read.
-  - Writes go to the dev deployment: build with `LIFT_SITE=https://giddy-goldfish-291.convex.site`.
+  - Each area has its tests (`<area>.test.contract`), run against `server.ts` by `node tools/gate.mjs`.
+  - Signed in against production, an agent may only read. Writes by hand go to the dev deployment: `LIFT_CONVEX=wss://giddy-goldfish-291.convex.cloud`.
