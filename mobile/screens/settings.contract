@@ -47,7 +47,11 @@ shape SettingsScreenLink
   url: string
   mode: string
   cycleSec: number
-  dim: bool
+  cycleModes: string[]
+  brightness: number
+  hostBrightness: number
+  hosted: bool
+  theme: string
   note: string
   noteTone: string
   noteUntil: number
@@ -72,6 +76,8 @@ fn settingsToneIcon(t: string): string = t == "focus" ? "symbol:icon.headphones"
 fn settingsToneColor(t: string): string = t == "focus" ? "area.c3" : (t == "call" ? "danger" : (t == "gym" ? "area.c2" : (t == "dnd" ? "area.c5" : "accent")))
 fn settingsToneMinutes(t: string): number = t == "call" ? 30 : (t == "focus" ? 120 : (t == "custom" ? 0 : 60))
 fn settingsLength(min: number): string = min == 0 ? "Until I clear it" : (min == 30 ? "30 min" : (min == 60 ? "1 hour" : "2 hours"))
+fn settingsModeName(id: string): string = id == "clock" ? "Clock" : (id == "day" ? "Day" : (id == "week" ? "Week" : (id == "focus" ? "Focus" : (id == "health" ? "Health" : (id == "recovery" ? "Recovery" : (id == "sleep" ? "Sleep" : (id == "strain" ? "Strain" : (id == "trends" ? "Trends" : "Training"))))))))
+fn settingsModeIcon(id: string): string = id == "clock" ? "symbol:icon.clock-3" : (id == "day" ? "symbol:icon.layout-list" : (id == "week" ? "symbol:icon.calendar-days" : (id == "focus" ? "symbol:icon.timer" : (id == "health" ? "symbol:icon.activity" : (id == "recovery" ? "symbol:icon.heart" : (id == "sleep" ? "symbol:icon.moon" : (id == "strain" ? "symbol:icon.flame" : (id == "trends" ? "symbol:icon.chart-no-axes-column" : "symbol:icon.dumbbell"))))))))
 fn settingsLive(seenAt: number, now: number): bool = seenAt > 0 and now - seenAt < 180000
 fn settingsFailure(code: string): string = code == "offline" ? "Can’t reach Lift. Check your connection." : "Lift had a problem loading this."
 fn settingsWhoopLabel(status: string): string = status == "disconnected" ? "Connect" : (status == "reconnect" ? "Reconnect" : (status == "syncing" ? "Syncing…" : "Connected"))
@@ -134,7 +140,7 @@ component SettingsHome
   resource whoop = settingsWhoop(today, rev) when today != "" as shape SettingsWhoop else empty(status="", lastSyncedAt=0, error="")
   resource calendar = settingsCalendar(rev) as shape SettingsCalendar else empty(connected=false, email="", status="", syncing=false, lastSyncedAt=0, error="")
   resource tokens = settingsTokens(rev) as shape SettingsToken[] else empty()
-  resource screen = settingsScreen(rev) as shape SettingsScreenLink else empty(has=false, url="", mode="", cycleSec=0, dim=false, note="", noteTone="", noteUntil=0, fullscreen=false, seenAt=0, seenMode="", seenFullscreen=false)
+  resource screen = settingsScreen(rev, floor(now / 60000)) as shape SettingsScreenLink else empty(has=false, url="", mode="", cycleSec=0, cycleModes=[], brightness=-1, hostBrightness=-1, hosted=false, theme="auto", note="", noteTone="", noteUntil=0, fullscreen=false, seenAt=0, seenMode="", seenFullscreen=false)
   mutation saved as shape Reply queue then afterSave
   mutation named as shape Reply then afterName
   mutation browsed as shape BrowserResult
@@ -667,7 +673,8 @@ component SettingsScreenRemote
   state noteText = ""
   state noteMin = 60
   state copied = false
-  resource link = settingsScreen(rev) as shape SettingsScreenLink
+  state drag = -1
+  resource link = settingsScreen(rev, floor(now / 60000)) as shape SettingsScreenLink
   mutation made as shape Reply then afterChange
   mutation revoked as shape Reply then afterChange
   mutation sent as shape Reply queue then afterChange
@@ -681,6 +688,9 @@ component SettingsScreenRemote
   derive error = match sent { case some(r) => r.error, case none => "" }
   derive makeError = match made { case some(r) => r.error, case none => "" }
   derive noteOk = match noted { case some(r) => r.ok, case none => false }
+  derive modes = ["clock", "day", "week", "focus", "health", "recovery", "sleep", "strain", "trends", "training"]
+  derive level = link.brightness >= 0 ? link.brightness : (link.hosted and link.hostBrightness >= 0 ? link.hostBrightness : 100)
+  derive shown = drag >= 0 ? drag : level
 
   task uncopy when copied key=copied
     after(1800, clearCopied)
@@ -695,6 +705,20 @@ component SettingsScreenRemote
     send sent = settingsScreenControl(key, value)
   action afterChange
     confirm = ""
+    if not pending(sent)
+      drag = -1
+  action slide(v: number)
+    drag = v
+  action release(v: number)
+    if v != level
+      drag = v
+      control("brightness", `${v}`)
+    else
+      drag = -1
+  action rotateOnly(id: string)
+    let next = modes.filter(m => link.cycleModes.includes(m) ? m != id : m == id)
+    if next.length > 0
+      control("cycleModes", next.join(","))
   action pickTone(t: string)
     tone = t
     noteText = settingsToneText(t)
@@ -766,11 +790,18 @@ component SettingsScreenRemote
               column width=8 height=8 border-radius=4 background-color=(live ? "accent" : "faint")
               text (live ? `Screen is live · showing ${showing}${link.seenFullscreen ? " · full screen" : ""}` : (link.seenAt > 0 ? `Screen last seen ${formatDay(link.seenAt, now, me.offset, "day-time")}` : "No screen has opened the link yet"))
                 flex=1 min-width=0 font-size="0.875rem" color=(live ? "ink" : "muted")
-            SettingsLabel(label="Show")
+            SettingsLabel(label="Your day")
             row gap=8 padding="0 16px"
-              SettingsMode(label="Clock", icon="symbol:icon.clock-3", on=(showing == "clock"), press=control("mode", "clock"), tid="screen-mode-clock")
-              SettingsMode(label="Day", icon="symbol:icon.layout-list", on=(showing == "day"), press=control("mode", "day"), tid="screen-mode-day")
-              SettingsMode(label="Week", icon="symbol:icon.rows-3", on=(showing == "week"), press=control("mode", "week"), tid="screen-mode-week")
+              for m in ["clock", "day", "week", "focus"] key=m
+                SettingsMode(label=settingsModeName(m), icon=settingsModeIcon(m), on=(showing == m), press=control("mode", m), tid=`screen-mode-${m}`)
+            SettingsLabel(label="Your body")
+            column gap=8 padding="0 16px"
+              row gap=8
+                for m in ["health", "recovery", "sleep"] key=m
+                  SettingsMode(label=settingsModeName(m), icon=settingsModeIcon(m), on=(showing == m), press=control("mode", m), tid=`screen-mode-${m}`)
+              row gap=8
+                for m in ["strain", "trends", "training"] key=m
+                  SettingsMode(label=settingsModeName(m), icon=settingsModeIcon(m), on=(showing == m), press=control("mode", m), tid=`screen-mode-${m}`)
             row gap=8 padding="8px 16px 0 16px"
               button appearance="none" press=control("fullscreen", (link.fullscreen ? "false" : "true")) aria-pressed=link.fullscreen testId="screen-fullscreen"
                 flex=1 height=48 border-radius=16 background-color=(link.fullscreen ? "ink" : "surface") display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
@@ -792,6 +823,32 @@ component SettingsScreenRemote
               SettingsSeg(label="30s", on=(link.cycleSec == 30), press=control("cycleSec", "30"), tid="screen-rotate-30", grow=true)
               SettingsSeg(label="1 min", on=(link.cycleSec == 60), press=control("cycleSec", "60"), tid="screen-rotate-60", grow=true)
               SettingsSeg(label="5 min", on=(link.cycleSec == 300), press=control("cycleSec", "300"), tid="screen-rotate-300", grow=true)
+            if link.cycleSec > 0
+              row gap=8 flex-wrap="wrap" padding="10px 16px 0 16px" testId="screen-rotation"
+                for m in modes key=m
+                  SettingsChip(label=settingsModeName(m), on=link.cycleModes.includes(m), press=rotateOnly(m), tid=`screen-rotate-mode-${m}`)
+
+            SettingsLabel(label="Brightness")
+            column margin="0 16px" padding=14 gap=10 border-radius=20 background-color="surface" testId="screen-brightness"
+              row gap=12 align-items="center"
+                image "symbol:icon.sun" color="muted" font-size="1rem"
+                input type="range" value=shown min=0 max=100 step=5 input=slide change=release aria-label="Screen brightness" testId="screen-brightness-slider"
+                  flex=1 min-width=0
+                text `${shown}` testId="screen-brightness-value" min-width=36 text-align="right" font="-exact-callout" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
+              row gap=8
+                for l in [10, 30, 60, 100] key=l
+                  SettingsChip(label=`${l}`, on=(shown == l), press=control("brightness", `${l}`), tid=`screen-brightness-${l}`)
+              text (link.hosted ? `Sets the monitor’s own backlight. It reports ${link.hostBrightness >= 0 ? `${link.hostBrightness}` : "?"}.` : "No screen host on this monitor, so the screen dims itself instead.")
+                testId="screen-brightness-hint" font-size="0.8125rem" line-height=1.45 color="subtle"
+
+            SettingsLabel(label="Theme")
+            row role="radiogroup" aria-label="Theme" appearance="none" margin="0 16px" padding=4 border-radius=14 background-color="surface" gap=4
+              SettingsSeg(label="Auto", on=(link.theme == "auto"), press=control("theme", "auto"), tid="screen-theme-auto", grow=true)
+              SettingsSeg(label="Dark", on=(link.theme == "dark"), press=control("theme", "dark"), tid="screen-theme-dark", grow=true)
+              SettingsSeg(label="Light", on=(link.theme == "light"), press=control("theme", "light"), tid="screen-theme-light", grow=true)
+            if link.theme == "auto"
+              text "Light from 7:00 to 19:00, dark at night." testId="screen-theme-hint"
+                font-size="0.8125rem" line-height=1.45 color="subtle" padding="8px 20px 0 20px"
 
             SettingsLabel(label="Status on the screen")
             column padding="0 16px"
@@ -840,16 +897,6 @@ component SettingsScreenRemote
                     background-color="accent.fill" opacity=(noteText.trim() == "" ? 0.5 : 1)
                     text (ends > 0 ? `Show on screen until ${formatTime(ends, me.offset, "short")}` : "Show on screen") font="-exact-subheadline" font-weight=650 color="accent.ink"
 
-            column margin="16px 16px 0 16px" border-radius=20 background-color="surface" overflow="hidden"
-              row min-height=60 padding="8px 12px 8px 16px" align-items="center" gap=12
-                column flex=1 min-width=0 gap=2
-                  text "Dim the screen" font="-exact-callout" color="ink"
-                  text "For the evening, or when you’re not looking at it" font="-exact-footnote" color="muted"
-                button role="switch" aria-checked=link.dim aria-label="Dim the screen" appearance="none" press=control("dim", (link.dim ? "false" : "true")) testId="screen-dim"
-                  width=52 height=32 border-radius=16 padding=3 background-color=(link.dim ? "accent.fill" : "raised") display="flex" flex-direction="row"
-                  justify-content=(link.dim ? "flex-end" : "flex-start") align-items="center"
-                  column width=26 height=26 border-radius=13 background-color=(link.dim ? "accent.ink" : "edge")
-
             button appearance="none" press=toggleManage aria-expanded=manage testId="screen-manage" margin="16px 16px 0 16px" min-height=44
               display="flex" flex-direction="row" align-items="center" gap=8
               image (manage ? "symbol:icon.chevron-down" : "symbol:icon.chevron-right") color="muted" font-size="1rem"
@@ -891,6 +938,17 @@ component SettingsMode
       background-color=(on ? "ink" : "surface") display="flex" flex-direction="column" align-items="center" justify-content="center" gap=6
       image icon color=(on ? "canvas" : "ink") font-size="1.25rem"
       text label font-size="0.875rem" font-weight=600 color=(on ? "canvas" : "ink")
+
+component SettingsChip
+  props
+    label: string
+    on: bool
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press aria-pressed=on testId=tid flex-shrink=0 height=36 padding="0 14px" border-radius=18
+      background-color=(on ? "ink" : "transparent") border-width=1 border-style="solid" border-color=(on ? "ink" : "line.strong")
+      text label font="-exact-footnote" font-weight=550 color=(on ? "canvas" : "ink") white-space="nowrap" font-variant-numeric="tabular-nums"
 
 component SettingsTone
   props

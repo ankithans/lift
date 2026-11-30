@@ -67,7 +67,9 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 - **Tests run against Lift's real backend.** `server.ts` runs `convex/` in memory (convex-test)
   behind Convex's sync protocol; `bun exact.mjs test` starts it, empty, for each test, when
   `LIFT_CONVEX` is `ws://127.0.0.1:<port>`. `request POST "/test/approve" {} as ann` approves
-  the pairing; `/test/program` gives that person a program; `/test/call` runs any function as them.
+  the pairing; `/test/program` gives that person a program; `/test/call` runs any function as them;
+  `/test/expect {path, args, has}` fails the step unless the query's answer has those fields (what
+  the backend saw); `/test/host {brightness}` reports as the screen host on their display-screen link.
 
 ## Feature map
 
