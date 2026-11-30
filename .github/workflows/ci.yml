@@ -1,6 +1,6 @@
 # The gate (tools/gate.mjs), split in two jobs: everything that needs only Node, and the native
-# app's build and tests, which need Exact. The app's screenshots and test notes are uploaded, so a
-# pull request is reviewed by what it looks like and does, not only by its diff.
+# app's build and tests, which need Exact. The web smoke's and the app's screenshots are uploaded, so
+# a pull request is reviewed by what it looks like and does, not only by its diff.
 name: ci
 on:
   push:
@@ -21,6 +21,17 @@ jobs:
       - run: npx vitest run
       - run: npx tsc --noEmit -p convex
       - run: npx tsc --noEmit -p .
+      - run: npx playwright install --with-deps chromium
+      - name: Web smoke (tools/verify-web.mjs)
+        run: node tools/verify-web.mjs run tools/web-smoke.json --fresh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-screens
+          path: |
+            .verify/*.png
+            .verify/*.log
+          if-no-files-found: ignore
   app:
     runs-on: ubuntu-latest
     env:
