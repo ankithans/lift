@@ -76,6 +76,33 @@ index 08a601a4e..0be4d30f1 100644
      }
      if errors.is_empty() {
          Ok(())
+diff --git i/contract/cli/src/snapshot/tests.rs w/contract/cli/src/snapshot/tests.rs
+index db3b229d6..eecfb3270 100644
+--- i/contract/cli/src/snapshot/tests.rs
++++ w/contract/cli/src/snapshot/tests.rs
+@@ -1498,3 +1498,22 @@ fn a_configuration_is_read_fills_its_defaults_and_refuses_with_an_edit() {
+         "{errors:?}"
+     );
+ }
++
++#[test]
++fn an_svg_scene_takes_the_painters_rows_and_only_inside_an_svg() {
++    let scene = "    column
++      svg width=40 height=40 viewBox=\"0 0 40 40\"
++        circle cx=20 cy=20 r=15 fill=\"none\" stroke=tint(title) stroke-width=6
++        line x1=20 y1=20 x2=20 y2=2 stroke=\"#0000ff\" stroke-linecap=\"round\"
++        text \"0\" x=20 y=8 text-anchor=\"middle\" dominant-baseline=\"central\" font-size=8";
++    let tint = "fn tint(t: string): string = t == \"\" ? \"red\" : \"blue\"";
++    compile(&source(scene, tint, ""), &widget()).unwrap();
++    let outside = source("    text title stroke-width=6 color=tint(title)", tint, "");
++    let ids: Vec<_> = compile(&outside, &widget())
++        .unwrap_err()
++        .into_iter()
++        .map(|e| e.id)
++        .collect();
++    assert!(ids.iter().any(|id| id == "snapshot-row"), "{ids:?}");
++    assert!(ids.iter().any(|id| id == "snapshot-literal"), "{ids:?}");
++}
 diff --git i/host/android/widgets/src/main/java/dev/exact/widgets/Inflater.kt w/host/android/widgets/src/main/java/dev/exact/widgets/Inflater.kt
 index fefa414f6..3ca198cba 100644
 --- i/host/android/widgets/src/main/java/dev/exact/widgets/Inflater.kt
