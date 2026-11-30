@@ -533,6 +533,19 @@ component ClockDial
       line x1=clockX(170, 102, n) y1=clockY(170, 102, n) x2=clockX(170, 162.5, n) y2=clockY(170, 162.5, n) stroke="light-dark(#0f7a45, #b8f4d0)" stroke-width=(2.7 * k) stroke-linecap="round"
       circle cx=clockX(170, 162.5, n) cy=clockY(170, 162.5, n) r=(4.4 * k) fill="light-dark(#0f7a45, #b8f4d0)"
 
+component ClockTinted
+  props
+    value: string
+    area: number
+    place: string
+  view
+    if place == "centre"
+      text value margin-top=4 font="-exact-subheadline" font-weight=620 line-clamp=1 color=(area == 1 ? "light-dark(#7986cb, #9aa5e0)" : (area == 2 ? "light-dark(#33b679, #4fc98f)" : (area == 3 ? "light-dark(#8e24aa, #b65fd0)" : (area == 4 ? "light-dark(#e67c73, #f0958d)" : (area == 5 ? "light-dark(#f6bf26, #f6c945)" : (area == 6 ? "light-dark(#f4511e, #ff7a4a)" : (area == 7 ? "light-dark(#039be5, #35b4f0)" : (area == 9 ? "light-dark(#3f51b5, #7c8cf0)" : (area == 10 ? "light-dark(#0b8043, #3fae6e)" : (area == 11 ? "light-dark(#d50000, #ff5a5a)" : "light-dark(#616161, #9a9a9a)"))))))))))
+    else if place == "centre-next"
+      text value font="-exact-subheadline" font-weight=600 line-clamp=1 color=(area == 1 ? "light-dark(#7986cb, #9aa5e0)" : (area == 2 ? "light-dark(#33b679, #4fc98f)" : (area == 3 ? "light-dark(#8e24aa, #b65fd0)" : (area == 4 ? "light-dark(#e67c73, #f0958d)" : (area == 5 ? "light-dark(#f6bf26, #f6c945)" : (area == 6 ? "light-dark(#f4511e, #ff7a4a)" : (area == 7 ? "light-dark(#039be5, #35b4f0)" : (area == 9 ? "light-dark(#3f51b5, #7c8cf0)" : (area == 10 ? "light-dark(#0b8043, #3fae6e)" : (area == 11 ? "light-dark(#d50000, #ff5a5a)" : "light-dark(#616161, #9a9a9a)"))))))))))
+    else
+      text value flex=1 min-width=0 font="-exact-headline" line-clamp=1 color=(area == 1 ? "light-dark(#7986cb, #9aa5e0)" : (area == 2 ? "light-dark(#33b679, #4fc98f)" : (area == 3 ? "light-dark(#8e24aa, #b65fd0)" : (area == 4 ? "light-dark(#e67c73, #f0958d)" : (area == 5 ? "light-dark(#f6bf26, #f6c945)" : (area == 6 ? "light-dark(#f4511e, #ff7a4a)" : (area == 7 ? "light-dark(#039be5, #35b4f0)" : (area == 9 ? "light-dark(#3f51b5, #7c8cf0)" : (area == 10 ? "light-dark(#0b8043, #3fae6e)" : (area == 11 ? "light-dark(#d50000, #ff5a5a)" : "light-dark(#616161, #9a9a9a)"))))))))))
+
 component ClockCentre
   props
     state: string
@@ -550,11 +563,11 @@ component ClockCentre
       time datetime=midnight format="timer" font=(big ? "-exact-title1" : "-exact-headline") font-weight=650 font-variant-numeric="tabular-nums" color="light-dark(#111111, #f5f5f5)"
       if big
         if state == "now"
-          text title margin-top=4 font="-exact-subheadline" font-weight=620 line-clamp=1 color=clockTint(area)
+          ClockTinted(value=title, area=area, place="centre")
           text left font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
         else if state == "free"
           text left margin-top=4 font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
-          text next font="-exact-subheadline" font-weight=600 line-clamp=1 color=clockTint(nextArea)
+          ClockTinted(value=next, area=nextArea, place="centre-next")
         else
           text title margin-top=4 font="-exact-subheadline" font-weight=600 line-clamp=1 color="light-dark(#111111, #f5f5f5)"
           if after != ""
@@ -607,7 +620,7 @@ component ClockWidget
             if state == "now"
               row gap=8 align-items="center"
                 WidgetArea(area=area, width=4, height=18)
-                text title flex=1 min-width=0 font="-exact-headline" line-clamp=1 color=clockTint(area)
+                ClockTinted(value=title, area=area, place="row")
               text left font="-exact-subheadline" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
               if next != ""
                 row gap=6 align-items="center" margin-top=8
@@ -618,7 +631,7 @@ component ClockWidget
               text left font="-exact-subheadline" font-variant-numeric="tabular-nums" line-clamp=1 color="light-dark(#5c5c60, #a3a3a3)"
               row gap=8 align-items="center"
                 WidgetArea(area=nextArea, width=4, height=18)
-                text next flex=1 min-width=0 font="-exact-headline" line-clamp=1 color=clockTint(nextArea)
+                ClockTinted(value=next, area=nextArea, place="row")
             else
               text title font="-exact-headline" line-clamp=1 color="light-dark(#111111, #f5f5f5)"
               if after != ""

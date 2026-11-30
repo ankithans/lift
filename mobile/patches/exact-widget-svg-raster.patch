@@ -1,8 +1,47 @@
 diff --git i/contract/cli/src/snapshot.rs w/contract/cli/src/snapshot.rs
-index 08a601a4e..f31e9958f 100644
+index 08a601a4e..0be4d30f1 100644
 --- i/contract/cli/src/snapshot.rs
 +++ w/contract/cli/src/snapshot.rs
-@@ -181,6 +181,16 @@ fn check(file: &File, styles: &HashSet<String>) -> Result<(), Vec<CompileError>>
+@@ -98,7 +98,10 @@ fn expression(e: &Expr, file: &File, depth: usize, errors: &mut Vec<CompileError
+     }
+ }
+ 
+-fn attrs(tag: &str, attrs: &[Attr], errors: &mut Vec<CompileError>) {
++/// `scene`: the element is an `svg` or inside one, which the host paints as a
++/// picture with the app's own painter, so every row it draws is admitted and
++/// a computed value is resolved at render, as in the app.
++fn attrs(tag: &str, attrs: &[Attr], scene: bool, errors: &mut Vec<CompileError>) {
+     for a in attrs {
+         let fail = |id, edit: &str| refusal(id, format!("`{}` on `{tag}`: {edit}", a.name), a.span);
+         if a.name == "hatch" {
+@@ -112,11 +115,11 @@ fn attrs(tag: &str, attrs: &[Attr], errors: &mut Vec<CompileError>) {
+         };
+         match target {
+             Some(AttrTarget::Handler(_)) => errors.push(fail("snapshot-handler", "a snapshot handler cannot navigate or take input; make it a `link href=…` (button and toggle intents are stage 2)")),
+-            Some(AttrTarget::Styles(_) | AttrTarget::Shorthand) => values::attribute(a, errors, false),
++            Some(AttrTarget::Styles(_) | AttrTarget::Shorthand) => values::attribute(a, errors, scene),
+             Some(AttrTarget::Surface | AttrTarget::MediaMetadata) => errors.push(fail("snapshot-request", "render only supplied props; move this work into the refresh function and use an image")),
+             Some(AttrTarget::DataTransfer) => errors.push(fail("snapshot-request", "a widget lifts nothing to drag; remove `dataTransfer` from the entry")),
+             Some(AttrTarget::Prop(p) | AttrTarget::InvertedBoolProp(p))
+-                if !admits_prop(p) => {
++                if !scene && !admits_prop(p) => {
+                 errors.push(fail("snapshot-prop", "this prop requires a running host; remove it from the entry"));
+             }
+             _ => {}
+@@ -155,7 +158,11 @@ fn check(file: &File, styles: &HashSet<String>) -> Result<(), Vec<CompileError>>
+             }
+             expression(&b.expr, file, 0, &mut errors);
+         }
+-        Node::walk(&c.view).for_each(|n| match n {
++        let scenes = Node::walk_with(&c.view, false, |n, &inside| {
++            let scene = inside || matches!(n, Node::Element { tag, .. } if tag == "svg");
++            [Some(scene), Some(scene)]
++        });
++        scenes.for_each(|(n, inside)| match n {
+             Node::Element {
+                 tag,
+                 attrs: a,
+@@ -181,6 +188,16 @@ fn check(file: &File, styles: &HashSet<String>) -> Result<(), Vec<CompileError>>
                          | "hr"
                          | "time"
                          | "progress"
@@ -19,6 +58,24 @@ index 08a601a4e..f31e9958f 100644
                  ) {
                      let id = if contract_lower::is_module_tag(tag) {
                          "snapshot-native"
+@@ -189,7 +206,7 @@ fn check(file: &File, styles: &HashSet<String>) -> Result<(), Vec<CompileError>>
+                     };
+                     errors.push(refusal(id, format!("`{tag}` has no snapshot drawing; replace it with boxes, text, an image or a link"), *span));
+                 }
+-                attrs(tag, a, &mut errors);
++                attrs(tag, a, inside || tag == "svg", &mut errors);
+                 if tag == "image" {
+                     if let Some(src) = a
+                         .iter()
+@@ -229,7 +246,7 @@ fn check(file: &File, styles: &HashSet<String>) -> Result<(), Vec<CompileError>>
+         });
+     }
+     for s in file.styles.iter().filter(|s| styles.contains(&s.name)) {
+-        attrs(&format!("style {}", s.name), &s.attrs, &mut errors);
++        attrs(&format!("style {}", s.name), &s.attrs, false, &mut errors);
+     }
+     if errors.is_empty() {
+         Ok(())
 diff --git i/host/android/widgets/src/main/java/dev/exact/widgets/Inflater.kt w/host/android/widgets/src/main/java/dev/exact/widgets/Inflater.kt
 index fefa414f6..3ca198cba 100644
 --- i/host/android/widgets/src/main/java/dev/exact/widgets/Inflater.kt
