@@ -24,6 +24,8 @@
   --color-pr-dim: #e9c7781f;
   --color-warning: #f0b574;
   --color-danger: #ff8e8e;
+  --color-dial-track: #141416;
+  --color-dial-night: #08080a;
 
   --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
@@ -90,6 +92,8 @@
   color-scheme: dark;
 }
 .screen-light {
+  --color-dial-track: #e2ded6;
+  --color-dial-night: #d3cec4;
   --color-ink: #121416;
   --color-muted: #545a60;
   --color-subtle: #6b7177;

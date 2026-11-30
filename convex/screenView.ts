@@ -111,7 +111,7 @@ export const meta = query({
         cycleSec: link?.cycleSec ?? null,
         cycleModes: link?.cycleModes ?? ['clock', 'day', 'week'],
         brightness: link?.brightness ?? null,
-        theme: link?.theme ?? 'auto',
+        theme: link?.theme ?? 'dark',
         hostSeenAt: link?.hostSeenAt ?? null,
         note: link?.note ?? null,
         noteTone: link?.noteTone ?? null,

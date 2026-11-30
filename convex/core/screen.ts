@@ -29,7 +29,7 @@ export async function screenLinkOf(ctx: QueryCtx, userId: Id<'users'>) {
     cycleSec: link.cycleSec ?? null,
     cycleModes: link.cycleModes ?? DEFAULT_CYCLE,
     brightness: link.brightness ?? null,
-    theme: link.theme ?? 'auto',
+    theme: link.theme ?? 'dark',
     note: link.note ?? null,
     noteTone: link.noteTone ?? null,
     noteSince: link.noteSince ?? null,

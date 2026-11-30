@@ -114,7 +114,6 @@ export const plannerTables = {
     /** Rotate views every N seconds; undefined = stay. */
     cycleSec: v.optional(v.number()),
     cycleModes: v.optional(v.array(screenMode)),
-    dim: v.optional(v.boolean()),
     brightness: v.optional(v.number()),
     theme: v.optional(screenTheme),
     /** A line shown big across the screen ("Deep work till 10"). */

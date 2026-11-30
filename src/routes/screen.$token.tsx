@@ -122,7 +122,7 @@ function Screen() {
     )
   }
 
-  const theme = control?.theme ?? 'auto'
+  const theme = control?.theme ?? 'dark'
   const night = theme === 'auto' && meta !== undefined && isNight(t, data)
   const light = meta !== undefined && (theme === 'light' || (theme === 'auto' && t.h >= 7 && t.h < 19))
   const land = vp.w > vp.h * 1.1

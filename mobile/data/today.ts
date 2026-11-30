@@ -131,7 +131,7 @@ export const sources: Pick<
       brightness: l?.brightness ?? -1,
       hostBrightness: l?.hostBrightness ?? -1,
       hosted: screenHosted(l, minute),
-      theme: l?.theme ?? 'auto',
+      theme: l?.theme ?? 'dark',
       note: l?.note ?? '',
       noteTone: l?.noteTone ?? 'custom',
       noteSince: l?.noteSince ?? 0,

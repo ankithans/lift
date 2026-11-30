@@ -78,14 +78,14 @@ export function DayDial({
         className="block overflow-visible"
       >
         {/* track */}
-        <circle cx={c} cy={c} r={r} fill="none" stroke="#141416" strokeWidth={w} />
+        <circle cx={c} cy={c} r={r} fill="none" stroke="var(--color-dial-track)" strokeWidth={w} />
         {/* night: from the day's last block to its first */}
         {/* night: a darker stretch of the track, from the later of 22:00 / the last block to the earlier of 07:00 / the first */}
         {(() => {
           const from = Math.max(last ?? 0, 22 * 60)
           const to = Math.min(first ?? 7 * 60, 7 * 60)
           if (from >= 1440 || to <= 0) return null
-          return <path d={arc(from, 1440 + to, r)} fill="none" stroke="#08080a" strokeWidth={w} />
+          return <path d={arc(from, 1440 + to, r)} fill="none" stroke="var(--color-dial-night)" strokeWidth={w} />
         })()}
         {/* hour ticks */}
         {Array.from({ length: 24 }, (_, h) => {
