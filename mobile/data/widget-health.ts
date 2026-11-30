@@ -184,7 +184,7 @@ function readinessAt(s: Snapshot, t: number): ReadinessProps {
     aimTo: Math.round((hi / 21) * 100) / 100,
     aim: `aim ${lo}–${hi}`,
     caption: WORDS[b],
-    inline: `Recovery ${r}% · HRV ${shared.hrv} · ${shared.sleep.replace(' ', '')}`,
+    inline: `Recovery ${r}% · HRV ${shared.hrv}`,
   };
 }
 
