@@ -126,16 +126,23 @@ export const sources: Pick<
   accountPairFinish: async (_args, store) => {
     const secret = safeGet(store, PAIR);
     if (!secret) return session(false, 'That code expired. Tap Sign in for a new one.');
+    const asked = generation;
+    let tokens: Tokens;
     try {
-      const { tokens } = await act(api.auth.signIn, { provider: 'device', params: { secret } });
-      store.forget(PAIR);
-      if (!begin(store, tokens)) return session(false, 'That code expired. Tap Sign in for a new one.');
-      await mutate(api.profile.ensure, {}); // a first sign-in here, as the web does on its first
-      return session(true);
+      tokens = (await act(api.auth.signIn, { provider: 'device', params: { secret } })).tokens;
     } catch (e) {
       if (isBake(e)) throw e;
       return session(false, explain(e).message);
     }
+    store.forget(PAIR);
+    if (asked !== generation) return session(false);
+    if (!begin(store, tokens)) return session(false, 'That code expired. Tap Sign in for a new one.');
+    try {
+      await mutate(api.profile.ensure, {});
+    } catch (e) {
+      if (isBake(e)) throw e;
+    }
+    return session(true);
   },
 
   // End the session on Lift too, so a lost phone holds nothing that works. Offline, that can't

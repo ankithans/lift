@@ -1,7 +1,7 @@
 import { getFunctionName, type FunctionReference } from 'convex/server';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Storage, Store } from '../../mobile/app.contract.d.ts';
-import { SESSION, sources as account } from '../../mobile/data/account.ts';
+import { PAIR, SESSION, sources as account } from '../../mobile/data/account.ts';
 
 type Answer = (args: Record<string, unknown>) => unknown;
 const lift = vi.hoisted(() => ({
@@ -53,4 +53,16 @@ test('a renewal Lift answers after this phone signed out restores nothing', asyn
   expect(await resuming).toEqual({ signedIn: false, error: '' });
   expect(kept.has(SESSION)).toBe(false);
   expect(lift.auth).toEqual([undefined]);
+});
+
+test('a session opened by pairing stays open when setting up the profile fails', async () => {
+  const { kept, store, storage } = phone();
+  kept.set(PAIR, 'secret');
+  lift.calls.set('auth:signIn', () => ({ tokens: { token: 'jwt', refreshToken: 'refresh' } }));
+  lift.calls.set('profile:ensure', () => {
+    throw new Error('Lift had a problem');
+  });
+  expect(await account.accountPairFinish([], store, storage)).toEqual({ signedIn: true, error: '' });
+  expect(kept.get(SESSION)).toBe('refresh');
+  expect(lift.auth).toEqual(['jwt']);
 });
