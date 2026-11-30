@@ -113,6 +113,8 @@ shape TrainPlanSlot
   repHigh: number
   restSec: number
   plan: string
+  // The superset it is in, or "".
+  group: string
   grouped: bool
   groupTop: bool
   groupBottom: bool
@@ -165,7 +167,7 @@ fn trainNoDay(): TrainDay = TrainDay(index=-1, date="", weekday=0, short="", num
 fn trainDayAt(days: TrainDay[], i: number): TrainDay = match days.at(i) { case some(d) => d, case none => trainNoDay() }
 fn trainNoPlanDay(): TrainPlanDay = TrainPlanDay(id="", label="", long="", title="", name="", rest=true, oneOff=false, weekday=-1, detail="", exercises=[])
 fn trainPlanDayOf(days: TrainPlanDay[], id: string): TrainPlanDay = match first(days.filter(d => d.id == id)) { case some(d) => d, case none => trainNoPlanDay() }
-fn trainNoSlot(): TrainPlanSlot = TrainPlanSlot(id="", index=0, exerciseId="", name="", thumb="", sets=3, repLow=8, repHigh=12, restSec=90, plan="", grouped=false, groupTop=false, groupBottom=false, nextName="", last=true)
+fn trainNoSlot(): TrainPlanSlot = TrainPlanSlot(id="", index=0, exerciseId="", name="", thumb="", sets=3, repLow=8, repHigh=12, restSec=90, plan="", group="", grouped=false, groupTop=false, groupBottom=false, nextName="", last=true)
 fn trainSlotOf(day: TrainPlanDay, id: string): TrainPlanSlot = match first(day.exercises.filter(s => s.id == id)) { case some(s) => s, case none => trainNoSlot() }
 fn trainItem(on: bool, a: number, b: number, i: number): number = on ? (i == a ? b : (i == b ? a : i)) : i
 fn trainWeekdayLong(w: number): string = w == 0 ? "Sunday" : (w == 1 ? "Monday" : (w == 2 ? "Tuesday" : (w == 3 ? "Wednesday" : (w == 4 ? "Thursday" : (w == 5 ? "Friday" : "Saturday")))))
@@ -195,26 +197,25 @@ component TrainScreens
     rev: number
     active: ActiveBrief
     shown: bool
-    changed: action
     open: action
     back: action
   view
     column flex=1 min-height=0 testId=`route-${route}`
       if route == "train"
-        TrainHome(entry=entry, me=me, now=now, today=today, rev=rev, active=active, changed=changed, open=open)
+        TrainHome(entry=entry, me=me, now=now, today=today, rev=rev, active=active, shown=shown, open=open)
       else if route == "day"
-        TrainDayPreview(entry=entry, dayId=id, me=me, now=now, today=today, rev=rev, active=active, changed=changed, open=open, back=back)
+        TrainDayPreview(entry=entry, dayId=id, me=me, now=now, today=today, rev=rev, active=active, open=open, back=back)
       else if route == "program" or route == "programDay"
-        TrainProgram(entry=entry, focus=id, me=me, rev=rev, changed=changed, open=open, back=back)
+        TrainProgram(entry=entry, focus=id, me=me, rev=rev, open=open, back=back)
       else if route == "trainWelcome"
-        TrainChoose(entry=entry, me=me, rev=rev, switching=true, changed=changed, done=open, cancel=back)
+        TrainChoose(entry=entry, me=me, rev=rev, switching=true, done=open, cancel=back)
 
-// First run: pick a program (the web's /welcome). The root shows it until `me.onboarded`.
+// First run: pick a program (the web's /welcome). The root shows it until `me.onboarded`, which
+// turns true live once a program is chosen.
 component Welcome
   props
     me: Account
     rev: number
-    changed: action
   state left = ""
   action stay(url: string)
     left = url
@@ -223,7 +224,7 @@ component Welcome
   view
     column flex=1 min-height=0 padding-top="var(--exact-safe-area-inset-top)" padding-bottom="var(--exact-safe-area-inset-bottom)"
       box-sizing="border-box" background-color="canvas" testId="route-welcome"
-      TrainChoose(entry=0, me=me, rev=rev, switching=false, changed=changed, done=stay, cancel=skip)
+      TrainChoose(entry=0, me=me, rev=rev, switching=false, done=stay, cancel=skip)
 
 // ---------------------------------------------------------------------------------------------
 // Pieces
@@ -239,7 +240,7 @@ component TrainSheet
   action dismiss
     close(did)
   view
-    dialog id=did close=closed closedby="any" background-color="light-dark(rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.6))" width="100%" height="100%" max-width="100%" max-height="100%"
+    dialog id=did close=closed closedby="any" background-color="scrim" width="100%" height="100%" max-width="100%" max-height="100%"
       margin=0 padding=0 border="none" box-sizing="border-box"
       ::backdrop
         background-color="transparent"
@@ -287,7 +288,7 @@ component TrainToast
   view
     row position="absolute" left=16 right=16 bottom=lift min-height=52 padding="6px 6px 6px 18px" box-sizing="border-box"
       border-radius=18 background-color="raised" border-width=1 border-style="solid" border-color="line.strong"
-      box-shadow="0 8px 28px rgba(0, 0, 0, 0.28)" align-items="center" gap=8 aria-live="polite" role="status" testId="train-toast"
+      box-shadow="0 8px 28px var(--shadow)" align-items="center" gap=8 aria-live="polite" role="status" testId="train-toast"
       text message flex=1 min-width=0 font="-exact-subheadline" font-weight=500 color="ink"
       if actionLabel != ""
         button appearance="none" press=act testId="train-toast-action" height=40 padding="0 14px" border-radius=20
@@ -355,7 +356,7 @@ component TrainHome
     today: string
     rev: number
     active: ActiveBrief
-    changed: action
+    shown: bool
     open: action
   state offset = 0
   state editing = false
@@ -368,15 +369,18 @@ component TrainHome
   state swapB = -1
   state flashKey = 0
   state moveFrom = -1
+  // The Move sheet's swap is on its way: the sheet closes once it saves, or says why it didn't.
+  state moving = false
+  state moveError = ""
   state toast = ""
   state toastKey = 0
   state undoA = -1
   state undoB = -1
 
-  resource week = trainWeek(offset, me.weekStartsOn, today, rev) when today != "" as shape TrainWeek else empty(hasProgram=true, days=[])
-  resource thisWeek = trainWeek(0, me.weekStartsOn, today, rev) when today != "" and offset != 0 as shape TrainWeek else empty(hasProgram=true, days=[])
-  resource last = trainLast(rev) as shape TrainLast else empty(has=false)
-  resource whoop = trainWhoop(offset, me.weekStartsOn, today, rev) when today != "" as shape TrainWhoop else empty(connected=false, days=[])
+  resource week = trainWeek(offset, me.weekStartsOn, today, rev) when shown and today != "" as shape TrainWeek else empty(hasProgram=true, days=[])
+  resource thisWeek = trainWeek(0, me.weekStartsOn, today, rev) when shown and today != "" and offset != 0 as shape TrainWeek else empty(hasProgram=true, days=[])
+  resource last = trainLast(rev) when shown as shape TrainLast else empty(has=false)
+  resource whoop = trainWhoop(offset, me.weekStartsOn, today, rev) when shown and today != "" as shape TrainWhoop else empty(connected=false, days=[])
   mutation started as shape Reply then afterStart
   mutation swapped as shape Reply then afterSwap
 
@@ -407,6 +411,8 @@ component TrainHome
     undoA = -1
     undoB = -1
 
+  action retryWeek
+    refresh week
   action prevWeek
     offset = offset - 1
   action nextWeek
@@ -426,10 +432,9 @@ component TrainHome
     send started = trainStart(dayId)
   action afterStart
     if startError == ""
-      changed()
       open("/workout")
     else
-      say("Could not start the workout. Check your connection.")
+      say(startError)
 
   action openRow(i: number)
     let d = trainDayAt(days, trainItem(swapping, swapA, swapB, i))
@@ -451,7 +456,7 @@ component TrainHome
       swapB = b
       flashKey = flashKey + 1
       haptic("success")
-      send swapped = trainSwapDays(offset, me.weekStartsOn, today, a, b)
+      send swapped = trainSwapDays(days.map(d => d.plannedId), days.map(d => d.weekday), a, b)
       toast = db.rest ? `${da.planTitle} moved to ${db.long}` : (da.rest ? `${db.planTitle} moved to ${da.long}` : `${da.planTitle} ↔ ${db.planTitle} swapped`)
       toastKey = toastKey + 1
       undoA = a
@@ -460,7 +465,15 @@ component TrainHome
     match swapped
       case some(r)
         if r.ok
-          changed()
+          if moving
+            moving = false
+            close(`move-${entry}`)
+        else if moving
+          swapA = -1
+          swapB = -1
+          moving = false
+          moveError = r.error
+          toast = ""
         else
           swapA = -1
           swapB = -1
@@ -475,7 +488,7 @@ component TrainHome
       swapA = a
       swapB = b
       flashKey = flashKey + 1
-      send swapped = trainSwapDays(offset, me.weekStartsOn, today, a, b)
+      send swapped = trainSwapDays(days.map(d => d.plannedId), days.map(d => d.weekday), a, b)
 
   // Dragging a day by its handle; the target is the slot under the row's centre.
   action dragDay(i: number, dx: number, dy: number)
@@ -506,23 +519,27 @@ component TrainHome
     if from >= 0 and to != from and trainDayAt(days, to).movable
       swap(from, to)
     else if from >= 0 and max(dy, -dy) < 6
-      moveFrom = from
-      showModal(`move-${entry}`)
+      showMove(from)
+  action showMove(i: number)
+    moveFrom = i
+    moveError = ""
+    showModal(`move-${entry}`)
   action openMove(i: number)
     if trainDayAt(days, i).movable and dragFrom < 0
-      moveFrom = i
-      showModal(`move-${entry}`)
+      showMove(i)
   action pressHold(i: number)
     if trainDayAt(days, i).movable
       editing = true
-      moveFrom = i
-      showModal(`move-${entry}`)
+      showMove(i)
   action moveTo(j: number)
-    let from = moveFrom
-    close(`move-${entry}`)
-    swap(from, j)
+    if not pending(swapped)
+      moving = true
+      moveError = ""
+      swap(moveFrom, j)
   action moveClosed
     moveFrom = -1
+    moving = false
+    moveError = ""
 
   view
     column flex=1 min-height=0 position="relative"
@@ -536,7 +553,7 @@ component TrainHome
             Avatar(initial=(me.firstName != "" ? me.firstName.slice(0, 1) : "·"), press=open("/settings"))
           PageTitle(eyebrow=(now > 0 and current.todayLabel != "" ? `${trainGreeting(floor(((now / 60000 + me.offset) % 1440) / 60))}, ${me.firstName} · ${current.todayLabel}` : ""), title="Train")
           if weekError != "" and not current(week)
-            ErrorLine(message=weekError, retry=changed)
+            ErrorLine(message=weekError, retry=retryWeek)
           if not current(week)
             column gap=12 padding="0 16px"
               column height=180 border-radius=20 background-color="surface"
@@ -628,7 +645,7 @@ component TrainHome
               display="flex" flex-direction="row" align-items="center" gap=12 padding="0 16px" background-color="surface" text-align="left"
               image "symbol:icon.layout-list" color="muted" font-size="1.125rem"
               column flex=1 min-width=0
-                text week.programName font="-exact-subheadline" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text week.programName font="-exact-subheadline" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId="program-link-name"
                 text "Program · days, exercises, sets" font="-exact-footnote" color="muted"
               image "symbol:icon.chevron-right" color="muted" font-size="1rem"
             if offset == 0 and last.has
@@ -650,6 +667,8 @@ component TrainHome
             text d.long width=104 flex-shrink=0 font="-exact-callout" font-weight=500 color="ink"
             text (j == moveFrom ? "Current day" : (not d.movable ? "Already happened" : trainSwapText(trainDayAt(days, trainItem(swapping, swapA, swapB, j))))) flex=1 min-width=0
               font-size="0.875rem" color=(j == moveFrom or not d.movable ? "muted" : "accent") white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        if moveError != ""
+          text moveError font-size="0.875rem" color="danger" role="alert" padding-top=12 testId="move-error"
       if toast != ""
         TrainToast(message=toast, actionLabel=(undoA >= 0 ? "Undo" : ""), act=undo, lift=16)
 
@@ -693,7 +712,7 @@ component TrainWeekRow
         translate=`0px ${dragDy}px` scale=(dragging ? 1.025 : 1) transition=(dragging ? "none" : "translate 220ms ease-out, scale 220ms ease-out, background-color 300ms")
         background-color=(dragging ? "raised" : (target ? "accent.dim" : (flash ? "accent.dim" : ((slot.isToday and not editing) or (editing and slot.movable) ? "surface" : "canvas"))))
         border-width=1 border-style="solid" border-color=(target ? "accent" : (dragging ? "line.strong" : (slot.isToday and not editing ? "line" : "canvas")))
-        box-shadow=(dragging ? "0 10px 28px rgba(0, 0, 0, 0.35)" : "none") opacity=(locked ? 0.45 : 1)
+        box-shadow=(dragging ? "0 10px 28px var(--shadow)" : "none") opacity=(locked ? 0.45 : 1)
         button appearance="none" press=press contextmenu=hold testId=`day-open-${i}` flex=1 min-width=0 height="100%" padding="0 4px 0 14px" border-radius=16
           display="flex" flex-direction="row" align-items="center" gap=10 text-align="left"
           aria-label=`${slot.long}${slot.isToday ? ", today" : ""}: ${title}${status == "done" ? ", done" : ""}`
@@ -749,11 +768,12 @@ component TrainDayPreview
     today: string
     rev: number
     active: ActiveBrief
-    changed: action
     open: action
     back: action
   state toast = ""
   state toastKey = 0
+  // Why "this week only" or "back to the usual plan" didn't save, shown in its sheet.
+  state menuError = ""
   resource day = trainDay(dayId, today, me.unit, rev) when dayId != "" and today != "" as shape TrainDayDetail else empty(exercises=[], targets=[])
   mutation started as shape Reply then afterStart
   mutation overridden as shape TrainCreated then afterOverride
@@ -775,13 +795,15 @@ component TrainDayPreview
     match started
       case some(r)
         if r.ok
-          changed()
           open("/workout")
         else
-          say("Could not start the workout. Check your connection.")
+          say(r.error)
       case none
         toast = toast
+  action retryDay
+    refresh day
   action menu
+    menuError = ""
     showModal(`daymenu-${entry}`)
   action details
     close(`daymenu-${entry}`)
@@ -790,29 +812,31 @@ component TrainDayPreview
     close(`daymenu-${entry}`)
     open(`/program/${day.id}`)
   action justThisDate
-    close(`daymenu-${entry}`)
-    send overridden = trainOverride(day.date)
+    if not pending(overridden)
+      menuError = ""
+      send overridden = trainOverride(day.date)
   action afterOverride
     match overridden
       case some(r)
         if r.ok
-          changed()
+          close(`daymenu-${entry}`)
           open(`/program/${r.id}`)
         else
-          say(r.error)
+          menuError = r.error
       case none
         toast = toast
   action usual
-    close(`daymenu-${entry}`)
-    send cleared = trainClearOverride(day.date)
+    if not pending(cleared)
+      menuError = ""
+      send cleared = trainClearOverride(day.date)
   action afterClear
     match cleared
       case some(r)
         if r.ok
-          changed()
+          close(`daymenu-${entry}`)
           back()
         else
-          say(r.error)
+          menuError = r.error
       case none
         toast = toast
   action noop
@@ -824,7 +848,7 @@ component TrainDayPreview
         IconButton(icon="symbol:icon.ellipsis", label="Workout options", press=menu, tid="day-menu")
       if not current(day)
         if dayError != ""
-          ErrorLine(message=dayError, retry=changed)
+          ErrorLine(message=dayError, retry=retryDay)
         else
           Loading()
       else
@@ -886,6 +910,8 @@ component TrainDayPreview
           TrainSheetAction(icon="symbol:icon.calendar-days", label=`Change just for ${day.when}`, hint="Your weekly program stays the same", danger=false, press=justThisDate, tid="day-override")
         if day.oneOff
           TrainSheetAction(icon="symbol:icon.undo-2", label="Back to the usual plan", hint=`Removes the change for ${day.when}`, danger=false, press=usual, tid="day-usual")
+        if menuError != "" and not pending(overridden) and not pending(cleared)
+          text menuError font-size="0.875rem" color="danger" role="alert" padding="8px 4px 0 4px" testId="day-menu-error"
       TrainSheet(did=`daydetails-${entry}`, title="Workout details", closed=noop)
         row min-height=52 align-items="center" justify-content="space-between" border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
           text "Working sets" font="-exact-callout" color="ink"
@@ -910,7 +936,6 @@ component TrainProgram
     focus: string
     me: Account
     rev: number
-    changed: action
     open: action
     back: action
   state openId = focus
@@ -923,6 +948,11 @@ component TrainProgram
   state nameDraft = ""
   state toast = ""
   state toastKey = 0
+  // A sheet's refusal, shown in it: the exercise's, the day's, the rename's, the picker's.
+  state slotError = ""
+  state dayError = ""
+  state renameError = ""
+  state pickError = ""
   // The open exercise's values, saved as they change.
   state sets = 3
   state lo = 8
@@ -933,10 +963,11 @@ component TrainProgram
   state titleDraft = ""
   resource program = trainProgram(focus, rev) as shape TrainProgramData else empty(has=true, days=[])
   mutation picked as shape Reply then afterPick
-  mutation renamed as shape Reply then afterWrite
-  mutation slotSaved as shape Reply queue then afterWrite
-  mutation slotActed as shape Reply then afterWrite
-  mutation daySaved as shape Reply queue then afterWrite
+  mutation renamed as shape Reply then afterRename
+  mutation slotSaved as shape Reply queue then afterSlotSave
+  mutation slotActed as shape Reply then afterSlotAct
+  mutation kindSaved as shape Reply queue then afterKind
+  mutation daySaved as shape Reply then afterDay
   derive programError = match failure(program) { case some(f) => f.message, case none => "" }
   derive slotDay = trainPlanDayOf(program.days, slotDayId)
   derive slot = trainSlotOf(slotDay, slotId)
@@ -960,6 +991,7 @@ component TrainProgram
     lo = x.repLow
     hi = x.repHigh
     rest = x.restSec
+    slotError = ""
     showModal(`slot-${entry}`)
   action saveSlot(s: number, l: number, h: number, r: number)
     let h2 = max(l, h)
@@ -976,75 +1008,123 @@ component TrainProgram
     saveSlot(sets, lo, max(0, min(60, hi + d)), rest)
   action setRest(r: number)
     saveSlot(sets, lo, hi, r)
-  action link
-    close(`slot-${entry}`)
-    send slotActed = trainLinkSlot(slotId)
-  action unlink
-    close(`slot-${entry}`)
-    send slotActed = trainUnlinkSlot(slotDayId, slotId)
-  action moveUp
-    close(`slot-${entry}`)
-    send slotActed = trainMoveSlot(slotId, slot.index - 1)
-  action moveDown
-    close(`slot-${entry}`)
-    send slotActed = trainMoveSlot(slotId, slot.index + 1)
-  action removeSlot
-    close(`slot-${entry}`)
-    send slotActed = trainRemoveSlot(slotId)
+  action afterSlotSave
+    match slotSaved
+      case some(r)
+        slotError = r.error
+      case none
+        slotError = ""
+  // Supersets, order and removal: the sheet closes once the change saves.
+  action act(what: string)
+    slotError = ""
+    if not pending(slotActed)
+      if what == "link"
+        send slotActed = trainLinkSlot(slotId)
+      else if what == "unlink"
+        let partners = slotDay.exercises.filter(x => x.group == slot.group and x.id != slotId)
+        send slotActed = trainUnlinkSlot(slotId, partners.length == 1 ? match first(partners) { case some(x) => x.id, case none => "" } : "")
+      else if what == "up"
+        send slotActed = trainMoveSlot(slotId, slot.index - 1)
+      else if what == "down"
+        send slotActed = trainMoveSlot(slotId, slot.index + 1)
+      else
+        send slotActed = trainRemoveSlot(slotId)
+  action afterSlotAct
+    match slotActed
+      case some(r)
+        if r.ok
+          close(`slot-${entry}`)
+        else
+          slotError = r.error
+      case none
+        slotError = ""
   action slotClosed
     slotId = ""
+    slotError = ""
   action openDay(id: string)
     let d = trainPlanDayOf(program.days, id)
     dayId = id
     kind = d.rest ? "rest" : "workout"
     titleDraft = d.name
+    dayError = ""
     showModal(`dayed-${entry}`)
   action setKind(k: string)
     kind = k
     if k == "workout" and titleDraft == "Rest"
       titleDraft = "Workout"
     haptic("selection")
-    send daySaved = trainDayKind(dayId, k, editDay.name)
+    dayError = ""
+    send kindSaved = trainDayKind(dayId, k, editDay.name)
+  action afterKind
+    match kindSaved
+      case some(r)
+        dayError = r.error
+      case none
+        dayError = ""
   action editTitle(v: string)
     titleDraft = v
   action saveTitle
+    dayError = ""
     send daySaved = trainRenameDay(dayId, titleDraft.trim() != "" ? titleDraft.trim() : editDay.name)
-    close(`dayed-${entry}`)
   action setWeekday(w: number)
+    dayError = ""
     send daySaved = trainDayWeekday(dayId, w)
-    close(`dayed-${entry}`)
+  action afterDay
+    match daySaved
+      case some(r)
+        if r.ok
+          close(`dayed-${entry}`)
+        else
+          dayError = r.error
+      case none
+        dayError = ""
   action dayClosed
     dayId = ""
+    dayError = ""
   action programMenu
     showModal(`progmenu-${entry}`)
   action startRename
     close(`progmenu-${entry}`)
     nameDraft = program.name
+    renameError = ""
     showModal(`rename-${entry}`)
   action editName(v: string)
     nameDraft = v
+  // The backend says what a name needs (an empty one is refused there, in its words).
   action saveName
-    if nameDraft.trim() != ""
+    if not pending(renamed)
+      renameError = ""
       send renamed = trainRenameProgram(nameDraft.trim())
-    close(`rename-${entry}`)
+  action afterRename
+    match renamed
+      case some(r)
+        if r.ok
+          close(`rename-${entry}`)
+        else
+          renameError = r.error
+      case none
+        renameError = ""
   action switchProgram
     close(`progmenu-${entry}`)
     open("/welcome")
-  action afterWrite
-    changed()
+  action retryProgram
+    refresh program
 
   // The exercise picker: add to a day, or replace a slot's exercise.
   action add(day: string)
     pickMode = "add"
     pickDay = day
+    pickError = ""
     showModal(`picker-${entry}`)
   action replace
     close(`slot-${entry}`)
     pickMode = "swap"
     pickSlot = slotId
+    pickError = ""
     showModal(`picker-${entry}`)
+  // The picker stays open until the exercise is saved on the day.
   action pickedOne(exerciseId: string)
-    close(`picker-${entry}`)
+    pickError = ""
     if pickMode == "add"
       send picked = trainAddExercise(pickDay, exerciseId)
     else if pickMode == "swap"
@@ -1052,16 +1132,16 @@ component TrainProgram
   action cancelPick
     close(`picker-${entry}`)
   action pickClosed
-    pickMode = pickMode
+    pickError = ""
   action afterPick
     match picked
       case some(r)
         if r.ok
+          close(`picker-${entry}`)
           openId = pickMode == "add" ? pickDay : openId
           say(pickMode == "add" ? `Added to ${trainPlanDayOf(program.days, pickDay).title}` : "Exercise replaced")
-          changed()
         else
-          say(r.error)
+          pickError = r.error
       case none
         toast = toast
   action closeSlot
@@ -1077,7 +1157,7 @@ component TrainProgram
         IconButton(icon="symbol:icon.ellipsis", label="Program options", press=programMenu, tid="program-menu")
       if not current(program)
         if programError != ""
-          ErrorLine(message=programError, retry=changed)
+          ErrorLine(message=programError, retry=retryProgram)
         else
           Loading()
       else if not program.has
@@ -1097,7 +1177,7 @@ component TrainProgram
                   border-width=1 border-style="solid" border-color=(d.oneOff ? "accent.dim" : "surface")
                   button appearance="none" press=toggle(d.id) aria-expanded=(openId == d.id) testId=`pday-toggle-${d.label}` width="100%" box-sizing="border-box"
                     min-height=(d.rest ? 60 : 72) padding="0 16px" display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
-                    text d.label width=54 flex-shrink=0 font-size=(d.oneOff ? 13 : 14) font-weight=600 white-space="nowrap" color=(d.oneOff ? "accent" : "muted")
+                    text d.label width=54 flex-shrink=0 font-size=(d.oneOff ? "0.8125rem" : "0.875rem") font-weight=600 white-space="nowrap" color=(d.oneOff ? "accent" : "muted")
                     column flex=1 min-width=0 gap=2
                       text d.title font="-exact-callout" font-weight=(d.rest ? 450 : 600) color=(d.rest ? "muted" : "ink") white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
                       if d.oneOff
@@ -1130,11 +1210,11 @@ component TrainProgram
                           text "Day settings" font-size="0.875rem" font-weight=600 color="ink"
       TrainSheet(did=`slot-${entry}`, title=slot.name, closed=slotClosed)
         if slotId != ""
-          TrainSlotEditor(slot=slot, sets=sets, lo=lo, hi=hi, rest=rest, stepSets=stepSets, stepLo=stepLo, stepHi=stepHi, setRest=setRest,
-            replace=replace, link=link, unlink=unlink, up=moveUp, down=moveDown, remove=removeSlot)
+          TrainSlotEditor(slot=slot, sets=sets, lo=lo, hi=hi, rest=rest, error=(pending(slotActed) ? "" : slotError), stepSets=stepSets, stepLo=stepLo, stepHi=stepHi, setRest=setRest,
+            replace=replace, link=act("link"), unlink=act("unlink"), up=act("up"), down=act("down"), remove=act("remove"))
       TrainSheet(did=`dayed-${entry}`, title=editDay.long, closed=dayClosed)
         if dayId != ""
-          TrainDayEditor(day=editDay, kind=kind, title=titleDraft, setKind=setKind, edit=editTitle, saveTitle=saveTitle, setWeekday=setWeekday)
+          TrainDayEditor(day=editDay, kind=kind, title=titleDraft, error=(pending(daySaved) ? "" : dayError), setKind=setKind, edit=editTitle, saveTitle=saveTitle, setWeekday=setWeekday)
       TrainSheet(did=`progmenu-${entry}`, title=program.name, closed=noop)
         TrainSheetAction(icon="symbol:icon.pencil", label="Rename", hint="", danger=false, press=startRename, tid="program-rename")
         TrainSheetAction(icon="symbol:icon.repeat", label="Switch program", hint="Your history and records stay", danger=false, press=switchProgram, tid="program-switch")
@@ -1142,12 +1222,16 @@ component TrainProgram
         row gap=8 padding-bottom=4
           input appearance="none" value=nameDraft input=editName submit=saveName maxlength=60 aria-label="Program name" testId="program-name-field"
             flex=1 min-width=0 height=52 padding="0 16px" border-radius=16 background-color="raised" color="ink" font-size="1rem"
-          button appearance="none" press=saveName disabled=(nameDraft.trim() == "") testId="program-name-save" height=52 padding="0 22px" border-radius=26
-            background-color="accent.fill" opacity=(nameDraft.trim() == "" ? 0.5 : 1)
-            text "Save" font="-exact-callout" font-weight=650 color="accent.ink"
+          button appearance="none" press=saveName disabled=(nameDraft.trim() == "" or pending(renamed)) testId="program-name-save" height=52 padding="0 22px" border-radius=26
+            background-color="accent.fill" opacity=(nameDraft.trim() == "" or pending(renamed) ? 0.5 : 1)
+            text (pending(renamed) ? "Saving…" : "Save") font="-exact-callout" font-weight=650 color="accent.ink"
+        if renameError != "" and not pending(renamed)
+          text renameError font-size="0.875rem" color="danger" role="alert" padding="8px 4px 0 4px" testId="program-name-error"
       dialog id=`picker-${entry}` close=pickClosed background-color="canvas" width="100%" height="100%" max-width="100%" max-height="100%" margin=0 padding=0 border-radius=0
         border="none" box-sizing="border-box" color="ink" font-family="Inter"
         column height="100%" padding-top="var(--exact-safe-area-inset-top)" padding-bottom="var(--exact-safe-area-inset-bottom)" box-sizing="border-box"
+          if pickError != "" and not pending(picked)
+            text pickError font-size="0.875rem" color="danger" role="alert" padding="12px 20px 0 20px" background-color="surface" testId="picker-error"
           if pickMode != ""
             ExercisePicker(rev=rev, title=(pickMode == "add" ? "Add exercise" : "Replace with"), pick=pickedOne, cancel=cancelPick)
       if toast != ""
@@ -1161,6 +1245,7 @@ component TrainSlotEditor
     lo: number
     hi: number
     rest: number
+    error: string
     stepSets: action
     stepLo: action
     stepHi: action
@@ -1185,6 +1270,8 @@ component TrainSlotEditor
             button appearance="none" role="radio" aria-checked=(rest == r) press=setRest(r) testId=`rest-${r}` flex=1 height=40 border-radius=12
               background-color=(rest == r ? "ink" : "pressed") display="flex" align-items="center" justify-content="center"
               text trainClock(r) font-size="0.875rem" font-weight=650 color=(rest == r ? "canvas" : "muted") font-variant-numeric="tabular-nums"
+      if error != ""
+        text error font-size="0.875rem" color="danger" role="alert" padding="4px 4px 0 4px" testId="slot-error"
       column padding-top=6
         TrainSheetAction(icon="symbol:icon.repeat", label="Replace exercise", hint="Keeps sets, reps and rest", danger=false, press=replace, tid="slot-replace")
         if slot.grouped
@@ -1203,6 +1290,7 @@ component TrainDayEditor
     day: TrainPlanDay
     kind: string
     title: string
+    error: string
     setKind: action
     edit: action
     saveTitle: action
@@ -1220,6 +1308,8 @@ component TrainDayEditor
             flex=1 min-width=0 height=52 padding="0 16px" border-radius=16 background-color="raised" color="ink" font-size="1rem"
           button appearance="none" press=saveTitle testId="day-name-save" height=52 padding="0 22px" border-radius=26 background-color="accent.fill"
             text "Save" font="-exact-callout" font-weight=650 color="accent.ink"
+      if error != ""
+        text error font-size="0.875rem" color="danger" role="alert" testId="day-error"
       if day.oneOff
         text "This change is only for this date. Your weekly program stays the same." font-size="0.875rem" color="muted" line-height=1.45
       else
@@ -1242,12 +1332,11 @@ component TrainChoose
     me: Account
     rev: number
     switching: bool
-    changed: action
     done: action
     cancel: action
   state choice = ""
   state unit = me.unit
-  resource templates = trainTemplates() as shape TrainTemplate[] else empty()
+  resource templates = trainTemplates(rev) as shape TrainTemplate[] else empty()
   mutation chosen as shape Reply then afterChoose
   mutation united as shape Reply
   derive chooseError = match chosen { case some(r) => r.error, case none => "" }
@@ -1265,11 +1354,14 @@ component TrainChoose
       haptic("success")
       send chosen = trainChooseProgram(choice)
   action afterChoose
-    if chooseError == ""
-      changed()
-      done("/train")
+    match chosen
+      case some(r)
+        if r.ok
+          done("/train")
+      case none
+        choice = choice
   action retry
-    changed()
+    refresh templates
   view
     column flex=1 min-height=0 position="relative" testId="choose"
       scroll flex=1 min-height=0

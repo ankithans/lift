@@ -44,6 +44,12 @@ theme
   area.c9 = light-dark(#3f51b5, #7c8cf0)
   area.c10 = light-dark(#0b8043, #3fae6e)
   area.c11 = light-dark(#d50000, #ff5a5a)
+  // What a sheet dims behind it (Train's sheets).
+  scrim = light-dark(#00000052, #00000099)
+  // Over a photo or a video's poster: dark in both schemes, with white on it, as the web's.
+  photo.scrim = #000000b3  scheme=fixed
+  photo.ink = #ffffff  scheme=fixed
+  photoshade = #00000099  scheme=fixed
 
 icons
   icon.activity = icon(svg "icons/activity.svg")

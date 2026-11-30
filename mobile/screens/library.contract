@@ -85,13 +85,12 @@ component LibraryScreens
     me: Account
     now: number
     rev: number
-    changed: action
     open: action
     back: action
   view
     column flex=1 min-height=0 testId=`route-${route}`
       if route == "library"
-        LibraryList(me=me, rev=rev, changed=changed, open=open, back=back)
+        LibraryList(me=me, rev=rev, open=open, back=back)
       else
         LibraryExercise(slug=slug, me=me, rev=rev, open=open, back=back)
 
@@ -101,7 +100,6 @@ component LibraryList
   props
     me: Account
     rev: number
-    changed: action
     open: action
     back: action
   state query = ""
@@ -148,10 +146,9 @@ component LibraryList
   action created(id: string, slug: string)
     creating = false
     close("lib-create")
-    changed()
     open(`/library/${slug}`)
   action retry
-    changed()
+    refresh found
 
   view
     column flex=1 min-height=0
@@ -274,8 +271,6 @@ component LibraryExercise
       send browsed = openBrowser(url=ex.video)
   action openSession(id: string)
     open(`/history/${id}`)
-  action retry
-    allSteps = allSteps
 
   view
     column flex=1 min-height=0
@@ -302,18 +297,14 @@ component LibraryExercise
               button appearance="none" press=watch aria-label=`Watch form video, ${ex.name}` testId="ex-video"
                 width="100%" aspect-ratio="16 / 9" border-radius=18 overflow="hidden" position="relative" background-color="raised" padding=0 display="block"
                 image ex.poster alt="" position="absolute" inset=0 width="100%" height="100%" object-fit="cover"
-                column position="absolute" left=0 right=0 bottom=0 height="60%" background-image="linear-gradient(to top, rgba(0,0,0,0.6), rgba(0,0,0,0))"
-                // A scrim over a photo: dark in both schemes, as the web's.
-                // exact-accept lower-colour-one-scheme
-                row position="absolute" left=12 bottom=12 align-items="center" gap=8 padding="6px 14px 6px 6px" border-radius=999 background-color="rgba(0,0,0,0.7)"
+                column position="absolute" left=0 right=0 bottom=0 height="60%" background-image="linear-gradient(to top, var(--photoshade), transparent)"
+                row position="absolute" left=12 bottom=12 align-items="center" gap=8 padding="6px 14px 6px 6px" border-radius=999 background-color="photo.scrim"
                   column width=28 height=28 border-radius=14 background-color="accent.fill" align-items="center" justify-content="center"
                     image "symbol:icon.play" color="accent.ink" font-size="0.875rem"
-                  // exact-accept lower-colour-one-scheme
-                  text "Watch form" font="-exact-footnote" font-weight=600 color="#ffffff"
+                  text "Watch form" font="-exact-footnote" font-weight=600 color="photo.ink"
             else if ex.thumb != ""
               // The library's photos are shot on white.
-              // exact-accept lower-colour-one-scheme
-              column width="100%" height=220 border-radius=18 overflow="hidden" background-color="#ffffff" align-items="center" justify-content="center"
+              column width="100%" height=220 border-radius=18 overflow="hidden" background-color="photo" align-items="center" justify-content="center"
                 image ex.thumb alt="" width="100%" height="100%" object-fit="contain"
             // Form / History, as the web's segmented tabs.
             row role="tablist" aria-label="Exercise view" margin-top=16 padding=4 border-radius=14 background-color="surface" testId="ex-tabs"
@@ -605,6 +596,8 @@ component ExercisePicker
     group = ""
   action pickRecent
     scope = (scope == "recent" ? "all" : "recent")
+  action retry
+    refresh found
 
   view
     column flex=1 min-height=0 height="100%" background-color="surface" testId="exercise-picker"
@@ -632,7 +625,7 @@ component ExercisePicker
                 LibraryChip(label=g, on=(group == g), press=setGroup(group == g ? "" : g), tid=`picker-group-${g}`)
         list id="picker-list" virtualized=true appearance="none" flex=1 min-height=0 estimated-item-height=64 testId="picker-list" padding-bottom="calc(24px + var(--exact-safe-area-inset-bottom))"
           if failCode != ""
-            ErrorLine(message=libraryFailure(failCode), retry=pickAll)
+            ErrorLine(message=libraryFailure(failCode), retry=retry)
           if not current(found) and failCode == ""
             column padding-top=40 align-items="center"
               progress aria-label="Loading exercises"

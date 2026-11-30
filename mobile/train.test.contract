@@ -1,0 +1,137 @@
+// Train and the exercise Library against Lift's real backend, in memory (server.ts): run with
+// LIFT_CONVEX=ws://127.0.0.1:3212 bun exact.mjs test web train.test.contract.
+
+test "Welcome: a new person picks a plan and Train shows its week"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  expect tree has "route-welcome"
+  clock data
+  tap "template-ulppl"
+  tap "choose-go"
+  clock data
+  clock settle
+  expect tree missing "route-welcome"
+  tap "tab-train"
+  clock data
+  expect text "week-title" == "This week"
+  expect text "program-link-name" == "5-Day ULPPL"
+  expect tree has "day-6"
+
+test "Library: a search finds an exercise and opens its detail"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "tab-train"
+  clock data
+  tap "train-library"
+  clock data
+  clock settle
+  type "lib-search" "barbell bench"
+  clock data
+  expect tree has "lib-row-barbell-bench-press"
+  tap "lib-row-barbell-bench-press"
+  clock data
+  clock settle
+  expect text "ex-name" == "Barbell Bench Press"
+  expect tree has "ex-form"
+
+test "a program edit made elsewhere shows on Train as it lands"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "tab-train"
+  clock data
+  expect text "program-link-name" == "5-Day ULPPL"
+  request POST "/test/call" {"path": "programs:rename", "kind": "mutation", "args": {"name": "Winter block"}} as ann
+  clock data
+  expect text "program-link-name" == "Winter block"
+
+test "a refused rename keeps its sheet open with what was typed and the reason"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "tab-train"
+  clock data
+  tap "open-program"
+  clock data
+  clock settle
+  expect text "program-name" == "5-Day ULPPL"
+  tap "program-menu"
+  clock settle
+  tap "program-rename"
+  clock settle
+  type "program-name-field" "   "
+  type "program-name-field" key "Enter"
+  clock data
+  expect text "program-name-error" == "Name required"
+  expect text "program-name-field" == "   "
+  expect layout "program-name-field" width >= 100
+  type "program-name-field" "Spring block"
+  tap "program-name-save"
+  clock data
+  clock settle
+  expect tree missing "program-name-error"
+  expect layout "program-name-field" width == 0
+  expect text "program-name" == "Spring block"
+
+test "the Move sheet swaps two days and closes once the swap is saved"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "tab-train"
+  clock data
+  tap "arrange"
+  tap "grip-4"
+  clock settle
+  expect layout "move-to-5" width >= 100
+  tap "move-to-5"
+  clock data
+  clock settle
+  expect layout "move-to-5" width == 0
+  expect tree has "train-toast-action"
+  expect tree missing "move-error"
