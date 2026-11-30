@@ -204,7 +204,11 @@ test "the remote sets the screen's brightness, theme and a body view, and Lift h
   clock data
   expect text "screen-brightness-value" == "30"
   request POST "/test/expect" {"path": "screen:myLink", "args": {}, "has": {"brightness": 30}} as ann
+  expect tree missing "screen-theme-hint"
+  tap "screen-theme-auto"
+  clock data
   expect tree has "screen-theme-hint"
+  request POST "/test/expect" {"path": "screen:myLink", "args": {}, "has": {"theme": "auto"}} as ann
   tap "screen-theme-dark"
   clock data
   expect tree missing "screen-theme-hint"

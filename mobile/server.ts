@@ -146,6 +146,9 @@ const wireTs = (n: number) => {
 const open = new Set<Session>();
 const answered = new Map<string, Map<number, string>>();
 let clock = 1;
+const realNow = Date.now.bind(Date);
+let shift = 0;
+Date.now = () => realNow() + shift;
 
 async function transition(
   s: Session,
@@ -266,6 +269,19 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
         ref('mutation', 'programs:startFromTemplate') as never,
         { template: templates[0].key } as never,
       );
+    } else if (pathname === '/test/time') {
+      const [h, m] = String(body.next ?? '10:00')
+        .split(':')
+        .map(Number);
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: String(body.zone ?? 'UTC'),
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      }).formatToParts(Date.now());
+      const part = (k: string) => Number(parts.find((p) => p.type === k)?.value ?? 0);
+      const ahead = (h * 60 + m - (part('hour') * 60 + part('minute')) + 1440) % 1440 || 1440;
+      shift += ahead * 60000;
     } else if (pathname === '/test/whoop') {
       await seedWhoop(await person(name), Number(body.days ?? 30));
     } else if (pathname === '/test/call' || pathname === '/test/expect') {

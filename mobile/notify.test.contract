@@ -122,13 +122,16 @@ test "a workout logged for the day from elsewhere closes the day's gym reminder 
 
 test "a workout in progress says Rest over with the next set and that it is still running, and finishing clears both"
   request POST "/test/program" {} as ann
-  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
   tap "sign-in"
   clock data
   tap "@browser" dismissed
   clock data
   request POST "/test/approve" {} as ann
   clock +100
+  clock data
+  clock settle
+  request POST "/test/time" {"next": "10:00", "zone": "Asia/Kolkata"} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
   clock data
   clock settle
   clock until state notifications.length == 1 within 2000
