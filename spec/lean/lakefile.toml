@@ -1,0 +1,12 @@
+name = "lift"
+defaultTargets = ["Lift", "pushrest"]
+
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "Lift"
+
+[[lean_exe]]
+name = "pushrest"
+root = "Main"
