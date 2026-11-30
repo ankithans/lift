@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
-import { addDays, dayKeyOf, midnightOf, setZone, ymd } from '../../mobile/data/core.ts';
+import { addDays, dayKeyOf, localDay, localTime, midnightOf, offsetAt, setZone, ymd } from '../../mobile/data/core.ts';
 
 const ZONES = [
   'Asia/Kolkata',
@@ -46,6 +46,24 @@ describe('dates in the person’s zone (mobile/data/core.ts)', () => {
       }),
       { numRuns: 500 },
     );
+  });
+
+  test('localTime is when the clocks there read that time, on a daylight-saving day too', () => {
+    fc.assert(
+      fc.property(zone, date, fc.integer({ min: 0, max: 1439 }), (tz, d, minutes) => {
+        inZone(tz);
+        const at = localTime(d, minutes);
+        if (offsetAt(tz, at - 3 * HOUR) !== offsetAt(tz, at + 3 * HOUR)) return;
+        expect(dayKeyOf(at)).toBe(d);
+        expect(localDay(at).minutes).toBe(minutes);
+      }),
+      { numRuns: 1000 },
+    );
+    inZone('America/New_York');
+    expect(localDay(localTime('2026-03-08', 12 * 60)).minutes).toBe(12 * 60);
+    expect(localDay(localTime('2026-11-01', 12 * 60)).minutes).toBe(12 * 60);
+    expect(dayKeyOf(localTime('2026-03-08', 25 * 60))).toBe('2026-03-09');
+    expect(localDay(localTime('2026-03-08', 25 * 60)).minutes).toBe(60);
   });
 
   test('a day lasts 24 hours, or within an hour of it on a daylight-saving change', () => {
