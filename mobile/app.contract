@@ -18,7 +18,7 @@ use ProgressScreens from "./screens/progress.contract"
 use HistoryScreens from "./screens/history.contract"
 use LibraryScreens from "./screens/library.contract"
 use SettingsScreens from "./screens/settings.contract"
-use WorkoutActivity, LiveState, WorkoutLive, LiftReminders from "./screens/workout-live.contract"
+use WorkoutActivity, LiveState, WorkoutLive, LiftReminders, ForgetReminders from "./screens/workout-live.contract"
 use WorkoutDone from "./screens/workout-parts.contract"
 use notificationclick, NotificationEvent from "@exact/notifications"
 use NowNextWidget, DayPlanWidget, NowNextProps, SessionProps, ReadinessProps, WeekProps, SleepProps, WeightProps, ClockWidget, ClockProps from "./widgets.contract"
@@ -80,6 +80,8 @@ component Mobile
   state notifyPrefs: string[] = ["gym", "open", "missed", "live"] persist
   state notifyTags: string[] = [] persist
   state notifySent: string[] = [] persist
+  state forgetting = false
+  state forgetTags: string[] = []
   state pairing = false
   state signinError = ""
   // The socket's reconnect backoff (the convex recipe's), in seconds.
@@ -226,6 +228,9 @@ component Mobile
       send restMore = workoutRest(active.id, 30, false)
   action keepSent(sent: string[])
     notifySent = sent
+  action forgot
+    forgetting = false
+    forgetTags = []
   action toToday
     nav = select(nav, "today")
   // The action button: a new block starting at the next quarter hour, in Today.
@@ -241,6 +246,10 @@ component Mobile
     match resumed
       case some(r)
         if not r.signedIn
+          forgetting = true
+          forgetTags = forgetTags.concat(notifyTags)
+          notifyTags = []
+          notifySent = []
           authed = false
           signinError = r.error
           signin = signin + 1
@@ -287,6 +296,10 @@ component Mobile
     send signedOut = accountSignOut(localOnly)
   action afterSignOut
     if signOutError == ""
+      forgetting = true
+      forgetTags = forgetTags.concat(notifyTags)
+      notifyTags = []
+      notifySent = []
       authed = false
       signin = signin + 1
       nav = select(nav, "today")
@@ -343,6 +356,8 @@ component Mobile
       if ready and me.onboarded
         WorkoutLive(me=me, now=now, rev=live.rev, platform=page.platform, prefs=notifyPrefs)
         LiftReminders(me=me, now=now, today=today, rev=live.rev, prefs=notifyPrefs, tags=notifyTags, keep=keepTags, sent=notifySent, keepSent=keepSent)
+      if forgetting
+        ForgetReminders(tags=forgetTags, done=forgot)
       // The bottom bar, floating: the tabs as icons in a pill (the shown one on a lighter capsule), and
       // the action button beside it: a running workout's clock (Resume), or a new block from now.
       row testId="bottombar" position="absolute" left=16 right=16 bottom="calc(12px + var(--exact-safe-area-inset-bottom))"

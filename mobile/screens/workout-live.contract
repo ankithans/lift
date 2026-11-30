@@ -151,6 +151,9 @@ component WorkoutActivity
                 for b, i in bar key=i
                   view flex=1 height=4 border-radius=2 background-color=(b ? "-exact-system-mint" : "-exact-tertiary-fill")
 
+fn liveBlank(): LiveState = LiveState(phase="done", title="", text=none, chip=none, at=none, done=none,
+  name="", big="", line="", last="", next="", count="", short="", restEnds=0, restLabel="", startedAt=0, bar=[])
+
 fn remindKey(it: RemindItem): string = `${it.tag}@${it.at}`
 fn tagOf(k: string): string = k.indexOf("@") < 0 ? k : k.slice(0, k.indexOf("@"))
 fn sentAt(e: string): number = match e.split("|").at(1) { case some(n) => (match parseNumber(n) { case some(v) => v, case none => 0 }), case none => 0 }
@@ -310,3 +313,29 @@ component LiftReminders
   view
     column display="none" testId="reminders"
       text `${plan.items.length}` testId="reminders-count"
+
+component ForgetReminders
+  props
+    tags: string[]
+    done: action
+  state closing = 0
+  resource acts = exactActivities() as shape LiveActivities
+  mutation ended as shape LiveHandle
+  derive owned = tags.map(k => tagOf(k)).concat(["lift-rest", "lift-open", "lift-saved"])
+  derive actIds = acts.activities.filter(a => a.kind == "workout" and (a.activityState == "active" or a.activityState == "stale" or a.activityState == "pending")).map(a => a.id)
+  task run when current(acts) or failed(acts) key=closing
+    after(1, step)
+  action step
+    match owned.at(closing)
+      case some(t)
+        closeNotification(tag=t)
+        closing = closing + 1
+      case none
+        match first(actIds)
+          case some(id)
+            send ended = endActivity(id, liveBlank(), "immediate")
+          case none
+            closing = closing
+        done()
+  view
+    column display="none" testId="forget-reminders"
