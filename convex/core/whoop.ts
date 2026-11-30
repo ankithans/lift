@@ -117,10 +117,10 @@ export async function whoopForWorkout(ctx: QueryCtx, userId: Id<"users">, workou
 
 /** Start a WHOOP OAuth flow; returns the URL to open. Only the configured app can receive the result. */
 export async function whoopConnectUrl(ctx: ActionCtx, userId: Id<"users">, returnTo: string) {
-  if (!env.WHOOP_CLIENT_ID || !env.WHOOP_CLIENT_SECRET) throw new Error("WHOOP connection is not configured yet.");
+  if (!env.WHOOP_CLIENT_ID || !env.WHOOP_CLIENT_SECRET) fail("WHOOP connection is not configured yet.");
   const target = new URL(returnTo);
   const app = new URL(env.WHOOP_APP_URL ?? "http://localhost:3027");
-  if (target.origin !== app.origin) throw new Error("This app address is not registered for WHOOP.");
+  if (target.origin !== app.origin) fail("This app address is not registered for WHOOP.");
   const state = [...crypto.getRandomValues(new Uint8Array(32))].map((n) => n.toString(16).padStart(2, "0")).join("");
   await ctx.runMutation(internal.whoopStore.saveState, { userId, stateHash: await sha256Hex(state), returnTo: `${app.origin}/` });
   const url = new URL("https://api.prod.whoop.com/oauth/oauth2/auth");
@@ -252,7 +252,7 @@ export const connectWhoop = defineAction({
   args: {},
   run: async (ctx, { userId }) => {
     const app = env.WHOOP_APP_URL;
-    if (!app) throw new Error("WHOOP connection is not configured yet.");
+    if (!app) fail("WHOOP connection is not configured yet.");
     return { url: await whoopConnectUrl(ctx, userId, app), note: "Open this link to approve WHOOP access." };
   },
   summarize: () => "Created a WHOOP connect link",
