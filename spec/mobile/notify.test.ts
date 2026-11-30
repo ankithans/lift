@@ -31,11 +31,11 @@ const gym = (start: number, remindMin = 15) => ({
 });
 const day = (date: string, blocks: object[]) => ({ date, mode: 'normal', blocks });
 
-function plan(today: string, days: object[], prefs = ['gym', 'missed']) {
+function plan(today: string, days: object[], sent: string[] = [], prefs = ['gym', 'missed']) {
   answers.set('planner:week', { start: today, days });
   answers.set('programs:active', null);
   answers.set('whoop:summary', { days: [] });
-  const ask = sources.notifyPlan([today, 'kg', prefs, 1], {} as Store, {} as Storage);
+  const ask = sources.notifyPlan([today, 'kg', prefs, 1, sent, 1], {} as Store, {} as Storage);
   if (ask instanceof Promise) throw new Error('fixtures answer at once');
   return ask;
 }
@@ -71,8 +71,26 @@ test('a reminder left out by quiet hours or the daily cap is not among the tags 
   const busy = plan(
     '2026-03-04',
     [day('2026-03-04', [gym(18 * 60), block('a', 9 * 60), block('b', 10 * 60)]), day('2026-03-05', [])],
+    [],
     ['gym', 'missed', 'blocks'],
   );
   expect(busy.items.map((i) => i.tag)).toEqual(['block-2026-03-04-a', 'gym-2026-03-04', 'missed-2026-03-04']);
   expect(busy.tags).toEqual(busy.items.map((i) => i.tag));
+});
+
+test('missed-workout checks already sent this week use up its two; a new week has two again', () => {
+  const days = [day('2026-03-08', [gym(9 * 60)]), day('2026-03-09', [gym(9 * 60)])];
+  const sent = ['missed-2026-03-02|1772497800000', 'missed-2026-03-03|1772584200000'];
+  const tags = plan('2026-03-08', days, sent).items.map((i) => i.tag);
+  expect(tags).toContain('gym-2026-03-08');
+  expect(tags).not.toContain('missed-2026-03-08');
+  expect(tags).toContain('missed-2026-03-09');
+});
+
+test('a check sent today counts once, for the day after as well as for today', () => {
+  const days = [day('2026-03-05', [gym(9 * 60)]), day('2026-03-06', [gym(9 * 60)])];
+  const sent = ['missed-2026-03-02|1', 'missed-2026-03-05|2'];
+  const tags = plan('2026-03-05', days, sent).items.map((i) => i.tag);
+  expect(tags).toContain('missed-2026-03-05');
+  expect(tags).not.toContain('missed-2026-03-06');
 });

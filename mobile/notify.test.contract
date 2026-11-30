@@ -24,10 +24,16 @@ test "a training day schedules the gym reminder 15 minutes before and the missed
   clock until state notifications.1.tag == "missed-2026-01-05" within 100
   clock until state notifications.1.showTrigger == 1767628800000 within 100
   clock until state notifications.1.body == "Upper was planned for 18:00." within 100
+  expect state notifySent == ["missed-2026-01-05|1767628800000"]
 
-test "missed workouts already twice this week: no third missed-workout check"
+test "two missed-workout checks already sent this week: no third, though only one of those days is still a miss"
+  epoch "2026-01-08T03:20:00Z"
+  stored notifySent ["missed-2026-01-05|1767628800000", "missed-2026-01-07|1767801600000"]
   request POST "/test/program" {} as ann
   request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-03", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-04", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-07", "mode": "off"}} as ann
   tap "sign-in"
   clock data
   tap "@browser" dismissed
@@ -36,8 +42,11 @@ test "missed workouts already twice this week: no third missed-workout check"
   clock +100
   clock data
   clock settle
-  clock until state notifications.length == 1 within 2000
-  clock until state notifications.0.tag == "gym-2026-01-05" within 100
+  clock until state notifications.0.tag == "gym-2026-01-08" within 2000
+  clock +1000
+  clock data
+  clock settle
+  clock until state notifications.length == 1 within 100
 
 test "a gym block moved late into the night gets no reminder: quiet hours"
   request POST "/test/program" {} as ann

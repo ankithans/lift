@@ -1,7 +1,7 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { addDays, api, hm, isBake, localDay, localTime, read, restText } from './core.ts';
+import { addDays, api, hm, isBake, localDay, localTime, read, restText, ymd } from './core.ts';
 import { sources as workout, toDisplay } from './workout.ts';
 
 type View = Result<'workoutActive'>;
@@ -24,7 +24,6 @@ const MISSED_AT = 20 * 60 + 30;
 const OPEN_AFTER = 45 * 60000;
 const PER_DAY = 3;
 const MISSED_PER_WEEK = 2;
-const LOOKBACK = 5;
 
 const quiet = (min: number) => min >= QUIET_FROM || min < QUIET_UNTIL;
 
@@ -234,10 +233,6 @@ function endedOf(w: FunctionReturnType<typeof api.workouts.get> | null): Ended {
 const gymOf = (d: Day) => d.blocks.find((b) => b.kind === 'workout' && b.workout && !b.workout.rest) ?? null;
 const trained = (b: Block) => b.status === 'done' || b.workout?.status === 'completed';
 const planned = (b: Block) => b.status !== 'skipped' && !trained(b) && b.workout?.status !== 'active';
-const missedBy = (d: Day) => {
-  const g = d.mode === 'off' ? null : gymOf(d);
-  return !!g && g.status !== 'skipped' && !trained(g);
-};
 const sessionOf = (b: Block) => b.title.split(' · ').slice(1).join(' · ');
 
 function lineup(p: Program | null, dayId: string, unit: string) {
@@ -253,6 +248,11 @@ function lineup(p: Program | null, dayId: string, unit: string) {
   return `${first.exercise.name}${load}${more > 0 ? ` +${more} more` : ''}`;
 }
 
+const MISSED_TAG = /^missed-(\d{4}-\d{2}-\d{2})$/;
+const weekOf = (date: string, weekStartsOn: number) => addDays(date, -((ymd(date).weekday - weekStartsOn + 7) % 7));
+
+const missedDatesSent = (sent: string[]) => sent.flatMap((entry) => MISSED_TAG.exec(entry.split('|')[0])?.[1] ?? []);
+
 function planOf(
   week: Week,
   program: Program | null,
@@ -260,11 +260,14 @@ function planOf(
   today: string,
   unit: string,
   prefs: string[],
+  weekStartsOn: number,
+  missedSent: string[],
 ) {
   const on = (k: string) => prefs.includes(k);
   const tomorrow = addDays(today, 1);
-  const past = week.days.filter((d) => d.date < today);
-  let missedLeft = MISSED_PER_WEEK - past.filter(missedBy).length;
+  const missedDates = new Set(missedSent);
+  const missedBefore = (date: string) =>
+    [...missedDates].filter((x) => x < date && weekOf(x, weekStartsOn) === weekOf(date, weekStartsOn)).length;
   const items: Item[] = [];
   for (const d of week.days.filter((x) => x.date === today || x.date === tomorrow)) {
     if (d.mode === 'off') continue;
@@ -293,8 +296,8 @@ function planOf(
           data: dayId,
         });
       }
-      if (on('missed') && missedLeft > 0) {
-        missedLeft--;
+      if (on('missed') && missedBefore(d.date) < MISSED_PER_WEEK) {
+        missedDates.add(d.date);
         add(1, Math.max(MISSED_AT, g.end + 120), {
           tag: `missed-${d.date}`,
           kind: 'missed',
@@ -340,11 +343,11 @@ export const sources: Pick<Sources, 'notifyWorkout' | 'notifyEnded' | 'notifyPla
     return w instanceof Promise ? w.then(endedOf) : endedOf(w);
   },
 
-  notifyPlan: ([today, unit, prefs, rev]) =>
+  notifyPlan: ([today, unit, prefs, weekStartsOn, sent, rev]) =>
     settle(
-      read(rev, api.planner.week, { start: addDays(today, -LOOKBACK) }, (w) => w),
+      read(rev, api.planner.week, { start: today }, (w) => w),
       orNull(() => read(rev, api.programs.active, {}, (p) => p)),
       prefs.includes('gym') ? orNull(() => read(rev, api.whoop.summary, { from: today, to: today }, (w) => w)) : null,
-      (week, program, whoop) => planOf(week, program, whoop, today, unit, prefs),
+      (week, program, whoop) => planOf(week, program, whoop, today, unit, prefs, weekStartsOn, missedDatesSent(sent)),
     ),
 };

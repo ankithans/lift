@@ -153,6 +153,10 @@ component WorkoutActivity
 
 fn remindKey(it: RemindItem): string = `${it.tag}@${it.at}`
 fn tagOf(k: string): string = k.indexOf("@") < 0 ? k : k.slice(0, k.indexOf("@"))
+fn sentAt(e: string): number = match e.split("|").at(1) { case some(n) => (match parseNumber(n) { case some(v) => v, case none => 0 }), case none => 0 }
+fn sentKey(it: RemindItem): string = `${it.tag}|${it.at}`
+fn sentWith(sent: string[], it: RemindItem, now: number): string[] = sent.filter(e => not e.startsWith(`${it.tag}|`) and sentAt(e) > now - 1296000000).concat([sentKey(it)])
+fn sentWithout(sent: string[], tag: string, now: number): string[] = sent.filter(e => not (e.startsWith(`${tag}|`) and sentAt(e) > now))
 
 fn liveDone(w: LiveWorkout, e: LiveEnded, now: number): LiveState = LiveState(phase="done", title=`${e.title} saved`, text=some(e.summary), chip=none, at=none, done=some(1),
   name=e.title, big=e.title, line=e.summary, last="", next="", count="", short=`${e.minutes}m`, restEnds=now, restLabel="", startedAt=w.startedAt, bar=[])
@@ -260,12 +264,14 @@ component LiftReminders
     prefs: string[]
     tags: string[]
     keep: action
+    sent: string[]
+    keepSent: action
   state cursor = 0
   state closing = 0
   state doneFor = ""
   state runFor = ""
   resource status = notificationStatus() as shape NotificationStatus
-  resource plan = notifyPlan(today, me.unit, prefs, rev) when today != "" as shape RemindPlan
+  resource plan = notifyPlan(today, me.unit, prefs, me.weekStartsOn, sent, rev) when today != "" as shape RemindPlan
   derive granted = status.state == "granted"
   derive stale = tags.filter(k => plan.tags.indexOf(tagOf(k)) < 0).map(k => tagOf(k))
   task run when granted and current(plan) and doneFor != plan.digest key=`${plan.digest}-${runFor}-${cursor}-${closing}`
@@ -284,6 +290,8 @@ component LiftReminders
                 actions=[NotificationAction(action="start", title="Start workout", foreground=true, destructive=false, authenticationRequired=false, placeholder=none)], android.channelId="plan")
             else
               showNotification(title=it.title, body=it.body, tag=it.tag, showTrigger=it.at, navigate=it.navigate, android.channelId="plan")
+            if it.kind == "missed" and sent.indexOf(sentKey(it)) < 0
+              keepSent(sentWith(sent, it, now))
           else if tags.indexOf(remindKey(it)) < 0
             closeNotification(tag=it.tag)
           cursor = cursor + 1
@@ -293,6 +301,8 @@ component LiftReminders
       match stale.at(closing)
         case some(t)
           closeNotification(tag=t)
+          if t.startsWith("missed-")
+            keepSent(sentWithout(sent, t, now))
           closing = closing + 1
         case none
           doneFor = plan.digest

@@ -79,6 +79,7 @@ component Mobile
   state appearance = "system" persist
   state notifyPrefs: string[] = ["gym", "open", "missed", "live"] persist
   state notifyTags: string[] = [] persist
+  state notifySent: string[] = [] persist
   state pairing = false
   state signinError = ""
   // The socket's reconnect backoff (the convex recipe's), in seconds.
@@ -223,6 +224,8 @@ component Mobile
       send blockDone = widgetsBlockDone(live.rev, today, floor((now / 60000 + me.offset) % 1440))
     else if p == "rest" and active.has
       send restMore = workoutRest(active.id, 30, false)
+  action keepSent(sent: string[])
+    notifySent = sent
   action toToday
     nav = select(nav, "today")
   // The action button: a new block starting at the next quarter hour, in Today.
@@ -339,7 +342,7 @@ component Mobile
                       shown=(nav.tab == "history"), done=(searchParam(e, "done") == "1"), open=open, back=back)
       if ready and me.onboarded
         WorkoutLive(me=me, now=now, rev=live.rev, platform=page.platform, prefs=notifyPrefs)
-        LiftReminders(me=me, now=now, today=today, rev=live.rev, prefs=notifyPrefs, tags=notifyTags, keep=keepTags)
+        LiftReminders(me=me, now=now, today=today, rev=live.rev, prefs=notifyPrefs, tags=notifyTags, keep=keepTags, sent=notifySent, keepSent=keepSent)
       // The bottom bar, floating: the tabs as icons in a pill (the shown one on a lighter capsule), and
       // the action button beside it: a running workout's clock (Resume), or a new block from now.
       row testId="bottombar" position="absolute" left=16 right=16 bottom="calc(12px + var(--exact-safe-area-inset-bottom))"
