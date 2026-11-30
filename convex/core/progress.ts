@@ -3,7 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel';
 import { defineMutation, defineQuery } from '../lib/commands';
 import { exerciseLoader, fail, own, round1 } from '../lib/util';
 import { MUSCLE_GROUPS } from './library';
-import schema, { trackingMode } from '../schema';
+import schema, { bodyMetricKind, trackingMode } from '../schema';
 
 export const muscleVolume = defineQuery({
   name: 'get_muscle_volume',
@@ -160,7 +160,7 @@ export const recentPrs = defineQuery({
 export const listBodyMetrics = defineQuery({
   name: 'list_body_metrics',
   description: "Body measurements of one kind (default 'weight'), newest first.",
-  args: { kind: v.optional(v.string()), limit: v.optional(v.number()) },
+  args: { kind: v.optional(bodyMetricKind), limit: v.optional(v.number()) },
   returns: v.array(schema.doc('bodyMetrics')),
   run: async (ctx, { userId }, { kind, limit }) =>
     await ctx.db
@@ -174,7 +174,7 @@ export const logBodyMetric = defineMutation({
   name: 'log_body_metric',
   description:
     'Record a body measurement. kind: weight (kg) | bodyFat (%) | waist (cm) | chest (cm) | arm (cm) | thigh (cm).',
-  args: { kind: v.string(), value: v.number(), measuredAt: v.optional(v.number()), notes: v.optional(v.string()) },
+  args: { kind: bodyMetricKind, value: v.number(), measuredAt: v.optional(v.number()), notes: v.optional(v.string()) },
   audit: true,
   returns: v.id('bodyMetrics'),
   run: async (ctx, { userId, actor }, { kind, value, measuredAt, notes }) => {

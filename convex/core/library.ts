@@ -3,7 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel';
 import { defineMutation, defineQuery } from '../lib/commands';
 import { e1rm, exerciseSummary, fail, readableExercise, round1, type Ctx, exerciseSummaryV } from '../lib/util';
 import { statsFor } from './workouts';
-import { muscleRole } from '../schema';
+import { exerciseKind, muscleRole } from '../schema';
 
 export const MUSCLE_GROUPS = [
   'Chest',
@@ -105,7 +105,7 @@ export const getExercise = defineQuery({
     aliases: v.array(v.string()),
     muscles: v.array(v.object({ name: v.string(), group: v.string(), role: muscleRole })),
     categories: v.array(v.string()),
-    kind: v.string(),
+    kind: exerciseKind,
     movement: v.union(v.null(), v.string()),
     steps: v.array(v.string()),
     cues: v.array(v.string()),

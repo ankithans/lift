@@ -1,7 +1,12 @@
+import type { Infer } from 'convex/values';
 import { internalMutation } from './_generated/server';
 import exercises from './data/exercises.json';
+import { fail } from './lib/util';
+import { exerciseKind } from './schema';
 
 type Row = (typeof exercises)[number];
+
+const isExerciseKind = (k: string): k is Infer<typeof exerciseKind> => exerciseKind.members.some((m) => m.value === k);
 
 /** Upsert the shared exercise library from convex/data/exercises.json. Idempotent. */
 export const syncLibrary = internalMutation({
@@ -19,7 +24,7 @@ export const syncLibrary = internalMutation({
         secondaryGroups: row.secondaryGroups,
         categories: row.categories,
         equipment: row.equipment,
-        kind: row.kind,
+        kind: isExerciseKind(row.kind) ? row.kind : fail(`${row.slug} has an unknown kind, ${row.kind}.`),
         movement: row.movement ?? undefined,
         tracking: row.tracking as 'weight_reps' | 'reps' | 'duration' | 'weighted_bodyweight',
         unilateral: row.unilateral,
