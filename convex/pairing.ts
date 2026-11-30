@@ -15,7 +15,7 @@ import { ConvexError, v } from 'convex/values';
 import { components, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { action, internalMutation, mutation, query, type MutationCtx } from './_generated/server';
-import { sha256Hex } from './tokens';
+import { randomUrlSafe, sha256Hex } from './lib/crypto';
 import { requireUser } from './lib/auth';
 
 export const PAIRING_TTL_MS = 10 * MINUTE;
@@ -35,14 +35,6 @@ function randomCode() {
   return `${chars.slice(0, 4)}-${chars.slice(4)}`;
 }
 
-function randomSecret() {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
-}
-
 /** Accepts "abcd efgh", "ABCD-EFGH", "abcdefgh". */
 export function normalizeCode(raw: string) {
   const plain = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -58,7 +50,7 @@ export const start = action({
   args: { device: v.string() },
   returns: v.object({ code: v.string(), secret: v.string(), url: v.string(), expiresAt: v.number() }),
   handler: async (ctx, { device }): Promise<{ code: string; secret: string; url: string; expiresAt: number }> => {
-    const secret = randomSecret();
+    const secret = randomUrlSafe(32);
     const code = randomCode();
     const expiresAt: number = await ctx.runMutation(internal.pairing.insert, {
       code,

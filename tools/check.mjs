@@ -147,13 +147,16 @@ rule(
 
 // One door per feature: a public function is a command (convex/lib/commands.ts), so the web, the
 // app, MCP, audit and calendar sync all get it at once.
-ratchet(
+const NOT_A_PERSON = {
+  'convex/pairing.ts': 'signing in itself: a device with no session starts and watches a pairing',
+  'convex/screenView.ts':
+    "opened by a secret screen link with no sign-in: the link's token is the caller, not a person",
+};
+rule(
   'one-door-backend',
-  hits(
-    backend.filter((f) => /^convex\/[^/]+\.ts$/.test(f)),
-    (l) => /^export const \w+ = (query|mutation|action)\(/.test(l),
-  ),
-  'define a command in convex/core/ and export it with userQuery/userMutation/userAction',
+  backend.filter((f) => /^convex\/[^/]+\.ts$/.test(f) && !(f in NOT_A_PERSON)),
+  (l) => /^export const \w+ = (query|mutation|action)\(/.test(l),
+  'public functions are commands: define it in convex/core/ with defineQuery/defineMutation/defineAction and export it with userQuery/userMutation/userAction, so the web, the app, MCP, audit and calendar sync get it at once',
 );
 ratchet(
   'command-returns',

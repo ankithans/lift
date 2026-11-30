@@ -32,16 +32,19 @@ import type * as crons from "../crons.js";
 import type * as data_templates from "../data/templates.js";
 import type * as http from "../http.js";
 import type * as importer from "../importer.js";
+import type * as lib_auth from "../lib/auth.js";
 import type * as lib_commands from "../lib/commands.js";
+import type * as lib_crypto from "../lib/crypto.js";
 import type * as lib_time from "../lib/time.js";
 import type * as lib_util from "../lib/util.js";
 import type * as library from "../library.js";
 import type * as music from "../music.js";
 import type * as music_api from "../music/api.js";
 import type * as music_model from "../music/model.js";
+import type * as music_spotify from "../music/spotify.js";
+import type * as music_youtube from "../music/youtube.js";
 import type * as musicHttp from "../musicHttp.js";
 import type * as musicStore from "../musicStore.js";
-import type * as native from "../native.js";
 import type * as pairing from "../pairing.js";
 import type * as planner from "../planner.js";
 import type * as planner_colors from "../planner/colors.js";
@@ -52,6 +55,7 @@ import type * as profile from "../profile.js";
 import type * as programs from "../programs.js";
 import type * as progress from "../progress.js";
 import type * as screen from "../screen.js";
+import type * as screenView from "../screenView.js";
 import type * as seed from "../seed.js";
 import type * as spotify from "../spotify.js";
 import type * as tokens from "../tokens.js";
@@ -64,7 +68,6 @@ import type * as whoopHttp from "../whoopHttp.js";
 import type * as whoopStore from "../whoopStore.js";
 import type * as whoopSync from "../whoopSync.js";
 import type * as workouts from "../workouts.js";
-import type * as youtube from "../youtube.js";
 
 import type {
   ApiFromModules,
@@ -97,16 +100,19 @@ declare const fullApi: ApiFromModules<{
   "data/templates": typeof data_templates;
   http: typeof http;
   importer: typeof importer;
+  "lib/auth": typeof lib_auth;
   "lib/commands": typeof lib_commands;
+  "lib/crypto": typeof lib_crypto;
   "lib/time": typeof lib_time;
   "lib/util": typeof lib_util;
   library: typeof library;
   music: typeof music;
   "music/api": typeof music_api;
   "music/model": typeof music_model;
+  "music/spotify": typeof music_spotify;
+  "music/youtube": typeof music_youtube;
   musicHttp: typeof musicHttp;
   musicStore: typeof musicStore;
-  native: typeof native;
   pairing: typeof pairing;
   planner: typeof planner;
   "planner/colors": typeof planner_colors;
@@ -117,6 +123,7 @@ declare const fullApi: ApiFromModules<{
   programs: typeof programs;
   progress: typeof progress;
   screen: typeof screen;
+  screenView: typeof screenView;
   seed: typeof seed;
   spotify: typeof spotify;
   tokens: typeof tokens;
@@ -129,7 +136,6 @@ declare const fullApi: ApiFromModules<{
   whoopStore: typeof whoopStore;
   whoopSync: typeof whoopSync;
   workouts: typeof workouts;
-  youtube: typeof youtube;
 }>;
 
 /**

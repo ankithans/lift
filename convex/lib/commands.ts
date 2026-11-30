@@ -10,11 +10,11 @@
  */
 import { getAuthUserId } from '@convex-dev/auth/server';
 import type { RegisteredAction, RegisteredMutation, RegisteredQuery } from 'convex/server';
-import type { GenericValidator, ObjectType, PropertyValidators } from 'convex/values';
+import { v, type GenericValidator, type ObjectType, type PropertyValidators } from 'convex/values';
 import type { Id } from '../_generated/dataModel';
 import { action, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from '../_generated/server';
 import { requireUser } from './auth';
-import { CALENDAR_TRIGGERS, requestCalendarSync } from '../calendar/trigger';
+import { requestCalendarSync } from '../calendar/trigger';
 
 export type Actor = 'user' | 'agent' | 'import' | 'system';
 export type Caller = { userId: Id<'users'>; actor: Actor; actorName?: string };
@@ -23,6 +23,8 @@ type Base<A extends PropertyValidators> = {
   name: string;
   description: string;
   args: A;
+  returns?: GenericValidator;
+  forAgents?: false;
 };
 
 // Method syntax keeps `run` bivariant so commands fit the `AnyCommand` registry type.
@@ -35,6 +37,7 @@ export type MutationCommand<A extends PropertyValidators, R> = Base<A> & {
   kind: 'mutation';
   /** Write an activity row for user-initiated calls too (agents are always audited). */
   audit?: boolean;
+  syncsCalendar?: true;
   run(ctx: MutationCtx, caller: Caller, args: ObjectType<A>): Promise<R>;
   summarize?(args: ObjectType<A>, result: R): string;
 };
@@ -80,6 +83,7 @@ export function defineAction<A extends PropertyValidators, R>(
 export function userQuery<A extends PropertyValidators, R>(cmd: QueryCommand<A, R>) {
   return query({
     args: cmd.args as PropertyValidators,
+    ...(cmd.returns ? { returns: v.union(cmd.returns, v.null()) } : {}),
     handler: async (ctx: QueryCtx, args: ObjectType<A>): Promise<R | null> => {
       const userId = await getAuthUserId(ctx);
       if (!userId) return null;
@@ -92,6 +96,7 @@ export function userQuery<A extends PropertyValidators, R>(cmd: QueryCommand<A, 
 export function userMutation<A extends PropertyValidators, R>(cmd: MutationCommand<A, R>) {
   return mutation({
     args: cmd.args as PropertyValidators,
+    ...(cmd.returns ? { returns: cmd.returns } : {}),
     handler: async (ctx: MutationCtx, args: ObjectType<A>): Promise<R> => {
       const userId = await requireUser(ctx);
       return runMutationCommand(ctx, cmd, { userId, actor: 'user' }, args);
@@ -106,6 +111,7 @@ export function userMutation<A extends PropertyValidators, R>(cmd: MutationComma
 export function userAction<A extends PropertyValidators, R>(cmd: ActionCommand<A, R>) {
   return action({
     args: cmd.args as PropertyValidators,
+    ...(cmd.returns ? { returns: cmd.returns } : {}),
     handler: async (ctx: ActionCtx, args: ObjectType<A>): Promise<R> => {
       const userId = await requireUser(ctx);
       return cmd.run(ctx, { userId, actor: 'user' }, args);
@@ -120,7 +126,7 @@ export async function runMutationCommand<A extends PropertyValidators, R>(
   args: ObjectType<A>,
 ): Promise<R> {
   const result = await cmd.run(ctx, caller, args);
-  if (CALENDAR_TRIGGERS.has(cmd.name)) await requestCalendarSync(ctx, caller.userId);
+  if (cmd.syncsCalendar) await requestCalendarSync(ctx, caller.userId);
   if (caller.actor !== 'user' || cmd.audit) {
     await ctx.db.insert('activity', {
       userId: caller.userId,

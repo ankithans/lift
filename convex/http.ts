@@ -1,11 +1,12 @@
 import { httpRouter } from 'convex/server';
+import { ConvexError } from 'convex/values';
 import { internal } from './_generated/api';
 import { httpAction, type ActionCtx } from './_generated/server';
 import { toolListing } from './agent';
 import { auth } from './auth';
 import { validateArgs } from './lib/commands';
 import { TOOL_BY_NAME } from './tools/registry';
-import { sha256Hex } from './tokens';
+import { sha256Hex } from './lib/crypto';
 
 import { callback as whoopCallback, webhook as whoopWebhook } from './whoopHttp';
 import { gcalCallback, spotifyCallback, youtubeCallback } from './musicHttp';
@@ -131,13 +132,16 @@ async function handle(
           result: { content: [{ type: 'text', text: JSON.stringify(result ?? null) }], isError: false },
         };
       } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
-        const data = (e as { data?: unknown }).data;
-        return {
-          jsonrpc: '2.0',
-          id,
-          result: { content: [{ type: 'text', text: typeof data === 'string' ? data : message }], isError: true },
-        };
+        const data = e instanceof ConvexError ? e.data : null;
+        const text =
+          typeof data === 'string'
+            ? data
+            : typeof data?.message === 'string'
+              ? (data.message as string)
+              : e instanceof Error
+                ? e.message
+                : String(e);
+        return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text }], isError: true } };
       }
     }
     default:

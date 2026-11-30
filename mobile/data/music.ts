@@ -1,5 +1,5 @@
-// Music's data: Spotify and YouTube, through Lift's music functions (convex/native.ts, over
-// convex/core/music.ts). This is the web's useSpotify.ts and providers.ts: Spotify plays on a
+// Music's data: Spotify and YouTube, through Lift's music commands (convex/music.ts and
+// convex/spotify.ts, over convex/core/music.ts). This is the web's useSpotify.ts and providers.ts: Spotify plays on a
 // Spotify Connect device this module picks and wakes (this phone first, then the last one used);
 // YouTube plays in the screen's own embedded player, so it has no source here beyond browsing.
 //
@@ -13,8 +13,8 @@ import { act, api, isBake, LiftError, mutate, read } from './core.ts';
 type Item = Result<'musicBrowse'>['items'][number];
 type Device = Result<'musicDevices'>['devices'][number];
 type Act = Result<'musicAct'>;
-type RawItem = FunctionReturnType<typeof api.native.spotifyQueue>[number];
-type RawPage = FunctionReturnType<typeof api.native.musicBrowse>;
+type RawItem = FunctionReturnType<typeof api.spotify.queue>[number];
+type RawPage = FunctionReturnType<typeof api.music.browse>;
 type Provider = 'spotify' | 'youtube';
 type Collection = 'playlist' | 'recent' | 'liked' | 'top' | 'playlists';
 type Command = 'play' | 'pause' | 'next' | 'previous';
@@ -80,7 +80,7 @@ function preferred(devices: Device[], platform: string, last: string): Device | 
   );
 }
 const devicesOf = async (): Promise<Device[]> =>
-  (await act(api.native.spotifyDevices, {})).map((d) => ({
+  (await act(api.spotify.devices, {})).map((d) => ({
     id: d.id,
     name: d.name,
     type: d.type,
@@ -108,7 +108,7 @@ export const sources: Pick<
 > = {
   // Which services are linked, whether each needs reconnecting, and Spotify Premium. Live.
   musicLinks: ([rev]) =>
-    read(rev, api.native.musicConnections, {}, (list) => {
+    read(rev, api.music.connections, {}, (list) => {
       const link = (provider: Provider) => {
         const c = list.find((x) => x.provider === provider);
         return { provider, status: c ? c.status : 'none', premium: c?.premium !== false };
@@ -129,7 +129,7 @@ export const sources: Pick<
     const provider = providerOf(providerName);
     try {
       if (collection === 'queue') {
-        const queue = provider === 'spotify' ? await act(api.native.spotifyQueue, {}) : [];
+        const queue = provider === 'spotify' ? await act(api.spotify.queue, {}) : [];
         return out(queue.map(item), false, '', '');
       }
       const kind = COLLECTIONS.find((c) => c === collection) ?? 'liked';
@@ -142,7 +142,7 @@ export const sources: Pick<
         // The first page is asked again on every visit (the backend caches it); later ones are kept.
         let page = i > 0 ? pages.get(key) : undefined;
         if (!page) {
-          page = await act(api.native.musicBrowse, {
+          page = await act(api.music.browse, {
             provider,
             collection: kind,
             ...(playlistId ? { playlistId } : {}),
@@ -165,7 +165,7 @@ export const sources: Pick<
   // What Spotify plays now. `at` is when the view asked (its clock), so it can run the progress on.
   musicPlayback: async ([at]) => {
     try {
-      const p = await act(api.native.spotifyPlayback, {});
+      const p = await act(api.spotify.playback, {});
       if (p.deviceId) {
         lastDevice = p.deviceId;
         lastDeviceName = p.device ?? '';
@@ -231,12 +231,12 @@ export const sources: Pick<
         if (!pick) return { ok: false, error: NO_DEVICE, noDevice: true, deviceId: '', device: '' };
         name = pick.name;
         if (pick.id !== playingOn) {
-          await act(api.native.spotifyControl, { command: 'transfer', deviceId: pick.id });
+          await act(api.spotify.control, { command: 'transfer', deviceId: pick.id });
           await wait(400);
         }
         id = pick.id;
       } else if (!id) {
-        const p = await act(api.native.spotifyPlayback, {});
+        const p = await act(api.spotify.playback, {});
         id = p.deviceId ?? '';
         name = p.device ?? '';
         if (!id) {
@@ -246,7 +246,7 @@ export const sources: Pick<
           name = pick.name;
         }
       }
-      await act(api.native.spotifyControl, {
+      await act(api.spotify.control, {
         command,
         deviceId: id,
         ...(command === 'play' && uris.length ? { uris: uris.slice(0, 50) } : {}),
@@ -263,7 +263,7 @@ export const sources: Pick<
   // Move playback to a device the person picked in the sheet.
   musicChoose: async ([deviceId, name]): Promise<Act> => {
     try {
-      await act(api.native.spotifyControl, { command: 'transfer', deviceId });
+      await act(api.spotify.control, { command: 'transfer', deviceId });
       lastDevice = deviceId;
       lastDeviceName = name;
       return { ok: true, error: '', noDevice: false, deviceId, device: name };
@@ -275,7 +275,7 @@ export const sources: Pick<
   // A link the person opens to approve access; it expires in ten minutes.
   musicConnect: async ([provider]) => {
     try {
-      const r = await act(api.native.musicConnect, { provider: providerOf(provider) });
+      const r = await act(api.music.connect, { provider: providerOf(provider) });
       return { ok: true, error: '', url: r.url };
     } catch (e) {
       return { ok: false, error: said(e).error, url: '' };
@@ -285,7 +285,7 @@ export const sources: Pick<
   musicDisconnect: async ([providerName]) => {
     const provider = providerOf(providerName);
     try {
-      await mutate(api.native.musicDisconnect, { provider });
+      await mutate(api.music.disconnect, { provider });
       for (const key of [...pages.keys()]) if (key.startsWith(`${provider}:`)) pages.delete(key);
       return { ok: true, error: '' };
     } catch (e) {

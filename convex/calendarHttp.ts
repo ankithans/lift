@@ -2,7 +2,7 @@ import type { ActionCtx } from './_generated/server';
 import { internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
 import { CALENDAR_SCOPE, emailFromIdToken, exchangeCode, GoogleError } from './calendar/google';
-import { sha256Hex } from './tokens';
+import { sha256Hex } from './lib/crypto';
 import { fail } from './lib/util';
 
 /** Is this OAuth callback for a calendar connection? (It shares Google's registered redirect with YouTube.) */

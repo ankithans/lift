@@ -617,7 +617,7 @@ export const sources: Pick<Sources, PlanSources> = {
   // Google's sign-in link for the calendar, opened in the in-app browser.
   planConnectCalendar: async () => {
     try {
-      const r = await act(api.native.calendarConnect, { timezone: currentZone() });
+      const r = await act(api.calendar.connect, { timezone: currentZone() });
       return { ok: true, url: r.url, error: '' };
     } catch (e) {
       if (isBake(e)) throw e;

@@ -52,6 +52,7 @@ export const me = defineQuery({
 
 export const ensureProfile = defineMutation({
   name: 'ensure_profile',
+  forAgents: false,
   description: "Create the user's profile with defaults if it does not exist.",
   args: {},
   run: async (ctx, { userId }) => (await ensureProfileFor(ctx, userId))._id,
@@ -59,6 +60,7 @@ export const ensureProfile = defineMutation({
 
 export const updateProfile = defineMutation({
   name: 'update_profile',
+  syncsCalendar: true,
   description:
     'Update preferences: display name, unit (kg|lb), week start (0=Sun,1=Mon), default rest seconds, body weight (kg), clock face on Today (clockFace) and on the wall screen (screenFace): classic, halo, island, origin, horizon, tape, focus, sentence or matrix.',
   args: {

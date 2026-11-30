@@ -1,6 +1,8 @@
 import { v } from 'convex/values';
+import { internal } from '../_generated/api';
 import type { Id } from '../_generated/dataModel';
-import { defineMutation, defineQuery } from '../lib/commands';
+import { defineAction, defineMutation, defineQuery } from '../lib/commands';
+import { randomUrlSafe, sha256Hex } from '../lib/crypto';
 import { fail, type Ctx } from '../lib/util';
 
 /** The user's active (unrevoked) API tokens. Only names and prefixes: the secret is never stored. */
@@ -41,4 +43,22 @@ export const revokeToken = defineMutation({
     return null;
   },
   summarize: () => 'Revoked an API token',
+});
+
+export const createApiToken = defineAction({
+  name: 'create_api_token',
+  description: 'Create a personal access token for MCP and agent tools. Its secret is returned once and never stored.',
+  args: { name: v.string() },
+  returns: v.object({ token: v.string() }),
+  forAgents: false,
+  run: async (ctx, { userId }, { name }) => {
+    const token = `lift_${randomUrlSafe(32)}`;
+    await ctx.runMutation(internal.tokens.store, {
+      userId,
+      name: name.trim().slice(0, 60) || 'Agent',
+      tokenHash: await sha256Hex(token),
+      prefix: token.slice(0, 10),
+    });
+    return { token };
+  },
 });

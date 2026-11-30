@@ -35,12 +35,11 @@ export function ConnectCalendarButton({
       onClick={async () => {
         setBusy(true)
         try {
-          location.assign(
-            await connect({
-              returnTo: returnTo ?? location.origin + location.pathname,
-              timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            }),
-          )
+          const { url } = await connect({
+            returnTo: returnTo ?? location.origin + location.pathname,
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          })
+          location.assign(url)
         } catch {
           toast('Could not open Google. Try again shortly.', { tone: 'error' })
           setBusy(false)

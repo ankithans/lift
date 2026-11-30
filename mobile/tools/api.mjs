@@ -20,7 +20,11 @@ const MODULES = [
   'library',
   'progress',
   'calendar',
-  'native',
+  'whoop',
+  'music',
+  'spotify',
+  'tokens',
+  'screen',
 ];
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..');

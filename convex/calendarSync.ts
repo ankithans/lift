@@ -17,7 +17,7 @@ import { API, describeError, GoogleError, googleFetch, refreshAccess } from './c
 import { epochToLocal, hashText, localToEpoch, addDays } from './calendar/render';
 import { requestCalendarSync } from './calendar/trigger';
 import { buildPlan, getConnection } from './core/calendar';
-import { sha256Hex } from './tokens';
+import { sha256Hex } from './lib/crypto';
 
 const MIN = 60_000;
 /** Google writes per run; the rest follows in the next run (first sync can be ~80 events). */

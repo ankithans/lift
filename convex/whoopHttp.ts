@@ -1,6 +1,6 @@
 import { httpAction, env } from './_generated/server';
 import { internal } from './_generated/api';
-import { sha256Hex } from './tokens';
+import { sha256Hex } from './lib/crypto';
 import { verifySignature } from './whoop/signature';
 import { API, TOKEN, object, parseTokens, request, WhoopError } from './whoop/api';
 import { fail } from './lib/util';

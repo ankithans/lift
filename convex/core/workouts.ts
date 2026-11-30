@@ -164,6 +164,7 @@ async function insertExercise(
 
 export const startWorkout = defineMutation({
   name: 'start_workout',
+  syncsCalendar: true,
   description:
     'Start a workout. Pass programDayId to start a planned day (pre-fills its exercises and sets), or nothing for an empty workout. Fails if a workout is already in progress.',
   args: { programDayId: v.optional(v.id('programDays')), title: v.optional(v.string()) },
@@ -726,6 +727,7 @@ export async function finalizeWorkout(ctx: MutationCtx, workout: Doc<'workouts'>
 
 export const finishWorkout = defineMutation({
   name: 'finish_workout',
+  syncsCalendar: true,
   description:
     'Finish the active workout: drops sets that were not done, records PRs and stats. Returns the workout id.',
   args: { workoutId: v.id('workouts'), notes: v.optional(v.string()) },
@@ -742,6 +744,7 @@ export const finishWorkout = defineMutation({
 
 export const discardWorkout = defineMutation({
   name: 'delete_workout',
+  syncsCalendar: true,
   description: 'Delete a workout (active or completed) and all its sets. Irreversible.',
   args: { workoutId: v.id('workouts') },
   audit: true,
@@ -763,6 +766,7 @@ export const discardWorkout = defineMutation({
 
 export const updateWorkout = defineMutation({
   name: 'update_workout',
+  syncsCalendar: true,
   description: "Edit a workout's title, notes, or start/finish times (epoch ms).",
   args: {
     workoutId: v.id('workouts'),
@@ -879,6 +883,7 @@ export async function insertCompletedWorkout(
 
 export const logWorkout = defineMutation({
   name: 'log_workout',
+  syncsCalendar: true,
   description:
     'Record an already-completed workout in one call (e.g. from memory or another app). Exercise ids come from search_exercises. Weights in kg.',
   args: { workout: workoutInput },

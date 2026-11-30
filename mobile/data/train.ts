@@ -1,6 +1,6 @@
 // Train's data: the week (programs.week), a day's preview (programs.day), the program editor
 // (programs.active and its edits), one-off days (programs.overrideDay / clearOverride), the week's
-// WHOOP (native.whoopSummary), starting a workout (workouts.start) and choosing a program
+// WHOOP (whoop.summary), starting a workout (workouts.start) and choosing a program
 // (programs.templates, startFromTemplate, createEmpty). Reads are live (`read` at the root's `rev`);
 // the view passes today's date key, as sources may not read the clock.
 import type { FunctionReturnType } from 'convex/server';
@@ -29,7 +29,7 @@ import {
 type Week = FunctionReturnType<typeof api.programs.week>;
 type WeekDay = Week['days'][number];
 type ProgramDay = FunctionReturnType<typeof api.programs.day>;
-type Whoop = FunctionReturnType<typeof api.native.whoopSummary>;
+type Whoop = FunctionReturnType<typeof api.whoop.summary>;
 /** A logged set, as the program's `last` and the library's sessions carry one. */
 type SetLike = { weightKg?: number | null; reps?: number | null; durationSec?: number | null };
 
@@ -412,8 +412,8 @@ export const sources: Pick<
       last = addDays(first, 6);
     const inWeek = today >= first && today <= last;
     return both(
-      read(rev, api.native.whoopSummary, { from: first, to: last }, (w) => w),
-      inWeek ? null : read(rev, api.native.whoopSummary, { from: today, to: today }, (w) => w),
+      read(rev, api.whoop.summary, { from: first, to: last }, (w) => w),
+      inWeek ? null : read(rev, api.whoop.summary, { from: today, to: today }, (w) => w),
       (w, t) => whoopOf(w, t, first, today),
     );
   },

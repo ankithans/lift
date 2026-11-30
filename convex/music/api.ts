@@ -3,7 +3,6 @@ import { internal } from '../_generated/api';
 import { env, type ActionCtx } from '../_generated/server';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { Provider } from './model';
-import { requireUser } from '../lib/auth';
 
 export const SPOTIFY_SCOPES =
   'user-read-playback-state user-modify-playback-state user-read-currently-playing streaming user-read-email user-read-private user-library-read user-top-read user-read-recently-played playlist-read-private playlist-read-collaborative';
@@ -76,9 +75,7 @@ export function parseTokens(raw: unknown, requireRefresh: boolean) {
     scope: str(r.scope),
   };
 }
-/** The caller's live connection. `as` is the user an agent acts for; otherwise the signed-in user. */
-export async function owner(ctx: ActionCtx, p: Provider, as?: Id<'users'>): Promise<Doc<'musicConnections'>> {
-  const userId = as ?? (await requireUser(ctx));
+export async function owner(ctx: ActionCtx, p: Provider, userId: Id<'users'>): Promise<Doc<'musicConnections'>> {
   return await ctx.runMutation(internal.musicStore.authorize, { userId, provider: p });
 }
 export async function token(ctx: ActionCtx, original: Doc<'musicConnections'>): Promise<string> {

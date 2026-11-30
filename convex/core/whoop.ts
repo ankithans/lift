@@ -5,8 +5,8 @@ import { env, type ActionCtx, type MutationCtx, type QueryCtx } from '../_genera
 import { defineAction, defineMutation, defineQuery } from '../lib/commands';
 import { isDate, localDate, tzOffsetMs } from '../lib/time';
 import { fail } from '../lib/util';
-import { sha256Hex } from '../tokens';
-import { dateKey, matchingWorkout, type WhoopDay, type WhoopWeek } from '../whoop/model';
+import { oauthState } from '../lib/crypto';
+import { activity, dateKey, matchingWorkout, weekResult, type WhoopDay, type WhoopWeek } from '../whoop/model';
 import { getProfile } from './profile';
 
 export const WHOOP_SCOPES =
@@ -141,12 +141,8 @@ export async function whoopConnectUrl(ctx: ActionCtx, userId: Id<'users'>, retur
   const target = new URL(returnTo);
   const app = new URL(env.WHOOP_APP_URL ?? 'http://localhost:3027');
   if (target.origin !== app.origin) fail('This app address is not registered for WHOOP.');
-  const state = [...crypto.getRandomValues(new Uint8Array(32))].map((n) => n.toString(16).padStart(2, '0')).join('');
-  await ctx.runMutation(internal.whoopStore.saveState, {
-    userId,
-    stateHash: await sha256Hex(state),
-    returnTo: `${app.origin}/`,
-  });
+  const { state, stateHash } = await oauthState();
+  await ctx.runMutation(internal.whoopStore.saveState, { userId, stateHash, returnTo: `${app.origin}/` });
   const url = new URL('https://api.prod.whoop.com/oauth/oauth2/auth');
   url.search = new URLSearchParams({
     client_id: env.WHOOP_CLIENT_ID,
@@ -255,6 +251,29 @@ export const getWhoop = defineQuery({
       days: result.days.map((d) => dayView(d, timezone)),
     };
   },
+});
+
+export const getWhoopWeek = defineQuery({
+  name: 'get_whoop_week',
+  description:
+    "WHOOP readings for one week as the app charts them: each local day's raw metrics and activities, an 8-day trend, and today's. `start`/`end` are epoch ms, at most 8 days apart.",
+  args: { start: v.number(), end: v.number(), timezone: v.string(), todayAt: v.optional(v.number()) },
+  returns: weekResult,
+  forAgents: false,
+  run: async (ctx, { userId }, { start, end, timezone, todayAt }) => {
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || end - start > 8 * DAY_MS)
+      fail('Choose one week.');
+    return await loadWhoopDays(ctx, userId, { start, end, timezone, todayAt });
+  },
+});
+
+export const getWhoopWorkoutRecords = defineQuery({
+  name: 'get_whoop_workout_records',
+  description: 'The raw WHOOP activities matched to one Lift workout, as the app shows them.',
+  args: { workoutId: v.id('workouts') },
+  returns: v.array(activity),
+  forAgents: false,
+  run: async (ctx, { userId }, { workoutId }) => await whoopForWorkout(ctx, userId, workoutId),
 });
 
 export const getWhoopForWorkout = defineQuery({

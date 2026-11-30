@@ -5,8 +5,8 @@ import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
 import { parseTokens } from './music/api';
-import { spotifyItem } from './spotify';
-import { youtubeItem } from './youtube';
+import { spotifyItem } from './music/spotify';
+import { youtubeItem } from './music/youtube';
 const modules = import.meta.glob('./**/*.ts');
 function setup() {
   const t = convexTest(schema, modules);
@@ -46,11 +46,11 @@ afterEach(() => {
 describe('music ownership and OAuth', () => {
   test('queries never expose tokens; public actions derive owner; SDK access is owner-only', async () => {
     const { t, owner, stranger } = await fixture();
-    const result = await owner.query(api.musicStore.connections, {});
+    const result = await owner.query(api.music.connections, {});
     expect(result).toEqual([{ provider: 'spotify', status: 'connected' }]);
     expect(JSON.stringify(result)).not.toMatch(/Token|server-/);
-    expect(await stranger.query(api.musicStore.connections, {})).toEqual([]);
-    await expect(t.query(api.musicStore.connections, {})).rejects.toThrow('Not signed in');
+    expect(await stranger.query(api.music.connections, {})).toEqual([]);
+    expect(await t.query(api.music.connections, {})).toBeNull();
     await expect(stranger.action(api.spotify.sdkToken, {})).rejects.toThrow('RECONNECT');
     await expect(t.action(api.spotify.playback, {})).rejects.toThrow('Not signed in');
     expect((await owner.action(api.spotify.sdkToken, {})).accessToken).toBe('server-access');
@@ -68,7 +68,7 @@ describe('music ownership and OAuth', () => {
     const state = await t.mutation(internal.musicStore.consumeState, { provider: 'spotify', stateHash: 'hash' });
     expect(state?.userId).toBe(userId);
     expect(await t.mutation(internal.musicStore.consumeState, { provider: 'spotify', stateHash: 'hash' })).toBeNull();
-    await owner.mutation(api.musicStore.disconnect, { provider: 'spotify' });
+    await owner.mutation(api.music.disconnect, { provider: 'spotify' });
     await expect(
       t.mutation(internal.musicStore.install, {
         stateId: state!._id,
@@ -192,12 +192,14 @@ describe('music refresh and cache fencing', () => {
       ],
     };
     await t.mutation(internal.musicStore.putCache, { connectionId, key: 'spotify:liked::0', page });
-    expect(await owner.action(api.spotify.library, { collection: 'liked' })).toEqual(page);
-    await expect(stranger.action(api.spotify.library, { collection: 'liked' })).rejects.toThrow('RECONNECT');
+    expect(await owner.action(api.music.browse, { provider: 'spotify', collection: 'liked' })).toEqual(page);
+    await expect(stranger.action(api.music.browse, { provider: 'spotify', collection: 'liked' })).rejects.toThrow(
+      'RECONNECT',
+    );
     expect(
       await t.query(internal.musicStore.cache, { connectionId, key: 'spotify:liked::0', now: Date.now() + 600_000 }),
     ).toBeNull();
-    await owner.mutation(api.musicStore.disconnect, { provider: 'spotify' });
+    await owner.mutation(api.music.disconnect, { provider: 'spotify' });
     await t.mutation(internal.musicStore.putCache, { connectionId, key: 'late', page });
     expect(await t.query(internal.musicStore.cache, { connectionId, key: 'late', now: 0 })).toBeNull();
     expect(
@@ -292,7 +294,7 @@ describe('music refresh and cache fencing', () => {
     vi.stubGlobal('fetch', fetcher);
     const result = await t
       .withIdentity({ subject: `${userId}|session` })
-      .action(api.youtube.library, { collection: 'liked' });
+      .action(api.music.browse, { provider: 'youtube', collection: 'liked' });
     expect(result.items.map((i) => i.title)).toEqual(['Song']);
     expect(result.notice).toContain('liked YouTube videos');
     expect(result.next).toBe('page2');

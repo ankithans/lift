@@ -22,7 +22,7 @@ export function WhoopConnectButton({
       onClick={async () => {
         setBusy(true)
         try {
-          location.assign(await connect({ returnTo: location.origin + '/' }))
+          location.assign((await connect({})).url)
         } catch (e) {
           toast(
             e instanceof Error && e.message.includes('not configured')

@@ -264,6 +264,7 @@ export const listTemplates = defineQuery({
 
 export const startProgram = defineMutation({
   name: 'start_program_from_template',
+  syncsCalendar: true,
   description: 'Create a program from a template and make it the active program.',
   args: { template: v.string() },
   audit: true,
@@ -277,6 +278,7 @@ export const startProgram = defineMutation({
 
 export const createEmptyProgram = defineMutation({
   name: 'create_program',
+  syncsCalendar: true,
   description:
     'Create an empty 7-day program (all rest days) and make it active. Use add_program_exercise / update_program_day to fill it.',
   args: { name: v.string() },
@@ -314,6 +316,7 @@ async function normalizeDayGroups(ctx: MutationCtx, dayId: Id<'programDays'>) {
 
 export const renameProgram = defineMutation({
   name: 'rename_program',
+  syncsCalendar: true,
   description: 'Rename the active program (or a specific program by id).',
   args: { name: v.string(), programId: v.optional(v.id('programs')) },
   audit: true,
@@ -331,6 +334,7 @@ export const renameProgram = defineMutation({
 
 export const updateDay = defineMutation({
   name: 'update_program_day',
+  syncsCalendar: true,
   description:
     'Rename a program day, move it to another weekday (0=Sun..6=Sat), or switch it between workout and rest.',
   args: {
@@ -366,6 +370,7 @@ export const updateDay = defineMutation({
 
 export const arrangeWeek = defineMutation({
   name: 'arrange_week',
+  syncsCalendar: true,
   description:
     'Rearrange the weekly schedule in one go. `slots` maps each weekday (0=Sun..6=Sat) to a program day id, or null to leave that weekday free (rest). Every day of the active program listed here moves to its new weekday; days not listed keep theirs unless their weekday is taken.',
   args: { slots: v.array(v.object({ weekday: v.number(), dayId: v.union(v.id('programDays'), v.null()) })) },
@@ -407,6 +412,7 @@ export const arrangeWeek = defineMutation({
 
 export const addSlot = defineMutation({
   name: 'add_program_exercise',
+  syncsCalendar: true,
   description: 'Add an exercise to a program day. Defaults come from the exercise when sets/reps/rest are omitted.',
   args: {
     dayId: v.id('programDays'),
@@ -444,6 +450,7 @@ export const addSlot = defineMutation({
 
 export const updateSlot = defineMutation({
   name: 'update_program_exercise',
+  syncsCalendar: true,
   description:
     'Change sets, rep range, rest, target RIR, notes or superset group of a planned exercise. Pass group null to unlink a superset.',
   args: {
@@ -489,6 +496,7 @@ export const updateSlot = defineMutation({
 
 export const removeSlot = defineMutation({
   name: 'remove_program_exercise',
+  syncsCalendar: true,
   description: 'Remove an exercise from a program day.',
   args: { slotId: v.id('programExercises') },
   audit: true,
@@ -504,6 +512,7 @@ export const removeSlot = defineMutation({
 
 export const swapSlot = defineMutation({
   name: 'swap_program_exercise',
+  syncsCalendar: true,
   description: 'Replace the exercise in a planned slot, keeping sets/reps/rest.',
   args: { slotId: v.id('programExercises'), exerciseId: v.id('exercises') },
   audit: true,
@@ -518,6 +527,7 @@ export const swapSlot = defineMutation({
 
 export const moveSlot = defineMutation({
   name: 'move_program_exercise',
+  syncsCalendar: true,
   description: 'Move a planned exercise to a new 0-based position within its day.',
   args: { slotId: v.id('programExercises'), position: v.number() },
   audit: true,
@@ -546,6 +556,7 @@ async function oneOffOn(ctx: Ctx, programId: Id<'programs'>, date: string) {
 
 export const overrideDay = defineMutation({
   name: 'override_day',
+  syncsCalendar: true,
   description:
     "Change the plan for ONE date only (e.g. 'just this week'), without touching the weekly program. Creates a one-off day on `date` (the user's local date, YYYY-MM-DD) that replaces that weekday's usual plan for that date; next week is unaffected. Its exercises are copied from `fromDayId` (any day of the program), or from the day normally planned on that weekday. `rest: true` makes the date a rest day instead. Returns the one-off day's id: edit it with add_program_exercise / remove_program_exercise / update_program_exercise / move_program_exercise / swap_program_exercise / update_program_day (title), and start it with start_workout. If the date already has a one-off day, it is returned unchanged (clear_day_override first to start over).",
   args: {
@@ -608,6 +619,7 @@ export const overrideDay = defineMutation({
 
 export const clearOverride = defineMutation({
   name: 'clear_day_override',
+  syncsCalendar: true,
   description:
     'Undo override_day: remove the one-off plan on `date` (YYYY-MM-DD) so the usual weekly day applies again. Refused if a workout was already started or logged from it.',
   args: { date: v.string() },

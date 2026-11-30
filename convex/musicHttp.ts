@@ -1,7 +1,7 @@
 import { httpAction, type ActionCtx } from './_generated/server';
 import { calendarCallback, isCalendarCallback } from './calendarHttp';
 import { internal } from './_generated/api';
-import { sha256Hex } from './tokens';
+import { sha256Hex } from './lib/crypto';
 import { config, num, obj, parseTokens, ProviderError, request, SPOTIFY_SCOPES, YOUTUBE_SCOPE } from './music/api';
 import type { Provider } from './music/model';
 import type { Doc } from './_generated/dataModel';

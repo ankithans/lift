@@ -99,7 +99,7 @@ function useWakeLock() {
 function Screen() {
   const { token } = Route.useParams()
   const search = Route.useSearch()
-  const meta = useQuery(api.screen.meta, { token })
+  const meta = useQuery(api.screenView.meta, { token })
   const now = useNow(1000)
   const vp = useViewport()
   useWakeLock()
@@ -189,7 +189,7 @@ function Screen() {
   }, [cycle])
 
   // Check in so the remote can show the screen is live and what it's showing.
-  const heartbeat = useMutation(api.screen.heartbeat)
+  const heartbeat = useMutation(api.screenView.heartbeat)
   useEffect(() => {
     if (!meta) return
     const beat = () => void heartbeat({ token, mode, fullscreen: Boolean(document.fullscreenElement) }).catch(() => {})
@@ -251,7 +251,7 @@ function Screen() {
   const t = zoned(now, tz)
   const weekStart = addDays(t.date, -((weekdayOf(t.date) - (meta?.weekStartsOn ?? 1) + 7) % 7))
   const data = useQuery(
-    api.screen.view,
+    api.screenView.view,
     meta
       ? {
           token,
@@ -352,7 +352,7 @@ function Screen() {
 
 // ---------------------------------------------------------------------------
 
-type ScreenData = NonNullable<ReturnType<typeof useQuery<typeof api.screen.view>>>
+type ScreenData = NonNullable<ReturnType<typeof useQuery<typeof api.screenView.view>>>
 type Zoned = ReturnType<typeof zoned>
 type VP = { w: number; h: number }
 

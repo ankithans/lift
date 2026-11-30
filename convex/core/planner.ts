@@ -1,7 +1,6 @@
 /**
  * The day planner (app + MCP). A Rhythm of coloured blocks per weekday; each
- * date is the Rhythm until you bend it, then it is its own copy. Every write
- * requests a Google Calendar sync (see CALENDAR_TRIGGERS).
+ * date is the Rhythm until you bend it, then it is its own copy.
  */
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
@@ -350,6 +349,7 @@ const cleanTodos = (todos: { text: string; done: boolean }[]) =>
 
 export const addBlock = defineMutation({
   name: 'add_block',
+  syncsCalendar: true,
   description:
     'Add a one-off block to one date (start/end in minutes from local midnight), with its steps (todos) if any. Does not change the Rhythm.',
   args: {
@@ -391,6 +391,7 @@ export const addBlock = defineMutation({
 
 export const updateBlock = defineMutation({
   name: 'update_block',
+  syncsCalendar: true,
   description:
     "Change one block on one date: title, areaId, start/end (minutes), intent (what exactly; null clears), todos, fixed, status (planned | done | skipped), remindMin. `alsoRhythm: true` also applies title/area/times/intent/fixed to the Rhythm block it came from (every weekday it's on). Only today's copy changes otherwise.",
   args: {
@@ -454,6 +455,7 @@ export const updateBlock = defineMutation({
 
 export const removeBlock = defineMutation({
   name: 'remove_block',
+  syncsCalendar: true,
   description:
     'Remove a block from one date (prefer update_block status skipped for Rhythm blocks you are just not doing today).',
   args: { date: dateArg, key: v.string() },
@@ -473,6 +475,7 @@ export const removeBlock = defineMutation({
 
 export const shiftDay = defineMutation({
   name: 'shift_day',
+  syncsCalendar: true,
   description:
     'Running late / something overran: push every planned, non-fixed block that starts at or after `fromMin` (minutes from midnight; default now) by `minutes`. Blocks keep their order, jump past fixed blocks, and anything pushed past 23:30 is skipped (listed in the result).',
   args: { date: dateArg, minutes: v.number(), fromMin: v.optional(v.number()) },
@@ -490,6 +493,7 @@ export const shiftDay = defineMutation({
 
 export const extendBlock = defineMutation({
   name: 'extend_block',
+  syncsCalendar: true,
   description:
     'A block is running over: make it `minutes` longer and push every later planned, non-fixed block by the same amount (fixed blocks stay; anything pushed past 23:30 is skipped).',
   args: { date: dateArg, key: v.string(), minutes: v.number() },
@@ -510,6 +514,7 @@ export const extendBlock = defineMutation({
 
 export const setDayMode = defineMutation({
   name: 'set_day_mode',
+  syncsCalendar: true,
   description:
     "Bend the rest of a date: 'minimum' swaps what's ahead for the minimum-day plan (bad day, low energy), 'off' clears what's ahead (sick, travel, day off), 'normal' brings the usual Rhythm back for what's ahead. What already happened stays. `nowMin` minutes since midnight (default now; 0 for a future date).",
   args: { date: dateArg, mode: dayMode, nowMin: nowArg },
@@ -542,6 +547,7 @@ export const setDayMode = defineMutation({
 
 export const resetDay = defineMutation({
   name: 'reset_day',
+  syncsCalendar: true,
   description:
     'Throw away every change to one date: it becomes the Rhythm again (statuses, intents and check-in for that date are lost).',
   args: { date: dateArg },
@@ -556,6 +562,7 @@ export const resetDay = defineMutation({
 
 export const swapBlocks = defineMutation({
   name: 'swap_blocks',
+  syncsCalendar: true,
   description: 'Swap what two blocks on one date are about (title, area, intent, todos); their time slots stay put.',
   args: { date: dateArg, a: v.string(), b: v.string() },
   audit: true,
@@ -593,6 +600,7 @@ export const swapBlocks = defineMutation({
 
 export const restoreDay = defineMutation({
   name: 'restore_day',
+  syncsCalendar: true,
   description: 'Undo: put a date back exactly as a previous snapshot (mode + blocks) from get_day_plan.',
   args: { date: dateArg, snapshot: DAY_SNAPSHOT },
   run: async (ctx, { userId }, { date, snapshot }) => {
@@ -617,6 +625,7 @@ export const checkIn = defineMutation({
 
 export const closeout = defineMutation({
   name: 'close_day',
+  syncsCalendar: true,
   description:
     "Nightly shutdown for `date`: `skipped` lists block keys that didn't happen (everything else that ended counts as done), `tomorrowIntent` sets what exactly the first block tomorrow is for, `note` is a line about the day.",
   args: {
@@ -664,6 +673,7 @@ export const closeout = defineMutation({
 
 export const upsertRhythmBlock = defineMutation({
   name: 'set_rhythm_block',
+  syncsCalendar: true,
   description:
     "Create or change a block of the usual week (Rhythm). Omit `id` to create. `variant` 'standard' (usual week) or 'minimum' (bad-day fallback). `weekdays` 0=Sun..6=Sat; start/end minutes from midnight; kind 'workout' = the gym slot (title and exercises come from the training program), 'ritual' = closeout/reset/wake-up; `fixed` = never pushed when running late; `intent` = default what-exactly; `remindMin` = popup reminder minutes before (null none). Untouched days pick it up immediately; days already changed keep their copy.",
   args: {
@@ -711,6 +721,7 @@ export const upsertRhythmBlock = defineMutation({
 
 export const removeRhythmBlock = defineMutation({
   name: 'remove_rhythm_block',
+  syncsCalendar: true,
   description: 'Delete a block from the usual week (Rhythm). Days already changed keep their copy.',
   args: { id: v.id('rhythmBlocks') },
   audit: true,
@@ -724,6 +735,7 @@ export const removeRhythmBlock = defineMutation({
 
 export const applyRhythmToDay = defineMutation({
   name: 'apply_rhythm_to_day',
+  syncsCalendar: true,
   description:
     "Re-apply the current Rhythm to what's ahead on a date that was already changed (keeps what already happened).",
   args: { date: dateArg, nowMin: nowArg },
@@ -745,6 +757,7 @@ export const applyRhythmToDay = defineMutation({
 
 export const upsertArea = defineMutation({
   name: 'set_area',
+  syncsCalendar: true,
   description: `Create or change an area of life (e.g. Interview prep, Work, Gym): name and Google Calendar colour id (${COLOR_IDS.join(', ')}: 1 Lavender, 2 Sage, 3 Grape, 4 Flamingo, 5 Banana, 6 Tangerine, 7 Peacock, 8 Graphite, 9 Blueberry, 10 Basil, 11 Tomato). Omit id to create.`,
   args: {
     id: v.optional(v.id('areas')),
@@ -786,6 +799,7 @@ const STARTER: { name: string; colorId: string }[] = [
 
 export const setupPlanner = defineMutation({
   name: 'setup_planner',
+  syncsCalendar: true,
   description:
     'First run: create starter areas (and a gym slot tied to the training program at 18:00 on weekdays) if the user has none.',
   args: {},
