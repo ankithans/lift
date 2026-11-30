@@ -1,0 +1,15 @@
+diff --git i/host/painted/src/presenter/hosted.rs w/host/painted/src/presenter/hosted.rs
+index 8a1da1099..9dfdfb33e 100644
+--- i/host/painted/src/presenter/hosted.rs
++++ w/host/painted/src/presenter/hosted.rs
+@@ -531,7 +531,9 @@ impl<D: DataSource> Presenter<D> {
+         // made its view take it (a hardware key ends touch mode, and the
+         // platform then focuses the window's first focusable view). The
+         // shell is told again that no field holds it, which blurs the view.
+-        if focused && self.page_inert() {
++        // A field inside the open modal box is not the page: it takes the
++        // focus (a tap on a dialog's field otherwise left it without a keyboard).
++        if focused && (self.shape_surface_open() || !self.alert_allows(id)) {
+             self.keyboard_changed();
+             return;
+         }
