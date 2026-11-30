@@ -261,3 +261,27 @@ test "signing out takes back every reminder the account scheduled"
   clock until state notifications.length == 0 within 2000
   expect state notifyTags == []
   expect state notifySent == []
+
+test "turning off the open-workout reminder takes back the one scheduled"
+  request POST "/test/program" {} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  request POST "/test/time" {"next": "10:00", "zone": "Asia/Kolkata"} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  clock data
+  clock settle
+  clock until state notifications.length == 1 within 2000
+  clock until state notifications.0.tag == "lift-open" within 100
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-notify-open"
+  clock data
+  clock settle
+  clock until state notifications.length == 0 within 2000

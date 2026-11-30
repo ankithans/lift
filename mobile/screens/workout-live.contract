@@ -184,6 +184,7 @@ component WorkoutLive
   mutation sent as shape LiveHandle
   mutation permitted as shape NotificationStatus
   derive on = prefs.indexOf("live") >= 0
+  derive openOn = prefs.indexOf("open") >= 0
   derive granted = status.state == "granted"
   derive mine = acts.activities.filter(a => a.kind == "workout" and (a.activityState == "active" or a.activityState == "stale" or a.activityState == "pending"))
   derive actId = match first(mine) { case some(a) => a.id, case none => "" }
@@ -211,8 +212,10 @@ component WorkoutLive
     after(1, wrapUp)
   task restSync when live and granted key=wk.restEndsAt
     after(1, syncRest)
-  task openSync when live and granted and prefs.indexOf("open") >= 0 key=`${wk.id}-${wk.openAt}`
+  task openSync when live and granted and openOn key=`${wk.id}-${wk.openAt}`
     after(1, syncOpen)
+  task openOff when not openOn
+    after(1, closeOpen)
 
   action askOnce
     asked = true
@@ -254,6 +257,8 @@ component WorkoutLive
       showNotification(title=`${wk.title} still running`, body=wk.openBody, tag="lift-open", showTrigger=wk.openAt, navigate="/workout", android.channelId="plan")
     else
       closeNotification(tag="lift-open")
+  action closeOpen
+    closeNotification(tag="lift-open")
   view
     column display="none" testId="workout-live"
       text (actId != "" ? `activity ${actId}` : "no activity") testId="live-activity"
