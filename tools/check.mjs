@@ -243,11 +243,26 @@ ratchet(
 );
 
 // Design tokens: colours and type come from the theme, in light and dark, and type scales.
+// Widgets are drawn by the system, which takes literal colours only: each must be one of app.forma's.
+const WIDGETS = 'mobile/widgets.contract';
 rule(
   'colour-token',
-  contracts,
+  contracts.filter((f) => f !== WIDGETS),
   (l) => /#[0-9a-fA-F]{3,8}\b|\brgba?\(/.test(l) && !comment(l),
   'name a colour token from mobile/app.forma (add one there, with its light and dark sides)',
+);
+const formaColours = new Set(
+  read('mobile/app.forma')
+    .toLowerCase()
+    .match(/#[0-9a-f]{3,8}\b/g),
+);
+rule(
+  'widget-colour',
+  [WIDGETS],
+  (l) =>
+    !comment(l) &&
+    ((l.toLowerCase().match(/#[0-9a-f]{3,8}\b/g) ?? []).some((c) => !formaColours.has(c)) || /\brgba?\(/.test(l)),
+  "a widget's colour is written out, as Exact requires, but it is one of mobile/app.forma's values: copy a token's light-dark() pair",
 );
 ratchet(
   'type-px',
@@ -314,6 +329,7 @@ const PREFIX = {
   'mobile/data/music.ts': ['music'],
   'mobile/data/account.ts': ['account', 'live', 'activeBrief'],
   'mobile/data/notify.ts': ['notify'],
+  'mobile/data/widgets.ts': ['widgets'],
 };
 for (const file of mobileData.filter((f) => /Pick<\s*Sources/.test(read(f)))) {
   const prefixes = PREFIX[file];

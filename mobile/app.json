@@ -8,9 +8,24 @@
     "android": {
       "permissions": ["android.permission.ACCESS_NETWORK_STATE"],
       "notificationChannels": [
-        { "id": "live", "name": "channel.live", "description": "channel.live.about", "importance": "low" },
-        { "id": "rest", "name": "channel.rest", "description": "channel.rest.about", "importance": "high" },
-        { "id": "plan", "name": "channel.plan", "description": "channel.plan.about", "importance": "default" }
+        {
+          "id": "live",
+          "name": "channel.live",
+          "description": "channel.live.about",
+          "importance": "low"
+        },
+        {
+          "id": "rest",
+          "name": "channel.rest",
+          "description": "channel.rest.about",
+          "importance": "high"
+        },
+        {
+          "id": "plan",
+          "name": "channel.plan",
+          "description": "channel.plan.about",
+          "importance": "default"
+        }
       ]
     }
   },
@@ -77,6 +92,337 @@
         "chip": "chip",
         "when": "at",
         "progress": "done"
+      }
+    }
+  ],
+  "widgets": [
+    {
+      "kind": "now-next",
+      "title": "Now & Next",
+      "description": "The block you're in, when it ends, and what comes next.",
+      "families": ["systemSmall", "systemMedium", "systemLarge", "accessoryRectangular", "accessoryInline"],
+      "component": "NowNextWidget",
+      "props": "NowNextProps",
+      "refresh": "widgetsNowNext",
+      "preview": {
+        "state": "now",
+        "title": "Deep work",
+        "intent": "Ship widget timelines",
+        "todos": "1/3",
+        "area": 7,
+        "link": "/today/block/b1",
+        "next": [
+          {
+            "key": "b2",
+            "at": "12:30",
+            "title": "Lunch",
+            "intent": "",
+            "area": 5,
+            "status": "planned",
+            "day": "",
+            "link": "/today/block/b2"
+          },
+          {
+            "key": "b3",
+            "at": "17:30",
+            "title": "Gym · Push A",
+            "intent": "",
+            "area": 2,
+            "status": "planned",
+            "day": "",
+            "link": "/today/block/b3"
+          }
+        ],
+        "rows": [
+          {
+            "key": "b0",
+            "at": "7:00",
+            "title": "Morning routine",
+            "intent": "",
+            "area": 10,
+            "status": "done",
+            "day": "",
+            "link": "/today/block/b0"
+          },
+          {
+            "key": "b1",
+            "at": "9:00",
+            "title": "Deep work",
+            "intent": "Ship widget timelines",
+            "area": 7,
+            "status": "now",
+            "day": "",
+            "link": "/today/block/b1"
+          },
+          {
+            "key": "b2",
+            "at": "12:30",
+            "title": "Lunch",
+            "intent": "",
+            "area": 5,
+            "status": "planned",
+            "day": "",
+            "link": "/today/block/b2"
+          },
+          {
+            "key": "b3",
+            "at": "17:30",
+            "title": "Gym · Push A",
+            "intent": "",
+            "area": 2,
+            "status": "planned",
+            "day": "",
+            "link": "/today/block/b3"
+          }
+        ],
+        "done": 5,
+        "total": 8,
+        "segs": [
+          {
+            "k": 0,
+            "on": true
+          },
+          {
+            "k": 1,
+            "on": true
+          },
+          {
+            "k": 2,
+            "on": true
+          },
+          {
+            "k": 3,
+            "on": true
+          },
+          {
+            "k": 4,
+            "on": true
+          },
+          {
+            "k": 5,
+            "on": false
+          },
+          {
+            "k": 6,
+            "on": false
+          },
+          {
+            "k": 7,
+            "on": false
+          }
+        ],
+        "inline": "Deep work till 12:30",
+        "till": "till 12:30"
+      }
+    },
+    {
+      "kind": "next-session",
+      "title": "Next Session",
+      "description": "Today's workout with its weights, and your week.",
+      "families": ["systemSmall", "systemMedium", "accessoryRectangular"],
+      "component": "SessionWidget",
+      "props": "SessionProps",
+      "refresh": "widgetsSession",
+      "preview": {
+        "state": "today",
+        "title": "Push A",
+        "summary": "6 exercises · ~55 min",
+        "exercises": [
+          {
+            "key": "e1",
+            "name": "Bench press",
+            "scheme": "4×8",
+            "load": "80 kg"
+          },
+          {
+            "key": "e2",
+            "name": "Overhead press",
+            "scheme": "3×8",
+            "load": "50 kg"
+          },
+          {
+            "key": "e3",
+            "name": "Incline dumbbell press",
+            "scheme": "3×10",
+            "load": "26 kg"
+          },
+          {
+            "key": "e4",
+            "name": "Lateral raise",
+            "scheme": "3×15",
+            "load": "10 kg"
+          }
+        ],
+        "more": "+2 more",
+        "week": [
+          {
+            "key": "d1",
+            "letter": "M",
+            "mark": "done"
+          },
+          {
+            "key": "d2",
+            "letter": "T",
+            "mark": "done"
+          },
+          {
+            "key": "d3",
+            "letter": "W",
+            "mark": "missed"
+          },
+          {
+            "key": "d4",
+            "letter": "T",
+            "mark": "today"
+          },
+          {
+            "key": "d5",
+            "letter": "F",
+            "mark": "rest"
+          },
+          {
+            "key": "d6",
+            "letter": "S",
+            "mark": "plan"
+          },
+          {
+            "key": "d7",
+            "letter": "S",
+            "mark": "rest"
+          }
+        ],
+        "startedAt": 0,
+        "current": "",
+        "doneSets": 0,
+        "totalSets": 0,
+        "prs": 0,
+        "link": "/train",
+        "inline": "Push A today 17:30",
+        "label": "Today 17:30"
+      }
+    },
+    {
+      "kind": "readiness",
+      "title": "Readiness",
+      "description": "WHOOP recovery, HRV, resting heart rate and sleep.",
+      "families": ["systemSmall", "accessoryCircular", "accessoryRectangular", "accessoryInline"],
+      "component": "ReadinessWidget",
+      "props": "ReadinessProps",
+      "refresh": "widgetsReadiness",
+      "preview": {
+        "state": "scored",
+        "recovery": 67,
+        "band": 3,
+        "value": "67%",
+        "delta": "+12",
+        "hrv": "54",
+        "rhr": "49",
+        "sleep": "7h 12m",
+        "strain": "8.4",
+        "segs": [
+          {
+            "k": 0,
+            "on": true
+          },
+          {
+            "k": 1,
+            "on": true
+          },
+          {
+            "k": 2,
+            "on": true
+          },
+          {
+            "k": 3,
+            "on": true
+          },
+          {
+            "k": 4,
+            "on": true
+          },
+          {
+            "k": 5,
+            "on": true
+          },
+          {
+            "k": 6,
+            "on": true
+          },
+          {
+            "k": 7,
+            "on": false
+          },
+          {
+            "k": 8,
+            "on": false
+          },
+          {
+            "k": 9,
+            "on": false
+          }
+        ],
+        "ring": true,
+        "caption": "Ready",
+        "link": "/",
+        "inline": "Rec 67% · HRV 54 · 7h12m"
+      }
+    },
+    {
+      "kind": "training-week",
+      "title": "Training Week",
+      "description": "Sessions, sets and records this week, and the muscles still short of their sets.",
+      "families": ["systemSmall", "systemMedium"],
+      "component": "WeekWidget",
+      "props": "WeekProps",
+      "refresh": "widgetsWeek",
+      "preview": {
+        "state": "week",
+        "label": "Week 48",
+        "done": 3,
+        "planned": 4,
+        "sessions": "3/4",
+        "dots": [
+          {
+            "k": 0,
+            "on": true
+          },
+          {
+            "k": 1,
+            "on": true
+          },
+          {
+            "k": 2,
+            "on": true
+          },
+          {
+            "k": 3,
+            "on": false
+          }
+        ],
+        "sets": "71 sets",
+        "volume": "18.2k kg",
+        "prs": 2,
+        "muscles": [
+          {
+            "key": "Chest",
+            "name": "Chest",
+            "count": "9/12",
+            "frac": 0.75
+          },
+          {
+            "key": "Back",
+            "name": "Back",
+            "count": "12/12",
+            "frac": 1
+          },
+          {
+            "key": "Quads",
+            "name": "Quads",
+            "count": "6/12",
+            "frac": 0.5
+          }
+        ],
+        "link": "/progress"
       }
     }
   ]

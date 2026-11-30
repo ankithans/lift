@@ -58,3 +58,6 @@ shape Time
 
 shape Page
   platform: string
+
+shape WidgetsSaved
+  saved: bool

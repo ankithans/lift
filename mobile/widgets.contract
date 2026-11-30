@@ -1,0 +1,475 @@
+// Platform: the system draws widgets in its own process, without app.forma or Inter: colours are app.forma's values written out (check.mjs widget-colour), type is the system's.
+// Platform: Android's launcher draws no image, rounded border, letter spacing or opacity over overlapping views, so none is used.
+
+shape WidgetViewport
+  width: number
+  height: number
+
+shape WidgetSeg
+  k: number
+  on: bool
+
+shape WidgetRow
+  key: string
+  at: string
+  title: string
+  intent: string
+  area: number
+  status: string
+  day: string
+  link: string
+
+shape NowNextProps
+  state: string
+  title: string
+  till: string
+  intent: string
+  todos: string
+  area: number
+  link: string
+  next: WidgetRow[]
+  rows: WidgetRow[]
+  done: number
+  total: number
+  segs: WidgetSeg[]
+  inline: string
+
+shape SessionExerciseRow
+  key: string
+  name: string
+  scheme: string
+  load: string
+
+shape SessionMarkDay
+  key: string
+  letter: string
+  mark: string
+
+shape SessionProps
+  state: string
+  title: string
+  label: string
+  summary: string
+  exercises: SessionExerciseRow[]
+  more: string
+  week: SessionMarkDay[]
+  startedAt: number
+  current: string
+  doneSets: number
+  totalSets: number
+  prs: number
+  link: string
+  inline: string
+
+shape ReadinessProps
+  state: string
+  recovery: number
+  band: number
+  value: string
+  delta: string
+  hrv: string
+  rhr: string
+  sleep: string
+  strain: string
+  segs: WidgetSeg[]
+  ring: bool
+  caption: string
+  link: string
+  inline: string
+
+shape WeekMuscle
+  key: string
+  name: string
+  count: string
+  frac: number
+
+shape WeekProps
+  state: string
+  label: string
+  done: number
+  planned: number
+  sessions: string
+  dots: WidgetSeg[]
+  sets: string
+  volume: string
+  prs: number
+  muscles: WeekMuscle[]
+  link: string
+
+fn widgetInline(v: WidgetViewport): bool = v.height < 40 and (v.width >= 100 or v.height < 20)
+fn widgetCircular(v: WidgetViewport): bool = not widgetInline(v) and v.width < 100
+fn widgetRect(v: WidgetViewport): bool = not widgetInline(v) and not widgetCircular(v) and v.height < 100
+fn widgetSmall(v: WidgetViewport): bool = v.height >= 100 and v.width < 220
+fn widgetLarge(v: WidgetViewport): bool = v.height >= 240 and v.width >= 220
+fn widgetPlural(n: number, one: string, many: string): string = n == 1 ? `1 ${one}` : `${n} ${many}`
+
+component WidgetArea
+  props
+    area: number
+    width: number
+    height: number
+  view
+    view width=width height=height border-radius=2 flex-shrink=0
+      background-color=(area == 1 ? "light-dark(#7986cb, #9aa5e0)" : (area == 2 ? "light-dark(#33b679, #4fc98f)" : (area == 3 ? "light-dark(#8e24aa, #b65fd0)" : (area == 4 ? "light-dark(#e67c73, #f0958d)" : (area == 5 ? "light-dark(#f6bf26, #f6c945)" : (area == 6 ? "light-dark(#f4511e, #ff7a4a)" : (area == 7 ? "light-dark(#039be5, #35b4f0)" : (area == 9 ? "light-dark(#3f51b5, #7c8cf0)" : (area == 10 ? "light-dark(#0b8043, #3fae6e)" : (area == 11 ? "light-dark(#d50000, #ff5a5a)" : "light-dark(#616161, #9a9a9a)"))))))))))
+
+component WidgetSegments
+  props
+    segs: WidgetSeg[]
+    height: number
+  view
+    row gap=3 flex=1 min-width=0 height=height
+      for s in segs key=s.k
+        view flex=1 height=height border-radius=2
+          background-color=(s.on ? "light-dark(#0f7a45, #b8f4d0)" : "light-dark(#cfcfca, #383838)")
+
+component NowNextAgendaRow
+  props
+    r: WidgetRow
+  view
+    row align-items="center" gap=10 height=38 padding="0 8px" border-radius=10
+      background-color=(r.status == "now" ? "light-dark(#efefec, #1a1a1a)" : "light-dark(#ffffff, #101010)")
+      text r.at width=40 font="-exact-subheadline" font-variant-numeric="tabular-nums"
+        color=(r.status == "now" ? "light-dark(#111111, #f5f5f5)" : "light-dark(#5c5c60, #a3a3a3)")
+      WidgetArea(area=r.area, width=4, height=26)
+      column flex=1 min-width=0 gap=0
+        text r.title font="-exact-subheadline" font-weight=(r.status == "now" ? 650 : 500) line-clamp=1
+          text-decoration=(r.status == "skipped" ? "line-through" : "none")
+          color=(r.status == "done" or r.status == "skipped" or r.status == "past" ? "light-dark(#6e6e73, #8a8a90)" : "light-dark(#111111, #f5f5f5)")
+        if r.intent != ""
+          text r.intent font="-exact-caption1" line-clamp=1 color="light-dark(#6e6e73, #8a8a90)"
+      if r.status == "done"
+        text "Done" font="-exact-caption1" font-weight=600 color="light-dark(#15803d, #75d99b)"
+      if r.day != ""
+        text r.day font="-exact-caption1" color="light-dark(#6e6e73, #8a8a90)"
+
+component NowNextWidget
+  props
+    state: string
+    title: string
+    till: string
+    intent: string
+    todos: string
+    area: number
+    link: string
+    next: WidgetRow[]
+    rows: WidgetRow[]
+    done: number
+    total: number
+    segs: WidgetSeg[]
+    inline: string
+  inject
+    snapshot_viewport: WidgetViewport
+  derive v = snapshot_viewport
+  derive second = till != "" ? (todos != "" ? `${till} · ${todos}` : till) : intent
+  view
+    link href=link display="flex" flex-direction="column" width=v.width height=v.height background-color=(widgetInline(v) or widgetRect(v) or widgetCircular(v) ? "transparent" : "light-dark(#ffffff, #101010)")
+      if widgetInline(v)
+        text inline
+      else if widgetRect(v) or widgetCircular(v)
+        column gap=0 width=v.width height=v.height
+          text title font="-exact-headline" line-clamp=1
+          text second font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+          for n in next.slice(0, 1) key=n.key
+            text `${n.day != "" ? n.day : "Next"} ${n.at} ${n.title}` font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+      else if widgetSmall(v)
+        column width=v.width height=v.height
+          row gap=8 testId="nownext-now"
+            if state == "now"
+              WidgetArea(area=area, width=4, height=40)
+            column flex=1 min-width=0 gap=2
+              text title font="-exact-headline" line-clamp=2 color="light-dark(#111111, #f5f5f5)"
+              text second font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+              if state == "now" and intent != ""
+                text intent font="-exact-footnote" line-clamp=1 color="light-dark(#6e6e73, #8a8a90)"
+          view flex=1
+          for n in next.slice(0, 1) key=n.key
+            column gap=1
+              text `${n.day != "" ? n.day : "Next"} ${n.at}` font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+              row gap=6 align-items="center"
+                WidgetArea(area=n.area, width=3, height=14)
+                text n.title flex=1 min-width=0 font="-exact-subheadline" font-weight=600 line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+          if next.length == 0 and total > 0
+            WidgetSegments(segs=segs, height=4)
+      else if widgetLarge(v)
+        column width=v.width height=v.height gap=10
+          row align-items="baseline" gap=8
+            text "Today" flex=1 font="-exact-title3" font-weight=700 color="light-dark(#111111, #f5f5f5)"
+            if total > 0
+              text `${done} of ${total} done` font="-exact-subheadline" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+          if total > 0
+            row
+              WidgetSegments(segs=segs, height=4)
+          if state != "now"
+            column gap=2 padding="2px 8px"
+              text title font="-exact-headline" color="light-dark(#111111, #f5f5f5)"
+              if second != ""
+                text second font="-exact-subheadline" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+          column gap=2
+            for r in rows.slice(0, max(1, floor((v.height - (state == "now" ? 64 : 110)) / 40))) key=r.key
+              NowNextAgendaRow(r=r)
+            if state == "over" or state == "off" or state == "empty"
+              for n in next.slice(0, 1) key=n.key
+                NowNextAgendaRow(r=n)
+      else
+        column width=v.width height=v.height gap=0
+          row gap=10 testId="nownext-now"
+            if state == "now"
+              WidgetArea(area=area, width=4, height=40)
+            column flex=1 min-width=0 gap=2
+              row align-items="baseline" gap=8
+                text title flex=1 min-width=0 font="-exact-headline" line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+                if till != ""
+                  text till font="-exact-subheadline" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+              row align-items="baseline" gap=8
+                text (till != "" ? intent : second) flex=1 min-width=0 font="-exact-subheadline" line-clamp=1 color="light-dark(#5c5c60, #a3a3a3)"
+                if todos != ""
+                  text todos font="-exact-subheadline" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+          if next.length > 0
+            view height=1 margin="9px 0 7px 0" background-color="light-dark(#e4e4e0, #262626)"
+          for n in next.slice(0, 2) key=n.key
+            row align-items="center" gap=10 height=22
+              text n.at width=40 font="-exact-subheadline" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+              WidgetArea(area=n.area, width=3, height=14)
+              text n.title flex=1 min-width=0 font="-exact-subheadline" font-weight=500 line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+              if n.day != ""
+                text n.day font="-exact-caption1" color="light-dark(#6e6e73, #8a8a90)"
+          view flex=1
+          if total > 0
+            row align-items="center" gap=10
+              WidgetSegments(segs=segs, height=4)
+              text `${done} of ${total} done` font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+
+component SessionMark
+  props
+    mark: string
+  view
+    view width=10 height=10 flex-shrink=0 display="flex" align-items="center" justify-content="center"
+      border-radius=(mark == "done" or mark == "plan" or mark == "rest" ? 2 : 0)
+      background-color=(mark == "done" ? "light-dark(#0f7a45, #b8f4d0)" : (mark == "plan" ? "light-dark(#cfcfca, #383838)" : "transparent"))
+      border=(mark == "missed" ? "1.5px solid light-dark(#8e8e93, #616166)" : (mark == "today" ? "1.5px solid light-dark(#111111, #f5f5f5)" : (mark == "active" ? "1.5px solid light-dark(#0f7a45, #b8f4d0)" : "none")))
+      if mark == "today" or mark == "active" or mark == "rest"
+        view width=(mark == "rest" ? 4 : 4) height=4 border-radius=2
+          background-color=(mark == "today" ? "light-dark(#111111, #f5f5f5)" : (mark == "active" ? "light-dark(#0f7a45, #b8f4d0)" : "light-dark(#c4c4c0, #4a4a4e)"))
+
+component SessionStrip
+  props
+    week: SessionMarkDay[]
+    wide: bool
+  view
+    row justify-content="space-between" align-items="center"
+      for d in week key=d.key
+        if wide
+          row gap=5 align-items="center"
+            text d.letter font="-exact-caption1" font-weight=(d.mark == "today" or d.mark == "active" ? 700 : 500)
+              color=(d.mark == "today" or d.mark == "active" ? "light-dark(#111111, #f5f5f5)" : "light-dark(#6e6e73, #8a8a90)")
+            SessionMark(mark=d.mark)
+        else
+          column gap=4 align-items="center" width=14
+            text d.letter font="-exact-caption2" font-weight=(d.mark == "today" or d.mark == "active" ? 700 : 500)
+              color=(d.mark == "today" or d.mark == "active" ? "light-dark(#111111, #f5f5f5)" : "light-dark(#6e6e73, #8a8a90)")
+            SessionMark(mark=d.mark)
+
+component SessionBar
+  props
+    done: number
+    total: number
+  view
+    row height=4 border-radius=2 background-color="light-dark(#cfcfca, #383838)"
+      view width=`${total > 0 ? round(min(1, done / total) * 100) : 0}%` height=4 border-radius=2 background-color="light-dark(#0f7a45, #b8f4d0)"
+
+component SessionWidget
+  props
+    state: string
+    title: string
+    label: string
+    summary: string
+    exercises: SessionExerciseRow[]
+    more: string
+    week: SessionMarkDay[]
+    startedAt: number
+    current: string
+    doneSets: number
+    totalSets: number
+    prs: number
+    link: string
+    inline: string
+  inject
+    snapshot_viewport: WidgetViewport
+  derive v = snapshot_viewport
+  view
+    link href=link display="flex" flex-direction="column" width=v.width height=v.height background-color=(widgetInline(v) or widgetRect(v) or widgetCircular(v) ? "transparent" : "light-dark(#ffffff, #101010)")
+      if widgetInline(v)
+        text inline
+      else if widgetRect(v) or widgetCircular(v)
+        column gap=0 width=v.width height=v.height
+          row gap=6 align-items="baseline"
+            text title flex=1 min-width=0 font="-exact-headline" line-clamp=1
+            if state == "active"
+              time datetime=startedAt format="timer" font="-exact-subheadline" font-variant-numeric="tabular-nums"
+          text (state == "active" ? summary : label) font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+          text (state == "active" ? `${doneSets} of ${totalSets} sets` : summary) font="-exact-subheadline" line-clamp=1
+      else if widgetSmall(v)
+        column width=v.width height=v.height
+          text label font="-exact-caption1" font-weight=600 line-clamp=1 font-variant-numeric="tabular-nums" color=(state == "active" or state == "today" ? "light-dark(#0f7a45, #b8f4d0)" : "light-dark(#6e6e73, #8a8a90)")
+          text title margin-top=2 font="-exact-title3" font-weight=700 line-clamp=2 color="light-dark(#111111, #f5f5f5)"
+          if state == "active"
+            time datetime=startedAt format="timer" font="-exact-title3" font-weight=600 font-variant-numeric="tabular-nums" color="light-dark(#0f7a45, #b8f4d0)"
+            text summary margin-top=2 font="-exact-footnote" line-clamp=2 color="light-dark(#5c5c60, #a3a3a3)"
+            view flex=1
+            SessionBar(done=doneSets, total=totalSets)
+          else
+            text summary margin-top=2 font="-exact-footnote" line-clamp=2 color="light-dark(#5c5c60, #a3a3a3)"
+            if prs > 0
+              text widgetPlural(prs, "PR", "PRs") font="-exact-footnote" font-weight=600 color="light-dark(#a16207, #e9c778)"
+            view flex=1
+            SessionStrip(week=week, wide=false)
+      else
+        column width=v.width height=v.height
+          row align-items="baseline" gap=8
+            text title flex=1 min-width=0 font="-exact-headline" line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+            if state == "active"
+              time datetime=startedAt format="timer" font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums" color="light-dark(#0f7a45, #b8f4d0)"
+            else
+              text label font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums" color=(state == "active" or state == "today" ? "light-dark(#0f7a45, #b8f4d0)" : "light-dark(#6e6e73, #8a8a90)")
+          if state == "active"
+            text summary margin-top=4 font="-exact-subheadline" line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+            text `${doneSets} of ${totalSets} sets done` margin-top=2 font="-exact-footnote" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+            view height=10
+            SessionBar(done=doneSets, total=totalSets)
+          else if exercises.length > 0
+            column gap=1 margin-top=6
+              for e in exercises.slice(0, max(1, floor((v.height - 66) / 20))) key=e.key
+                row gap=8 align-items="baseline" height=19
+                  text e.name flex=1 min-width=0 font="-exact-subheadline" line-clamp=1
+                    color=(state == "rest" ? "light-dark(#5c5c60, #a3a3a3)" : "light-dark(#111111, #f5f5f5)")
+                  text e.scheme width=44 text-align="end" font="-exact-subheadline" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+                  text e.load width=60 text-align="end" font="-exact-subheadline" font-weight=500 font-variant-numeric="tabular-nums"
+                    color=(state == "rest" ? "light-dark(#5c5c60, #a3a3a3)" : "light-dark(#111111, #f5f5f5)")
+          else
+            text summary margin-top=6 font="-exact-subheadline" line-clamp=2 color="light-dark(#5c5c60, #a3a3a3)"
+            if prs > 0
+              text widgetPlural(prs, "personal record", "personal records") margin-top=2 font="-exact-subheadline" font-weight=600 color="light-dark(#a16207, #e9c778)"
+          view flex=1
+          SessionStrip(week=week, wide=true)
+
+component ReadinessVital
+  props
+    label: string
+    value: string
+  view
+    row align-items="baseline" gap=6 height=17
+      text label flex=1 font="-exact-footnote" color="light-dark(#6e6e73, #8a8a90)"
+      text value font="-exact-footnote" font-weight=600 font-variant-numeric="tabular-nums" color="light-dark(#111111, #f5f5f5)"
+
+component ReadinessWidget
+  props
+    state: string
+    recovery: number
+    band: number
+    value: string
+    delta: string
+    hrv: string
+    rhr: string
+    sleep: string
+    strain: string
+    segs: WidgetSeg[]
+    ring: bool
+    caption: string
+    link: string
+    inline: string
+  inject
+    snapshot_viewport: WidgetViewport
+  derive v = snapshot_viewport
+  view
+    link href=link display="flex" flex-direction="column" width=v.width height=v.height background-color=(widgetInline(v) or widgetRect(v) or widgetCircular(v) ? "transparent" : "light-dark(#ffffff, #101010)")
+      if widgetInline(v)
+        text inline
+      else if widgetCircular(v)
+        column width=v.width height=v.height position="relative"
+          progress value=max(recovery, 0) max=100 width=v.width height=v.height aria-label="Recovery"
+          column position="absolute" top=0 left=0 width=v.width height=v.height align-items="center" justify-content="center"
+            text (recovery >= 0 ? `${recovery}` : "—") font="-exact-title3" font-weight=700 font-variant-numeric="tabular-nums"
+      else if widgetRect(v)
+        column width=v.width height=v.height
+          text (state == "scored" ? `Recovery ${value}` : (state == "pending" ? "Recovery pending" : "Recovery")) font="-exact-headline" line-clamp=1
+          text (state == "scored" or state == "pending" ? `HRV ${hrv} · RHR ${rhr}` : caption) font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+          text (state == "scored" or state == "pending" ? `Sleep ${sleep}` : "") font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+      else
+        column width=v.width height=v.height
+          if state == "off" or state == "out"
+            text "Recovery" font="-exact-footnote" font-weight=600 color="light-dark(#6e6e73, #8a8a90)"
+            view flex=1
+            text caption font="-exact-headline" color="light-dark(#111111, #f5f5f5)"
+          else if ring
+            row gap=12 align-items="center"
+              column width=58 height=58 position="relative" flex-shrink=0
+                progress value=max(recovery, 0) max=100 width=58 height=58 border-radius="50%" color=(band == 3 ? "light-dark(#15803d, #75d99b)" : (band == 2 ? "light-dark(#b45309, #f0b574)" : (band == 1 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)"))) aria-label="Recovery"
+                column position="absolute" top=0 left=0 width=58 height=58 align-items="center" justify-content="center"
+                  text (recovery >= 0 ? `${recovery}` : "—") font="-exact-title2" font-weight=700 font-variant-numeric="tabular-nums" color="light-dark(#111111, #f5f5f5)"
+              column flex=1 min-width=0 gap=1
+                text "Recovery" font="-exact-caption1" color="light-dark(#6e6e73, #8a8a90)"
+                text (state == "scored" ? caption : "Pending") font=(state == "scored" ? "-exact-subheadline" : "-exact-footnote") font-weight=650 line-clamp=1 color=(band == 3 ? "light-dark(#15803d, #75d99b)" : (band == 2 ? "light-dark(#b45309, #f0b574)" : (band == 1 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)")))
+                text (state == "scored" ? delta : caption) font="-exact-caption1" line-clamp=1 font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+            view flex=1
+            ReadinessVital(label="HRV", value=(hrv == "—" ? hrv : `${hrv} ms`))
+            ReadinessVital(label="Resting HR", value=rhr)
+            ReadinessVital(label="Sleep", value=sleep)
+          else
+            row align-items="baseline" gap=6
+              text "Recovery" flex=1 font="-exact-footnote" font-weight=600 color="light-dark(#6e6e73, #8a8a90)"
+              if delta != ""
+                text delta font="-exact-footnote" font-weight=600 font-variant-numeric="tabular-nums" color=(band == 3 ? "light-dark(#15803d, #75d99b)" : (band == 2 ? "light-dark(#b45309, #f0b574)" : (band == 1 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)")))
+            row align-items="baseline" gap=6
+              text value font-size="2.2rem" font-weight=700 font-variant-numeric="tabular-nums" color=(state == "scored" ? (band == 3 ? "light-dark(#15803d, #75d99b)" : (band == 2 ? "light-dark(#b45309, #f0b574)" : (band == 1 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)"))) : "light-dark(#6e6e73, #8a8a90)")
+              text (state == "scored" ? caption : "pending") font="-exact-footnote" font-weight=600 color=(band == 3 ? "light-dark(#15803d, #75d99b)" : (band == 2 ? "light-dark(#b45309, #f0b574)" : (band == 1 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)")))
+            row margin-top=4
+              for s in segs key=s.k
+                view flex=1 height=5 margin-right=(s.k == 9 ? 0 : 2) background-color=(s.on ? (band == 3 ? "light-dark(#15803d, #75d99b)" : (band == 2 ? "light-dark(#b45309, #f0b574)" : (band == 1 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)"))) : "light-dark(#cfcfca, #383838)")
+            view flex=1
+            ReadinessVital(label="HRV", value=(hrv == "—" ? hrv : `${hrv} ms`))
+            ReadinessVital(label="Resting HR", value=rhr)
+            ReadinessVital(label="Sleep", value=sleep)
+
+component WeekWidget
+  props
+    state: string
+    label: string
+    done: number
+    planned: number
+    sessions: string
+    dots: WidgetSeg[]
+    sets: string
+    volume: string
+    prs: number
+    muscles: WeekMuscle[]
+    link: string
+  inject
+    snapshot_viewport: WidgetViewport
+  derive v = snapshot_viewport
+  derive totals = volume != "" ? `${sets} · ${volume}` : sets
+  view
+    link href=link display="flex" flex-direction="row" gap=18 width=v.width height=v.height background-color="light-dark(#ffffff, #101010)"
+      column width=(widgetSmall(v) ? v.width : 118) height=v.height flex-shrink=0
+        text label font="-exact-footnote" font-weight=600 color="light-dark(#6e6e73, #8a8a90)"
+        row align-items="baseline" gap=5 margin-top=2
+          text sessions font-size="2.2rem" font-weight=700 font-variant-numeric="tabular-nums" color="light-dark(#111111, #f5f5f5)"
+          text (planned == 1 and done <= 1 ? "session" : "sessions") font="-exact-footnote" color="light-dark(#5c5c60, #a3a3a3)"
+        row gap=4 margin-top=6
+          for d in dots key=d.k
+            view flex=1 height=6 border-radius=3 background-color=(d.on ? "light-dark(#0f7a45, #b8f4d0)" : "light-dark(#cfcfca, #383838)")
+        view flex=1
+        text totals font="-exact-footnote" font-variant-numeric="tabular-nums" line-clamp=1 color="light-dark(#5c5c60, #a3a3a3)"
+        text (prs > 0 ? widgetPlural(prs, "PR", "PRs") : "No PRs yet") font="-exact-footnote" font-weight=(prs > 0 ? 600 : 400)
+          color=(prs > 0 ? "light-dark(#a16207, #e9c778)" : "light-dark(#6e6e73, #8a8a90)")
+      if not widgetSmall(v)
+        column flex=1 min-width=0 gap=10 justify-content="center"
+          if muscles.length == 0
+            text "No sets logged yet this week" font="-exact-subheadline" color="light-dark(#5c5c60, #a3a3a3)"
+          for m in muscles key=m.key
+            column gap=5
+              row align-items="baseline" gap=6
+                text m.name flex=1 min-width=0 font="-exact-footnote" font-weight=600 line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+                text m.count font="-exact-footnote" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+              row height=6 border-radius=3 background-color="light-dark(#cfcfca, #383838)"
+                view width=`${round(m.frac * 100)}%` height=6 border-radius=3
+                  background-color=(m.frac >= 1 ? "light-dark(#0f7a45, #b8f4d0)" : "light-dark(#5c5c60, #a3a3a3)")
