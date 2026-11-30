@@ -86,12 +86,14 @@ export function HealthView({ h, data, t }: { h: HealthData; data: ViewData; t: Z
   const today = h.days.find((d) => d.date === t.date) ?? null
   const band = rec?.recovery != null ? bandOf(rec.recovery) : null
   const color = band ? BAND_COLOR[band] : 'var(--color-muted)'
+  const scoredToday = rec?.date === t.date
   const gym = data.day.blocks.find((b) => b.kind === 'workout' && b.status !== 'skipped')
   const gap = u * 2.2
   const leftW = wide ? w * 0.56 : w
   const rightW = wide ? w - leftW - gap * 1.6 : w
   const ringSize = Math.min((leftW - gap * 2) / 3, f.h * (wide ? 0.34 : 0.19))
   const week = upTo(h, t.date).slice(-7)
+  const weekRecovery = mean(week.map((d) => d.recovery))
   const rings = (
     <div className="flex justify-between" style={{ gap }}>
       {[
@@ -130,9 +132,13 @@ export function HealthView({ h, data, t }: { h: HealthData; data: ViewData; t: Z
     </div>
   )
   const coach = rec && (
-    <Card accent={color}>
-      <Label color={color}>{band ? BAND_WORD[band] : 'Today'}</Label>
-      <div style={{ fontSize: u * 3, lineHeight: 1.35, marginTop: u * 1.2 }}>{insight(h, rec)}</div>
+    <Card accent={scoredToday ? color : undefined}>
+      <Label color={scoredToday ? color : undefined}>{scoredToday && band ? BAND_WORD[band] : 'Today'}</Label>
+      <div style={{ fontSize: u * 3, lineHeight: 1.35, marginTop: u * 1.2 }}>
+        {scoredToday
+          ? insight(h, rec)
+          : `Today's recovery isn't scored yet. The ${rec.recovery}% is from ${fmtDate(rec.date, { weekday: 'long' })}.`}
+      </div>
       {gym && (
         <div className="text-muted" style={{ fontSize: u * 2.2, marginTop: u * 1.4 }}>
           {gym.title} at {hm(gym.start)}
@@ -188,7 +194,7 @@ export function HealthView({ h, data, t }: { h: HealthData; data: ViewData; t: Z
       <div className="flex items-baseline justify-between">
         <Label>Recovery · 7 days</Label>
         <span className="num text-muted" style={{ fontSize: u * 1.9 }}>
-          avg {whole(mean(week.map((d) => d.recovery)) ?? 0)}%
+          {weekRecovery === null ? 'avg –' : `avg ${whole(weekRecovery)}%`}
         </span>
       </div>
       <div className="flex min-h-0 flex-1 flex-col" style={{ marginTop: u * 1.6 }}>
@@ -501,9 +507,9 @@ export function StrainView({ h, t }: { h: HealthData; t: Zoned }) {
   const { u, w, wide } = f
   if (h.status === 'disconnected') return <NoWhoop h={h} />
   const d = h.days.find((x) => x.date === t.date) ?? latest(h, t.date, (x) => x.strain)
-  const strain = d?.strain ?? 0
+  const strain = d?.strain ?? null
   const rec = latest(h, t.date, (x) => x.recovery)
-  const band = rec?.recovery != null ? bandOf(rec.recovery) : null
+  const band = rec?.date === t.date && rec.recovery != null ? bandOf(rec.recovery) : null
   const target = band ? STRAIN_TARGET[band] : null
   const color = 'var(--scr-strain)'
   const gap = u * 2.2
@@ -517,19 +523,24 @@ export function StrainView({ h, t }: { h: HealthData; t: Zoned }) {
     <div className="flex flex-col items-center">
       <Ring
         size={size}
-        value={strain / 21}
+        value={(strain ?? 0) / 21}
         color={color}
         thickness={0.06}
         target={target ? [target[0] / 21, target[1] / 21] : undefined}
       >
-        <Num value={one(strain)} size={size * 0.27} />
+        <Num value={strain === null ? '–' : one(strain)} size={size * 0.27} />
         <div style={{ marginTop: size * 0.03 }}>
           <Label size={size / (u * 30)}>Day strain</Label>
         </div>
       </Ring>
       <div className="font-[700]" style={{ fontSize: u * 4, color, marginTop: u * 2, letterSpacing: '-0.02em' }}>
-        {strainWord(strain)}
+        {strain === null ? 'Not scored yet' : strainWord(strain)}
       </div>
+      {d && d.date !== t.date && (
+        <div className="text-muted" style={{ fontSize: u * 2.2, marginTop: u * 0.6 }}>
+          From {fmtDate(d.date, { weekday: 'long' })}
+        </div>
+      )}
       {target && band && (
         <div className="text-center text-muted" style={{ fontSize: u * 2.2, marginTop: u * 0.6 }}>
           Target {target[0]}–{target[1]} for a {band === 'high' ? 'green' : band === 'mid' ? 'yellow' : 'red'} recovery

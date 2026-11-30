@@ -322,7 +322,11 @@ function Brightness({ link, now, send }: { link: LinkState; now: number; send: S
   const set = link.brightness ?? (hosted ? link.hostBrightness : null) ?? 100
   const value = drag && drag.from === link.brightness ? drag.value : set
   const commit = () => {
-    if (drag && drag.value !== set) void send({ brightness: drag.value })
+    if (!drag) return
+    const sent = drag.value
+    const settle = () => setDrag((d) => (d?.value === sent ? null : d))
+    if (sent === set) settle()
+    else void send({ brightness: sent }).finally(settle)
   }
   return (
     <div className="rounded-2xl bg-raised p-3">
@@ -348,7 +352,10 @@ function Brightness({ link, now, send }: { link: LinkState; now: number; send: S
             key={l}
             className="chip h-9 justify-center"
             data-on={value === l}
-            onClick={() => void send({ brightness: l })}
+            onClick={() => {
+              setDrag(null)
+              void send({ brightness: l })
+            }}
           >
             {l}
           </button>

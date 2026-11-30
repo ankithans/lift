@@ -36,7 +36,7 @@ function AppLayout() {
   }, [isLoading, isAuthenticated, online, navigate, pathname])
 
   useEffect(() => {
-    if (!isAuthenticated || !me?.profile) return
+    if (!isAuthenticated || !me?.profile || (!me.profile.activeProgramId && !me.profile.onboardedAt)) return
     const back = sessionStorage.getItem(RETURN_KEY)
     if (!back) return
     sessionStorage.removeItem(RETURN_KEY)

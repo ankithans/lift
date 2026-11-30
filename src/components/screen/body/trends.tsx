@@ -92,8 +92,9 @@ export function TrendsView({ h, t }: { h: HealthData; t: Zoned }) {
       >
         {charts.map((c) => {
           const vals = days.map(c.pick)
-          const last = [...vals].reverse().find((v) => v !== null) ?? null
-          const avg = mean(vals.slice(0, -1))
+          const lastAt = vals.map((v) => v !== null).lastIndexOf(true)
+          const last = lastAt < 0 ? null : vals[lastAt]
+          const avg = mean(vals.slice(0, Math.max(lastAt, 0)))
           return (
             <Card key={c.label} className="flex min-h-0 flex-col">
               <div className="flex items-baseline justify-between" style={{ gap: u }}>
