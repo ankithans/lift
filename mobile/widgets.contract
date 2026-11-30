@@ -408,7 +408,7 @@ component ReadinessWidget
                   text (recovery >= 0 ? `${recovery}` : "—") font="-exact-title2" font-weight=700 font-variant-numeric="tabular-nums" color="light-dark(#111111, #f5f5f5)"
               column flex=1 min-width=0 gap=1
                 text "Recovery" font="-exact-caption1" color="light-dark(#6e6e73, #8a8a90)"
-                text (state == "scored" ? caption : "Pending") font="-exact-subheadline" font-weight=650 line-clamp=1 color=(band == 3 ? "light-dark(#15803d, #75d99b)" : (band == 2 ? "light-dark(#b45309, #f0b574)" : (band == 1 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)")))
+                text (state == "scored" ? caption : "Pending") font=(state == "scored" ? "-exact-subheadline" : "-exact-footnote") font-weight=650 line-clamp=1 color=(band == 3 ? "light-dark(#15803d, #75d99b)" : (band == 2 ? "light-dark(#b45309, #f0b574)" : (band == 1 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)")))
                 text (state == "scored" ? delta : caption) font="-exact-caption1" line-clamp=1 font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
             view flex=1
             ReadinessVital(label="HRV", value=(hrv == "—" ? hrv : `${hrv} ms`))
