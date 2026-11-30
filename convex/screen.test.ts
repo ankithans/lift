@@ -122,3 +122,56 @@ test('the health and training screens read only with a live link', async () => {
   expect(await t.query(api.screenView.health, { token: 'wrongTokenButLongEnough_000', date: '2026-11-30' })).toBeNull();
   expect(await t.query(api.screenView.training, { token: 'wrongTokenButLongEnough_000', at: 0 })).toBeNull();
 });
+
+test("the health screen sees last night's bedtime and wake time in the owner's zone", async () => {
+  const t = convexTest(schema, modules);
+  rateLimiter.register(t);
+  const token = 'screenTokenForTests_sleepTimes0';
+  const userId = await t.run(async (ctx) => {
+    const id = await ctx.db.insert('users', { name: 'Ankit' });
+    await ctx.db.insert('profiles', {
+      userId: id,
+      unit: 'kg',
+      weekStartsOn: 1,
+      defaultRestSec: 120,
+      timezone: 'Asia/Kolkata',
+    });
+    await ctx.db.insert('whoopConnections', {
+      userId: id,
+      whoopUserId: 1,
+      accessToken: 'a',
+      refreshToken: 'r',
+      expiresAt: 9e15,
+      scope: 'offline',
+      status: 'connected',
+      connectedAt: 1,
+    });
+    const bed = Date.parse('2026-11-29T18:10:00Z');
+    const wake = Date.parse('2026-11-30T01:22:00Z');
+    await ctx.db.insert('whoopRecords', {
+      userId: id,
+      kind: 'cycle',
+      externalId: 'c1',
+      startAt: bed,
+      updatedAt: wake,
+      scoreState: 'SCORED',
+      metrics: { strain: 5 },
+    });
+    await ctx.db.insert('whoopRecords', {
+      userId: id,
+      kind: 'sleep',
+      externalId: 's1',
+      cycleId: 'c1',
+      startAt: bed,
+      endAt: wake,
+      updatedAt: wake,
+      scoreState: 'SCORED',
+      metrics: { sleepMs: 7 * 3600e3, sleepPerformance: 81 },
+    });
+    return id;
+  });
+  await t.mutation(internal.screen.store, { userId, token });
+  const health = await t.query(api.screenView.health, { token, date: '2026-11-30' });
+  const night = health?.days.find((d) => d.sleepPerformance === 81);
+  expect(night).toMatchObject({ bedtime: '23:40', wakeTime: '06:52', sleepHours: 7 });
+});

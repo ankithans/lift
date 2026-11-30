@@ -89,9 +89,20 @@
   --scr-better: #00f19f;
   --scr-worse: #fea722;
   --scr-night: #6e2a1e;
+  --scr-card: #ffffff08;
+  --scr-card-edge: #ffffff12;
+  --scr-tick: #ffffff1f;
+  --scr-z1: #8aa4b8;
+  --scr-z2: #2fa6ff;
+  --scr-z3: #22d37d;
+  --scr-z4: #ffb02e;
+  --scr-z5: #ff4d5e;
+  --scr-rem: #a98bff;
+  --scr-body-bg: linear-gradient(180deg, #141c21 0%, #0a0e11 55%, #050607 100%);
   color-scheme: dark;
 }
 .screen-light {
+  --color-pr: #9a6a00;
   --color-dial-track: #e2ded6;
   --color-dial-night: #d3cec4;
   --color-ink: #121416;
@@ -117,6 +128,16 @@
   --scr-better: #00976a;
   --scr-worse: #c26a00;
   --scr-night: #6e2a1e;
+  --scr-card: #ffffffb3;
+  --scr-card-edge: #00000012;
+  --scr-tick: #0000001a;
+  --scr-z1: #7d93a5;
+  --scr-z2: #0a84d6;
+  --scr-z3: #12a35c;
+  --scr-z4: #d98a00;
+  --scr-z5: #d92f3f;
+  --scr-rem: #7b5ce6;
+  --scr-body-bg: linear-gradient(180deg, #f6f4ef 0%, #ece9e2 100%);
   color-scheme: light;
 }
 .screen-night {

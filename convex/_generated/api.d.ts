@@ -38,7 +38,6 @@ import type * as lib_crypto from "../lib/crypto.js";
 import type * as lib_time from "../lib/time.js";
 import type * as lib_util from "../lib/util.js";
 import type * as library from "../library.js";
-import type * as migrations from "../migrations.js";
 import type * as music from "../music.js";
 import type * as music_api from "../music/api.js";
 import type * as music_model from "../music/model.js";
@@ -107,7 +106,6 @@ declare const fullApi: ApiFromModules<{
   "lib/time": typeof lib_time;
   "lib/util": typeof lib_util;
   library: typeof library;
-  migrations: typeof migrations;
   music: typeof music;
   "music/api": typeof music_api;
   "music/model": typeof music_model;

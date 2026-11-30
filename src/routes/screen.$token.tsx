@@ -4,22 +4,16 @@ import { Maximize, Minimize } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../convex/_generated/api'
 import { isFace } from '#/components/plan/ClockFaces'
-import { NOTE_TONES, NoteBand, noteActive } from '#/components/plan/screenNotes'
-import {
-  HealthView,
-  RecoveryView,
-  SleepView,
-  StrainView,
-  TrainingView,
-  TrendsView,
-} from '#/components/screen/BodyViews'
+import { NoteBand, noteActive } from '#/components/plan/screenNotes'
+import { FrameProvider } from '#/components/screen/body/kit'
+import { TrainingView } from '#/components/screen/body/training'
+import { TrendsView } from '#/components/screen/body/trends'
+import { HealthView, RecoveryView, SleepView, StrainView } from '#/components/screen/body/whoop'
 import { HOST_FRESH_MS, SCREEN_MODES, isScreenMode, type ScreenMode } from '#/components/screen/modes'
 import {
   addDays,
-  hm,
   weekdayOf,
   zoned,
-  type Box,
   type HealthData,
   type TrainingData,
   type ViewData,
@@ -125,12 +119,7 @@ function Screen() {
   const theme = control?.theme ?? 'dark'
   const night = theme === 'auto' && meta !== undefined && isNight(t, data)
   const light = meta !== undefined && (theme === 'light' || (theme === 'auto' && t.h >= 7 && t.h < 19))
-  const land = vp.w > vp.h * 1.1
-  const W = land ? 1920 : 1080
-  const H = land ? 1080 : 1920
-  const scale = Math.min(vp.w / W, vp.h / H)
   const note = control && noteActive(control, now) ? control : null
-  const box: Box = { w: W - (land ? 192 : 144), h: H - (land ? 144 : 192) - (note ? 136 : 0), land }
   const minute = Math.floor(now / 60_000)
   const drift = { x: ((minute * 7) % 9) - 4, y: ((minute * 5) % 7) - 3 }
   const hosted = control?.hostSeenAt != null && now - control.hostSeenAt < HOST_FRESH_MS
@@ -138,11 +127,12 @@ function Screen() {
   const classic = !night && (mode === 'clock' || mode === 'day' || mode === 'week')
   const bandH = Math.round(Math.max(84, Math.min(150, vp.h * 0.12)))
   const area = { w: vp.w, h: vp.h - (note ? bandH : 0) }
+  const pad = Math.round(Math.min(vp.w, vp.h) * 0.05)
   const face = isFace(meta?.face) ? meta.face : 'classic'
 
   return (
     <main
-      className={`${night ? 'screen-night' : light ? 'screen-light' : 'screen-dark'} relative h-dvh overflow-hidden ${classic && !light ? 'bg-black' : 'bg-scr-bg'} text-scr-ink transition-colors duration-1000 ${pointer ? '' : 'cursor-none'}`}
+      className={`${night ? 'screen-night' : light ? 'screen-light' : 'screen-dark'} relative h-dvh overflow-hidden ${light ? 'bg-scr-bg' : 'bg-black'} text-scr-ink transition-colors duration-1000 ${pointer ? '' : 'cursor-none'}`}
     >
       {classic && data ? (
         <div className="flex h-full flex-col text-ink">
@@ -162,26 +152,20 @@ function Screen() {
           </div>
         </div>
       ) : (
-        <div
-          className="absolute left-1/2 top-1/2 flex flex-col"
-          style={{
-            width: W,
-            height: H,
-            padding: land ? '72px 96px' : '96px 72px',
-            transform: `translate(-50%, -50%) scale(${scale}) translate(${drift.x}px, ${drift.y}px)`,
-          }}
-        >
-          {note && !night && <NoteLine note={note} tz={tz} />}
-          <div key={night ? 'night' : mode} className="scr-in min-h-0 flex-1">
-            {!data ? (
-              <div className="grid h-full place-items-center">
-                <div className="num text-scr-dial font-[600] tracking-[-0.045em]">{hm(t.minutes)}</div>
-              </div>
-            ) : night ? (
-              <NightView data={data} t={t} />
-            ) : (
-              <View mode={mode} data={data} health={health} training={training} t={t} box={box} />
-            )}
+        <div className="flex h-full flex-col text-ink" style={night ? undefined : { background: 'var(--scr-body-bg)' }}>
+          {note && !night && <NoteBand note={note} now={now} timeZone={tz} height={bandH} />}
+          <div
+            key={night ? 'night' : mode}
+            className="scr-in min-h-0 flex-1 transition-transform duration-[2000ms]"
+            style={{ padding: pad, transform: `translate(${drift.x}px, ${drift.y}px)` }}
+          >
+            <FrameProvider w={area.w - 2 * pad} h={area.h - 2 * pad}>
+              {!data || night ? (
+                <NightView data={data ?? undefined} t={t} />
+              ) : (
+                <View mode={mode} data={data} health={health} training={training} t={t} />
+              )}
+            </FrameProvider>
           </div>
         </div>
       )}
@@ -223,40 +207,19 @@ function View({
   health,
   training,
   t,
-  box,
 }: {
   mode: ScreenMode
   data: ViewData
   health: HealthData | null | undefined
   training: TrainingData | null | undefined
   t: Zoned
-  box: Box
 }) {
-  if (mode === 'focus') return <FocusView data={data} t={t} box={box} />
-  if (mode === 'training') return training ? <TrainingView tr={training} data={data} t={t} box={box} /> : null
+  if (mode === 'focus') return <FocusView data={data} t={t} />
+  if (mode === 'training') return training ? <TrainingView tr={training} data={data} t={t} /> : null
   if (!health) return null
-  if (mode === 'recovery') return <RecoveryView h={health} t={t} box={box} />
-  if (mode === 'sleep') return <SleepView h={health} t={t} box={box} />
-  if (mode === 'strain') return <StrainView h={health} t={t} box={box} />
-  if (mode === 'trends') return <TrendsView h={health} t={t} box={box} />
-  return <HealthView h={health} data={data} t={t} box={box} />
-}
-
-function NoteLine({
-  note,
-  tz,
-}: {
-  note: { note: string | null; noteTone: keyof typeof NOTE_TONES | null; noteUntil: number | null }
-  tz: string
-}) {
-  const tone = NOTE_TONES[note.noteTone ?? 'custom']
-  return (
-    <div className="mb-10 flex h-[96px] items-center gap-8">
-      <span className="h-16 w-2 shrink-0" style={{ background: tone.color }} />
-      <span className="min-w-0 flex-1 truncate text-scr-body font-[600]">{note.note}</span>
-      {note.noteUntil && (
-        <span className="num text-scr-label text-scr-ink-2">until {hm(zoned(note.noteUntil, tz).minutes)}</span>
-      )}
-    </div>
-  )
+  if (mode === 'recovery') return <RecoveryView h={health} t={t} />
+  if (mode === 'sleep') return <SleepView h={health} t={t} />
+  if (mode === 'strain') return <StrainView h={health} t={t} />
+  if (mode === 'trends') return <TrendsView h={health} t={t} />
+  return <HealthView h={health} data={data} t={t} />
 }

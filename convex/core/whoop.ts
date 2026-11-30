@@ -92,6 +92,7 @@ export async function loadWhoopDays(
       d.metrics = { ...r.metrics };
       delete d.recoveryState;
       delete d.sleepState;
+      delete d.sleep;
     }
     if (r.kind === 'recovery') {
       Object.assign(d.metrics, r.metrics);
@@ -100,6 +101,7 @@ export async function loadWhoopDays(
     if (r.kind === 'sleep' && !r.nap) {
       Object.assign(d.metrics, r.metrics);
       d.sleepState = r.scoreState;
+      d.sleep = { startAt: r.startAt, ...(r.endAt !== undefined ? { endAt: r.endAt } : {}) };
     }
     if (r.kind === 'workout') {
       const { _id, _creationTime, userId: _userId, ...record } = r;
@@ -202,6 +204,8 @@ function activityView(a: WhoopDay['activities'][number], timezone: string) {
   };
 }
 
+const clockAt = (at: number, timezone: string) => new Date(at + tzOffsetMs(at, timezone)).toISOString().slice(11, 16);
+
 function dayView(d: WhoopDay, timezone: string) {
   const m = d.metrics;
   return {
@@ -223,6 +227,8 @@ function dayView(d: WhoopDay, timezone: string) {
         : { light: hours(m.lightMs), deep: hours(m.deepMs), rem: hours(m.remMs), awake: hours(m.awakeMs) },
     respiratoryRate: round(m.respiratoryRate, 1),
     sleepState: d.sleepState ?? null,
+    bedtime: d.sleep ? clockAt(d.sleep.startAt, timezone) : null,
+    wakeTime: d.sleep?.endAt ? clockAt(d.sleep.endAt, timezone) : null,
     activities: [...d.linked, ...d.activities]
       .sort((a, b) => a.startAt - b.startAt)
       .map((a) => activityView(a, timezone)),
@@ -238,7 +244,7 @@ function midnight(date: string, timezone: string | undefined) {
 export const getWhoop = defineQuery({
   name: 'get_whoop',
   description:
-    "WHOOP data synced into Lift, one row per local date: recovery %, HRV (ms), resting HR, SpO2, skin temp, day strain, sleep (performance %, hours, stages), and the day's activities (sport, start, minutes, strain, HR, zones; liftWorkoutId when it matches a logged Lift workout). `from`/`to` are local dates YYYY-MM-DD (inclusive, at most 31 days); default is the last 7 days. Use it to judge readiness before planning or adjusting a workout. `status` is 'disconnected' when WHOOP isn't linked.",
+    "WHOOP data synced into Lift, one row per local date: recovery %, HRV (ms), resting HR, SpO2, skin temp, day strain, sleep (performance %, hours, stages, bedtime and wakeTime as local HH:MM), and the day's activities (sport, start, minutes, strain, HR, zones; liftWorkoutId when it matches a logged Lift workout). `from`/`to` are local dates YYYY-MM-DD (inclusive, at most 31 days); default is the last 7 days. Use it to judge readiness before planning or adjusting a workout. `status` is 'disconnected' when WHOOP isn't linked.",
   args: { from: v.optional(v.string()), to: v.optional(v.string()) },
   returns: v.object({
     status: v.union(
@@ -277,6 +283,8 @@ export const getWhoop = defineQuery({
         ),
         respiratoryRate: v.union(v.null(), v.number()),
         sleepState: v.union(scoreState, v.null()),
+        bedtime: v.union(v.null(), v.string()),
+        wakeTime: v.union(v.null(), v.string()),
         activities: v.array(
           v.object({
             sport: v.string(),

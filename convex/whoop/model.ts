@@ -121,6 +121,7 @@ export const day = v.object({
   recoveryState: v.optional(scoreState),
   sleepState: v.optional(scoreState),
   metrics,
+  sleep: v.optional(v.object({ startAt: v.number(), endAt: v.optional(v.number()) })),
   activities: v.array(activity),
   linked: v.array(activity),
 });

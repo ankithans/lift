@@ -8,7 +8,7 @@ import { mutation, query, type QueryCtx } from './_generated/server';
 import { latestRecovery } from './core/calendar';
 import { getDay, getWeek } from './core/planner';
 import { getProfile } from './core/profile';
-import { getWeek as getProgramWeek } from './core/programs';
+import { getProgramDay, getWeek as getProgramWeek } from './core/programs';
 import { muscleVolume, recentPrs, trainingSummary } from './core/progress';
 import { getWhoop } from './core/whoop';
 import { isDate, weekBoundaries } from './lib/time';
@@ -158,6 +158,7 @@ export const training = query({
     v.null(),
     v.object({
       program: getProgramWeek.returns,
+      next: v.union(v.null(), getProgramDay.returns),
       muscles: muscleVolume.returns,
       weeks: trainingSummary.returns,
       records: recentPrs.returns,
@@ -169,8 +170,13 @@ export const training = query({
     const caller = { userId, actor: 'user' as const };
     const profile = await getProfile(ctx, userId);
     const bounds = weekBoundaries(at, profile?.timezone, profile?.weekStartsOn ?? 1);
+    const program = await getProgramWeek.run(ctx, caller, { boundaries: bounds, now: at });
+    const upcoming = program.days.find(
+      (d) => d.planned && (d.status === 'today' || d.status === 'active' || d.status === 'upcoming'),
+    );
     return {
-      program: await getProgramWeek.run(ctx, caller, { boundaries: bounds, now: at }),
+      program,
+      next: upcoming?.planned ? await getProgramDay.run(ctx, caller, { dayId: upcoming.planned._id }) : null,
       muscles: await muscleVolume.run(ctx, caller, { from: bounds[0], to: bounds[7] }),
       weeks: await trainingSummary.run(ctx, caller, { weekEnd: bounds[7], weeks: 8 }),
       records: await recentPrs.run(ctx, caller, { limit: 6 }),

@@ -132,3 +132,15 @@ export function useFullscreenOnRequest(want: boolean, full: boolean) {
     return cleanup
   }, [want, full])
 }
+
+export function useElementSize<T extends HTMLElement>() {
+  const [el, setEl] = useState<T | null>(null)
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  useEffect(() => {
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
+  return [setEl, size] as const
+}
