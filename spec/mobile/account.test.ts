@@ -1,0 +1,56 @@
+import { getFunctionName, type FunctionReference } from 'convex/server';
+import { beforeEach, expect, test, vi } from 'vitest';
+import type { Storage, Store } from '../../mobile/app.contract.d.ts';
+import { SESSION, sources as account } from '../../mobile/data/account.ts';
+
+type Answer = (args: Record<string, unknown>) => unknown;
+const lift = vi.hoisted(() => ({
+  auth: [] as (string | undefined)[],
+  calls: new Map<string, Answer>(),
+}));
+
+vi.mock('../../mobile/data/core.ts', async (load) => {
+  const core = await load<typeof import('../../mobile/data/core.ts')>();
+  const call = async (ref: FunctionReference<'action' | 'mutation'>, args: Record<string, unknown>) => {
+    const answer = lift.calls.get(getFunctionName(ref));
+    if (!answer) throw new core.LiftError('refused', `no fixture for ${getFunctionName(ref)}`);
+    return answer(args);
+  };
+  return {
+    ...core,
+    cx: { setAuth: (token: string | undefined) => lift.auth.push(token) },
+    act: call,
+    mutate: call,
+  };
+});
+vi.mock('../../mobile/data/workout.ts', () => ({ forgetOutbox: async () => {} }));
+vi.mock('../../mobile/data/widgets.ts', () => ({ forgetWidgets: () => {} }));
+
+function phone() {
+  const kept = new Map<string, string>();
+  const store = {
+    get: (name: string) => kept.get(name) ?? null,
+    set: (name: string, value: string) => void kept.set(name, value),
+    forget: (name: string) => void kept.delete(name),
+    has: (name: string) => kept.has(name),
+  } as Store;
+  return { kept, store, storage: {} as Storage };
+}
+
+beforeEach(() => {
+  lift.auth = [];
+  lift.calls.clear();
+});
+
+test('a renewal Lift answers after this phone signed out restores nothing', async () => {
+  const { kept, store, storage } = phone();
+  kept.set(SESSION, 'refresh-1');
+  let answer: (v: unknown) => void = () => {};
+  lift.calls.set('auth:signIn', () => new Promise((resolve) => (answer = resolve)));
+  const resuming = account.accountResume([], store, storage);
+  expect(await account.accountSignOut([true], store, storage)).toEqual({ ok: true, error: '' });
+  answer({ tokens: { token: 'jwt-2', refreshToken: 'refresh-2' } });
+  expect(await resuming).toEqual({ signedIn: false, error: '' });
+  expect(kept.has(SESSION)).toBe(false);
+  expect(lift.auth).toEqual([undefined]);
+});

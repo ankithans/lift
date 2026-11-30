@@ -36,6 +36,7 @@ type Tokens = { token: string; refreshToken: string } | null | undefined;
 // The web keeps nothing across a reload (see above); a native host's secret store is synchronous.
 const web = () => typeof exactHost === 'function' && exactHost() === 'web';
 let webRefresh: string | null = null;
+let generation = 0;
 const stored = (store: Store) => (web() ? webRefresh : safeGet(store, SESSION));
 function keep(store: Store, refreshToken: string | null) {
   if (web()) webRefresh = refreshToken;
@@ -88,14 +89,17 @@ export const sources: Pick<
   accountResume: async (_args, store) => {
     const refreshToken = stored(store);
     if (!refreshToken) return session(false);
+    const asked = generation;
     try {
       const { tokens } = await act(api.auth.signIn, { refreshToken });
+      if (asked !== generation) return session(false);
       if (begin(store, tokens)) return session(true);
       keep(store, null); // the session ended: signed out on the web, or expired
       cx.setAuth(undefined);
       return session(false, 'You were signed out. Sign in again.');
     } catch (e) {
       if (isBake(e)) throw e;
+      if (asked !== generation) return session(false);
       // Offline or a hiccup: still signed in, try again later.
       return session(true, explain(e).message);
     }
@@ -145,6 +149,7 @@ export const sources: Pick<
         return refusal(`${explain(e).message} Until Lift hears from this phone, its session stays open.`);
       }
     }
+    generation++;
     cx.setAuth(undefined);
     keep(store, null);
     store.forget(PAIR);
