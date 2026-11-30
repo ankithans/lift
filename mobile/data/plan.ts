@@ -1,38 +1,88 @@
-// Plan's data: the sources screens/plan.contract asks for, each answered from Lift's MCP tools
-// (convex/core/planner.ts). Days are read with get_day_plan / get_week_plan, the usual week with
-// get_rhythm; every write that bends a date first keeps the date's snapshot, so the screen's
-// toast can offer Undo (restore_day), as the web's useUndoable does.
-import type { Result, Sources, Store } from '../app.contract.d.ts';
-import { addDays, areaTint, currentZone, clock, duration, hm, isBake, localDay, MONTHS, legacyTool, WEEKDAYS, WEEKDAYS_LONG, whenLabel, ymd } from './core.ts';
+// The planner's data: Plan's screens (screens/plan.contract) and the screens Plan and Today share
+// (screens/planner.contract: a block, Adjust the day, Close the day, the toast), from Lift's
+// planner functions (convex/core/planner.ts) and Google Calendar's status.
+//
+// Every write that bends a date keeps that date's snapshot from just before it, as the web's
+// useUndoable does, and leaves a notice: `planNotice` answers the latest, so whichever screen
+// shows when the write lands (often Today or Plan, after a block screen goes back) says
+// "Skipped DSA · Undo", and `planUndo` puts the date back from that snapshot.
+import type { FunctionReturnType } from 'convex/server';
+import type { Result, Sources } from '../app.contract.d.ts';
+import type { Id } from './api.gen.ts';
+import {
+  act, addDays, api, areaTint, clock, currentZone, duration, explain, hm, isBake, localDay, MONTHS, mutate, ok, read, refusal,
+  WEEKDAYS, WEEKDAYS_LONG, whenLabel, ymd, type Reply,
+} from './core.ts';
 
-// --- What the tools answer (convex/core/planner.ts) -------------------------------------------
-
-type Todo = { text: string; done: boolean };
-type AreaT = { _id: string; name: string; colorId: string; archived?: boolean; order?: number };
-type BlockT = {
-  key: string; title: string; areaId: string; area?: { _id: string; colorId: string; name: string } | null;
-  start: number; end: number; kind: 'block' | 'workout' | 'ritual'; fixed: boolean; intent?: string | null;
-  todos?: Todo[] | null; status: 'planned' | 'done' | 'skipped'; remindMin?: number | null;
-  workout?: { programDayId: string | null; rest: boolean; workoutId: string | null; status: string | null } | null;
-};
-type BusyT = { start: number; end: number; title: string };
-type Snapshot = { mode: string; blocks: unknown[] };
-type DayT = {
-  date: string; mode: 'normal' | 'minimum' | 'off'; custom: boolean; closedAt: number | null; energy: number | null;
-  note: string | null; blocks: BlockT[]; busy: BusyT[]; snapshot?: Snapshot;
-};
-type WeekT = { start: string; days: DayT[]; scoreboard: { areaId: string; colorId: string; name: string; doneMin: number; plannedMin: number }[] };
-type RhythmBlockT = {
-  _id: string; areaId: string; title: string; start: number; end: number; kind: 'block' | 'workout' | 'ritual';
-  fixed: boolean; intent?: string | null; remindMin?: number | null; variant: 'standard' | 'minimum'; weekdays: number[];
-};
-type RhythmT = { areas: AreaT[]; blocks: RhythmBlockT[] };
-type SyncT = { connected: boolean; email: string | null; error: string | null; lastSyncedAt: number | null; status: string | null; syncing: boolean };
-
+type RawDay = FunctionReturnType<typeof api.planner.day>;
+type RawBlock = RawDay['blocks'][number];
+type Snapshot = RawDay['snapshot'];
 type Grid = Result<'planDay'>['grid'];
 type Item = Grid['items'][number];
+type Todo = { text: string; done: boolean };
 
-// --- Helpers ---------------------------------------------------------------------------------
+const area = (id: string) => id as Id<'areas'>;
+
+// --- What the screens last saw of each date ------------------------------------------------------
+// The snapshot an Undo restores, and the blocks a save compares against so only what changed is
+// sent (as the web's BlockSheet does). Every read of a date (Plan's and Today's) leaves it here, and
+// every read of the usual week its blocks, which a drag on its grid moves.
+
+const days = new Map<string, RawDay>();
+export function remember(day: RawDay) {
+  days.set(day.date, day);
+}
+let rhythm: FunctionReturnType<typeof api.planner.rhythm> | null = null;
+
+// --- The notice: what the last write did, and the snapshot that undoes it ------------------------
+// It is set before the write is sent: the write's reply arrives in the commit that shows it, and
+// `planNotice` is asked again at that commit, so the notice must already be there. A refused write
+// takes it back; the screen that sent it shows the reason.
+
+let seq = 0;
+let notice: Result<'planNotice'> = { id: '', message: '', undo: false };
+let undoTo: { id: string; date: string; snapshot: Snapshot } | null = null;
+
+function announce(message: string, undo: { date: string; snapshot: Snapshot } | null = null) {
+  seq += 1;
+  const id = `n${seq}`;
+  notice = { id, message, undo: !!undo };
+  undoTo = undo ? { id, ...undo } : null;
+  return id;
+}
+function amend(id: string, message: string) {
+  if (notice.id === id) notice = { ...notice, message };
+}
+function retract(id: string) {
+  if (notice.id !== id) return;
+  notice = { id: '', message: '', undo: false };
+  undoTo = null;
+}
+
+const skippedText = (res: unknown) => {
+  const skipped = (res as { skipped?: string[] } | null)?.skipped ?? [];
+  if (!skipped.length) return '';
+  return skipped.length === 1 ? ` “${skipped[0]}” didn’t fit and was skipped.` : ` ${skipped.length} blocks didn’t fit and were skipped.`;
+};
+
+/** A write with a notice: Undo when it bends `date` and that date's snapshot is known. */
+async function withNotice(message: string, undoDate: string, run: () => Promise<unknown>): Promise<Reply> {
+  const snapshot = undoDate ? days.get(undoDate)?.snapshot : undefined;
+  const id = message ? announce(message, snapshot ? { date: undoDate, snapshot } : null) : '';
+  try {
+    const res = await run();
+    if (id) amend(id, message + skippedText(res));
+    return ok;
+  } catch (e) {
+    if (isBake(e)) throw e;
+    if (id) retract(id);
+    return refusal(explain(e).message);
+  }
+}
+const bend = (date: string, message: string, run: () => Promise<unknown>) => withNotice(message, date, run);
+const plain = (message: string, run: () => Promise<unknown>) => withNotice(message, '', run);
+
+// --- Shaping ---------------------------------------------------------------------------------------
 
 const weekdayOf = (date: string) => ymd(date).weekday;
 const weekStart = (date: string, startsOn: number) => addDays(date, -((weekdayOf(date) - startsOn + 7) % 7));
@@ -91,7 +141,7 @@ function grid(items: Omit<Item, 'lane' | 'of'>[], from: number, to: number): Gri
   };
 }
 
-function blockOf(b: BlockT): Result<'planDay'>['blocks'][number] {
+function blockOf(b: RawBlock): Result<'planDay'>['blocks'][number] {
   const w = b.kind === 'workout' ? b.workout ?? null : null;
   return {
     key: b.key,
@@ -110,6 +160,7 @@ function blockOf(b: BlockT): Result<'planDay'>['blocks'][number] {
     todos: (b.todos ?? []).map((t) => ({ text: t.text, done: t.done })),
     status: b.status,
     remindMin: b.remindMin ?? -1,
+    // Keys of one-off blocks start with "x"; the rest come from the Rhythm.
     rhythm: !b.key.startsWith('x'),
     hasWorkout: !!w,
     wStatus: w?.status ?? '',
@@ -119,149 +170,131 @@ function blockOf(b: BlockT): Result<'planDay'>['blocks'][number] {
   };
 }
 
-const EMPTY_DAY = (date: string, today: string): Result<'planDay'> => ({
-  date, title: dayTitle(date, today), eyebrow: eyebrowOf(date), prev: addDays(date, -1), next: addDays(date, 1),
-  tomorrow: addDays(date, 1), mode: 'normal', custom: false, closed: false, note: '', blocks: [],
-  grid: grid([], 9 * 60, 18 * 60), skipped: [], liveCount: 0,
-});
+function dayOf(d: RawDay, today: string): Result<'planDay'> {
+  const date = d.date;
+  const live = d.blocks.filter((b) => b.status !== 'skipped');
+  const spans = [...live, ...d.busy];
+  const first = spans.length ? Math.min(...spans.map((b) => b.start)) : 9 * 60;
+  const last = spans.length ? Math.max(...spans.map((b) => b.end)) : 18 * 60;
+  const items: Omit<Item, 'lane' | 'of'>[] = [
+    ...live.map((b) => ({
+      id: b.key, busy: false, title: b.title, detail: b.intent ?? '', tint: areaTint(b.area?.colorId), start: b.start, end: b.end,
+      span: span(b.start, b.end), done: b.status === 'done', fixed: b.fixed, workout: b.kind === 'workout',
+      movable: !(b.kind === 'workout' && !!b.workout?.workoutId) && date >= today,
+    })),
+    ...d.busy.map((x, i) => ({
+      id: `busy-${i}`, busy: true, title: x.title, detail: '', tint: 'faint', start: x.start, end: x.end, span: span(x.start, x.end),
+      done: false, fixed: true, workout: false, movable: false,
+    })),
+  ];
+  const blocks = [...d.blocks].sort((a, b) => a.start - b.start).map(blockOf);
+  return {
+    date,
+    title: dayTitle(date, today),
+    eyebrow: eyebrowOf(date),
+    prev: addDays(date, -1),
+    next: addDays(date, 1),
+    tomorrow: addDays(date, 1),
+    mode: d.mode,
+    custom: d.custom,
+    closed: d.closedAt !== null,
+    note: d.note ?? '',
+    blocks,
+    grid: grid(items, Math.max(0, first - 30), Math.min(24 * 60, last + 30)),
+    skipped: blocks.filter((b) => b.status === 'skipped'),
+    liveCount: live.length,
+  };
+}
 
-// --- The toast: what the last write did, and the snapshot that undoes it -----------------------
+/** The steps last sent for a block, until its write lands. */
+const ticked = new Map<string, { todos: Todo[]; n: number }>();
 
-let noticeSeq = 0;
-let notice: Result<'planNotice'> = { id: '', message: '', undo: false, error: false };
-let undoTo: { date: string; snapshot: Snapshot } | null = null;
-const say = (message: string, undo: { date: string; snapshot: Snapshot } | null = null, error = false) => {
-  noticeSeq += 1;
-  notice = { id: `n${noticeSeq}`, message, undo: !!undo, error };
-  undoTo = undo;
-};
-const ok = { ok: true, error: '' };
-const failed = (e: unknown) => {
-  if (isBake(e)) throw e;
-  const raw = (e as Error).message || 'Could not save. Check your connection.';
-  const message = raw.includes('ConvexError: ') ? raw.split('ConvexError: ')[1].split('\n')[0] : raw;
-  say(message, null, true);
-  return { ok: false, error: message };
-};
+/** A new block's steps follow it in a second write (`addBlock` takes none). Once a block is added
+ *  for a sheet, a retry after its steps failed changes that block instead of adding another. */
+const added = new Map<string, string>();
 
-/** A write that bends one date: its snapshot first, then the write, then a toast with Undo. */
-async function bend(store: Store, date: string, message: string, name: string, args: Record<string, unknown>) {
+async function addBlock(sheet: string, date: string, areaId: string, title: string, start: number, end: number,
+  intent: string, steps: Todo[], fixed: boolean, remind: number | null): Promise<Reply> {
+  const name = title.trim();
+  const id = announce(`Added ${name}`);
   try {
-    const before = await legacyTool<DayT>(store, 'get_day_plan', { date });
-    const res = await legacyTool<{ skipped?: string[] } | null>(store, name, args);
-    const sk = res && Array.isArray(res.skipped) && res.skipped.length
-      ? (res.skipped.length === 1 ? ` “${res.skipped[0]}” didn't fit and was skipped.` : ` ${res.skipped.length} blocks didn't fit and were skipped.`)
-      : '';
-    say(message + sk, before.snapshot ? { date, snapshot: before.snapshot } : null);
+    const made = added.get(sheet);
+    if (made && days.get(date)?.blocks.some((b) => b.key === made)) {
+      await mutate(api.planner.updateBlock, {
+        date, key: made, title: name, areaId: area(areaId), start, end, intent: intent.trim() || null, fixed, remindMin: remind, todos: steps,
+      });
+    } else {
+      const key = await mutate(api.planner.addBlock, {
+        date, areaId: area(areaId), title: name, start, end, fixed,
+        ...(intent.trim() ? { intent: intent.trim() } : {}), ...(remind === null ? {} : { remindMin: remind }),
+      });
+      added.set(sheet, key);
+      if (steps.length) await mutate(api.planner.updateBlock, { date, key, todos: steps });
+    }
+    added.delete(sheet);
     return ok;
   } catch (e) {
-    return failed(e);
+    if (isBake(e)) throw e;
+    const why = explain(e).message;
+    if (!added.has(sheet)) {
+      retract(id);
+      return refusal(why);
+    }
+    return refusal(`${name} is on the day, but its steps didn’t save. ${why}`);
   }
 }
 
-async function plain(store: Store, message: string, name: string, args: Record<string, unknown>) {
-  try {
-    await legacyTool(store, name, args);
-    if (message) say(message);
-    return ok;
-  } catch (e) {
-    return failed(e);
-  }
-}
-
-// --- Sources ---------------------------------------------------------------------------------
+// --- Sources -----------------------------------------------------------------------------------------
 
 type PlanSources =
   | 'planDay' | 'planWeek' | 'planRhythm' | 'planRhythmGrid' | 'planSync' | 'planNotice'
-  | 'planStatus' | 'planSwap' | 'planShift' | 'planMode' | 'planReset' | 'planRemove' | 'planMove'
+  | 'planStatus' | 'planSwap' | 'planShift' | 'planExtend' | 'planMode' | 'planReset' | 'planRemove' | 'planMove' | 'planToggleStep'
   | 'planSaveBlock' | 'planUndo' | 'planClose' | 'planSaveRhythm' | 'planMoveRhythm' | 'planRemoveRhythm' | 'planSaveArea'
   | 'planSetup' | 'planSyncNow' | 'planStartWorkout' | 'planConnectCalendar';
 
 export const sources: Pick<Sources, PlanSources> = {
-  // Google's sign-in link for the calendar (connect_google_calendar), opened in the in-app browser.
-  planConnectCalendar: async (_args, store) => {
-    try {
-      const r = await legacyTool<{ url: string }>(store, 'connect_google_calendar', { timezone: currentZone() });
-      return { ok: true, url: r.url, error: '' };
-    } catch (e) {
-      if (isBake(e)) throw e;
-      return { ok: false, url: '', error: (e as Error).message };
-    }
-  },
-  planDay: async ([date, today], store) => {
-    if (!date) return EMPTY_DAY(today || '2026-01-01', today || '2026-01-01');
-    const d = await legacyTool<DayT>(store, 'get_day_plan', { date });
-    const live = d.blocks.filter((b) => b.status !== 'skipped');
-    const spans = [...live, ...d.busy];
-    const first = spans.length ? Math.min(...spans.map((b) => b.start)) : 9 * 60;
-    const last = spans.length ? Math.max(...spans.map((b) => b.end)) : 18 * 60;
-    const items: Omit<Item, 'lane' | 'of'>[] = [
-      ...live.map((b) => ({
-        id: b.key, busy: false, title: b.title, detail: b.intent ?? '', tint: areaTint(b.area?.colorId), start: b.start, end: b.end,
-        span: span(b.start, b.end), done: b.status === 'done', fixed: b.fixed, workout: b.kind === 'workout',
-        movable: !(b.kind === 'workout' && !!b.workout?.workoutId) && date >= today,
-      })),
-      ...d.busy.map((x, i) => ({
-        id: `busy-${i}`, busy: true, title: x.title, detail: '', tint: 'faint', start: x.start, end: x.end, span: span(x.start, x.end),
-        done: false, fixed: true, workout: false, movable: false,
-      })),
-    ];
-    const blocks = [...d.blocks].sort((a, b) => a.start - b.start).map(blockOf);
-    return {
-      date,
-      title: dayTitle(date, today),
-      eyebrow: eyebrowOf(date),
-      prev: addDays(date, -1),
-      next: addDays(date, 1),
-      tomorrow: addDays(date, 1),
-      mode: d.mode,
-      custom: d.custom,
-      closed: d.closedAt !== null && d.closedAt !== undefined,
-      note: d.note ?? '',
-      blocks,
-      grid: grid(items, Math.max(0, first - 30), Math.min(24 * 60, last + 30)),
-      skipped: blocks.filter((b) => b.status === 'skipped'),
-      liveCount: live.length,
-    };
-  },
+  planDay: ([date, today, rev]) => read(rev, api.planner.day, { date }, (d) => {
+    remember(d);
+    return dayOf(d, today);
+  }),
 
-  planWeek: async ([date, today, nowMin, startsOn], store) => {
-    if (!date) return { start: '', days: [], pulse: [], total: '' };
+  planWeek: ([date, today, nowMin, startsOn, rev]) => {
     const start = weekStart(date, startsOn);
-    const w = await legacyTool<WeekT>(store, 'get_week_plan', { start, today, nowMin });
-    const rows = w.scoreboard.filter((r) => r.plannedMin > 0);
-    const done = rows.reduce((n, r) => n + r.doneMin, 0);
-    const planned = rows.reduce((n, r) => n + r.plannedMin, 0);
-    return {
-      start,
-      days: w.days.map((d) => {
-        const live = d.blocks.filter((b) => b.status !== 'skipped');
-        const total = live.reduce((n, b) => n + (b.end - b.start), 0) || 1;
-        const { d: num, weekday } = ymd(d.date);
-        return {
-          date: d.date,
-          letters: WEEKDAYS[weekday].slice(0, 2),
-          num: `${num}`,
-          off: d.mode === 'off',
-          segs: d.mode === 'off' ? [] : [...live].sort((a, b) => a.start - b.start).map((b) => ({ tint: areaTint(b.area?.colorId), grow: (b.end - b.start) / total })),
-        };
-      }),
-      pulse: rows.map((r) => ({
-        areaId: r.areaId, name: r.name, tint: areaTint(r.colorId),
-        frac: Math.min(1, r.doneMin / Math.max(1, r.plannedMin)),
-        label: `${hours(r.doneMin)} / ${hours(r.plannedMin)}h`,
-      })),
-      total: rows.length ? `${duration(done)} of ${duration(planned)}` : '',
-    };
+    return read(rev, api.planner.week, { start, today, nowMin }, (w) => {
+      const rows = w.scoreboard.filter((r) => r.plannedMin > 0);
+      const done = rows.reduce((n, r) => n + r.doneMin, 0);
+      const planned = rows.reduce((n, r) => n + r.plannedMin, 0);
+      return {
+        start,
+        days: w.days.map((d) => {
+          const live = d.blocks.filter((b) => b.status !== 'skipped');
+          const total = live.reduce((n, b) => n + (b.end - b.start), 0) || 1;
+          const { d: num, weekday } = ymd(d.date);
+          return {
+            date: d.date,
+            letters: WEEKDAYS[weekday].slice(0, 2),
+            num: `${num}`,
+            off: d.mode === 'off',
+            segs: d.mode === 'off' ? [] : [...live].sort((a, b) => a.start - b.start).map((b) => ({ tint: areaTint(b.area?.colorId), grow: (b.end - b.start) / total })),
+          };
+        }),
+        pulse: rows.map((r) => ({
+          areaId: r.areaId, name: r.name, tint: areaTint(r.colorId),
+          frac: Math.min(1, r.doneMin / Math.max(1, r.plannedMin)),
+          label: `${hours(r.doneMin)} / ${hours(r.plannedMin)}h`,
+        })),
+        total: rows.length ? `${duration(done)} of ${duration(planned)}` : '',
+      };
+    });
   },
 
-  planRhythm: async (_args, store) => {
-    const r = await legacyTool<RhythmT>(store, 'get_rhythm');
+  planRhythm: ([rev]) => read(rev, api.planner.rhythm, {}, (r) => {
+    rhythm = r;
     const sumFor = (areaId: string, variant: string) =>
       r.blocks.filter((b) => b.variant === variant && b.areaId === areaId).reduce((n, b) => n + (b.end - b.start) * b.weekdays.length, 0);
     const h = (min: number) => `${(min / 60).toFixed(1).replace('.0', '')}h`;
-    const areas = [...r.areas].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-    const colorOf = new Map(areas.map((a) => [a._id, a.colorId]));
+    const areas = [...r.areas].sort((a, b) => a.order - b.order);
+    const colorOf = new Map<string, string>(areas.map((a) => [a._id, a.colorId]));
     return {
       loaded: true,
       areas: areas.map((a) => ({
@@ -271,14 +304,14 @@ export const sources: Pick<Sources, PlanSources> = {
       blocks: r.blocks.map((b) => ({
         id: b._id, variant: b.variant, weekdays: [...b.weekdays].sort(), start: b.start, end: b.end, areaId: b.areaId,
         tint: areaTint(colorOf.get(b.areaId)), title: b.title, kind: b.kind, fixed: b.fixed, intent: b.intent ?? '',
-        remindMin: b.remindMin === null || b.remindMin === undefined ? -1 : b.remindMin,
+        remindMin: b.remindMin ?? -1,
       })),
     };
-  },
+  }),
 
-  planRhythmGrid: async ([variant, weekday], store) => {
-    const r = await legacyTool<RhythmT>(store, 'get_rhythm');
-    const colorOf = new Map(r.areas.map((a) => [a._id, a.colorId]));
+  planRhythmGrid: ([variant, weekday, rev]) => read(rev, api.planner.rhythm, {}, (r) => {
+    rhythm = r;
+    const colorOf = new Map<string, string>(r.areas.map((a) => [a._id, a.colorId]));
     const shown = r.blocks.filter((b) => b.variant === variant && b.weekdays.includes(weekday));
     return {
       key: `${variant}.${weekday}`,
@@ -293,117 +326,117 @@ export const sources: Pick<Sources, PlanSources> = {
         6 * 60, 23 * 60,
       ),
     };
-  },
+  }),
 
-  planSync: async (_args, store) => {
-    const s = await legacyTool<SyncT>(store, 'get_calendar_sync');
-    return {
-      loaded: true,
-      connected: s.connected,
-      email: s.email ?? '',
-      reconnect: s.status === 'reconnect',
-      error: s.error ?? '',
-      syncing: s.syncing,
-      last: s.lastSyncedAt ? `Last synced ${whenLabel(s.lastSyncedAt)}, ${hm(localDay(s.lastSyncedAt).minutes)}` : '',
-    };
-  },
+  planSync: ([rev]) => read(rev, api.calendar.status, {}, (s) => ({
+    loaded: true,
+    connected: s.connected,
+    email: s.email ?? '',
+    reconnect: s.status === 'reconnect',
+    error: s.error ?? '',
+    syncing: s.syncing,
+    last: s.lastSyncedAt ? `Last synced ${whenLabel(s.lastSyncedAt)}, ${hm(localDay(s.lastSyncedAt).minutes)}` : '',
+  })),
 
-  planNotice: async () => notice,
+  planNotice: () => notice,
 
   // --- Bending a date ---
-  planStatus: ([date, key, status, title], store) =>
-    bend(store, date, status === 'done' ? `${title} done` : status === 'skipped' ? `Skipped ${title}` : `${title} is back on`, 'update_block', { date, key, status }),
-  planSwap: ([date, a, b, aTitle, bTitle], store) => bend(store, date, `Swapped ${aTitle} and ${bTitle}`, 'swap_blocks', { date, a, b }),
-  planShift: ([date, minutes, fromMin], store) => bend(store, date, `Pushed the rest of the day by ${duration(minutes)}`, 'shift_day', { date, minutes, fromMin }),
-  planMode: ([date, mode, nowMin], store) =>
-    bend(store, date, mode === 'minimum' ? 'Minimum day. Small wins count.' : mode === 'off' ? 'Day off. Rest well.' : 'Back to the full plan', 'set_day_mode',
-      nowMin >= 0 ? { date, mode, nowMin } : { date, mode }),
-  planReset: ([date], store) => bend(store, date, 'Day reset to your usual week', 'reset_day', { date }),
-  planRemove: ([date, key, title], store) => bend(store, date, `Removed ${title}`, 'remove_block', { date, key }),
-  planMove: ([date, key, start, end, title], store) => bend(store, date, `${title} moved to ${span(start, end)}`, 'update_block', { date, key, start, end }),
+  planStatus: ([date, key, status, title]) =>
+    bend(date, status === 'done' ? `${title} done` : status === 'skipped' ? `Skipped ${title}` : `${title} is back on`,
+      () => mutate(api.planner.updateBlock, { date, key, status: status === 'done' ? 'done' : status === 'skipped' ? 'skipped' : 'planned' })),
+  planSwap: ([date, a, b, aTitle, bTitle]) => bend(date, `Swapped ${aTitle} and ${bTitle}`, () => mutate(api.planner.swapBlocks, { date, a, b })),
+  planShift: ([date, minutes, fromMin]) =>
+    bend(date, `Pushed the rest of the day by ${duration(minutes)}`, () => mutate(api.planner.shiftDay, { date, minutes, fromMin })),
+  planExtend: ([date, key, minutes, title]) =>
+    bend(date, `${title} +${minutes} min, the rest of the day moved`, () => mutate(api.planner.extendBlock, { date, key, minutes })),
+  planMode: ([date, mode, nowMin]) => {
+    const to = mode === 'minimum' ? 'minimum' : mode === 'off' ? 'off' : 'normal';
+    return bend(date, to === 'minimum' ? 'Minimum day. Small wins count.' : to === 'off' ? 'Day off. Rest well.' : 'Back to the full plan',
+      () => mutate(api.planner.setDayMode, nowMin >= 0 ? { date, mode: to, nowMin } : { date, mode: to }));
+  },
+  planReset: ([date]) => bend(date, 'Day reset to your usual week', () => mutate(api.planner.resetDay, { date })),
+  planRemove: ([date, key, title]) => bend(date, `Removed ${title}`, () => mutate(api.planner.removeBlock, { date, key })),
+  planMove: ([date, key, start, end, title]) => bend(date, `${title} moved to ${span(start, end)}`, () => mutate(api.planner.updateBlock, { date, key, start, end })),
 
-  planSaveBlock: async ([date, key, title, areaId, start, end, intent, todos, fixed, remindMin, alsoRhythm], store) => {
-    const remind = remindMin < 0 ? null : remindMin;
-    const clean = todos.filter((t) => t.text.trim()).map((t) => ({ text: t.text.trim(), done: t.done }));
-    if (!key) {
-      try {
-        const made = await legacyTool<string>(store, 'add_block', {
-          date, areaId, title: title.trim(), start, end, fixed, ...(intent.trim() ? { intent: intent.trim() } : {}), ...(remind === null ? {} : { remindMin: remind }),
-        });
-        // add_block takes no steps: the new block's steps follow by its key.
-        if (clean.length && typeof made === 'string') await legacyTool(store, 'update_block', { date, key: made, todos: clean });
-        say(`Added ${title.trim()}`);
-        return ok;
-      } catch (e) {
-        return failed(e);
-      }
-    }
-    try {
-      const day = await legacyTool<DayT>(store, 'get_day_plan', { date });
-      const b = day.blocks.find((x) => x.key === key);
-      if (!b) return failed(new Error('That block is gone. Pull to refresh.'));
-      const workout = b.kind === 'workout';
-      const patch: Record<string, unknown> = { date, key };
-      if (!workout && title.trim() !== b.title) patch.title = title.trim();
-      if (areaId !== b.areaId) patch.areaId = areaId;
-      if (start !== b.start || end !== b.end) Object.assign(patch, { start, end });
-      if (intent !== (b.intent ?? '')) patch.intent = intent.trim() || null;
-      if (JSON.stringify(clean) !== JSON.stringify((b.todos ?? []).map((t) => ({ text: t.text, done: t.done })))) patch.todos = clean;
-      if (fixed !== b.fixed) patch.fixed = fixed;
-      if (remind !== (b.remindMin ?? null)) patch.remindMin = remind;
-      if (alsoRhythm) patch.alsoRhythm = true;
-      if (Object.keys(patch).length > 2) await legacyTool(store, 'update_block', patch);
-      return ok;
-    } catch (e) {
-      return failed(e);
-    }
+  // Tick one of a block's steps (the web's NowCard checklist). A tap builds on the one before it,
+  // which the live day may not show yet.
+  planToggleStep: async ([date, key, index]) => {
+    const was = days.get(date)?.blocks.find((b) => b.key === key);
+    const id = `${date}/${key}`;
+    const base = ticked.get(id)?.todos ?? (was?.todos ?? []).map((t) => ({ text: t.text, done: t.done }));
+    if (!was || index >= base.length) return refusal('That block changed. Try again.');
+    const todos = base.map((t, i) => ({ text: t.text, done: i === index ? !t.done : t.done }));
+    const n = (ticked.get(id)?.n ?? 0) + 1;
+    ticked.set(id, { todos, n });
+    const reply = await plain('', () => mutate(api.planner.updateBlock, { date, key, todos }));
+    if (ticked.get(id)?.n === n) ticked.delete(id);
+    return reply;
   },
 
-  planUndo: async ([id], store) => {
-    if (!undoTo || notice.id !== id) return ok;
+  // A block's screen: a new block (no `key`), or only what changed of one, as the web does.
+  planSaveBlock: async ([sheet, date, key, title, areaId, start, end, intent, todos, fixed, remindMin, alsoRhythm]) => {
+    const remind = remindMin < 0 ? null : remindMin;
+    const steps = todos.map((t) => ({ text: t.text.trim(), done: t.done })).filter((t) => t.text);
+    if (!key) return addBlock(`${date}/${sheet}`, date, areaId, title, start, end, intent, steps, fixed, remind);
+    const b = days.get(date)?.blocks.find((x) => x.key === key);
+    if (!b) return refusal('That block isn’t on the day any more.');
+    const patch: Parameters<typeof mutate<typeof api.planner.updateBlock>>[1] = { date, key };
+    if (b.kind !== 'workout' && title.trim() !== b.title) patch.title = title.trim();
+    if (areaId !== b.areaId) patch.areaId = area(areaId);
+    if (start !== b.start || end !== b.end) Object.assign(patch, { start, end });
+    if (intent.trim() !== (b.intent ?? '')) patch.intent = intent.trim() || null;
+    if (JSON.stringify(steps) !== JSON.stringify((b.todos ?? []).map((t) => ({ text: t.text, done: t.done })))) patch.todos = steps;
+    if (fixed !== b.fixed) patch.fixed = fixed;
+    if (remind !== (b.remindMin ?? null)) patch.remindMin = remind;
+    if (alsoRhythm) patch.alsoRhythm = true;
+    if (Object.keys(patch).length <= 2) return ok;
+    return plain(alsoRhythm ? 'Saved, and your usual week too' : 'Saved', () => mutate(api.planner.updateBlock, patch));
+  },
+
+  planUndo: async ([id]) => {
+    if (!undoTo || undoTo.id !== id) return ok;
     const u = undoTo;
     undoTo = null;
-    try {
-      await legacyTool(store, 'restore_day', { date: u.date, snapshot: u.snapshot });
-      say('Undone');
-      return ok;
-    } catch (e) {
-      return failed(e);
-    }
+    return plain('Undone', () => mutate(api.planner.restoreDay, { date: u.date, snapshot: u.snapshot }));
   },
 
-  planClose: ([date, skipped, intent, note], store) =>
-    plain(store, 'Day closed. Tomorrow is set.', 'close_day', {
+  planClose: ([date, skipped, intent, note]) =>
+    plain('Day closed. Tomorrow is set.', () => mutate(api.planner.closeout, {
       date, skipped, ...(intent.trim() ? { tomorrowIntent: intent.trim() } : {}), ...(note.trim() ? { note: note.trim() } : {}),
-    }),
+    })),
 
   // --- The usual week ---
-  planSaveRhythm: ([id, variant, weekdays, start, end, areaId, title, kind, fixed, intent, remindMin], store) =>
-    plain(store, '', 'set_rhythm_block', {
-      ...(id ? { id } : {}), variant, weekdays, start, end, areaId, title: title.trim(), kind, fixed,
+  planSaveRhythm: ([id, variant, weekdays, start, end, areaId, title, kind, fixed, intent, remindMin]) =>
+    plain('', () => mutate(api.planner.setRhythmBlock, {
+      ...(id ? { id: id as Id<'rhythmBlocks'> } : {}), variant: variant === 'minimum' ? 'minimum' : 'standard', weekdays, start, end,
+      areaId: area(areaId), title: title.trim(), kind: kind === 'workout' ? 'workout' : kind === 'ritual' ? 'ritual' : 'block', fixed,
       intent: intent.trim() || null, remindMin: remindMin < 0 ? null : remindMin,
-    }),
-  planMoveRhythm: async ([id, start, end], store) => {
+    })),
+  // A drag on the usual week's grid: the block as it is, at its new time.
+  planMoveRhythm: async ([id, start, end]) => {
+    const b = rhythm?.blocks.find((x) => x._id === id);
+    if (!b) return refusal('That block isn’t in your usual week any more.');
+    return plain(`${b.title} now ${span(start, end)}${b.weekdays.length > 1 ? ` on ${b.weekdays.length} days` : ''}`, () => mutate(api.planner.setRhythmBlock, {
+      id: b._id, variant: b.variant, weekdays: b.weekdays, start, end, areaId: b.areaId, title: b.title, kind: b.kind, fixed: b.fixed,
+      intent: b.intent ?? null, remindMin: b.remindMin ?? null,
+    }));
+  },
+  planRemoveRhythm: ([id, title]) => plain(`Removed ${title} from your usual week`, () => mutate(api.planner.removeRhythmBlock, { id: id as Id<'rhythmBlocks'> })),
+  planSaveArea: ([id, name, colorId, archived]) =>
+    plain('', () => mutate(api.planner.setArea, { ...(id ? { id: area(id), archived } : {}), name: name.trim(), colorId })),
+
+  planSetup: () => plain('', () => mutate(api.planner.setup, {})),
+  planSyncNow: () => plain('Syncing with Google Calendar.', () => mutate(api.calendar.syncNow, {})),
+  planStartWorkout: ([programDayId]) => plain('', () => mutate(api.workouts.start, { programDayId: programDayId as Id<'programDays'> })),
+
+  // Google's sign-in link for the calendar, opened in the in-app browser.
+  planConnectCalendar: async () => {
     try {
-      const r = await legacyTool<RhythmT>(store, 'get_rhythm');
-      const b = r.blocks.find((x) => x._id === id);
-      if (!b) return failed(new Error('That block is gone.'));
-      await legacyTool(store, 'set_rhythm_block', {
-        id, variant: b.variant, weekdays: b.weekdays, start, end, areaId: b.areaId, title: b.title, kind: b.kind, fixed: b.fixed,
-        intent: b.intent ?? null, remindMin: b.remindMin ?? null,
-      });
-      say(`${b.title} now ${span(start, end)}${b.weekdays.length > 1 ? ` on ${b.weekdays.length} days` : ''}`);
-      return ok;
+      const r = await act(api.native.calendarConnect, { timezone: currentZone() });
+      return { ok: true, url: r.url, error: '' };
     } catch (e) {
-      return failed(e);
+      if (isBake(e)) throw e;
+      return { ok: false, url: '', error: explain(e).message };
     }
   },
-  planRemoveRhythm: ([id, title], store) => plain(store, `Removed ${title} from your usual week`, 'remove_rhythm_block', { id }),
-  planSaveArea: ([id, name, colorId, archived], store) =>
-    plain(store, '', 'set_area', { ...(id ? { id } : {}), name: name.trim(), colorId, ...(id ? { archived } : {}) }),
-
-  planSetup: (_args, store) => plain(store, '', 'setup_planner', {}),
-  planSyncNow: (_args, store) => plain(store, 'Syncing with Google Calendar.', 'sync_calendar', {}),
-  planStartWorkout: ([programDayId], store) => plain(store, '', 'start_workout', { programDayId }),
 };
-

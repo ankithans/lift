@@ -44,6 +44,15 @@ theme
   area.c9 = light-dark(#3f51b5, #7c8cf0)
   area.c10 = light-dark(#0b8043, #3fae6e)
   area.c11 = light-dark(#d50000, #ff5a5a)
+  // A switch's knob, white on either side (the web's Toggle).
+  knob = #ffffff  scheme=fixed
+  // Masks fade by alpha alone: solid, and 30% and 35% of it.
+  mask = #000000  scheme=fixed
+  mask.fade = #0000004d  scheme=fixed
+  mask.soft = #00000059  scheme=fixed
+  // The glow around a bright line on the clock: white, and the mint needle's.
+  glow = #ffffffcc  scheme=fixed
+  accent.glow = #b8f4d0cc  scheme=fixed
 
 icons
   icon.activity = icon(svg "icons/activity.svg")

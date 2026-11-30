@@ -1,0 +1,503 @@
+// Today's clock (the web's ClockFaces.tsx and DayDial.tsx): the nine faces Settings → Clock style
+// picks from, each drawing the day's blocks around `n` (now, in minutes since local midnight), and
+// the shapes and time helpers Today's screens share with them.
+use pad2, dur from "../parts.contract"
+
+shape TodayTodo
+  text: string
+  done: bool
+
+// A block on one date, or (busy) another Google Calendar event that day.
+shape TodayBlock
+  key: string
+  title: string
+  start: number
+  end: number
+  status: string
+  kind: string
+  fixed: bool
+  intent: string
+  todos: TodayTodo[]
+  areaId: string
+  areaName: string
+  tint: string
+  remindMin: number
+  programDayId: string
+  workoutId: string
+  workoutStatus: string
+  rest: bool
+  rhythm: bool
+  busy: bool
+
+// --- Time ---------------------------------------------------------------------------------
+
+// Minutes since local midnight (fractional: seconds too) at `now`, `offset` minutes east of UTC.
+fn todayMin(now: number, offset: number): number = ((now + offset * 60000) % 86400000) / 60000
+// The planner's compact clock, "7:30", "16:00".
+fn tc(m: number): string = `${floor(m / 60) % 24}:${pad2(floor(m % 60))}`
+fn tspan(s: number, e: number): string = `${tc(s)}–${tc(e)}`
+// A countdown in minutes as "1:04:09".
+fn hms(min: number): string = `${floor(max(0, min) / 60)}:${pad2(floor(max(0, min)) % 60)}:${pad2(floor(max(0, min) * 60) % 60)}`
+
+fn isLive(b: TodayBlock): bool = b.status != "skipped"
+fn isNowB(b: TodayBlock, n: number): bool = b.start <= n and b.end > n
+fn maxEnd(xs: TodayBlock[], floorAt: number): number = max(floorAt, match first(sortBy(xs, x => x.end, "desc")) { case some(x) => x.end, case none => -1 })
+
+// --- The dial's geometry (DayDial.tsx): noon at the top, midnight at the bottom --------------
+
+fn dx(c: number, rad: number, m: number): number = c + rad * sin(m / 1440 * 6.283185307 + 3.141592654)
+fn dy(c: number, rad: number, m: number): number = c - rad * cos(m / 1440 * 6.283185307 + 3.141592654)
+fn arcTo(c: number, rad: number, s: number, e: number): string = `M${dx(c, rad, s).toFixed(2)} ${dy(c, rad, s).toFixed(2)} A${rad} ${rad} 0 ${e - s > 720 ? 1 : 0} 1 ${dx(c, rad, e).toFixed(2)} ${dy(c, rad, e).toFixed(2)}`
+fn arc(c: number, rad: number, s: number, e: number): string = arcTo(c, rad, s, min(e, s + 1439.9))
+
+// The face picked in Settings → Clock style (profile clockFace); Classic by default.
+component TodayFace
+  props
+    face: string
+    blocks: TodayBlock[]
+    busy: TodayBlock[]
+    n: number
+    dateLabel: string
+    after: string
+    openBlock: action
+  view
+    if face == "halo"
+      TodayHalo(blocks=blocks, n=n, after=after, openBlock=openBlock)
+    else if face == "island"
+      TodayIsland(blocks=blocks, n=n, dateLabel=dateLabel, after=after, openBlock=openBlock)
+    else if face == "origin"
+      TodayOrigin(blocks=blocks, n=n, dateLabel=dateLabel, after=after)
+    else if face == "horizon"
+      TodayHorizon(blocks=blocks, n=n, after=after)
+    else if face == "tape"
+      TodayTape(blocks=blocks, n=n, dateLabel=dateLabel, after=after, openBlock=openBlock)
+    else if face == "focus"
+      TodayFocus(blocks=blocks, n=n, after=after)
+    else if face == "sentence"
+      TodaySentence(blocks=blocks, n=n, dateLabel=dateLabel, after=after)
+    else if face == "matrix"
+      TodayMatrix(blocks=blocks, n=n, after=after)
+    else
+      TodayClassic(blocks=blocks, busy=busy, n=n, after=after, openBlock=openBlock)
+
+// --- Faces ------------------------------------------------------------------------------------
+
+// Classic: the 24-hour dial (DayDial.tsx). Blocks are arcs in their area colour (what's past
+// fades, the current one fills as it runs and glows), other calendar events a thin inner ring,
+// the night a darker stretch of the track, and a mint hand points at now. Tap an arc to open it.
+component TodayClassic
+  props
+    blocks: TodayBlock[]
+    busy: TodayBlock[]
+    n: number
+    after: string
+    openBlock: action
+  derive live = blocks.filter(b => isLive(b))
+  derive cur = live.filter(b => isNowB(b, n))
+  derive next = live.filter(b => b.start > n)
+  derive firstStart = match first(live) { case some(b) => b.start, case none => 420 }
+  derive lastEnd = sum(live.map(b => 0)) == 0 and live.length == 0 ? 0 : match first(sortBy(live, b => b.end, "desc")) { case some(b) => b.end, case none => 0 }
+  derive nightFrom = max(lastEnd, 1320)
+  derive nightTo = min(firstStart, 420)
+  view
+    column position="relative" width=360 height=360 margin="0 auto" testId="face-classic"
+      svg width=360 height=360 viewBox="-10 -10 360 360" role="img" aria-label="Your day as a 24-hour clock"
+        circle cx=170 cy=170 r=131.75 fill="none" stroke="raised" stroke-width=25.5
+        if nightFrom < 1440 and nightTo > 0
+          path d=arc(170, 131.75, nightFrom, 1440 + nightTo) fill="none" stroke="canvas" stroke-opacity=0.55 stroke-width=25.5
+        for h in range(24) key=h
+          line x1=dx(170, 150.6, h * 60) y1=dy(170, 150.6, h * 60) x2=dx(170, (h % 3 == 0 ? 159.4 : 154.7), h * 60) y2=dy(170, (h % 3 == 0 ? 159.4 : 154.7), h * 60)
+            stroke=(h % 3 == 0 ? "edge" : "line.strong") stroke-width=(h % 3 == 0 ? 1.5 : 1) stroke-linecap="round"
+        for h in [0, 3, 6, 9, 12, 15, 18, 21] key=h
+          text `${h}` x=dx(170, 171.7, h * 60) y=dy(170, 171.7, h * 60) text-anchor="middle" dominant-baseline="central"
+            fill="subtle" font-size="0.6875rem" font-weight=600
+        for x in busy key=x.key
+          path d=arc(170, 112.2, x.start + 1, max(x.start + 2, x.end - 1)) fill="none" stroke="subtle" stroke-opacity=0.55
+            stroke-width=5 stroke-linecap="round"
+        for b in live key=b.key
+          g press=openBlock(b.key)
+            path d=arc(170, 131.75, b.start + 3, max(b.start + 4, b.end - 3)) fill="none" stroke=b.tint stroke-opacity=0.01 stroke-width=46
+            if isNowB(b, n)
+              path d=arc(170, 131.75, b.start + 3, max(b.start + 4, b.end - 3)) fill="none" stroke=b.tint stroke-opacity=0.38 stroke-width=32.6
+              path d=arc(170, 131.75, b.start + 3, max(b.start + 3.5, min(b.end - 3, n))) fill="none" stroke=b.tint stroke-opacity=0.22 stroke-width=44
+              path d=arc(170, 131.75, b.start + 3, max(b.start + 3.5, min(b.end - 3, n))) fill="none" stroke=b.tint stroke-width=32.6
+            else
+              path d=arc(170, 131.75, b.start + 3, max(b.start + 4, b.end - 3)) fill="none" stroke=b.tint
+                stroke-opacity=(b.end <= n ? 0.38 : 0.92) stroke-width=25.5
+        line x1=dx(170, 102, n) y1=dy(170, 102, n) x2=dx(170, 162.5, n) y2=dy(170, 162.5, n) stroke="accent" stroke-width=2.7 stroke-linecap="round"
+        circle cx=dx(170, 162.5, n) cy=dy(170, 162.5, n) r=4.4 fill="accent"
+      column position="absolute" inset=0 align-items="center" justify-content="center" pointer-events="none"
+        column align-items="center" max-width=184
+          row align-items="baseline"
+            text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font-size=56 font-weight=640 letter-spacing="-0.04em" line-height=1.1
+              font-variant-numeric="tabular-nums" color="ink" testId="face-time"
+            text `:${pad2(floor(n * 60) % 60)}` font-size="1.1875rem" font-weight=640 color="subtle" font-variant-numeric="tabular-nums"
+          for c in cur.slice(0, 1) key=c.key
+            text c.title margin-top=8 font="-exact-body" font-weight=620 color=c.tint white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
+            text `${dur(ceil(c.end - n))} left` font-size="0.7812rem" color="muted" font-variant-numeric="tabular-nums"
+          if cur.length == 0
+            for x in next.slice(0, 1) key=x.key
+              text `Free · next in ${dur(ceil(x.start - n))}` margin-top=8 font-size="0.8438rem" color="muted"
+              text x.title font-size="0.9062rem" font-weight=600 color=x.tint white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
+            if next.length == 0
+              text "Day done" margin-top=8 font-size="0.9688rem" font-weight=600 color="ink"
+              if after != ""
+                text after font="-exact-caption1" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
+
+// The faces below are drawn on a 320×320 canvas (as ClockFaces.tsx is) and scaled to the slot.
+component TodayCanvas
+  slot
+  view
+    column position="relative" width=340 height=340 margin="0 auto" overflow="hidden"
+      column position="absolute" left=0 top=0 width=320 height=320 scale=1.0625 transform-origin="top left"
+        children
+
+// The one-line status every face shares: in a block, free until the next, or the day done.
+component TodayStatus
+  props
+    cur: TodayBlock[]
+    next: TodayBlock[]
+    n: number
+    after: string
+    size: number
+  view
+    if cur.length > 0
+      for c in cur.slice(0, 1) key=c.key
+        text white-space="nowrap" overflow="hidden" text-overflow="ellipsis" font-size=size font-weight=600 color="muted"
+          text c.title color=c.tint
+          text ` · ${dur(ceil(c.end - n))} left`
+    else if next.length > 0
+      for x in next.slice(0, 1) key=x.key
+        text white-space="nowrap" overflow="hidden" text-overflow="ellipsis" font-size=size font-weight=600 color="muted"
+          text "Free · "
+          text x.title color=x.tint
+          text ` in ${dur(ceil(x.start - n))}`
+    else
+      text (after == "" ? "Day done" : `Day done · ${after}`) white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        font-size=size font-weight=600 color="muted"
+
+// Halo: a thin ring, the current block thick and glowing, a mint bead at now.
+component TodayHalo
+  props
+    blocks: TodayBlock[]
+    n: number
+    after: string
+    openBlock: action
+  derive live = blocks.filter(b => isLive(b))
+  derive cur = live.filter(b => isNowB(b, n))
+  derive next = live.filter(b => b.start > n)
+  view
+    TodayCanvas()
+      svg width=320 height=320 viewBox="0 0 320 320" role="img" aria-label="Day ring" testId="face-halo"
+        circle cx=160 cy=160 r=122 fill="none" stroke="raised" stroke-width=6
+        for h in range(24) key=h
+          line x1=dx(160, 138, h * 60) y1=dy(160, 138, h * 60) x2=dx(160, (h % 6 == 0 ? 146 : 142), h * 60) y2=dy(160, (h % 6 == 0 ? 146 : 142), h * 60)
+            stroke=(h % 6 == 0 ? "edge" : "line.strong") stroke-width=(h % 6 == 0 ? 2 : 1) stroke-linecap="round"
+        for b in live key=b.key
+          g press=openBlock(b.key)
+            if isNowB(b, n)
+              path d=arc(160, 122, b.start + 3, max(b.start + 4, b.end - 3)) fill="none" stroke=b.tint stroke-opacity=0.25 stroke-width=22 stroke-linecap="round"
+            path d=arc(160, 122, b.start + 3, max(b.start + 4, b.end - 3)) fill="none" stroke=b.tint stroke-linecap="round"
+              stroke-opacity=(isNowB(b, n) ? 1 : (b.end <= n ? 0.22 : 0.55)) stroke-width=(isNowB(b, n) ? 12 : 6)
+        circle cx=dx(160, 122, n) cy=dy(160, 122, n) r=7 fill="canvas" stroke="accent" stroke-width=3
+        text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` x=160 y=(cur.length > 0 or next.length > 0 ? 168 : 160) text-anchor="middle"
+          fill="ink" font-size=56 font-weight=640 letter-spacing=-2.5
+      column position="absolute" left=60 top=182 width=200 align-items="center" pointer-events="none"
+        TodayStatus(cur=cur, next=next, n=n, after=after, size=13.5)
+
+// Island: lock-screen numerals over a live-activity card for what's on.
+component TodayIsland
+  props
+    blocks: TodayBlock[]
+    n: number
+    dateLabel: string
+    after: string
+    openBlock: action
+  derive live = blocks.filter(b => isLive(b))
+  derive cur = live.filter(b => isNowB(b, n))
+  derive next = live.filter(b => b.start > n)
+  derive focus = cur.length > 0 ? cur.slice(0, 1) : next.slice(0, 1)
+  view
+    TodayCanvas()
+      column flex=1 padding="0 8px" testId="face-island"
+        text dateLabel margin-top=12 text-align="center" font-size="0.875rem" font-weight=600 color="ink" opacity=0.8
+        svg width=304 height=112 viewBox="0 0 304 112" aria-hidden=true
+          defs
+            linearGradient id="today-island" x1=0 y1=0 x2=0 y2=1
+              stop offset=0 stop-color="ink"
+              stop offset=1 stop-color="muted"
+          text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` x=152 y=100 text-anchor="middle" fill="url(#today-island)"
+            font-size=112 font-weight=700 letter-spacing=-6
+        column flex=1
+        button appearance="none" press=openBlock(match first(focus) { case some(b) => b.key, case none => "" }) disabled=(focus.length == 0)
+          margin-bottom=8 padding=16 border-radius=24 background-color="raised" border-width=1 border-style="solid" border-color="line" text-align="left"
+          display="flex" flex-direction="column"
+          for c in cur.slice(0, 1) key=c.key
+            row gap=10 align-items="center"
+              column width=32 height=32 border-radius=10 align-items="center" justify-content="center" position="relative" flex-shrink=0
+                column position="absolute" inset=0 border-radius=10 background-color=c.tint opacity=0.22 pointer-events="none"
+                column width=10 height=10 border-radius=5 background-color=c.tint
+              column flex=1 min-width=0
+                text c.title font="-exact-callout" font-weight=620 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text (c.intent != "" ? c.intent : c.areaName) font="-exact-caption1" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              text hms(c.end - n) font-size="1.5625rem" font-weight=700 color=c.tint font-variant-numeric="tabular-nums"
+            column margin-top=12 height=6 border-radius=3 background-color="pressed" overflow="hidden"
+              column height=6 border-radius=3 background-color=c.tint width=`${(n - c.start) / max(1, c.end - c.start) * 100}%`
+            row margin-top=6 gap=8
+              text tc(c.start) font="-exact-caption2" color="muted" font-variant-numeric="tabular-nums"
+              text (match first(next) { case some(x) => `Next ${tc(x.start)} · ${x.title}`, case none => "Last block today" }) flex=1 min-width=0
+                text-align="center" font-size="0.6875rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              text tc(c.end) font="-exact-caption2" color="muted" font-variant-numeric="tabular-nums"
+          if cur.length == 0
+            for x in next.slice(0, 1) key=x.key
+              row gap=12 align-items="center"
+                column width=10 height=10 border-radius=5 background-color=x.tint
+                column flex=1 min-width=0
+                  text `Free · up next at ${tc(x.start)}` font="-exact-caption1" color="muted"
+                  text x.title font="-exact-callout" font-weight=620 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text dur(ceil(x.start - n)) font="-exact-title2" font-weight=700 color="muted" font-variant-numeric="tabular-nums"
+            if next.length == 0
+              text "Day done" font="-exact-callout" font-weight=620 color="ink"
+              if after != ""
+                text after font-size="0.7812rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+
+// Origin: bold stacked numerals (the hour in the block's colour, the minutes outlined) beside the
+// day, 6:00 to midnight, as a slim column with a glowing line at now.
+component TodayOrigin
+  props
+    blocks: TodayBlock[]
+    n: number
+    dateLabel: string
+    after: string
+  derive live = blocks.filter(b => isLive(b))
+  derive cur = live.filter(b => isNowB(b, n))
+  derive next = live.filter(b => b.start > n)
+  derive col = match first(cur) { case some(c) => c.tint, case none => "accent" }
+  view
+    TodayCanvas()
+      row flex=1 gap=20 padding="8px 12px" testId="face-origin"
+        column flex=1 min-width=0 justify-content="center"
+          svg width=220 height=216 viewBox="0 0 220 216" aria-label=`${floor(n / 60) % 24}:${pad2(floor(n % 60))}`
+            defs
+              linearGradient id="today-origin" x1=0 y1=0 x2=1 y2=1
+                stop offset=0 stop-color=col
+                stop offset=1 stop-color=col stop-opacity=0.55
+            text pad2(floor(n / 60) % 24) x=-4 y=100 fill="url(#today-origin)" font-size=132 font-weight=800 letter-spacing=-8.5
+            text pad2(floor(n % 60)) x=-4 y=208 fill="none" stroke="ink" stroke-width=2 font-size=132 font-weight=800 letter-spacing=-8.5
+          column margin-top=12
+            TodayStatus(cur=cur, next=next, n=n, after=after, size=15)
+          text dateLabel font="-exact-caption1" color="muted"
+        column position="relative" width=16 margin="8px 0" border-radius=8 background-color="raised" flex-shrink=0
+          for b in live key=b.key
+            column position="absolute" left=0 right=0 border-radius=3 background-color=b.tint opacity=(b.end <= n ? 0.3 : 0.9)
+              top=`${max(0, (b.start - 360) / 1080 * 100)}%` height=`${(b.end - max(360, b.start)) / 1080 * 100}%`
+          column position="absolute" left=-6 right=-6 height=3 border-radius=2 background-color="ink" box-shadow="0 0 10px var(--glow)"
+            top=`${min(100, max(0, (n - 360) / 1080 * 100))}%`
+
+fn hzAng(m: number, s0: number, s1: number): number = 3.141592654 + (m - s0) / (s1 - s0) * 3.141592654
+fn hzX(m: number, s0: number, s1: number): number = 160 + 132 * cos(hzAng(m, s0, s1))
+fn hzY(m: number, s0: number, s1: number): number = 172 + 132 * sin(hzAng(m, s0, s1))
+fn hzArc(s: number, e: number, s0: number, s1: number): string = `M${hzX(s, s0, s1).toFixed(2)} ${hzY(s, s0, s1).toFixed(2)} A132 132 0 0 1 ${hzX(e, s0, s1).toFixed(2)} ${hzY(e, s0, s1).toFixed(2)}`
+
+// Horizon: the waking day as a sun's arc, the blocks along it, the sun at now.
+component TodayHorizon
+  props
+    blocks: TodayBlock[]
+    n: number
+    after: string
+  derive live = blocks.filter(b => isLive(b))
+  derive cur = live.filter(b => isNowB(b, n))
+  derive next = live.filter(b => b.start > n)
+  derive s0 = min(360, match first(live) { case some(b) => b.start, case none => 360 })
+  derive lastEnd = maxEnd(live, -1)
+  derive s1 = max(1410, lastEnd)
+  derive sun = min(s1, max(s0, n))
+  view
+    TodayCanvas()
+      column testId="face-horizon"
+        svg width=320 height=196 viewBox="0 0 320 196" aria-hidden=true
+          defs
+            radialGradient id="today-sun"
+              stop offset=0 stop-color="pr"
+              stop offset=1 stop-color="pr" stop-opacity=0
+          path d=hzArc(s0, s1, s0, s1) stroke="raised" stroke-width=9 fill="none" stroke-linecap="round"
+          for b in live key=b.key
+            path d=hzArc(b.start + 2, max(b.start + 3, b.end - 2), s0, s1) stroke=b.tint stroke-width=(isNowB(b, n) ? 14 : 9)
+              stroke-opacity=(b.end <= n ? 0.25 : 1) fill="none" stroke-linecap="round"
+          line x1=10 y1=172 x2=310 y2=172 stroke="line.strong" stroke-dasharray="2 5"
+          circle cx=hzX(sun, s0, s1) cy=hzY(sun, s0, s1) r=22 fill="url(#today-sun)"
+          circle cx=hzX(sun, s0, s1) cy=hzY(sun, s0, s1) r=7 fill="pr"
+          text tc(s0) x=14 y=189 fill="subtle" font-size="0.625rem" font-weight=600
+          text tc(s1) x=306 y=189 text-anchor="end" fill="subtle" font-size="0.625rem" font-weight=600
+        text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` margin-top=-4 text-align="center" font-size=66 font-weight=620 line-height=1.1
+          letter-spacing="-0.045em" color="ink" font-variant-numeric="tabular-nums"
+        column margin-top=8 padding="0 16px" align-items="center"
+          TodayStatus(cur=cur, next=next, n=n, after=after, size=14)
+        if lastEnd > 0 and n < lastEnd
+          text `Your day ends ${tc(lastEnd)} · ${dur(ceil(lastEnd - n))} to go` margin-top=2 text-align="center" font="-exact-caption1" color="muted"
+
+// Tape: the day slides under a fixed mint needle at now.
+component TodayTape
+  props
+    blocks: TodayBlock[]
+    n: number
+    dateLabel: string
+    after: string
+    openBlock: action
+  derive live = blocks.filter(b => isLive(b))
+  derive cur = live.filter(b => isNowB(b, n))
+  derive next = live.filter(b => b.start > n)
+  derive near = live.filter(b => 160 + (b.start - n) * 2.1 < 360 and 160 + (b.end - n) * 2.1 > -40)
+  view
+    TodayCanvas()
+      column flex=1 padding="8px 8px 0 8px" testId="face-tape"
+        text dateLabel font="-exact-footnote" font-weight=600 color="muted"
+        row align-items="baseline" margin-top=4
+          text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font-size=92 font-weight=700 line-height=1.1 letter-spacing="-0.055em" color="ink"
+            font-variant-numeric="tabular-nums"
+          text `:${pad2(floor(n * 60) % 60)}` font-size="1.875rem" font-weight=700 color="faint" font-variant-numeric="tabular-nums"
+        column margin-top=8
+          TodayStatus(cur=cur, next=next, n=n, after=after, size=14)
+        column flex=1
+        column position="relative" height=100 margin="0 -8px 12px -8px" overflow="hidden"
+          mask-image="linear-gradient(90deg, transparent 0%, var(--mask) 16%, var(--mask) 84%, transparent 100%)"
+          for b in near key=b.key
+            button appearance="none" press=openBlock(b.key) position="absolute" top=0 height=66 left=(160 + (b.start - n) * 2.1)
+              width=max(4, (b.end - b.start) * 2.1 - 3) border-radius=12 overflow="hidden" text-align="left" padding="8px 10px"
+              border-left-width=3 border-left-style="solid" border-left-color=b.tint display="flex" flex-direction="column"
+              column position="absolute" inset=0 background-color=b.tint opacity=(b.end <= n ? 0.12 : 0.26) pointer-events="none"
+              text b.title position="relative" font="-exact-footnote" font-weight=620 color=(b.end <= n ? "subtle" : "ink") white-space="nowrap"
+              text tspan(b.start, b.end) position="relative" font="-exact-caption2" color="muted" white-space="nowrap" font-variant-numeric="tabular-nums"
+          for h in range(25).filter(h => 160 + (h * 60 - n) * 2.1 > -20 and 160 + (h * 60 - n) * 2.1 < 340) key=h
+            column position="absolute" top=72 left=(160 + (h * 60 - n) * 2.1) align-items="center" width=20 margin-left=-10
+              column width=1 height=5 background-color="line.strong"
+              text `${h}` font-size="0.625rem" font-weight=600 color="faint" font-variant-numeric="tabular-nums"
+          column position="absolute" top=-4 bottom=24 left=159 width=2 background-color="accent" box-shadow="0 0 12px var(--accent.glow)"
+
+// Focus: only what's happening now, as a countdown ring.
+component TodayFocus
+  props
+    blocks: TodayBlock[]
+    n: number
+    after: string
+  derive live = blocks.filter(b => isLive(b))
+  derive cur = live.filter(b => isNowB(b, n))
+  derive next = live.filter(b => b.start > n)
+  derive col = match first(cur) { case some(c) => c.tint, case none => match first(next) { case some(x) => x.tint, case none => "accent" } }
+  derive label = match first(cur) { case some(c) => c.title, case none => match first(next) { case some(x) => `Until ${x.title}`, case none => "Day done" } }
+  derive remaining = match first(cur) { case some(c) => c.end - n, case none => match first(next) { case some(x) => x.start - n, case none => 0 } }
+  derive prog = match first(cur) { case some(c) => (n - c.start) / max(1, c.end - c.start), case none => 0 }
+  view
+    TodayCanvas()
+      column testId="face-focus"
+        row padding="4px 8px 0 8px" justify-content="space-between"
+          text (cur.length > 0 ? "Now" : (next.length > 0 ? "Free" : "Tonight")) font="-exact-footnote" font-weight=600 color="muted"
+          text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font="-exact-footnote" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
+        column position="relative" width=236 height=236 margin="0 auto"
+          svg width=236 height=236 viewBox="0 0 240 240" aria-hidden=true
+            circle cx=120 cy=120 r=104 fill="none" stroke=col stroke-opacity=0.15 stroke-width=14
+            circle cx=120 cy=120 r=104 fill="none" stroke=col stroke-width=14 stroke-linecap="round" stroke-dasharray="653.45"
+              stroke-dashoffset=(653.45 * prog) transform="rotate(-90 120 120)"
+          column position="absolute" inset=0 align-items="center" justify-content="center" padding="0 34px"
+            text label.toUpperCase() font-size="0.7812rem" font-weight=700 letter-spacing="0.14em" color=col white-space="nowrap" overflow="hidden"
+              text-overflow="ellipsis" max-width=172
+            text (cur.length > 0 or next.length > 0 ? hms(remaining) : `${floor(n / 60) % 24}:${pad2(floor(n % 60))}`) margin-top=4 font-size=44
+              font-weight=620 line-height=1.1 letter-spacing="-0.04em" color="ink" font-variant-numeric="tabular-nums"
+            text (match first(cur) { case some(c) => `left · ends ${tc(c.end)}`, case none => match first(next) { case some(x) => `starts ${tc(x.start)}`, case none => after } })
+              margin-top=4 font-size="0.7188rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=172
+        column position="relative" margin="4px 12px 0 12px" height=6 border-radius=3 background-color="raised" overflow="hidden"
+          for b in live key=b.key
+            column position="absolute" top=0 bottom=0 border-radius=2 background-color=b.tint opacity=(b.end <= n ? 0.3 : 0.85)
+              left=`${max(0, (b.start - 360) / 1020 * 100)}%` width=`${(b.end - b.start) / 1020 * 100}%`
+          column position="absolute" top=0 bottom=0 width=2 background-color="ink" left=`${min(100, max(0, (n - 360) / 1020 * 100))}%`
+        for c in cur.slice(0, 1) key=c.key
+          for x in next.slice(0, 1) key=x.key
+            text `Then ${x.title} at ${tc(x.start)}` margin-top=8 padding="0 12px" text-align="center" font="-exact-caption1" color="muted"
+              white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+
+// Sentence: the day in words.
+component TodaySentence
+  props
+    blocks: TodayBlock[]
+    n: number
+    dateLabel: string
+    after: string
+  derive live = blocks.filter(b => isLive(b))
+  derive cur = live.filter(b => isNowB(b, n))
+  derive next = live.filter(b => b.start > n)
+  derive done = live.filter(b => b.end <= n).length
+  derive h = floor(n / 60) % 24
+  view
+    TodayCanvas()
+      column flex=1 padding="8px 12px 0 12px" testId="face-sentence"
+        text `${dateLabel.split(",").slice(0, 1).join("")} ${h < 12 ? "morning" : (h < 17 ? "afternoon" : "evening")}`.toUpperCase()
+          font-size="0.7188rem" font-weight=600 letter-spacing="0.12em" color="faint"
+        text margin-top=12 font-size="2.0625rem" line-height=1.12 letter-spacing="-0.01em" color="ink" font-weight=420
+          text "It’s "
+          text `${h}:${pad2(floor(n % 60))}` font-style="italic" font-weight=560
+          text ". "
+          for c in cur.slice(0, 1) key=c.key
+            text "You’re in "
+            text c.title font-style="italic" font-weight=560 color=c.tint
+            text ` for another ${dur(ceil(c.end - n))}. `
+          if cur.length == 0
+            text (next.length > 0 ? "Nothing’s booked right now. " : "The day is done. ")
+          for x in next.slice(0, 1) key=x.key
+            text `${cur.length > 0 ? "Then" : "Next,"} ${x.title} at ${tc(x.start)}.` color="subtle"
+          if next.length == 0 and after != ""
+            text `${after}.` color="subtle"
+        column flex=1
+        column margin-bottom=8
+          row gap=4
+            for b in live key=b.key
+              column height=4 border-radius=2 flex=(b.end - b.start) background-color=b.tint
+                opacity=(b.end <= n ? 0.25 : (isNowB(b, n) ? 1 : 0.6))
+          text `${done} done · ${live.length - done} to go` margin-top=8 text-align="right" font="-exact-caption2" color="muted"
+
+// Matrix: dot numerals, and the day as quarter-hour dots from 6:00 to midnight.
+fn glyph(d: string): string = d == "0" ? "01110100011001110101110011000101110" : (d == "1" ? "00100011000010000100001000010001110" : (d == "2" ? "01110100010000100010001000100011111" : (d == "3" ? "11110000010000101110000010000111110" : (d == "4" ? "00010001100101010010111110001000010" : (d == "5" ? "11111100001111000001000011000101110" : (d == "6" ? "00110010001000011110100011000101110" : (d == "7" ? "11111000010001000100010000100001000" : (d == "8" ? "01110100011000101110100011000101110" : "01110100011000101111000010001001100"))))))))
+fn mxOn(g: string, i: number): bool = g.slice(i, i + 1) == "1"
+
+component TodayMatrix
+  props
+    blocks: TodayBlock[]
+    n: number
+    after: string
+  derive live = blocks.filter(b => isLive(b))
+  derive cur = live.filter(b => isNowB(b, n))
+  derive next = live.filter(b => b.start > n)
+  derive hh = pad2(floor(n / 60) % 24)
+  derive mm = pad2(floor(n % 60))
+  // Each digit: its glyph (5×7) and its column offset; the colon sits at column 12.
+  derive digits = [glyph(hh.slice(0, 1)), glyph(hh.slice(1, 2)), glyph(mm.slice(0, 1)), glyph(mm.slice(1, 2))]
+  view
+    TodayCanvas()
+      column padding="12px 8px 0 8px" testId="face-matrix"
+        svg width=304 height=81 viewBox="0 0 241.4 65.8" aria-label=`${floor(n / 60) % 24}:${mm}`
+          for g, k in digits key=k
+            for i in range(35) key=i
+              circle cx=(((k < 2 ? k * 6 : k * 6 + 2) + i % 5) * 9.4 + 3.5) cy=(floor(i / 5) * 9.4 + 3.5) r=3.5 fill=(mxOn(g, i) ? "ink" : "raised")
+          for i in range(7) key=i
+            circle cx=(12 * 9.4 + 3.5) cy=(i * 9.4 + 3.5) r=3.5 fill=(i == 2 or i == 4 ? "ink" : "raised")
+        text (match first(cur) { case some(c) => `${c.title} · ${dur(ceil(c.end - n))}`, case none => match first(next) { case some(x) => `Free · ${x.title} ${tc(x.start)}`, case none => (after == "" ? "Done" : `Done · ${after}`) } }).toUpperCase()
+          margin-top=12 font-family="ui-monospace, monospace" font-size="0.8125rem" font-weight=600 letter-spacing="0.06em" color="ink"
+          white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        row margin-top=16 justify-content="space-between"
+          for col in range(18) key=col
+            column gap=4
+              for r in range(4) key=r
+                TodayMatrixDot(live=live, n=n, m=(360 + (col * 4 + r) * 15))
+        row margin-top=6 justify-content="space-between"
+          for h in ["06", "09", "12", "15", "18", "21", "24"] key=h
+            text h font-family="ui-monospace, monospace" font-size="0.5938rem" font-weight=600 color="faint"
+
+component TodayMatrixDot
+  props
+    live: TodayBlock[]
+    n: number
+    m: number
+  derive on = live.filter(k => k.start <= m + 7 and k.end > m + 7)
+  view
+    column width=11 height=11 border-radius=6 background-color=(match first(on) { case some(b) => b.tint, case none => "raised" })
+      opacity=(on.length > 0 and m + 15 <= n ? 0.3 : 1)
+      border-width=(n >= m and n < m + 15 ? 2 : 0) border-style="solid" border-color="ink" box-sizing="border-box"
