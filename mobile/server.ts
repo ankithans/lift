@@ -16,6 +16,7 @@ import { convexTest } from 'convex-test';
 import { Glob } from 'bun';
 import { dirname, join } from 'node:path';
 import { makeFunctionReference, type FunctionReference } from 'convex/server';
+import { api } from '../convex/_generated/api';
 import schema from '../convex/schema';
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -264,9 +265,10 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
         ref('mutation', 'programs:startFromTemplate') as never,
         { template: templates[0].key } as never,
       );
-    } else if (pathname === '/test/call') {
+    } else if (pathname === '/test/call' || pathname === '/test/expect') {
       const path = String(body.path ?? '');
-      const kind = String(body.kind ?? 'mutation') as Kind;
+      const expecting = pathname === '/test/expect';
+      const kind = expecting ? 'query' : (String(body.kind ?? 'mutation') as Kind);
       const fn = ref(kind, path) as never;
       const value =
         kind === 'query'
@@ -274,8 +276,14 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
           : kind === 'mutation'
             ? await user.mutation(fn, body.args as never)
             : await user.action(fn, body.args as never);
+      if (expecting) return expected(path, value, body.has);
       await wrote(wireTs(++clock));
       return Response.json({ value: value ?? null });
+    } else if (pathname === '/test/host') {
+      const link = await user.query(api.screen.myLink, {});
+      if (!link) return Response.json({ error: 'No display-screen link to host.' }, { status: 404 });
+      const brightness = typeof body.brightness === 'number' ? body.brightness : null;
+      await t.mutation(api.screenView.hostReport, { token: link.token, brightness });
     } else {
       return Response.json({ error: `No test route ${pathname}.` }, { status: 404 });
     }
@@ -284,6 +292,22 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
   } catch (e) {
     return Response.json({ error: String((e as Error).message ?? e) }, { status: 400 });
   }
+}
+
+function expected(path: string, value: unknown, has: Json | undefined): Response {
+  const got: Record<string, unknown> = value && typeof value === 'object' ? { ...value } : {};
+  const want = has && typeof has === 'object' && !Array.isArray(has) ? has : {};
+  const wrong = Object.keys(want).filter((k) => JSON.stringify(got[k]) !== JSON.stringify(want[k]));
+  return wrong.length
+    ? Response.json(
+        {
+          error: wrong
+            .map((k) => `${path}.${k} is ${JSON.stringify(got[k])}, not ${JSON.stringify(want[k])}`)
+            .join('; '),
+        },
+        { status: 409 },
+      )
+    : Response.json({ value: value ?? null });
 }
 
 /** Protocol: Convex's HTTP API (ConvexHttpClient), which Convex Auth's web client refreshes its token with. */

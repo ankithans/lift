@@ -2,7 +2,7 @@
 // the display screen. Reads are live queries; connecting WHOOP, Google or a screen link is an
 // action (it mints a link on Lift's server). Times come back as epoch ms: the view words them
 // against its clock (the data module never reads one).
-import type { FunctionArgs } from 'convex/server';
+import type { FunctionArgs, FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
 import { act, api, CONVEX, explain, isBake, read, refusal, replyOf, write, type Reply } from './core.ts';
@@ -29,8 +29,13 @@ async function linkOf(pending: Promise<{ url: string }>, words: (error: string) 
 }
 
 type ScreenControl = FunctionArgs<typeof api.screen.control>;
-const MODES = ['clock', 'day', 'week'] as const;
+export type ScreenLink = NonNullable<FunctionReturnType<typeof api.screen.myLink>>;
+const MODES = ['clock', 'day', 'week', 'focus', 'health', 'recovery', 'sleep', 'strain', 'trends', 'training'] as const;
+const THEMES = ['auto', 'dark', 'light'] as const;
+const HOST_FRESH_MS = 10 * 60_000;
 const TONES = ['focus', 'call', 'gym', 'dnd', 'custom'] as const;
+export const screenHosted = (l: ScreenLink | null, minute: number) =>
+  l?.hostSeenAt != null && minute * 60_000 - l.hostSeenAt < HOST_FRESH_MS;
 const oneOf = <T extends string>(list: readonly T[], value: string): T | undefined => list.find((x) => x === value);
 
 export const sources: Pick<
@@ -147,15 +152,19 @@ export const sources: Pick<
   settingsCalendarSync: () => write(api.calendar.syncNow, {}),
   settingsCalendarDisconnect: () => write(api.calendar.disconnect, {}),
 
-  // The display screen (the web's ScreenLinkRow): its link and what the remote has it showing.
-  // Absent values are "" / 0 (mode "" = cycling, cycleSec 0 = no rotation, noteUntil 0 = until cleared).
-  settingsScreen: ([rev]) =>
+  // The display screen (the web's ScreenLinkRow), at the view's clock in epoch minutes. Absent values
+  // are "" / 0 / -1 (mode "" = cycling, cycleSec 0 = no rotation, brightness -1 = never set).
+  settingsScreen: ([rev, minute]) =>
     read(rev, api.screen.myLink, {}, (l) => ({
       has: !!l,
       url: l?.url ?? '',
       mode: l?.mode ?? '',
       cycleSec: l?.cycleSec ?? 0,
-      dim: !!l?.dim,
+      cycleModes: MODES.filter((m) => l?.cycleModes.includes(m)),
+      brightness: l?.brightness ?? -1,
+      hostBrightness: l?.hostBrightness ?? -1,
+      hosted: screenHosted(l, minute),
+      theme: l?.theme ?? 'auto',
       note: l?.note ?? '',
       noteTone: l?.noteTone ?? '',
       noteUntil: l?.noteUntil ?? 0,
@@ -166,16 +175,28 @@ export const sources: Pick<
     })),
   settingsScreenCreate: () => replyOf(act(api.screen.createLink, {})),
   settingsScreenRevoke: () => write(api.screen.revokeLink, {}),
-  // One remote change: mode (clock|day|week), cycleSec ("" stops rotating), dim, fullscreen, reload.
+  // One remote change: mode, cycleSec ("" stops), cycleModes (a,b,…), brightness, theme, fullscreen, reload.
   settingsScreenControl: async ([key, value]) => {
     let args: ScreenControl;
     if (key === 'mode') {
       const mode = oneOf(MODES, value);
-      if (!mode) return refusal('The screen shows the clock, the day or the week.');
+      if (!mode) return refusal('The screen doesn’t have that view.');
       args = { mode };
     } else if (key === 'cycleSec') args = { cycleSec: value === '' ? null : Number(value) };
-    else if (key === 'dim') args = { dim: value === 'true' };
-    else if (key === 'fullscreen') args = { fullscreen: value === 'true' };
+    else if (key === 'cycleModes') {
+      const picked = value.split(',');
+      const cycleModes = MODES.filter((m) => picked.includes(m));
+      if (!cycleModes.length) return refusal('Keep at least one view in the rotation.');
+      args = { cycleModes };
+    } else if (key === 'brightness') {
+      const level = Number(value);
+      if (value === '' || !Number.isFinite(level)) return refusal('Brightness is a number from 0 to 100.');
+      args = { brightness: level };
+    } else if (key === 'theme') {
+      const theme = oneOf(THEMES, value);
+      if (!theme) return refusal('The screen is auto, dark or light.');
+      args = { theme };
+    } else if (key === 'fullscreen') args = { fullscreen: value === 'true' };
     else if (key === 'reload') args = { reload: true };
     else return refusal('Lift can’t change that on the screen.');
     return write(api.screen.control, args);

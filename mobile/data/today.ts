@@ -5,6 +5,7 @@ import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
 import { addDays, api, areaTint, dayLabel, read, WEEKDAYS_LONG, write, ymd } from './core.ts';
 import { remember } from './plan.ts';
+import { screenHosted } from './settings.ts';
 
 type RawDay = FunctionReturnType<typeof api.planner.day>;
 type RawBlock = RawDay['blocks'][number];
@@ -119,14 +120,18 @@ export const sources: Pick<
 
   todayCheckIn: ([date, energy]) => write(api.planner.checkIn, { date, energy }),
 
-  // The display screen (a wall or TV view of the plan) and what the remote has it showing.
-  todayScreenLink: ([rev]) =>
+  // The display screen and what the remote has it showing, at the view's clock in epoch minutes.
+  todayScreenLink: ([rev, minute]) =>
     read(rev, api.screen.myLink, {}, (l) => ({
       has: !!l,
       url: l?.url ?? '',
       mode: l?.mode ?? '',
       cycleSec: l?.cycleSec ?? -1,
-      dim: !!l?.dim,
+      cycleModes: l?.cycleModes ?? [],
+      brightness: l?.brightness ?? -1,
+      hostBrightness: l?.hostBrightness ?? -1,
+      hosted: screenHosted(l, minute),
+      theme: l?.theme ?? 'auto',
       note: l?.note ?? '',
       noteTone: l?.noteTone ?? 'custom',
       noteSince: l?.noteSince ?? 0,

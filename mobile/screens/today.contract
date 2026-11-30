@@ -50,7 +50,11 @@ shape TodayScreenLink
   url: string
   mode: string
   cycleSec: number
-  dim: bool
+  cycleModes: string[]
+  brightness: number
+  hostBrightness: number
+  hosted: bool
+  theme: string
   note: string
   noteTone: string
   noteSince: number
@@ -131,7 +135,7 @@ component TodayHome
   resource week = todayWeek(weekStart, today, floor(nm / 30) * 30, rev) when shown and today != "" as shape TodayWeekRow[] else empty()
   resource whoop = todayWhoop(today, rev) when shown and today != "" as shape TodayWhoop else empty(connected=false, has=false)
   resource cal = planSync(rev) when shown as shape PlanSync else empty(connected=false)
-  resource screen = todayScreenLink(rev) when shown as shape TodayScreenLink else empty(has=false)
+  resource screen = todayScreenLink(rev, floor(now / 60000)) when shown as shape TodayScreenLink else empty(has=false)
   mutation connected as shape PlanConnect then afterConnect
   mutation acted as shape Reply
   mutation checked as shape Reply
