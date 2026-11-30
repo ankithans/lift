@@ -1,0 +1,857 @@
+// The planner's screens Today and Plan share (the web's src/components/plan/sheets.tsx): a block on
+// one date (done, skip, swap, the gym slot's workout, every field), Adjust the day, Close the day,
+// and the toast a day-bending write leaves, with Undo. Today opens them for today (todayBlock,
+// todayAdd, todayAdjust, todayClose), Plan for the date it shows (planBlock, planAdjust, planClose).
+// Each closes only on an ok reply; a refusal keeps what was typed and says why.
+use Account, Reply from "../shapes.contract"
+use Loading, ErrorLine, hm, dur from "../parts.contract"
+
+// A Google Calendar connect link.
+shape PlanConnect
+  ok: bool
+  url: string
+  error: string
+
+shape PlanTodo
+  text: string
+  done: bool
+
+shape PlanItem
+  id: string
+  busy: bool
+  title: string
+  detail: string
+  tint: string
+  start: number
+  end: number
+  span: string
+  done: bool
+  fixed: bool
+  workout: bool
+  movable: bool
+  lane: number
+  of: number
+
+shape PlanHour
+  at: number
+  label: string
+
+shape PlanGrid
+  from: number
+  to: number
+  hours: PlanHour[]
+  slots: number[]
+  items: PlanItem[]
+
+shape PlanBlock
+  key: string
+  title: string
+  baseTitle: string
+  session: string
+  areaId: string
+  areaName: string
+  tint: string
+  start: number
+  end: number
+  span: string
+  kind: string
+  fixed: bool
+  intent: string
+  todos: PlanTodo[]
+  status: string
+  remindMin: number
+  rhythm: bool
+  hasWorkout: bool
+  wStatus: string
+  workoutId: string
+  programDayId: string
+  rest: bool
+
+shape PlanDay
+  date: string
+  title: string
+  eyebrow: string
+  prev: string
+  next: string
+  tomorrow: string
+  mode: string
+  custom: bool
+  closed: bool
+  note: string
+  blocks: PlanBlock[]
+  grid: PlanGrid
+  skipped: PlanBlock[]
+  liveCount: number
+
+shape PlanArea
+  id: string
+  name: string
+  colorId: string
+  tint: string
+  archived: bool
+  stdHours: string
+  minHours: string
+
+shape PlanRhythmBlock
+  id: string
+  variant: string
+  weekdays: number[]
+  start: number
+  end: number
+  areaId: string
+  tint: string
+  title: string
+  kind: string
+  fixed: bool
+  intent: string
+  remindMin: number
+
+shape PlanRhythm
+  loaded: bool
+  areas: PlanArea[]
+  blocks: PlanRhythmBlock[]
+
+shape PlanSync
+  loaded: bool
+  connected: bool
+  email: string
+  reconnect: bool
+  error: string
+  syncing: bool
+  last: string
+
+shape PlanNotice
+  id: string
+  message: string
+  undo: bool
+
+// --- Helpers -----------------------------------------------------------------------------------
+
+// Minutes from local midnight of an instant.
+fn planNowMin(now: number, offset: number): number = floor((now / 60000 + offset) % 1440)
+// "7:30", "10:00": the planner's compact clock.
+fn planClock(m: number): string = `${floor(m / 60) % 24}:${floor(m % 60) < 10 ? "0" : ""}${floor(m % 60)}`
+fn planSpan(a: number, b: number): string = `${planClock(a)}–${planClock(b)}`
+fn planRemind(v: number): string = v < 0 ? "None" : (v == 0 ? "At start" : `${v} min`)
+fn planPart(s: string, sep: string, i: number): string = match s.split(sep).at(i) { case some(p) => p.trim(), case none => "" }
+fn planNum(s: string): number = match parseNumber(s) { case some(n) => n, case none => -1 }
+fn planHM(h: number, m: number, n: number): number = n == 2 ? (h >= 0 and h <= 24 and m >= 0 and m < 60 ? floor(h) * 60 + floor(m) : -1) : (n == 1 and h >= 0 ? (h <= 24 ? floor(h) * 60 : (floor(h / 100) <= 24 and h % 100 < 60 ? floor(h / 100) * 60 + floor(h % 100) : -1)) : -1)
+// "07:30", "7:30", "730" or "7" typed → minutes, or -1.
+fn planParseTime(s: string): number = min(1440, planHM(planNum(planPart(s, ":", 0)), planNum(planPart(s, ":", 1)), s.split(":").length))
+fn planClamp(v: number, lo: number, hi: number): number = max(lo, min(hi, v))
+
+// --- Pieces ------------------------------------------------------------------------------------
+
+// A form label (13 px muted), as the web's Label.
+component PlanLabel
+  props
+    label: string
+  view
+    text label font="-exact-footnote" font-weight=550 color="muted" margin-top=22 margin-bottom=8
+
+// A chip: a raised pill, inked when on.
+component PlanChip
+  props
+    label: string
+    on: bool
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press testId=tid aria-pressed=on height=38 padding="0 14px" border-radius=19 flex-shrink=0
+      background-color=(on ? "ink" : "raised") display="flex" align-items="center" justify-content="center"
+      -exact-press-haptic="selection"
+      text label font-size="0.875rem" font-weight=580 color=(on ? "canvas" : "ink") white-space="nowrap" font-variant-numeric="tabular-nums"
+
+// A switch row: a label, a hint, and Lift's own mint switch.
+component PlanToggle
+  props
+    on: bool
+    label: string
+    hint: string
+    press: action
+    tid: string
+  view
+    button appearance="none" role="switch" aria-checked=on press=press testId=tid min-height=60 padding="10px 0"
+      display="flex" flex-direction="row" align-items="center" gap=12 -exact-press-haptic="selection" background-color="canvas"
+      column flex=1 min-width=0 gap=2 align-items="flex-start"
+        text label font="-exact-subheadline" color="ink" text-align="left"
+        if hint != ""
+          text hint font-size="0.7812rem" line-height=1.35 color="subtle" text-align="left"
+      view width=50 height=30 border-radius=15 flex-shrink=0 position="relative" background-color=(on ? "accent" : "pressed")
+        view position="absolute" top=3 left=(on ? 23 : 3) width=24 height=24 border-radius=12 background-color="knob"
+          box-shadow="0 1px 3px var(--shadow)"
+
+// The round header buttons of a pushed screen, and its title.
+component PlanBar
+  props
+    title: string
+    back: action
+    icon: string
+  slot
+  view
+    row align-items="center" gap=8 height=56 padding="0 12px" flex-shrink=0
+      button id="back" appearance="none" press=back aria-label=(icon == "x" ? "Close" : "Back") width=44 height=44 border-radius=22
+        background-color="raised" display="flex" align-items="center" justify-content="center" testId="back"
+        image (icon == "x" ? "symbol:icon.x" : "symbol:icon.chevron-left") color="ink" font-size=(icon == "x" ? "1.25rem" : "1.375rem")
+      row flex=1 min-width=0 justify-content="center" align-items="center" gap=8
+        children
+      view width=44 flex-shrink=0
+      text title role="heading" aria-level=2 display="none"
+
+// The sticky bottom bar of a form screen: what went wrong, then its main action as a mint pill.
+component PlanSaveBar
+  props
+    label: string
+    press: action
+    disabled: bool
+    error: string
+    tid: string
+  view
+    column padding="12px 20px 16px 20px" gap=8 border-top-width=1 border-top-style="solid" border-top-color="line" background-color="canvas"
+      flex-shrink=0
+      if error != ""
+        text error role="alert" font-size="0.875rem" line-height=1.35 color="danger" testId=`${tid}-error`
+      button appearance="none" press=press disabled=disabled testId=tid height=54 border-radius=27 background-color="accent.fill"
+        opacity=(disabled ? 0.45 : 1) display="flex" align-items="center" justify-content="center" -exact-press-haptic="impact-light"
+        text label font="-exact-body" font-weight=650 color="accent.ink"
+
+// A big square action (Done, Skip today, Swap).
+component PlanTile
+  props
+    icon: string
+    label: string
+    accent: bool
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press testId=tid flex=1 height=70 border-radius=18 background-color=(accent ? "accent.fill" : "raised")
+      display="flex" flex-direction="column" align-items="center" justify-content="center" gap=5 -exact-press-haptic="impact-light"
+      image icon color=(accent ? "accent.ink" : "ink") font-size="1.25rem"
+      text label font="-exact-footnote" font-weight=600 color=(accent ? "accent.ink" : "ink")
+
+// Areas as chips in a strip; the chosen one is filled with its colour.
+component PlanAreaPicker
+  props
+    areas: PlanArea[]
+    value: string
+    pick: action
+  // Bring the chosen area into view when the form opens.
+  task reveal mount
+    after(60, show)
+  action show
+    if value != ""
+      scrollIntoView(`area-${value}`, block="nearest", inline="center")
+  view
+    scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0 -20px" role="radiogroup" aria-label="Area"
+      row gap=8 padding="0 20px 2px 20px"
+        for a in areas.filter(x => not x.archived or x.id == value) key=a.id
+          button appearance="none" role="radio" aria-checked=(a.id == value) press=pick(a.id) id=`area-${a.id}` testId=`area-${a.id}` height=40
+            padding="0 14px" border-radius=20 flex-shrink=0 display="flex" flex-direction="row" align-items="center" gap=8
+            background-color=(a.id == value ? a.tint : "raised") -exact-press-haptic="selection"
+            view width=10 height=10 border-radius=5 background-color=(a.id == value ? "accent.ink" : a.tint)
+            text a.name font-size="0.9062rem" font-weight=580 color=(a.id == value ? "accent.ink" : "ink") white-space="nowrap"
+
+// Start and end with ±15 steppers and a typed time, and quick lengths.
+component PlanTimeRange
+  props
+    start: number
+    end: number
+    startText: string
+    endText: string
+    nudgeStart: action
+    nudgeEnd: action
+    typeStart: action
+    typeEnd: action
+    commitStart: action
+    commitEnd: action
+    setLength: action
+  view
+    column gap=8
+      PlanTimeRow(label="Start", value=startText, minus=nudgeStart(-15), plus=nudgeStart(15), edit=typeStart, commit=commitStart)
+      PlanTimeRow(label="End", value=endText, minus=nudgeEnd(-15), plus=nudgeEnd(15), edit=typeEnd, commit=commitEnd)
+      scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="6px -20px 0 -20px"
+        row gap=8 padding="0 20px"
+          for d in [30, 45, 60, 90, 120, 150, 180, 300] key=d
+            PlanChip(label=dur(d), on=(end - start == d), press=setLength(d), tid=`len-${d}`)
+      text `${planSpan(start, end)} · ${dur(end - start)}` font-size="0.7812rem" color="subtle" font-variant-numeric="tabular-nums" testId="time-span"
+
+component PlanTimeRow
+  props
+    label: string
+    value: string
+    minus: action
+    plus: action
+    edit: action
+    commit: action
+  view
+    row align-items="center" gap=10
+      text label width=44 font-size="0.875rem" color="muted"
+      button appearance="none" press=minus aria-label=`${label} 15 minutes earlier` testId=`${label.toLowerCase()}-minus` width=44 height=44
+        border-radius=22 background-color="raised" display="flex" align-items="center" justify-content="center" -exact-press-haptic="selection"
+        image "symbol:icon.minus" color="ink" font-size="1.0625rem"
+      input appearance="none" value=value input=edit change=commit submit=commit(value) inputmode="numeric" aria-label=`${label} time`
+        testId=`${label.toLowerCase()}-time` width=112 height=46 border-radius=14 background-color="raised" color="ink"
+        font-size="1.1875rem" font-weight=620 text-align="center" font-variant-numeric="tabular-nums"
+      button appearance="none" press=plus aria-label=`${label} 15 minutes later` testId=`${label.toLowerCase()}-plus` width=44 height=44
+        border-radius=22 background-color="raised" display="flex" align-items="center" justify-content="center" -exact-press-haptic="selection"
+        image "symbol:icon.plus" color="ink" font-size="1.0625rem"
+
+component PlanReminders
+  props
+    value: number
+    pick: action
+  view
+    scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0 -20px"
+      row gap=8 padding="0 20px"
+        for r in [-1, 0, 5, 10, 15, 30] key=r
+          PlanChip(label=planRemind(r), on=(value == r), press=pick(r), tid=`remind-${r}`)
+
+// A row of a list of choices (Adjust the day): icon, title, hint, and a check when it is the day's.
+component PlanModeRow
+  props
+    icon: string
+    title: string
+    hint: string
+    on: bool
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press testId=tid min-height=66 padding="12px 16px" display="flex" flex-direction="row"
+      align-items="center" gap=14
+      image icon color=(on ? "accent" : "muted") font-size="1.25rem" width=22
+      column flex=1 min-width=0 gap=2
+        text title font="-exact-subheadline" font-weight=560 color="ink" text-align="left"
+        text hint font-size="0.7812rem" line-height=1.35 color="subtle" text-align="left"
+      if on
+        image "symbol:icon.check" color="accent" font-size="1.1875rem"
+
+// The toast after a write: what changed, with Undo for seven seconds when it can be undone. A write
+// this screen sent that was refused shows here too (`error`), until it is dismissed.
+component PlanToast
+  props
+    rev: number
+    shown: bool
+    error: string
+    dismissError: action
+  state seen = ""
+  resource notice = planNotice(rev) as shape PlanNotice else empty(id="", message="", undo=false)
+  mutation undone as shape Reply
+  derive showing = shown and notice.id != "" and notice.id != seen
+  derive undoError = pending(undone) ? "" : match undone { case some(r) => r.error, case none => "" }
+  derive problem = error != "" ? error : undoError
+  task hideUndo when showing and notice.undo key=notice.id
+    after(7000, dismiss)
+  task hide when showing and not notice.undo key=notice.id
+    after(4000, dismiss)
+  action dismiss
+    seen = notice.id
+  action undo
+    send undone = planUndo(notice.id)
+    seen = notice.id
+  action close
+    seen = notice.id
+    dismissError()
+  view
+    if shown and (problem != "" or showing)
+      row position="absolute" left=16 right=16 bottom=16 min-height=52 padding="6px 6px 6px 18px" border-radius=18
+        background-color="raised" border-width=1 border-style="solid" border-color="line.strong" align-items="center" gap=8
+        box-shadow="0 8px 24px var(--shadow)" role="status" aria-live="polite" testId="plan-toast"
+        image (problem != "" ? "symbol:icon.info" : "symbol:icon.check") font-size="1rem" color=(problem != "" ? "danger" : "accent")
+        text (problem != "" ? problem : notice.message) flex=1 min-width=0 font-size="0.875rem" line-height=1.35
+          color=(problem != "" ? "danger" : "ink") testId="plan-toast-text"
+        if problem == "" and notice.undo
+          button appearance="none" press=undo testId="plan-undo" height=36 padding="0 14px" border-radius=18 background-color="accent.dim"
+            text "Undo" font-size="0.875rem" font-weight=650 color="accent"
+        button appearance="none" press=close aria-label="Dismiss" testId="plan-toast-close" width=40 height=40 border-radius=20
+          display="flex" align-items="center" justify-content="center"
+          image "symbol:icon.x" font-size="0.9375rem" color="muted"
+
+// --- A block on one date (the web's BlockSheet) ---------------------------------------------------
+
+// `bkey` is the block's key, or new-<minutes> for a new block starting then. The writes live here,
+// not in the editor: a block removed on this screen leaves the day before its reply's `then` runs.
+component PlanBlockScreen
+  props
+    entry: number
+    date: string
+    bkey: string
+    today: string
+    rev: number
+    front: bool
+    open: action
+    back: action
+  resource day = planDay(date, today, rev) when date != "" as shape PlanDay else empty()
+  resource rhythm = planRhythm(rev) as shape PlanRhythm else empty()
+  mutation saved as shape Reply then afterSave
+  mutation bent as shape Reply then afterBend
+  mutation started as shape Reply then afterStart
+  derive creating = bkey.startsWith("new-")
+  derive draftStart = creating ? (match parseNumber(bkey.slice(4)) { case some(n) => planClamp(n, 0, 1380), case none => 540 }) : 0
+  // exact-accept lower-row-lookup
+  derive firstArea = match first(rhythm.areas.filter(a => not a.archived)) { case some(a) => a.id, case none => "" }
+  derive saveError = pending(saved) ? "" : match saved { case some(r) => r.error, case none => "" }
+  derive bendError = pending(bent) ? "" : match bent { case some(r) => r.error, case none => "" }
+  derive startError = pending(started) ? "" : match started { case some(r) => r.error, case none => "" }
+  derive error = bendError != "" ? bendError : saveError
+  action retry
+    refresh day
+    refresh rhythm
+  action afterSave
+    if front and match saved { case some(r) => r.ok, case none => false }
+      haptic("success")
+      back()
+  action afterBend
+    if front and match bent { case some(r) => r.ok, case none => false }
+      back()
+  action afterStart
+    if match started { case some(r) => r.ok, case none => false }
+      haptic("success")
+      open("/workout")
+  action submit(title: string, areaId: string, start: number, end: number, intent: string, todos: PlanTodo[], fixed: bool, remind: number, alsoRhythm: bool)
+    if not pending(saved)
+      send saved = planSaveBlock(`${entry}`, date, (creating ? "" : bkey), title, areaId, start, end, intent, todos, fixed, remind, alsoRhythm)
+  action status(b: PlanBlock, to: string)
+    if to == "done"
+      haptic("success")
+    send bent = planStatus(date, b.key, to, b.baseTitle)
+  action swap(b: PlanBlock, o: PlanBlock)
+    send bent = planSwap(date, b.key, o.key, b.baseTitle, o.baseTitle)
+  action remove(b: PlanBlock)
+    send bent = planRemove(date, b.key, b.baseTitle)
+  action startWorkout(pid: string)
+    if not pending(started)
+      send started = planStartWorkout(pid)
+  view
+    column flex=1 min-height=0 testId="block-screen"
+      if not current(day) or not current(rhythm)
+        PlanBar(title="Block", back=back, icon="x")
+        if failed(day) or failed(rhythm)
+          ErrorLine(message="Couldn’t load this block.", retry=retry)
+        else
+          Loading()
+      else if creating
+        PlanBlockEditor(block=PlanBlock(key="", title="", baseTitle="", session="", areaId=firstArea, areaName="", tint="area.c8",
+          start=draftStart, end=min(1440, draftStart + 60), span="", kind="block", fixed=false, intent="", todos=[], status="planned",
+          remindMin=5, rhythm=false, hasWorkout=false, wStatus="", workoutId="", programDayId="", rest=false),
+          // exact-accept lower-row-lookup
+          others=day.blocks.filter(b => b.status != "skipped"), areas=rhythm.areas, saving=pending(saved), starting=pending(started),
+          error=error, startError=startError, submit=submit, status=status, swap=swap, remove=remove, start=startWorkout, open=open, back=back)
+      else
+        match first(day.blocks.filter(x => x.key == bkey))
+          case some(b)
+            // exact-accept lower-row-lookup
+            PlanBlockEditor(block=b, others=day.blocks.filter(x => x.key != bkey and x.status != "skipped"), areas=rhythm.areas,
+              saving=pending(saved), starting=pending(started), error=error, startError=startError, submit=submit, status=status,
+              swap=swap, remove=remove, start=startWorkout, open=open, back=back)
+          case none
+            PlanBar(title="Block", back=back, icon="x")
+            column align-items="center" padding=48 gap=8 testId="block-missing"
+              text "This block isn’t on the day any more." font="-exact-subheadline" color="muted" text-align="center"
+
+// The block's fields start from the block and follow it live (a change from the web or an agent
+// shows) until the person edits that field.
+component PlanBlockEditor
+  props
+    block: PlanBlock
+    others: PlanBlock[]
+    areas: PlanArea[]
+    saving: bool
+    starting: bool
+    error: string
+    startError: string
+    submit: action
+    status: action
+    swap: action
+    remove: action
+    start: action
+    open: action
+    back: action
+  state titleD = none
+  state areaD = none
+  state startD = none
+  state endD = none
+  state startText = none
+  state endText = none
+  state intentD = none
+  state todosD = none
+  state fixedD = none
+  state remindD = none
+  state step = ""
+  state alsoRhythm = false
+  state swapping = false
+  derive creating = block.key == ""
+  derive workout = block.kind == "workout"
+  derive title = match titleD { case some(v) => v, case none => block.baseTitle }
+  derive areaId = match areaD { case some(v) => v, case none => block.areaId }
+  derive from = match startD { case some(v) => v, case none => block.start }
+  derive to = match endD { case some(v) => v, case none => block.end }
+  derive intent = match intentD { case some(v) => v, case none => block.intent }
+  derive todos = match todosD { case some(v) => v, case none => block.todos }
+  derive fixed = match fixedD { case some(v) => v, case none => block.fixed }
+  derive remind = match remindD { case some(v) => v, case none => block.remindMin }
+  derive tint = match first(areas.filter(a => a.id == areaId)) { case some(a) => a.tint, case none => "area.c8" }
+  derive canSave = areaId != "" and (workout or title.trim() != "") and not saving
+  derive len = to - from
+  derive heading = creating ? "New block" : (workout ? "Training" : "Block")
+  action editTitle(v: string)
+    titleD = some(v)
+  action pickArea(id: string)
+    areaD = some(id)
+  action setTimes(s: number, e: number)
+    let ns = planClamp(s, 0, 1435)
+    startD = some(ns)
+    endD = some(max(ns + 5, min(1440, e)))
+    startText = none
+    endText = none
+  action nudgeStart(d: number)
+    setTimes(from + d, from + d + len)
+  action nudgeEnd(d: number)
+    setTimes(from, to + d)
+  action lengthOf(d: number)
+    setTimes(from, from + d)
+  action typeStart(v: string)
+    startText = some(v)
+  action typeEnd(v: string)
+    endText = some(v)
+  action commitStart(v: string)
+    if planParseTime(v) >= 0
+      setTimes(planParseTime(v), planParseTime(v) + len)
+    else
+      startText = none
+  action commitEnd(v: string)
+    if planParseTime(v) > from
+      setTimes(from, planParseTime(v))
+    else
+      endText = none
+  action editIntent(v: string)
+    intentD = some(v)
+  action toggleTodo(i: number)
+    todosD = some(todos.map((t, j) => j == i ? PlanTodo(t, done=(not t.done)) : t))
+  action editTodo(i: number, v: string)
+    todosD = some(todos.map((t, j) => j == i ? PlanTodo(t, text=v) : t))
+  action removeTodo(i: number)
+    todosD = some(todos.filter((t, j) => j != i))
+  action editStep(v: string)
+    step = v
+  action addStep
+    if step.trim() != "" and todos.length < 8
+      todosD = some(todos.concat([PlanTodo(text=step.trim(), done=false)]))
+      step = ""
+  action setRemind(v: number)
+    remindD = some(v)
+  action flipFixed
+    fixedD = some(not fixed)
+  action flipRhythm
+    alsoRhythm = not alsoRhythm
+  // A step still being typed counts, as the web's field adds it when it loses focus.
+  action save
+    if canSave
+      submit(title, areaId, from, to, intent, (step.trim() != "" and todos.length < 8 ? todos.concat([PlanTodo(text=step.trim(), done=false)]) : todos),
+        fixed, remind, alsoRhythm)
+  action startSwap
+    swapping = true
+  action stopSwap
+    swapping = false
+  view
+    column flex=1 min-height=0 testId="block-editor"
+      PlanBar(title=heading, back=back, icon="x")
+        view width=12 height=12 border-radius=6 background-color=tint
+        text heading font="-exact-body" font-weight=650 color="ink"
+      scroll flex=1 min-height=0 keyboardDismissMode="interactive"
+        if swapping
+          column padding="8px 20px 24px 20px" testId="swap-list"
+            text `Swap “${block.baseTitle}” with… (each keeps its time slot)` font-size="0.875rem" line-height=1.4 color="muted" margin-bottom=10
+            for o in others key=o.key
+              button appearance="none" press=swap(block, o) min-height=58 display="flex" flex-direction="row" align-items="center"
+                gap=12 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line" testId=`swap-${o.key}`
+                view width=4 height=32 border-radius=2 background-color=o.tint
+                text o.title flex=1 min-width=0 font="-exact-subheadline" color="ink" text-align="left"
+                text o.span font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+            if others.length == 0
+              text "Nothing else on the day to swap with." font-size="0.875rem" color="subtle" padding="16px 0"
+            if error != ""
+              text error role="alert" margin-top=12 font-size="0.875rem" color="danger" testId="swap-error"
+            button appearance="none" press=stopSwap margin-top=14 height=50 border-radius=25 background-color="raised" testId="swap-cancel"
+              text "Cancel" font="-exact-callout" font-weight=600 color="ink"
+        else
+          column padding="4px 20px 28px 20px"
+            if not creating
+              row gap=8 margin-bottom=4
+                if block.status == "done"
+                  PlanTile(icon="symbol:icon.undo-2", label="Not done", accent=false, press=status(block, "planned"), tid="tile-undone")
+                else
+                  PlanTile(icon="symbol:icon.check", label="Done", accent=true, press=status(block, "done"), tid="tile-done")
+                if block.status == "skipped"
+                  PlanTile(icon="symbol:icon.rotate-ccw", label="Restore", accent=false, press=status(block, "planned"), tid="tile-restore")
+                else
+                  PlanTile(icon="symbol:icon.skip-forward", label="Skip today", accent=false, press=status(block, "skipped"), tid="tile-skip")
+                PlanTile(icon="symbol:icon.arrow-left-right", label="Swap", accent=false, press=startSwap, tid="tile-swap")
+            if workout and block.hasWorkout
+              PlanWorkoutCard(block=block, starting=starting, error=startError, start=start(block.programDayId), open=open)
+            if not workout
+              PlanLabel(label="Title")
+              input appearance="none" value=title input=editTitle placeholder="Deep work, DSA, Team sync…" autofocus=creating
+                aria-label="Title" testId="block-title" height=50 padding="0 16px" border-radius=14 background-color="raised"
+                color="ink" font-size="1rem"
+            PlanLabel(label="Area")
+            PlanAreaPicker(areas=areas, value=areaId, pick=pickArea)
+            PlanLabel(label="Time")
+            PlanTimeRange(start=from, end=to, startText=(match startText { case some(v) => v, case none => hm(from) }),
+              endText=(match endText { case some(v) => v, case none => hm(to) }), nudgeStart=nudgeStart, nudgeEnd=nudgeEnd,
+              typeStart=typeStart, typeEnd=typeEnd, commitStart=commitStart, commitEnd=commitEnd, setLength=lengthOf)
+            PlanLabel(label="What exactly?")
+            textarea appearance="none" value=intent input=editIntent rows=3 aria-label="What exactly?" testId="block-intent"
+              placeholder=(workout ? "Optional note for the session" : "One concrete outcome, e.g. “NeetCode 150 #34–36, redo #31”")
+              min-height=84 padding="12px 16px" border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.45
+            if not workout
+              PlanLabel(label="Steps")
+              column
+                // Steps have no id; a step is its place in the list (as on the web).
+                // exact-accept lower-key-position
+                for t, i in todos key=i
+                  row min-height=46 align-items="center" gap=10
+                    button appearance="none" press=toggleTodo(i) aria-label=(t.done ? `Mark ${t.text} not done` : `Mark ${t.text} done`)
+                      width=24 height=24 border-radius=7 flex-shrink=0 border-width=(t.done ? 0 : 1.5) border-style="solid" border-color="edge"
+                      background-color=(t.done ? "accent.fill" : "canvas") display="flex" align-items="center" justify-content="center"
+                      testId=`todo-${i}`
+                      if t.done
+                        image "symbol:icon.check" color="accent.ink" font-size="0.9375rem"
+                    input appearance="none" value=t.text input=editTodo(i) aria-label="Checklist item" testId=`todo-text-${i}` flex=1
+                      min-width=0 height=42 color=(t.done ? "muted" : "ink") font-size="0.9375rem" border="none" background-color="canvas"
+                      text-decoration=(t.done ? "line-through" : "none")
+                    button appearance="none" press=removeTodo(i) aria-label="Remove item" testId=`todo-drop-${i}` width=36 height=36
+                      display="flex" align-items="center" justify-content="center"
+                      image "symbol:icon.minus" color="muted" font-size="1rem"
+                if todos.length < 8
+                  row min-height=46 align-items="center" gap=10
+                    image "symbol:icon.plus" color="subtle" font-size="1.125rem" width=24
+                    input appearance="none" value=step input=editStep submit=addStep enterkeyhint="done" placeholder="Add a step"
+                      aria-label="Add a step" testId="todo-new" flex=1 min-width=0 height=42 font-size="0.9375rem" color="ink" border="none"
+                      background-color="canvas"
+            PlanLabel(label="Reminder before it starts")
+            PlanReminders(value=remind, pick=setRemind)
+            column margin-top=14 border-top-width=1 border-top-style="solid" border-top-color="line" border-bottom-width=1
+              border-bottom-style="solid" border-bottom-color="line"
+              PlanToggle(on=fixed, label="Fixed time", hint="Stays put when you push the rest of the day (work hours, calls)",
+                press=flipFixed, tid="block-fixed")
+              if not creating and block.rhythm
+                view height=1 background-color="line"
+                PlanToggle(on=alsoRhythm, label="Also change my usual week",
+                  hint="Apply title, area, time and intent to every day this block repeats", press=flipRhythm, tid="block-rhythm")
+            if not creating and not block.rhythm
+              button appearance="none" press=remove(block) testId="block-delete" margin-top=16 min-height=48 display="flex" flex-direction="row"
+                align-items="center" justify-content="center" gap=8
+                image "symbol:icon.trash-2" color="danger" font-size="1rem"
+                text "Delete block" font="-exact-subheadline" color="danger"
+      if not swapping
+        PlanSaveBar(label=(saving ? "Saving…" : (creating ? "Add to the day" : "Save")), press=save, disabled=(not canSave), error=error, tid="block-save")
+
+// The gym slot's workout: Resume, View session, or Preview and Start (a rest day says so).
+component PlanWorkoutCard
+  props
+    block: PlanBlock
+    starting: bool
+    error: string
+    start: action
+    open: action
+  view
+    column margin-top=18 padding=16 border-radius=18 background-color="raised" gap=4 testId="workout-card"
+      row gap=6 align-items="center"
+        image "symbol:icon.dumbbell" color="muted" font-size="0.9375rem"
+        text "From your training program" font="-exact-footnote" color="muted"
+      text (block.session != "" ? block.session : "Workout") font-size="1.125rem" font-weight=620 color="ink"
+      if block.wStatus == "active"
+        button appearance="none" press=open("/workout") testId="workout-resume" margin-top=10 height=44 border-radius=22
+          background-color="accent.fill" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
+          image "symbol:icon.play" color="accent.ink" font-size="0.9375rem"
+          text "Resume workout" font="-exact-subheadline" font-weight=650 color="accent.ink"
+      else if block.workoutId != ""
+        button appearance="none" press=open(`/history/${block.workoutId}`) testId="workout-session" margin-top=10 height=44 border-radius=22
+          background-color="pressed" display="flex" align-items="center" justify-content="center"
+          text "View session" font="-exact-subheadline" font-weight=600 color="ink"
+      else if block.programDayId != ""
+        row gap=8 margin-top=10
+          button appearance="none" press=open(`/day/${block.programDayId}`) testId="workout-preview" flex=1 height=44 border-radius=22
+            background-color="pressed" display="flex" align-items="center" justify-content="center"
+            text "Preview" font="-exact-subheadline" font-weight=600 color="ink"
+          button appearance="none" press=start disabled=starting testId="workout-start" flex=1 height=44 border-radius=22
+            background-color="accent.fill" opacity=(starting ? 0.5 : 1) display="flex" flex-direction="row"
+            align-items="center" justify-content="center" gap=6
+            image "symbol:icon.play" color="accent.ink" font-size="0.9375rem"
+            text "Start" font="-exact-subheadline" font-weight=650 color="accent.ink"
+        if error != ""
+          text error role="alert" font="-exact-footnote" color="danger" margin-top=6 testId="workout-error"
+      else
+        text "Rest day in your program. Keep the time for mobility or a walk, or skip it." margin-top=4 font="-exact-footnote"
+          line-height=1.4 color="muted"
+
+// --- Bend the day (the web's AdjustSheet) ----------------------------------------------------------
+
+// Start the late block now, push the rest, minimum day / day off / back to the full plan, close the
+// day (today only, at `closeUrl`), edit the usual week, reset the day.
+component PlanAdjustScreen
+  props
+    date: string
+    me: Account
+    now: number
+    today: string
+    rev: number
+    front: bool
+    closeUrl: string
+    open: action
+    back: action
+  resource day = planDay(date, today, rev) when date != "" as shape PlanDay else empty()
+  mutation bent as shape Reply then afterBend
+  derive isToday = date == today
+  derive nowMin = planNowMin(now, me.offset)
+  derive ahead = sortBy(day.blocks.filter(b => b.status == "planned" and not b.fixed and b.start >= (isToday ? nowMin - 60 : 0)), b => b.start)
+  derive firstStart = match first(ahead) { case some(b) => b.start, case none => -1 }
+  derive firstTitle = match first(ahead) { case some(b) => b.baseTitle, case none => "" }
+  derive lateBy = isToday and firstStart >= 0 and firstStart < nowMin ? ceil((nowMin - firstStart) / 15) * 15 : 0
+  derive fromMin = isToday ? max(0, firstStart >= 0 ? firstStart : nowMin) : 0
+  derive modeNow = isToday ? nowMin : -1
+  derive error = pending(bent) ? "" : match bent { case some(r) => r.error, case none => "" }
+  action retry
+    refresh day
+  action afterBend
+    if front and match bent { case some(r) => r.ok, case none => false }
+      haptic("success")
+      back()
+  action push(m: number)
+    send bent = planShift(date, m, fromMin)
+  action startNow
+    send bent = planShift(date, lateBy, firstStart)
+  action setMode(mode: string)
+    send bent = planMode(date, mode, modeNow)
+  action reset
+    send bent = planReset(date)
+  view
+    column flex=1 min-height=0 testId="adjust"
+      PlanBar(title="Adjust the day", back=back, icon="x")
+        text "Adjust the day" font="-exact-body" font-weight=650 color="ink"
+      if not current(day)
+        if failed(day)
+          ErrorLine(message="Couldn’t load the day.", retry=retry)
+        else
+          Loading()
+      else
+        scroll flex=1 min-height=0
+          column padding="4px 20px 32px 20px"
+            if lateBy > 0
+              button appearance="none" press=startNow disabled=pending(bent) testId="adjust-start-now" margin-bottom=22 padding=16 border-radius=18
+                background-color="accent.dim" display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
+                image "symbol:icon.zap" color="accent" font-size="1.25rem"
+                column flex=1 min-width=0 gap=2
+                  text `Start ${firstTitle} now` font="-exact-subheadline" font-weight=620 color="ink"
+                  text `Push everything flexible by ${dur(lateBy)}; fixed blocks stay.` font="-exact-footnote" line-height=1.35 color="muted"
+            text "Running late? Push the rest by" font="-exact-footnote" font-weight=550 color="muted"
+            row gap=8 margin-top=10
+              for m in [15, 30, 45, 60, 90] key=m
+                button appearance="none" press=push(m) disabled=pending(bent) testId=`push-${m}` flex=1 height=50 border-radius=14
+                  background-color="raised" display="flex" align-items="center" justify-content="center" -exact-press-haptic="impact-light"
+                  text dur(m) font="-exact-subheadline" font-weight=620 color="ink" white-space="nowrap" font-variant-numeric="tabular-nums"
+            text "Flexible blocks keep their order and hop over fixed ones. Anything that won’t fit before 23:30 is skipped (you can undo)."
+              margin-top=10 font-size="0.7812rem" line-height=1.4 color="subtle"
+            text "How’s the day going?" margin-top=28 font="-exact-footnote" font-weight=550 color="muted"
+            column margin-top=10 border-radius=18 background-color="surface" overflow="hidden"
+              PlanModeRow(icon="symbol:icon.sparkles", title="Minimum day", hint="Low energy or chaos: keep the streak with the smallest version of your day",
+                on=(day.mode == "minimum"), press=setMode("minimum"), tid="mode-minimum")
+              view height=1 background-color="line" margin-left=52
+              PlanModeRow(icon="symbol:icon.coffee", title="Day off", hint="Sick, travelling or resting: clear what’s ahead",
+                on=(day.mode == "off"), press=setMode("off"), tid="mode-off")
+              if day.mode != "normal"
+                view height=1 background-color="line" margin-left=52
+                PlanModeRow(icon="symbol:icon.rotate-ccw", title="Back to the full plan", hint="Bring the usual blocks back for what’s ahead",
+                  on=false, press=setMode("normal"), tid="mode-normal")
+            column margin-top=22 border-radius=18 background-color="surface" overflow="hidden"
+              if isToday
+                PlanModeRow(icon="symbol:icon.moon", title="Close the day", hint="2-minute shutdown: what got done, and tomorrow’s first move",
+                  on=false, press=open(closeUrl), tid="adjust-close")
+                view height=1 background-color="line" margin-left=52
+              PlanModeRow(icon="symbol:icon.calendar-range", title="Edit my usual week", hint="The rhythm every day starts from",
+                on=false, press=open("/rhythm"), tid="adjust-rhythm")
+              if day.custom
+                view height=1 background-color="line" margin-left=52
+                PlanModeRow(icon="symbol:icon.undo-2", title="Reset this day", hint="Forget every change and use the usual week",
+                  on=false, press=reset, tid="adjust-reset")
+            if error != ""
+              text error role="alert" margin-top=14 font-size="0.875rem" color="danger" testId="adjust-error"
+
+// --- Close the day (the web's CloseoutSheet) ---------------------------------------------------------
+
+// Tap what didn't happen, tomorrow's first move, a line about today.
+component PlanCloseScreen
+  props
+    date: string
+    today: string
+    rev: number
+    front: bool
+    back: action
+  state off = []
+  state intentD = none
+  state noteD = none
+  resource day = planDay(date, today, rev) when date != "" as shape PlanDay else empty()
+  resource tomorrow = planDay(day.tomorrow, today, rev) when current(day) as shape PlanDay else empty()
+  mutation closed as shape Reply then afterClose
+  derive loaded = current(day) and current(tomorrow) and tomorrow.date == day.tomorrow
+  derive blocks = day.blocks.filter(b => b.status != "skipped" and b.kind != "ritual")
+  derive firsts = tomorrow.blocks.filter(b => b.status == "planned" and b.kind != "ritual" and not b.fixed)
+  derive intent = match intentD { case some(v) => v, case none => match first(firsts) { case some(b) => b.intent, case none => "" } }
+  derive note = match noteD { case some(v) => v, case none => day.note }
+  derive plannedMin = sum(blocks.map(b => b.end - b.start))
+  derive doneMin = sum(blocks.filter(b => not off.includes(b.key)).map(b => b.end - b.start))
+  derive error = pending(closed) ? "" : match closed { case some(r) => r.error, case none => "" }
+  action retry
+    refresh day
+    refresh tomorrow
+  action flip(key: string)
+    off = off.includes(key) ? off.filter(k => k != key) : off.concat([key])
+  action editIntent(v: string)
+    intentD = some(v)
+  action editNote(v: string)
+    noteD = some(v)
+  action close
+    if not pending(closed)
+      send closed = planClose(date, off, intent, note)
+  action afterClose
+    if front and match closed { case some(r) => r.ok, case none => false }
+      haptic("success")
+      back()
+  view
+    column flex=1 min-height=0 testId="closeout"
+      PlanBar(title="Close the day", back=back, icon="x")
+        text "Close the day" font="-exact-body" font-weight=650 color="ink"
+      if not loaded
+        if failed(day) or failed(tomorrow)
+          ErrorLine(message="Couldn’t load the day.", retry=retry)
+        else
+          Loading()
+      else
+        scroll flex=1 min-height=0 keyboardDismissMode="interactive"
+          column padding="4px 20px 28px 20px"
+            text "Tap anything that didn’t happen. The rest counts as done." font-size="0.875rem" line-height=1.4 color="muted"
+            row align-items="baseline" gap=8 margin-top=12
+              text dur(doneMin) font-size="1.875rem" font-weight=650 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums"
+                testId="close-done"
+              text `of ${dur(plannedMin)} planned` font="-exact-subheadline" color="muted" font-variant-numeric="tabular-nums"
+            column margin-top=10
+              for b in blocks key=b.key
+                button appearance="none" press=flip(b.key) testId=`close-${b.key}` min-height=52 display="flex" flex-direction="row"
+                  align-items="center" gap=12 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
+                  aria-pressed=(not off.includes(b.key)) -exact-press-haptic="selection"
+                  view width=26 height=26 border-radius=13 flex-shrink=0 display="flex" align-items="center" justify-content="center"
+                    background-color=(off.includes(b.key) ? "canvas" : b.tint) border-width=(off.includes(b.key) ? 1.5 : 0)
+                    border-style="solid" border-color="edge"
+                    if not off.includes(b.key)
+                      image "symbol:icon.check" color="accent.ink" font-size="0.9375rem"
+                  text b.title flex=1 min-width=0 font="-exact-subheadline" text-align="left"
+                    color=(off.includes(b.key) ? "subtle" : "ink") text-decoration=(off.includes(b.key) ? "line-through" : "none")
+                  text b.span font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+            PlanLabel(label=(match first(firsts) { case some(f) => `Tomorrow’s first move · ${f.title} at ${planClock(f.start)}`, case none => "Tomorrow’s first move" }))
+            textarea appearance="none" value=intent input=editIntent rows=3 aria-label="Tomorrow’s first move" testId="close-intent"
+              placeholder="Exactly what you’ll start with, so the morning has no decisions" min-height=84 padding="12px 16px"
+              border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.45
+            PlanLabel(label="One line about today (optional)")
+            input appearance="none" value=note input=editNote placeholder="What worked, what didn’t" aria-label="One line about today"
+              testId="close-note" height=50 padding="0 16px" border-radius=14 background-color="raised" color="ink" font-size="1rem"
+      PlanSaveBar(label=(pending(closed) ? "Closing…" : "Close the day"), press=close, disabled=(not loaded or pending(closed)), error=error, tid="close-save")

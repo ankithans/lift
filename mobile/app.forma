@@ -52,6 +52,15 @@ theme
   photoshade = #00000099  scheme=fixed
   // Behind a video (YouTube's player in the music chip and sheet): black in both schemes.
   video = #000000  scheme=fixed
+  // A switch's knob, white on either side (the web's Toggle).
+  knob = #ffffff  scheme=fixed
+  // Masks fade by alpha alone: solid, and 30% and 35% of it.
+  mask = #000000  scheme=fixed
+  mask.fade = #0000004d  scheme=fixed
+  mask.soft = #00000059  scheme=fixed
+  // The glow around a bright line on the clock: white, and the mint needle's.
+  glow = #ffffffcc  scheme=fixed
+  accent.glow = #b8f4d0cc  scheme=fixed
 
 icons
   icon.activity = icon(svg "icons/activity.svg")

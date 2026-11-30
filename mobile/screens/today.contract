@@ -1,38 +1,14 @@
 // Today: the web's home (src/routes/_app/index.tsx). The day as a live clock in the face picked
-// in Settings, what's on now with its actions, the morning check-in, the rest of the day as an
-// agenda (free gaps written out, other calendar events woven in, past blocks folded), tomorrow
-// once the day is done, and the week per area. A block opens its own screen (done, skip, swap,
-// edit); "Adjust the day" pushes or bends it; "Close the day" is the nightly shutdown.
-// Day-bending writes leave a toast here with Undo (data/today.ts keeps the snapshot).
-use Account, ActiveBrief, Reply from "../shapes.contract"
+// in Settings (screens/today-clock.contract), what's on now with its actions, the morning check-in,
+// the rest of the day as an agenda (free gaps written out, other calendar events woven in, past
+// blocks folded), tomorrow once the day is done, and the week per area. A block opens the screen
+// Plan uses too (done, skip, swap, edit), as do "Adjust the day" and "Close the day"
+// (screens/planner.contract). Day-bending writes leave a toast here with Undo.
+use Account, ActiveBrief, Reply, Time from "../shapes.contract"
 use pad2, hm, dur, PrimaryButton, SmallPrimary, TopBar, Avatar, ErrorLine from "../parts.contract"
+use TodayTodo, TodayBlock, TodayFace, todayMin, tc, tspan, isLive, isNowB, maxEnd from "./today-clock.contract"
+use PlanRhythm, PlanSync, PlanConnect, PlanToast, PlanBlockScreen, PlanAdjustScreen, PlanCloseScreen from "./planner.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
-
-shape TodayTodo
-  text: string
-  done: bool
-
-// A block on one date, or (busy) another Google Calendar event that day.
-shape TodayBlock
-  key: string
-  title: string
-  start: number
-  end: number
-  status: string
-  kind: string
-  fixed: bool
-  intent: string
-  todos: TodayTodo[]
-  areaId: string
-  areaName: string
-  tint: string
-  remindMin: number
-  programDayId: string
-  workoutId: string
-  workoutStatus: string
-  rest: bool
-  rhythm: bool
-  busy: bool
 
 shape TodayDay
   date: string
@@ -46,20 +22,6 @@ shape TodayDay
   blocks: TodayBlock[]
   busy: TodayBlock[]
   items: TodayBlock[]
-
-shape TodayArea
-  id: string
-  name: string
-  colorId: string
-  tint: string
-  archived: bool
-
-shape TodayPlan
-  ready: bool
-  face: string
-  areas: TodayArea[]
-  day: TodayDay
-  next: TodayDay
 
 shape TodayWeekRow
   areaId: string
@@ -78,10 +40,9 @@ shape TodayWhoop
   hrv: number
   restingHr: number
 
-shape TodayCal
-  connected: bool
-  attention: bool
-  syncing: bool
+// The face picked in Settings → Clock style.
+shape TodayClock
+  face: string
 
 shape TodayScreenLink
   has: bool
@@ -98,41 +59,20 @@ shape TodayScreenLink
   seenMode: string
   seenFullscreen: bool
 
-shape TodayLink
-  ok: bool
-  error: string
-  url: string
-
 shape TodayToast
   id: number
   message: string
-  at: number
   undo: bool
   error: bool
 
 // --- Time ---------------------------------------------------------------------------------
 
-// Minutes since local midnight (fractional: seconds too) at `now`, `offset` minutes east of UTC.
-fn todayMin(now: number, offset: number): number = ((now + offset * 60000) % 86400000) / 60000
 // 0 = Sunday. 1970-01-01 was a Thursday.
 fn todayWeekday(now: number, offset: number): number = floor((now + offset * 60000) / 86400000 + 4) % 7
-// The planner's compact clock, "7:30", "16:00".
-fn tc(m: number): string = `${floor(m / 60) % 24}:${pad2(floor(m % 60))}`
-fn tspan(s: number, e: number): string = `${tc(s)}–${tc(e)}`
 fn greeting(h: number): string = h < 5 ? "Late night" : (h < 12 ? "Good morning" : (h < 17 ? "Good afternoon" : "Good evening"))
-// A countdown in minutes as "1:04:09".
-fn hms(min: number): string = `${floor(max(0, min) / 60)}:${pad2(floor(max(0, min)) % 60)}:${pad2(floor(max(0, min) * 60) % 60)}`
 fn hours1(min: number): string = (min / 60).toFixed(1)
-
-fn isLive(b: TodayBlock): bool = b.status != "skipped"
-fn isNowB(b: TodayBlock, n: number): bool = b.start <= n and b.end > n
-
-// --- The dial's geometry (DayDial.tsx): noon at the top, midnight at the bottom --------------
-
-fn dx(c: number, rad: number, m: number): number = c + rad * sin(m / 1440 * 6.283185307 + 3.141592654)
-fn dy(c: number, rad: number, m: number): number = c - rad * cos(m / 1440 * 6.283185307 + 3.141592654)
-fn arcTo(c: number, rad: number, s: number, e: number): string = `M${dx(c, rad, s).toFixed(2)} ${dy(c, rad, s).toFixed(2)} A${rad} ${rad} 0 ${e - s > 720 ? 1 : 0} 1 ${dx(c, rad, e).toFixed(2)} ${dy(c, rad, e).toFixed(2)}`
-fn arc(c: number, rad: number, s: number, e: number): string = arcTo(c, rad, s, min(e, s + 1439.9))
+// The faces that show seconds (Classic, Tape) or count down in them (Island, Focus).
+fn secondsFace(face: string): bool = face == "classic" or face == "" or face == "tape" or face == "island" or face == "focus"
 
 // --- The area screen switch -----------------------------------------------------------------
 
@@ -150,22 +90,22 @@ component TodayScreens
     rev: number
     active: ActiveBrief
     shown: bool
-    changed: action
+    front: bool
     open: action
     back: action
   view
     column flex=1 min-height=0 testId=`route-${route}`
       if route == "today"
-        TodayHome(me=me, now=now, today=today, rev=rev, active=active, shown=shown, changed=changed, open=open)
+        TodayHome(me=me, now=now, today=today, rev=rev, active=active, shown=shown, front=front, open=open)
       else if route == "todayBlock" or route == "todayAdd"
-        TodayBlockScreen(me=me, now=now, today=today, rev=rev, bkey=(route == "todayBlock" ? bkey : ""),
-          at=(route == "todayAdd" ? match parseNumber(id) { case some(v) => v, case none => 540 } : -1), changed=changed, open=open, back=back)
+        PlanBlockScreen(entry=entry, date=today, bkey=(route == "todayBlock" ? bkey : `new-${id}`), today=today, rev=rev, front=front,
+          open=open, back=back)
       else if route == "todayAdjust"
-        TodayAdjustScreen(me=me, now=now, today=today, rev=rev, changed=changed, open=open, back=back)
+        PlanAdjustScreen(date=today, me=me, now=now, today=today, rev=rev, front=front, closeUrl="/today/close", open=open, back=back)
       else if route == "todayScreen"
-        TodayScreenRemote(me=me, now=now, rev=rev, changed=changed, back=back)
+        TodayScreenRemote(me=me, now=now, rev=rev, back=back)
       else if route == "todayClose"
-        TodayCloseScreen(me=me, now=now, today=today, rev=rev, changed=changed, back=back)
+        PlanCloseScreen(date=today, today=today, rev=rev, front=front, back=back)
 
 // --- Home -------------------------------------------------------------------------------------
 
@@ -177,80 +117,90 @@ component TodayHome
     rev: number
     active: ActiveBrief
     shown: bool
-    changed: action
+    front: bool
     open: action
   state showPast = false
-  state seenToast = 0
-  derive n = todayMin(now, me.offset)
+  // The root's clock ticks every 15 s; a face showing seconds ticks its own while it is in front.
+  state tickAt = 0
+  state hideError = false
+  derive clockNow = max(now, tickAt)
+  derive n = todayMin(clockNow, me.offset)
   derive nm = floor(n)
   derive tomorrow = now > 0 ? formatDate(now + 86400000, me.offset, "iso") : ""
   derive weekStart = now > 0 ? formatDate(now - ((todayWeekday(now, me.offset) - me.weekStartsOn + 7) % 7) * 86400000, me.offset, "iso") : ""
-  resource plan = todayPlan(today, tomorrow, rev) when shown and today != "" as shape TodayPlan else empty(ready=false)
+  resource time = exactTime() as shape Time
+  resource day = todayDay(today, rev) when shown and today != "" as shape TodayDay else empty()
+  resource next = todayDay(tomorrow, rev) when shown and tomorrow != "" as shape TodayDay else empty()
+  resource rhythm = planRhythm(rev) when shown as shape PlanRhythm else empty()
+  resource clockFace = todayFace(rev) when shown as shape TodayClock else empty(face="classic")
   resource week = todayWeek(weekStart, today, floor(nm / 30) * 30, rev) when shown and today != "" as shape TodayWeekRow[] else empty()
   resource whoop = todayWhoop(today, rev) when shown and today != "" as shape TodayWhoop else empty(connected=false, has=false)
-  resource cal = todayCalendar(rev) when shown as shape TodayCal else empty(connected=false)
-  resource toast = todayToast(rev) as shape TodayToast else empty(id=0)
+  resource cal = planSync(rev) when shown as shape PlanSync else empty(connected=false)
   resource screen = todayScreenLink(rev) when shown as shape TodayScreenLink else empty(has=false)
-  mutation connected as shape TodayLink then afterConnect
-  mutation acted as shape Reply then afterWrite
-  mutation undone as shape Reply then afterWrite
-  mutation checked as shape Reply then afterWrite
+  mutation connected as shape PlanConnect then afterConnect
+  mutation acted as shape Reply
+  mutation checked as shape Reply
   mutation started as shape Reply then afterStart
-  mutation stepped as shape Reply then afterWrite
-  mutation browsed as shape BrowserResult then afterBrowse
+  mutation stepped as shape Reply queue
+  mutation browsed as shape BrowserResult
 
-  derive day = plan.day
   derive live = day.blocks.filter(b => isLive(b))
   derive skipped = day.blocks.filter(b => b.status == "skipped")
   derive left = live.filter(b => b.end > nm)
   derive dayOver = left.length == 0
   derive doneMin = sum(live.filter(b => b.end <= nm or b.status == "done").map(b => b.end - b.start))
   derive curL = live.filter(b => isNowB(b, n))
-  derive tomorrowLive = plan.next.blocks.filter(b => isLive(b))
+  derive tomorrowLive = next.blocks.filter(b => isLive(b))
   derive after = match first(tomorrowLive) { case some(b) => `Tomorrow ${tc(b.start)} · ${b.title}`, case none => "" }
-  derive showToast = toast.id > seenToast and toast.message != "" and now - toast.at < (toast.undo ? 7000 : 4000)
+  derive calCalm = cal.error == "" and not cal.reconnect
+  derive actError = pending(acted) ? "" : match acted { case some(r) => r.error, case none => "" }
+  derive checkError = pending(checked) ? "" : match checked { case some(r) => r.error, case none => "" }
+  derive startError = pending(started) ? "" : match started { case some(r) => r.error, case none => "" }
+  derive stepError = pending(stepped) ? "" : match stepped { case some(r) => r.error, case none => "" }
+  derive connectError = pending(connected) ? "" : match connected { case some(c) => c.error, case none => "" }
+  derive writeError = hideError ? "" : (actError != "" ? actError : (startError != "" ? startError : (stepError != "" ? stepError : (checkError != "" ? checkError : connectError))))
 
-  action afterWrite
-    changed()
+  task seconds when front and secondsFace(clockFace.face)
+    every(1000, tick)
+  action tick
+    tickAt = time.epochAtZero + performanceNow()
   action afterStart
-    match started
-      case some(r)
-        if r.ok
-          haptic("success")
-          changed()
-          open("/workout")
-      case none
-        changed()
-  action act(kind: string, key: string, other: string, minutes: number, message: string)
-    send acted = todayAct(kind, today, key, other, minutes, message, now)
+    if match started { case some(r) => r.ok, case none => false }
+      haptic("success")
+      open("/workout")
   action markDone(b: TodayBlock)
     haptic("success")
-    send acted = todayAct("status", today, b.key, "done", 0, `${b.title} done`, now)
+    hideError = false
+    send acted = planStatus(today, b.key, "done", b.title)
   action plus15(b: TodayBlock)
-    send acted = todayAct("extend", today, b.key, "", 15, `${b.title} +15 min, the rest of the day moved`, now)
+    hideError = false
+    send acted = planExtend(today, b.key, 15, b.title)
   action goMinimum
-    send acted = todayAct("mode", today, "", "minimum", nm, "Minimum day. Small wins count.", now)
+    hideError = false
+    send acted = planMode(today, "minimum", nm)
   action backOn(b: TodayBlock)
-    send acted = todayAct("status", today, b.key, "planned", 0, `${b.title} is back on`, now)
+    hideError = false
+    send acted = planStatus(today, b.key, "planned", b.title)
   action toggleStep(key: string, i: number)
     haptic("selection")
-    send stepped = todayToggleStep(today, key, i)
-  action undo
-    seenToast = toast.id
-    send undone = todayUndo(toast.id, now)
-  action hideToast
-    seenToast = toast.id
+    hideError = false
+    send stepped = planToggleStep(today, key, i)
   action energy(e: number)
     haptic("selection")
-    send checked = todayCheckIn(today, e, now)
+    hideError = false
+    send checked = todayCheckIn(today, e)
   action start(pid: string)
-    send started = todayStartWorkout(pid)
+    if not pending(started)
+      hideError = false
+      send started = planStartWorkout(pid)
+  action dismissError
+    hideError = true
   action openBlock(key: string)
     open(`/today/block/${key}`)
   action add(at: number)
     open(`/today/add/${at}`)
   action addNow
-    open(`/today/add/${ceil(nm / 15) * 15}`)
+    open(`/today/add/${min(ceil(nm / 15) * 15, 1425)}`)
   action adjust
     open("/today/adjust")
   action closeout
@@ -259,17 +209,15 @@ component TodayHome
     if cal.connected
       send browsed = openBrowser(url="https://calendar.google.com/calendar/r")
     else if not pending(connected)
-      send connected = todayConnectCalendar(me.timezone)
+      hideError = false
+      send connected = planConnectCalendar()
   action afterConnect
     match connected
       case some(r)
         if r.ok and r.url != ""
           send browsed = openBrowser(url=r.url)
       case none
-        changed()
-  // Back from Google (or the calendar): ask again whether it is connected.
-  action afterBrowse
-    changed()
+        hideError = hideError
   action remote
     open("/today/screen")
   action settings
@@ -279,7 +227,9 @@ component TodayHome
   action planTomorrow
     open(`/plan/${tomorrow}`)
   action retry
-    refresh plan
+    refresh day
+    refresh next
+    refresh rhythm
 
   view
     column flex=1 min-height=0 position="relative"
@@ -296,20 +246,20 @@ component TodayHome
             button appearance="none" press=calendar aria-label=(cal.connected ? "Open Google Calendar" : "Connect Google Calendar")
               testId="today-calendar" width=44 height=44 border-radius=22 display="flex" align-items="center" justify-content="center"
               image (cal.connected ? "symbol:icon.calendar-check-2" : "symbol:icon.calendar-days") font-size="1.25rem"
-                color=(cal.attention ? "warning" : "ink")
+                color=(calCalm ? "ink" : "warning")
             button appearance="none" press=adjust aria-label="Adjust the day" testId="today-adjust" width=44 height=44 border-radius=22
               display="flex" align-items="center" justify-content="center"
               image "symbol:icon.zap" font-size="1.25rem" color="ink"
             Avatar(initial=(me.firstName == "" ? "·" : me.firstName.slice(0, 1)), press=settings)
           column padding="4px 20px 24px 20px" gap=4
-            text day.label == "" ? formatDate(now, me.offset, "medium") : day.label font="-exact-subheadline" color="muted" testId="today-eyebrow"
+            text (day.label == "" ? formatDate(now, me.offset, "medium") : day.label) font="-exact-subheadline" color="muted" testId="today-eyebrow"
             text (me.firstName == "" ? "Today" : `${greeting(floor(nm / 60))}, ${me.firstName}`) role="heading" aria-level=1
               font-size="1.875rem" font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink" testId="today-title"
-          if not current(plan) and failed(plan)
+          if (day.date != today or not rhythm.loaded) and (failed(day) or failed(rhythm))
             ErrorLine(message="Couldn’t load your day.", retry=retry)
-          else if not plan.ready
-            column margin="0 20px" height=380 border-radius=24 background-color="surface" testId="today-loading"
-          else if plan.areas.length == 0
+          else if day.date != today or not rhythm.loaded
+            column margin="0 20px" min-height=380 border-radius=24 background-color="surface" testId="today-loading"
+          else if rhythm.areas.length == 0
             column margin="0 16px" padding=24 border-radius=24 background-color="surface" gap=8 testId="today-setup"
               text "Plan your days in time blocks" role="heading" aria-level=2 font="-exact-title2" font-weight=650 letter-spacing="-0.02em" color="ink"
               text "Design your usual week once. Today becomes a live clock of it, and it all mirrors to Google Calendar."
@@ -336,7 +286,7 @@ component TodayHome
                     text "Change" font="-exact-footnote" font-weight=600 color="accent"
             // The clock, in the face picked in Settings → Clock style.
             column aria-label="Clock" padding="8px 0 0 0"
-              TodayFace(face=plan.face, blocks=day.blocks, busy=day.busy, n=n, dateLabel=day.label, after=after, openBlock=openBlock)
+              TodayFace(face=clockFace.face, blocks=day.blocks, busy=day.busy, n=n, dateLabel=day.label, after=after, openBlock=openBlock)
               for c in curL.slice(0, 1) key=c.key
                 TodayNowActions(b=c, busy=(pending(acted) or pending(started)), openBlock=openBlock, done=markDone(c), plus15=plus15(c),
                   start=start(c.programDayId), resume=open("/workout"), adjust=adjust)
@@ -378,16 +328,14 @@ component TodayHome
                         text b.title font-size="0.875rem" color="ink"
               if dayOver and tomorrowLive.length > 0
                 column margin-top=32 testId="today-tomorrow"
-                  TodaySectionHead(title=`Tomorrow · ${plan.next.weekday}`, meta="Open in Plan", link=true, press=planTomorrow)
-                  TodayAgenda(items=plan.next.items, n=-1, fold=false, showPast=true, togglePast=togglePast, tappable=false, openBlock=openBlock, add=add)
+                  TodaySectionHead(title=`Tomorrow · ${next.weekday}`, meta="Open in Plan", link=true, press=planTomorrow)
+                  TodayAgenda(items=next.items, n=-1, fold=false, showPast=true, togglePast=togglePast, tappable=false, openBlock=openBlock, add=add)
             if week.length > 0
               TodayWeekPulse(rows=week)
-      if showToast
-        TodayToastBar(toast=toast, undo=undo, hide=hideToast)
+      PlanToast(rev=rev, shown=shown, error=writeError, dismissError=dismissError)
 
 // --- Home's parts ----------------------------------------------------------------------------
 
-fn maxEnd(xs: TodayBlock[], floorAt: number): number = max(floorAt, match first(sortBy(xs, x => x.end, "desc")) { case some(x) => x.end, case none => -1 })
 fn recoveryTone(r: number): string = r >= 67 ? "success" : (r >= 34 ? "warning" : "danger")
 
 // A compact raised pill (+15, the bolt) beside a SmallPrimary.
@@ -577,7 +525,7 @@ component TodayRow
     row position="relative" overflow="hidden" min-height=(b.busy ? 40 : 48) padding=(b.busy ? "4px 6px" : "6px 6px") gap=10 border-radius=14
       align-items="center" opacity=(isPast ? 0.5 : 1)
       if isNow
-        column position="absolute" inset=0 background-color=b.tint opacity=0.2 mask-image="linear-gradient(90deg, #000 0%, rgba(0, 0, 0, 0.3) 100%)"
+        column position="absolute" inset=0 background-color=b.tint opacity=0.2 mask-image="linear-gradient(90deg, var(--mask) 0%, var(--mask.fade) 100%)"
           pointer-events="none"
       text tc(b.start) width=42 flex-shrink=0 text-align="right" font-size="0.7812rem" font-weight=550 font-variant-numeric="tabular-nums"
         color=(isNow ? "ink" : (b.busy ? "subtle" : "muted"))
@@ -629,45 +577,7 @@ component TodayWeekPulse
               text r.name font="-exact-footnote" font-weight=580 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
               text `${hours1(r.doneMin)} / ${hours1(r.plannedMin)}h` font-size="0.7188rem" color="subtle" font-variant-numeric="tabular-nums"
 
-// The face picked in Settings → Clock style (profile clockFace); Classic by default.
-component TodayFace
-  props
-    face: string
-    blocks: TodayBlock[]
-    busy: TodayBlock[]
-    n: number
-    dateLabel: string
-    after: string
-    openBlock: action
-  view
-    if face == "halo"
-      TodayHalo(blocks=blocks, n=n, after=after, openBlock=openBlock)
-    else if face == "island"
-      TodayIsland(blocks=blocks, n=n, dateLabel=dateLabel, after=after, openBlock=openBlock)
-    else if face == "origin"
-      TodayOrigin(blocks=blocks, n=n, dateLabel=dateLabel, after=after)
-    else if face == "horizon"
-      TodayHorizon(blocks=blocks, n=n, after=after)
-    else if face == "tape"
-      TodayTape(blocks=blocks, n=n, dateLabel=dateLabel, after=after, openBlock=openBlock)
-    else if face == "focus"
-      TodayFocus(blocks=blocks, n=n, after=after)
-    else if face == "sentence"
-      TodaySentence(blocks=blocks, n=n, dateLabel=dateLabel, after=after)
-    else if face == "matrix"
-      TodayMatrix(blocks=blocks, n=n, after=after)
-    else
-      TodayClassic(blocks=blocks, busy=busy, n=n, after=after, openBlock=openBlock)
-
-// --- The pushed screens ----------------------------------------------------------------------
-
-// "7:30" or "730" typed into a time field, as minutes; -1 when it isn't a time.
-fn parseHM(v: string): number = match parseNumber(v.trim().split(":").slice(0, 1).join("")) {
-  case some(h) => (v.includes(":") ? match parseNumber(v.trim().split(":").slice(1, 2).join("")) { case some(m) => (h < 24 and m < 60 ? h * 60 + m : -1), case none => -1 } : (h < 24 ? h * 60 : (h >= 100 and h < 2400 and h % 100 < 60 ? floor(h / 100) * 60 + h % 100 : -1))),
-  case none => -1 }
-fn clampStart(s: number): number = max(0, min(1435, s))
-fn remindLabel(m: number): string = m < 0 ? "None" : (m == 0 ? "At start" : `${m} min`)
-fn workoutName(title: string): string = title.split(" · ").slice(1).join(" · ")
+// --- The display screen's remote's parts ------------------------------------------------------
 
 // A pushed screen's bar, with the area's colour dot beside the title.
 component TodayBar
@@ -727,942 +637,6 @@ component TodaySwitch
         justify-content=(on ? "flex-end" : "flex-start")
         column width=24 height=24 border-radius=12 background-color=(on ? "accent.ink" : "muted")
 
-// One of the block screen's three big actions.
-component TodayTile
-  props
-    label: string
-    icon: string
-    accent: bool
-    press: action
-    tid: string
-  view
-    button appearance="none" press=press testId=tid flex=1 height=68 border-radius=16 background-color=(accent ? "accent.fill" : "raised")
-      display="flex" flex-direction="column" align-items="center" justify-content="center" gap=4
-      image icon font-size="1.25rem" color=(accent ? "accent.ink" : "ink")
-      text label font="-exact-footnote" font-weight=580 color=(accent ? "accent.ink" : "ink")
-
-// A row of a list of choices (Adjust the day): icon, title, hint, and a check when it is the day's.
-component TodayModeRow
-  props
-    icon: string
-    title: string
-    hint: string
-    on: bool
-    press: action
-    tid: string
-  view
-    button appearance="none" press=press testId=tid min-height=64 padding="12px 16px" display="flex" flex-direction="row"
-      align-items="center" gap=12 text-align="left"
-      image icon font-size="1.25rem" color=(on ? "accent" : "muted")
-      column flex=1 min-width=0 gap=2
-        text title font="-exact-subheadline" font-weight=560 color="ink"
-        text hint font-size="0.7812rem" line-height=1.35 color="subtle"
-      if on
-        image "symbol:icon.check" font-size="1.25rem" color="accent"
-
-// A block on today: Done / Skip / Swap, the gym slot's workout, and every field (BlockSheet).
-// With no `bkey` it is "New block" at `at` (minutes), as the web's add-a-block.
-component TodayBlockScreen
-  props
-    me: Account
-    now: number
-    today: string
-    rev: number
-    bkey: string
-    at: number
-    changed: action
-    open: action
-    back: action
-  state titleD = none
-  state areaD = none
-  state startD = none
-  state endD = none
-  state intentD = none
-  state todosD = none
-  state fixedD = none
-  state remindD = none
-  state alsoRhythm = false
-  state swapping = false
-  state stepDraft = ""
-  state startText = none
-  state endText = none
-  derive tomorrow = now > 0 ? formatDate(now + 86400000, me.offset, "iso") : ""
-  derive nm = floor(todayMin(now, me.offset))
-  resource plan = todayPlan(today, tomorrow, rev) when today != "" as shape TodayPlan else empty(ready=false)
-  mutation saved as shape Reply then afterSave
-  mutation acted as shape Reply then afterAct
-  mutation started as shape Reply then afterStart
-
-  derive creating = bkey == ""
-  derive found = plan.day.blocks.filter(b => b.key == bkey)
-  derive missing = not creating and plan.ready and found.length == 0
-  derive workout = match first(found) { case some(b) => b.kind == "workout", case none => false }
-  derive firstArea = match first(plan.areas.filter(a => not a.archived)) { case some(a) => a.id, case none => "" }
-  derive title = match titleD { case some(v) => v, case none => match first(found) { case some(b) => (b.kind == "workout" ? b.title.split(" · ").slice(0, 1).join("") : b.title), case none => "" } }
-  derive areaId = match areaD { case some(v) => v, case none => match first(found) { case some(b) => b.areaId, case none => firstArea } }
-  derive start = match startD { case some(v) => v, case none => match first(found) { case some(b) => b.start, case none => max(0, at) } }
-  derive end = match endD { case some(v) => v, case none => match first(found) { case some(b) => b.end, case none => min(1440, max(0, at) + 60) } }
-  derive intent = match intentD { case some(v) => v, case none => match first(found) { case some(b) => b.intent, case none => "" } }
-  derive todos = match todosD { case some(v) => v, case none => match first(found) { case some(b) => b.todos, case none => [] } }
-  derive fixed = match fixedD { case some(v) => v, case none => match first(found) { case some(b) => b.fixed, case none => false } }
-  derive remind = match remindD { case some(v) => v, case none => match first(found) { case some(b) => b.remindMin, case none => 5 } }
-  derive tint = match first(plan.areas.filter(a => a.id == areaId)) { case some(a) => a.tint, case none => "" }
-  derive others = plan.day.blocks.filter(b => b.key != bkey and isLive(b))
-  derive canSave = areaId != "" and (workout or title.trim() != "") and not pending(saved)
-  derive saveError = pending(saved) ? "" : match saved { case some(r) => r.error, case none => "" }
-
-  action afterSave
-    match saved
-      case some(r)
-        if r.ok
-          haptic("success")
-          changed()
-          back()
-      case none
-        changed()
-  action afterAct
-    changed()
-    back()
-  action afterStart
-    match started
-      case some(r)
-        if r.ok
-          changed()
-          open("/workout")
-      case none
-        changed()
-  action save
-    if canSave
-      if creating
-        send saved = todayAddBlock(today, areaId, title, start, end, intent, todos, fixed, remind, now)
-      else
-        send saved = todaySaveBlock(today, bkey, title, areaId, start, end, intent, todos, fixed, remind, alsoRhythm, now)
-  action status(b: TodayBlock, to: string)
-    if to == "done"
-      haptic("success")
-    send acted = todayAct("status", today, b.key, to, 0, (to == "done" ? `${b.title} done` : (to == "skipped" ? `Skipped ${b.title}` : `${b.title} is back on`)), now)
-  action swapWith(b: TodayBlock, o: TodayBlock)
-    send acted = todayAct("swap", today, b.key, o.key, 0, `Swapped ${b.title} and ${o.title}`, now)
-  action remove(b: TodayBlock)
-    send acted = todayAct("remove", today, b.key, "", 0, `Removed ${b.title}`, now)
-  action startWorkout(pid: string)
-    send started = todayStartWorkout(pid)
-  action setSwapping(v: bool)
-    swapping = v
-  action editTitle(v: string)
-    titleD = some(v)
-  action pickArea(id: string)
-    areaD = some(id)
-  action setRange(s: number, e: number)
-    let ns = clampStart(s)
-    startD = some(ns)
-    endD = some(max(ns + 5, min(1440, e)))
-    startText = none
-    endText = none
-  action nudgeStart(by: number)
-    setRange(start + by, start + by + (end - start))
-  action nudgeEnd(by: number)
-    setRange(start, end + by)
-  action lengthOf(m: number)
-    setRange(start, start + m)
-  action typeStart(v: string)
-    startText = some(v)
-  action typeEnd(v: string)
-    endText = some(v)
-  action commitStart(v: string)
-    if parseHM(v) >= 0
-      setRange(parseHM(v), parseHM(v) + (end - start))
-    else
-      startText = none
-  action commitEnd(v: string)
-    if parseHM(v) > start
-      setRange(start, parseHM(v))
-    else
-      endText = none
-  action editIntent(v: string)
-    intentD = some(v)
-  action toggleTodo(i: number)
-    todosD = some(todos.slice(0, i).concat(todos.slice(i, i + 1).map(t => TodayTodo(text=t.text, done=not t.done))).concat(todos.slice(i + 1)))
-  action editTodo(i: number, v: string)
-    todosD = some(todos.slice(0, i).concat(todos.slice(i, i + 1).map(t => TodayTodo(text=v, done=t.done))).concat(todos.slice(i + 1)))
-  action dropTodo(i: number)
-    todosD = some(todos.slice(0, i).concat(todos.slice(i + 1)))
-  action editStep(v: string)
-    stepDraft = v
-  action addStep
-    if stepDraft.trim() != "" and todos.length < 8
-      todosD = some(todos.concat([TodayTodo(text=stepDraft.trim(), done=false)]))
-      stepDraft = ""
-  action setRemind(m: number)
-    remindD = some(m)
-  action toggleFixed
-    fixedD = some(not fixed)
-  action toggleRhythm
-    alsoRhythm = not alsoRhythm
-
-  view
-    column flex=1 min-height=0 testId=(creating ? "today-new" : "today-block")
-      TodayBar(title=(creating ? "New block" : (workout ? "Training" : "Block")), tint=tint, back=back)
-      if not plan.ready
-        column flex=1 align-items="center" justify-content="center"
-          progress aria-label="Loading"
-      else if missing
-        column flex=1 align-items="center" justify-content="center" gap=8 padding=32
-          text "This block isn’t on today any more." font="-exact-subheadline" color="muted" text-align="center"
-      else
-        scroll flex=1 min-height=0
-          column padding="8px 20px 32px 20px"
-            for b in found key=b.key
-              if swapping
-                column gap=0 testId="today-swap"
-                  text `Swap “${b.title}” with… (each keeps its time slot)` font-size="0.875rem" color="muted" margin-bottom=12
-                  for o in others key=o.key
-                    button appearance="none" press=swapWith(b, o) testId=`swap-${o.key}` min-height=56 display="flex" flex-direction="row"
-                      align-items="center" gap=12 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line" text-align="left"
-                      column width=4 height=32 border-radius=2 background-color=o.tint
-                      text o.title flex=1 min-width=0 font="-exact-subheadline" color="ink"
-                      text tspan(o.start, o.end) font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
-                  button appearance="none" press=setSwapping(false) testId="swap-cancel" height=48 margin-top=12
-                    text "Cancel" font="-exact-subheadline" font-weight=600 color="muted"
-              else
-                row gap=8 margin-bottom=8
-                  if b.status == "done"
-                    TodayTile(label="Not done", icon="symbol:icon.undo-2", accent=false, press=status(b, "planned"), tid="block-undone")
-                  else
-                    TodayTile(label="Done", icon="symbol:icon.check", accent=true, press=status(b, "done"), tid="block-done")
-                  if b.status == "skipped"
-                    TodayTile(label="Restore", icon="symbol:icon.rotate-ccw", accent=false, press=status(b, "planned"), tid="block-restore")
-                  else
-                    TodayTile(label="Skip today", icon="symbol:icon.skip-forward", accent=false, press=status(b, "skipped"), tid="block-skip")
-                  TodayTile(label="Swap", icon="symbol:icon.arrow-left-right", accent=false, press=setSwapping(true), tid="block-swap")
-                if b.kind == "workout"
-                  column margin-top=12 padding=16 border-radius=16 background-color="surface" border-width=1 border-style="solid" border-color="line" gap=4 testId="block-workout"
-                    row gap=8 align-items="center"
-                      image "symbol:icon.dumbbell" font-size="1rem" color="muted"
-                      text "From your training program" font="-exact-footnote" color="muted"
-                    text (workoutName(b.title) == "" ? "Workout" : workoutName(b.title)) font-size="1.125rem" font-weight=620 color="ink"
-                    if b.workoutStatus == "active"
-                      column margin-top=8
-                        SmallPrimary(label="Resume workout", icon="symbol:icon.play", press=open("/workout"), disabled=false, tid="block-resume")
-                    else if b.workoutId != ""
-                      column margin-top=8
-                        TodayPill(label="View session", icon="symbol:icon.history", aria="View session", press=open(`/history/${b.workoutId}`), tid="block-session")
-                    else if b.programDayId != ""
-                      row margin-top=8 gap=8
-                        column flex=1
-                          TodayPill(label="Preview", icon="", aria="Preview the workout", press=open(`/day/${b.programDayId}`), tid="block-preview")
-                        column flex=1
-                          SmallPrimary(label="Start", icon="symbol:icon.play", press=startWorkout(b.programDayId), disabled=pending(started), tid="block-start")
-                    else
-                      text "Rest day in your program. Keep the time for mobility or a walk, or skip it." font="-exact-footnote" line-height=1.4 color="muted"
-            if not swapping
-              TodayBlockFields(creating=creating, workout=workout, rhythm=(match first(found) { case some(b) => b.rhythm, case none => false }),
-                title=title, areas=plan.areas, areaId=areaId, start=start, end=end, startText=(match startText { case some(v) => v, case none => hm(start) }),
-                endText=(match endText { case some(v) => v, case none => hm(end) }), intent=intent, todos=todos, stepDraft=stepDraft,
-                remind=remind, fixed=fixed, alsoRhythm=alsoRhythm,
-                editTitle=editTitle, pickArea=pickArea, nudgeStart=nudgeStart, nudgeEnd=nudgeEnd, lengthOf=lengthOf, typeStart=typeStart, typeEnd=typeEnd,
-                commitStart=commitStart, commitEnd=commitEnd, editIntent=editIntent, toggleTodo=toggleTodo, editTodo=editTodo, dropTodo=dropTodo,
-                editStep=editStep, addStep=addStep, setRemind=setRemind, toggleFixed=toggleFixed, toggleRhythm=toggleRhythm)
-              for b in found key=b.key
-                if not b.rhythm
-                  button appearance="none" press=remove(b) testId="block-delete" min-height=48 margin-top=16 display="flex" flex-direction="row"
-                    align-items="center" justify-content="center" gap=8
-                    image "symbol:icon.trash-2" font-size="1rem" color="danger"
-                    text "Delete block" font-size="0.875rem" color="danger"
-        if not swapping
-          column padding="12px 20px 16px 20px" gap=8 border-top-width=1 border-top-style="solid" border-top-color="line" background-color="canvas"
-            if saveError != ""
-              text saveError font="-exact-footnote" color="danger" role="alert" testId="block-error"
-            PrimaryButton(label=(pending(saved) ? "Saving…" : (creating ? "Add to the day" : "Save")), icon="", press=save, disabled=(not canSave), tid="block-save")
-
-// The block's fields: title, area, time, what exactly, steps, reminder, fixed, and the usual week.
-component TodayBlockFields
-  props
-    creating: bool
-    workout: bool
-    rhythm: bool
-    title: string
-    areas: TodayArea[]
-    areaId: string
-    start: number
-    end: number
-    startText: string
-    endText: string
-    intent: string
-    todos: TodayTodo[]
-    stepDraft: string
-    remind: number
-    fixed: bool
-    alsoRhythm: bool
-    editTitle: action
-    pickArea: action
-    nudgeStart: action
-    nudgeEnd: action
-    lengthOf: action
-    typeStart: action
-    typeEnd: action
-    commitStart: action
-    commitEnd: action
-    editIntent: action
-    toggleTodo: action
-    editTodo: action
-    dropTodo: action
-    editStep: action
-    addStep: action
-    setRemind: action
-    toggleFixed: action
-    toggleRhythm: action
-  view
-    column
-      if not workout
-        TodayLabel(label="Title")
-        input appearance="none" value=title input=editTitle placeholder="Deep work, DSA, Team sync…" aria-label="Title" testId="block-title"
-          autofocus=creating height=48 padding="0 14px" border-radius=14 background-color="raised" color="ink" font-size="1rem"
-      TodayLabel(label="Area")
-      row flex-wrap="wrap" gap=8 role="radiogroup" aria-label="Area"
-        for a in areas.filter(x => not x.archived or x.id == areaId) key=a.id
-          TodayChip(label=a.name, on=(a.id == areaId), tint=a.tint, press=pickArea(a.id), tid=`area-${a.id}`)
-      TodayLabel(label="Time")
-      column gap=8
-        TodayTimeRow(label="Start", text=startText, nudge=nudgeStart, type=typeStart, commit=commitStart, tid="block-start-time")
-        TodayTimeRow(label="End", text=endText, nudge=nudgeEnd, type=typeEnd, commit=commitEnd, tid="block-end-time")
-      row flex-wrap="wrap" gap=8 margin-top=12
-        for d in [30, 45, 60, 90, 120, 150, 180, 300] key=d
-          TodayChip(label=dur(d), on=(end - start == d), tint="", press=lengthOf(d), tid=`length-${d}`)
-      text `${tspan(start, end)} · ${dur(end - start)}` margin-top=8 font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums" testId="block-span"
-      TodayLabel(label="What exactly?")
-      textarea appearance="none" value=intent input=editIntent rows=2 aria-label="What exactly?" testId="block-intent"
-        placeholder=(workout ? "Optional note for the session" : "One concrete outcome, e.g. “NeetCode 150 #34–36, redo #31”")
-        min-height=76 padding="12px 14px" border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.5
-      if not workout
-        TodayLabel(label="Steps")
-        column
-          // Steps have no id; a step is its place in the list (as on the web).
-          // exact-accept lower-key-position
-          for t, i in todos key=`${i}`
-            row min-height=44 gap=8 align-items="center"
-              button appearance="none" press=toggleTodo(i) aria-label=(t.done ? `Mark ${t.text} not done` : `Mark ${t.text} done`) testId=`step-done-${i}`
-                width=24 height=24 border-radius=7 flex-shrink=0 display="flex" align-items="center" justify-content="center"
-                background-color=(t.done ? "accent.fill" : "transparent") border-width=(t.done ? 0 : 1.5) border-style="solid" border-color="edge"
-                if t.done
-                  image "symbol:icon.check" font-size="0.9375rem" color="accent.ink"
-              input appearance="none" value=t.text input=editTodo(i) aria-label="Step" testId=`step-${i}` flex=1 min-width=0 height=40
-                background-color="transparent" font-size="0.9375rem" color=(t.done ? "muted" : "ink") text-decoration-line=(t.done ? "line-through" : "none")
-              button appearance="none" press=dropTodo(i) aria-label="Remove step" testId=`step-drop-${i}` width=36 height=36 border-radius=18
-                display="flex" align-items="center" justify-content="center"
-                image "symbol:icon.minus" font-size="1rem" color="muted"
-          if todos.length < 8
-            input appearance="none" value=stepDraft input=editStep submit=addStep placeholder="+ Add a step" aria-label="Add a step"
-              testId="step-add" height=44 background-color="transparent" font-size="0.9375rem" color="ink" enterkeyhint="done"
-      TodayLabel(label="Reminder before it starts")
-      row flex-wrap="wrap" gap=8
-        for r in [-1, 0, 5, 10, 15, 30] key=r
-          TodayChip(label=remindLabel(r), on=(remind == r), tint="", press=setRemind(r), tid=`remind-${r}`)
-      column margin-top=12 border-top-width=1 border-top-style="solid" border-top-color="line" border-bottom-width=1
-        border-bottom-style="solid" border-bottom-color="line"
-        TodaySwitch(on=fixed, label="Fixed time", hint="Stays put when you push the rest of the day (work hours, calls)", press=toggleFixed, tid="block-fixed")
-        if not creating and rhythm
-          column border-top-width=1 border-top-style="solid" border-top-color="line"
-            TodaySwitch(on=alsoRhythm, label="Also change my usual week", hint="Apply title, area, time and intent to every day this block repeats",
-              press=toggleRhythm, tid="block-rhythm")
-
-// Start or End: −15, the time (type it), +15.
-component TodayTimeRow
-  props
-    label: string
-    text: string
-    nudge: action
-    type: action
-    commit: action
-    tid: string
-  view
-    row gap=8 align-items="center"
-      text label width=48 font-size="0.875rem" color="muted"
-      button appearance="none" press=nudge(-15) aria-label=`${label} 15 minutes earlier` testId=`${tid}-minus` width=44 height=44 border-radius=22
-        background-color="raised" display="flex" align-items="center" justify-content="center"
-        image "symbol:icon.minus" font-size="1rem" color="ink"
-      input appearance="none" value=text input=type change=commit submit=commit(text) inputmode="numeric" aria-label=`${label} time` testId=tid
-        width=120 height=44 border-radius=14 background-color="raised" color="ink" font-size="1.125rem" font-weight=600 text-align="center"
-        font-variant-numeric="tabular-nums"
-      button appearance="none" press=nudge(15) aria-label=`${label} 15 minutes later` testId=`${tid}-plus` width=44 height=44 border-radius=22
-        background-color="raised" display="flex" align-items="center" justify-content="center"
-        image "symbol:icon.plus" font-size="1rem" color="ink"
-
-// Adjust the day (AdjustSheet): start the late block now, push the rest, minimum day / day off /
-// back to the full plan, close the day, edit the usual week, reset the day.
-component TodayAdjustScreen
-  props
-    me: Account
-    now: number
-    today: string
-    rev: number
-    changed: action
-    open: action
-    back: action
-  derive tomorrow = now > 0 ? formatDate(now + 86400000, me.offset, "iso") : ""
-  derive nm = floor(todayMin(now, me.offset))
-  resource plan = todayPlan(today, tomorrow, rev) when today != "" as shape TodayPlan else empty(ready=false)
-  mutation acted as shape Reply then afterAct
-  derive day = plan.day
-  derive upcoming = sortBy(day.blocks.filter(b => b.status == "planned" and not b.fixed and b.start >= nm - 60), b => b.start)
-  derive firstStart = match first(upcoming) { case some(b) => b.start, case none => nm }
-  derive firstTitle = match first(upcoming) { case some(b) => b.title, case none => "" }
-  derive lateBy = firstTitle != "" and firstStart < nm ? ceil((nm - firstStart) / 15) * 15 : 0
-  action afterAct
-    match acted
-      case some(r)
-        changed()
-        if r.ok
-          haptic("success")
-          back()
-      case none
-        changed()
-  action push(m: number)
-    send acted = todayAct("shift", today, "", `${firstStart}`, m, `Pushed the rest of the day by ${dur(m)}`, now)
-  action mode(to: string, message: string)
-    send acted = todayAct("mode", today, "", to, nm, message, now)
-  action reset
-    send acted = todayAct("reset", today, "", "", 0, "Day reset to your usual week", now)
-  view
-    column flex=1 min-height=0 testId="today-adjust-screen"
-      TodayBar(title="Adjust the day", tint="", back=back)
-      scroll flex=1 min-height=0
-        column padding="8px 20px 32px 20px"
-          if lateBy > 0
-            button appearance="none" press=push(lateBy) testId="adjust-late" margin-bottom=20 padding=16 border-radius=16 background-color="accent.dim"
-              display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
-              image "symbol:icon.zap" font-size="1.25rem" color="accent"
-              column flex=1 min-width=0 gap=2
-                text `Start ${firstTitle} now` font="-exact-subheadline" font-weight=620 color="ink"
-                text `Push everything flexible by ${dur(lateBy)}; fixed blocks stay.` font="-exact-footnote" color="muted"
-          text "Running late? Push the rest by" font="-exact-footnote" font-weight=550 color="muted"
-          row gap=8 margin-top=8
-            for m in [15, 30, 45, 60, 90] key=m
-              button appearance="none" press=push(m) disabled=pending(acted) testId=`push-${m}` flex=1 height=48 border-radius=14 background-color="raised"
-                display="flex" align-items="center" justify-content="center" -exact-press-haptic="selection"
-                text dur(m) font="-exact-subheadline" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
-          text "Flexible blocks keep their order and hop over fixed ones. Anything that won’t fit before 23:30 is skipped (you can undo)."
-            margin-top=8 font-size="0.75rem" line-height=1.4 color="subtle"
-          text "How’s the day going?" margin-top=28 font="-exact-footnote" font-weight=550 color="muted"
-          column margin-top=8 border-radius=16 background-color="surface" overflow="hidden"
-            TodayModeRow(icon="symbol:icon.sparkles", title="Minimum day", hint="Low energy or chaos: keep the streak with the smallest version of your day",
-              on=(day.mode == "minimum"), press=mode("minimum", "Minimum day. Small wins count."), tid="mode-minimum")
-            column height=1 background-color="line" margin-left=48
-            TodayModeRow(icon="symbol:icon.coffee", title="Day off", hint="Sick, travelling or resting: clear what’s ahead",
-              on=(day.mode == "off"), press=mode("off", "Day off. Rest well."), tid="mode-off")
-            if day.mode != "normal"
-              column height=1 background-color="line" margin-left=48
-              TodayModeRow(icon="symbol:icon.rotate-ccw", title="Back to the full plan", hint="Bring the usual blocks back for what’s ahead",
-                on=false, press=mode("normal", "Back to the full plan"), tid="mode-normal")
-          column margin-top=28 border-radius=16 background-color="surface" overflow="hidden"
-            TodayModeRow(icon="symbol:icon.moon", title="Close the day", hint="2-minute shutdown: what got done, and tomorrow’s first move",
-              on=false, press=open("/today/close"), tid="adjust-close")
-            column height=1 background-color="line" margin-left=48
-            TodayModeRow(icon="symbol:icon.calendar-range", title="Edit my usual week", hint="The rhythm every day starts from",
-              on=false, press=open("/rhythm"), tid="adjust-rhythm")
-            if day.custom
-              column height=1 background-color="line" margin-left=48
-              TodayModeRow(icon="symbol:icon.undo-2", title="Reset this day", hint="Forget every change and use the usual week",
-                on=false, press=reset, tid="adjust-reset")
-
-// Close the day (CloseoutSheet): tap what didn't happen, tomorrow's first move, a line about today.
-component TodayCloseScreen
-  props
-    me: Account
-    now: number
-    today: string
-    rev: number
-    changed: action
-    back: action
-  state off = []
-  state intentD = none
-  state noteD = none
-  derive tomorrow = now > 0 ? formatDate(now + 86400000, me.offset, "iso") : ""
-  resource plan = todayPlan(today, tomorrow, rev) when today != "" as shape TodayPlan else empty(ready=false)
-  mutation closed as shape Reply then afterClose
-  derive blocks = plan.day.blocks.filter(b => isLive(b) and b.kind != "ritual")
-  derive firsts = plan.next.blocks.filter(b => b.status == "planned" and b.kind != "ritual" and not b.fixed)
-  derive intent = match intentD { case some(v) => v, case none => match first(firsts) { case some(b) => b.intent, case none => "" } }
-  derive note = match noteD { case some(v) => v, case none => plan.day.note }
-  derive doneMin = sum(blocks.filter(b => not off.includes(b.key)).map(b => b.end - b.start))
-  derive plannedMin = sum(blocks.map(b => b.end - b.start))
-  derive closeError = pending(closed) ? "" : match closed { case some(r) => r.error, case none => "" }
-  action toggle(key: string)
-    haptic("selection")
-    off = off.includes(key) ? off.filter(k => k != key) : off.concat([key])
-  action editIntent(v: string)
-    intentD = some(v)
-  action editNote(v: string)
-    noteD = some(v)
-  action close
-    send closed = todayCloseDay(today, off, intent, note, now)
-  action afterClose
-    match closed
-      case some(r)
-        changed()
-        if r.ok
-          haptic("success")
-          back()
-      case none
-        changed()
-  view
-    column flex=1 min-height=0 testId="today-close-screen"
-      TodayBar(title="Close the day", tint="", back=back)
-      if not plan.ready
-        column flex=1 align-items="center" justify-content="center"
-          progress aria-label="Loading"
-      else
-        scroll flex=1 min-height=0
-          column padding="8px 20px 32px 20px"
-            text "Tap anything that didn’t happen. The rest counts as done." font-size="0.875rem" line-height=1.4 color="muted"
-            row align-items="baseline" gap=6 margin-top=12
-              text dur(doneMin) font="-exact-title1" font-weight=650 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums" testId="close-done"
-              text `of ${dur(plannedMin)} planned` font="-exact-subheadline" color="muted"
-            column margin-top=12
-              for b in blocks key=b.key
-                button appearance="none" press=toggle(b.key) testId=`close-${b.key}` min-height=48 display="flex" flex-direction="row" align-items="center"
-                  gap=12 text-align="left" border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
-                  column width=24 height=24 border-radius=12 align-items="center" justify-content="center" flex-shrink=0
-                    background-color=(off.includes(b.key) ? "transparent" : b.tint) border-width=(off.includes(b.key) ? 1.5 : 0) border-style="solid" border-color="edge"
-                    if not off.includes(b.key)
-                      image "symbol:icon.check" font-size="0.9375rem" color="canvas"
-                  text b.title flex=1 min-width=0 font="-exact-subheadline" color=(off.includes(b.key) ? "subtle" : "ink")
-                    text-decoration-line=(off.includes(b.key) ? "line-through" : "none")
-                  text tspan(b.start, b.end) font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
-            TodayLabel(label=match first(firsts) { case some(f) => `Tomorrow’s first move · ${f.title} at ${tc(f.start)}`, case none => "Tomorrow’s first move" })
-            textarea appearance="none" value=intent input=editIntent rows=2 aria-label="Tomorrow’s first move" testId="close-intent"
-              placeholder="Exactly what you’ll start with, so the morning has no decisions"
-              min-height=76 padding="12px 14px" border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.5
-            TodayLabel(label="One line about today (optional)")
-            input appearance="none" value=note input=editNote placeholder="What worked, what didn’t" aria-label="One line about today" testId="close-note"
-              height=48 padding="0 14px" border-radius=14 background-color="raised" color="ink" font-size="1rem"
-        column padding="12px 20px 16px 20px" gap=8 border-top-width=1 border-top-style="solid" border-top-color="line"
-          if closeError != ""
-            text closeError font="-exact-footnote" color="danger" role="alert"
-          PrimaryButton(label=(pending(closed) ? "Closing…" : "Close the day"), icon="symbol:icon.moon", press=close, disabled=pending(closed), tid="close-go")
-
-// --- Faces ------------------------------------------------------------------------------------
-
-// Classic: the 24-hour dial (DayDial.tsx). Blocks are arcs in their area colour (what's past
-// fades, the current one fills as it runs and glows), other calendar events a thin inner ring,
-// the night a darker stretch of the track, and a mint hand points at now. Tap an arc to open it.
-component TodayClassic
-  props
-    blocks: TodayBlock[]
-    busy: TodayBlock[]
-    n: number
-    after: string
-    openBlock: action
-  derive live = blocks.filter(b => isLive(b))
-  derive cur = live.filter(b => isNowB(b, n))
-  derive next = live.filter(b => b.start > n)
-  derive firstStart = match first(live) { case some(b) => b.start, case none => 420 }
-  derive lastEnd = sum(live.map(b => 0)) == 0 and live.length == 0 ? 0 : match first(sortBy(live, b => b.end, "desc")) { case some(b) => b.end, case none => 0 }
-  derive nightFrom = max(lastEnd, 1320)
-  derive nightTo = min(firstStart, 420)
-  view
-    column position="relative" width=360 height=360 margin="0 auto" testId="face-classic"
-      svg width=360 height=360 viewBox="-10 -10 360 360" role="img" aria-label="Your day as a 24-hour clock"
-        circle cx=170 cy=170 r=131.75 fill="none" stroke="raised" stroke-width=25.5
-        if nightFrom < 1440 and nightTo > 0
-          path d=arc(170, 131.75, nightFrom, 1440 + nightTo) fill="none" stroke="canvas" stroke-opacity=0.55 stroke-width=25.5
-        for h in range(24) key=h
-          line x1=dx(170, 150.6, h * 60) y1=dy(170, 150.6, h * 60) x2=dx(170, (h % 3 == 0 ? 159.4 : 154.7), h * 60) y2=dy(170, (h % 3 == 0 ? 159.4 : 154.7), h * 60)
-            stroke=(h % 3 == 0 ? "edge" : "line.strong") stroke-width=(h % 3 == 0 ? 1.5 : 1) stroke-linecap="round"
-        for h in [0, 3, 6, 9, 12, 15, 18, 21] key=h
-          text `${h}` x=dx(170, 171.7, h * 60) y=dy(170, 171.7, h * 60) text-anchor="middle" dominant-baseline="central"
-            fill="subtle" font-size="0.6875rem" font-weight=600
-        for x in busy key=x.key
-          path d=arc(170, 112.2, x.start + 1, max(x.start + 2, x.end - 1)) fill="none" stroke="subtle" stroke-opacity=0.55
-            stroke-width=5 stroke-linecap="round"
-        for b in live key=b.key
-          g press=openBlock(b.key)
-            path d=arc(170, 131.75, b.start + 3, max(b.start + 4, b.end - 3)) fill="none" stroke=b.tint stroke-opacity=0.01 stroke-width=46
-            if isNowB(b, n)
-              path d=arc(170, 131.75, b.start + 3, max(b.start + 4, b.end - 3)) fill="none" stroke=b.tint stroke-opacity=0.38 stroke-width=32.6
-              path d=arc(170, 131.75, b.start + 3, max(b.start + 3.5, min(b.end - 3, n))) fill="none" stroke=b.tint stroke-opacity=0.22 stroke-width=44
-              path d=arc(170, 131.75, b.start + 3, max(b.start + 3.5, min(b.end - 3, n))) fill="none" stroke=b.tint stroke-width=32.6
-            else
-              path d=arc(170, 131.75, b.start + 3, max(b.start + 4, b.end - 3)) fill="none" stroke=b.tint
-                stroke-opacity=(b.end <= n ? 0.38 : 0.92) stroke-width=25.5
-        line x1=dx(170, 102, n) y1=dy(170, 102, n) x2=dx(170, 162.5, n) y2=dy(170, 162.5, n) stroke="accent" stroke-width=2.7 stroke-linecap="round"
-        circle cx=dx(170, 162.5, n) cy=dy(170, 162.5, n) r=4.4 fill="accent"
-      column position="absolute" inset=0 align-items="center" justify-content="center" pointer-events="none"
-        column align-items="center" max-width=184
-          row align-items="baseline"
-            text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font-size=56 font-weight=640 letter-spacing="-0.04em" line-height=1.1
-              font-variant-numeric="tabular-nums" color="ink" testId="face-time"
-            text `:${pad2(floor(n * 60) % 60)}` font-size="1.1875rem" font-weight=640 color="subtle" font-variant-numeric="tabular-nums"
-          for c in cur.slice(0, 1) key=c.key
-            text c.title margin-top=8 font="-exact-body" font-weight=620 color=c.tint white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
-            text `${dur(ceil(c.end - n))} left` font-size="0.7812rem" color="muted" font-variant-numeric="tabular-nums"
-          if cur.length == 0
-            for x in next.slice(0, 1) key=x.key
-              text `Free · next in ${dur(ceil(x.start - n))}` margin-top=8 font-size="0.8438rem" color="muted"
-              text x.title font-size="0.9062rem" font-weight=600 color=x.tint white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
-            if next.length == 0
-              text "Day done" margin-top=8 font-size="0.9688rem" font-weight=600 color="ink"
-              if after != ""
-                text after font="-exact-caption1" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
-
-// The faces below are drawn on a 320×320 canvas (as ClockFaces.tsx is) and scaled to the slot.
-component TodayCanvas
-  slot
-  view
-    column position="relative" width=340 height=340 margin="0 auto" overflow="hidden"
-      column position="absolute" left=0 top=0 width=320 height=320 scale=1.0625 transform-origin="top left"
-        children
-
-// The one-line status every face shares: in a block, free until the next, or the day done.
-component TodayStatus
-  props
-    cur: TodayBlock[]
-    next: TodayBlock[]
-    n: number
-    after: string
-    size: number
-  view
-    if cur.length > 0
-      for c in cur.slice(0, 1) key=c.key
-        text white-space="nowrap" overflow="hidden" text-overflow="ellipsis" font-size=size font-weight=600 color="muted"
-          text c.title color=c.tint
-          text ` · ${dur(ceil(c.end - n))} left`
-    else if next.length > 0
-      for x in next.slice(0, 1) key=x.key
-        text white-space="nowrap" overflow="hidden" text-overflow="ellipsis" font-size=size font-weight=600 color="muted"
-          text "Free · "
-          text x.title color=x.tint
-          text ` in ${dur(ceil(x.start - n))}`
-    else
-      text (after == "" ? "Day done" : `Day done · ${after}`) white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-        font-size=size font-weight=600 color="muted"
-
-// Halo: a thin ring, the current block thick and glowing, a mint bead at now.
-component TodayHalo
-  props
-    blocks: TodayBlock[]
-    n: number
-    after: string
-    openBlock: action
-  derive live = blocks.filter(b => isLive(b))
-  derive cur = live.filter(b => isNowB(b, n))
-  derive next = live.filter(b => b.start > n)
-  view
-    TodayCanvas()
-      svg width=320 height=320 viewBox="0 0 320 320" role="img" aria-label="Day ring" testId="face-halo"
-        circle cx=160 cy=160 r=122 fill="none" stroke="raised" stroke-width=6
-        for h in range(24) key=h
-          line x1=dx(160, 138, h * 60) y1=dy(160, 138, h * 60) x2=dx(160, (h % 6 == 0 ? 146 : 142), h * 60) y2=dy(160, (h % 6 == 0 ? 146 : 142), h * 60)
-            stroke=(h % 6 == 0 ? "edge" : "line.strong") stroke-width=(h % 6 == 0 ? 2 : 1) stroke-linecap="round"
-        for b in live key=b.key
-          g press=openBlock(b.key)
-            if isNowB(b, n)
-              path d=arc(160, 122, b.start + 3, max(b.start + 4, b.end - 3)) fill="none" stroke=b.tint stroke-opacity=0.25 stroke-width=22 stroke-linecap="round"
-            path d=arc(160, 122, b.start + 3, max(b.start + 4, b.end - 3)) fill="none" stroke=b.tint stroke-linecap="round"
-              stroke-opacity=(isNowB(b, n) ? 1 : (b.end <= n ? 0.22 : 0.55)) stroke-width=(isNowB(b, n) ? 12 : 6)
-        circle cx=dx(160, 122, n) cy=dy(160, 122, n) r=7 fill="canvas" stroke="accent" stroke-width=3
-        text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` x=160 y=(cur.length > 0 or next.length > 0 ? 168 : 160) text-anchor="middle"
-          fill="ink" font-size=56 font-weight=640 letter-spacing=-2.5
-      column position="absolute" left=60 top=182 width=200 align-items="center" pointer-events="none"
-        TodayStatus(cur=cur, next=next, n=n, after=after, size=13.5)
-
-// Island: lock-screen numerals over a live-activity card for what's on.
-component TodayIsland
-  props
-    blocks: TodayBlock[]
-    n: number
-    dateLabel: string
-    after: string
-    openBlock: action
-  derive live = blocks.filter(b => isLive(b))
-  derive cur = live.filter(b => isNowB(b, n))
-  derive next = live.filter(b => b.start > n)
-  derive focus = cur.length > 0 ? cur.slice(0, 1) : next.slice(0, 1)
-  view
-    TodayCanvas()
-      column flex=1 padding="0 8px" testId="face-island"
-        text dateLabel margin-top=12 text-align="center" font-size="0.875rem" font-weight=600 color="ink" opacity=0.8
-        svg width=304 height=112 viewBox="0 0 304 112" aria-hidden=true
-          defs
-            linearGradient id="today-island" x1=0 y1=0 x2=0 y2=1
-              stop offset=0 stop-color="ink"
-              stop offset=1 stop-color="muted"
-          text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` x=152 y=100 text-anchor="middle" fill="url(#today-island)"
-            font-size=112 font-weight=700 letter-spacing=-6
-        column flex=1
-        button appearance="none" press=openBlock(match first(focus) { case some(b) => b.key, case none => "" }) disabled=(focus.length == 0)
-          margin-bottom=8 padding=16 border-radius=24 background-color="raised" border-width=1 border-style="solid" border-color="line" text-align="left"
-          display="flex" flex-direction="column"
-          for c in cur.slice(0, 1) key=c.key
-            row gap=10 align-items="center"
-              column width=32 height=32 border-radius=10 align-items="center" justify-content="center" position="relative" flex-shrink=0
-                column position="absolute" inset=0 border-radius=10 background-color=c.tint opacity=0.22 pointer-events="none"
-                column width=10 height=10 border-radius=5 background-color=c.tint
-              column flex=1 min-width=0
-                text c.title font="-exact-callout" font-weight=620 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                text (c.intent != "" ? c.intent : c.areaName) font="-exact-caption1" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-              text hms(c.end - n) font-size="1.5625rem" font-weight=700 color=c.tint font-variant-numeric="tabular-nums"
-            column margin-top=12 height=6 border-radius=3 background-color="pressed" overflow="hidden"
-              column height=6 border-radius=3 background-color=c.tint width=`${(n - c.start) / max(1, c.end - c.start) * 100}%`
-            row margin-top=6 gap=8
-              text tc(c.start) font="-exact-caption2" color="muted" font-variant-numeric="tabular-nums"
-              text (match first(next) { case some(x) => `Next ${tc(x.start)} · ${x.title}`, case none => "Last block today" }) flex=1 min-width=0
-                text-align="center" font-size="0.6875rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-              text tc(c.end) font="-exact-caption2" color="muted" font-variant-numeric="tabular-nums"
-          if cur.length == 0
-            for x in next.slice(0, 1) key=x.key
-              row gap=12 align-items="center"
-                column width=10 height=10 border-radius=5 background-color=x.tint
-                column flex=1 min-width=0
-                  text `Free · up next at ${tc(x.start)}` font="-exact-caption1" color="muted"
-                  text x.title font="-exact-callout" font-weight=620 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                text dur(ceil(x.start - n)) font="-exact-title2" font-weight=700 color="muted" font-variant-numeric="tabular-nums"
-            if next.length == 0
-              text "Day done" font="-exact-callout" font-weight=620 color="ink"
-              if after != ""
-                text after font-size="0.7812rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-
-// Origin: bold stacked numerals (the hour in the block's colour, the minutes outlined) beside the
-// day, 6:00 to midnight, as a slim column with a glowing line at now.
-component TodayOrigin
-  props
-    blocks: TodayBlock[]
-    n: number
-    dateLabel: string
-    after: string
-  derive live = blocks.filter(b => isLive(b))
-  derive cur = live.filter(b => isNowB(b, n))
-  derive next = live.filter(b => b.start > n)
-  derive col = match first(cur) { case some(c) => c.tint, case none => "accent" }
-  view
-    TodayCanvas()
-      row flex=1 gap=20 padding="8px 12px" testId="face-origin"
-        column flex=1 min-width=0 justify-content="center"
-          svg width=220 height=216 viewBox="0 0 220 216" aria-label=`${floor(n / 60) % 24}:${pad2(floor(n % 60))}`
-            defs
-              linearGradient id="today-origin" x1=0 y1=0 x2=1 y2=1
-                stop offset=0 stop-color=col
-                stop offset=1 stop-color=col stop-opacity=0.55
-            text pad2(floor(n / 60) % 24) x=-4 y=100 fill="url(#today-origin)" font-size=132 font-weight=800 letter-spacing=-8.5
-            text pad2(floor(n % 60)) x=-4 y=208 fill="none" stroke="ink" stroke-width=2 font-size=132 font-weight=800 letter-spacing=-8.5
-          column margin-top=12
-            TodayStatus(cur=cur, next=next, n=n, after=after, size=15)
-          text dateLabel font="-exact-caption1" color="muted"
-        column position="relative" width=16 margin="8px 0" border-radius=8 background-color="raised" flex-shrink=0
-          for b in live key=b.key
-            column position="absolute" left=0 right=0 border-radius=3 background-color=b.tint opacity=(b.end <= n ? 0.3 : 0.9)
-              top=`${max(0, (b.start - 360) / 1080 * 100)}%` height=`${(b.end - max(360, b.start)) / 1080 * 100}%`
-          column position="absolute" left=-6 right=-6 height=3 border-radius=2 background-color="ink" box-shadow="0 0 10px rgba(255, 255, 255, 0.8)"
-            top=`${min(100, max(0, (n - 360) / 1080 * 100))}%`
-
-fn hzAng(m: number, s0: number, s1: number): number = 3.141592654 + (m - s0) / (s1 - s0) * 3.141592654
-fn hzX(m: number, s0: number, s1: number): number = 160 + 132 * cos(hzAng(m, s0, s1))
-fn hzY(m: number, s0: number, s1: number): number = 172 + 132 * sin(hzAng(m, s0, s1))
-fn hzArc(s: number, e: number, s0: number, s1: number): string = `M${hzX(s, s0, s1).toFixed(2)} ${hzY(s, s0, s1).toFixed(2)} A132 132 0 0 1 ${hzX(e, s0, s1).toFixed(2)} ${hzY(e, s0, s1).toFixed(2)}`
-
-// Horizon: the waking day as a sun's arc, the blocks along it, the sun at now.
-component TodayHorizon
-  props
-    blocks: TodayBlock[]
-    n: number
-    after: string
-  derive live = blocks.filter(b => isLive(b))
-  derive cur = live.filter(b => isNowB(b, n))
-  derive next = live.filter(b => b.start > n)
-  derive s0 = min(360, match first(live) { case some(b) => b.start, case none => 360 })
-  derive lastEnd = maxEnd(live, -1)
-  derive s1 = max(1410, lastEnd)
-  derive sun = min(s1, max(s0, n))
-  view
-    TodayCanvas()
-      column testId="face-horizon"
-        svg width=320 height=196 viewBox="0 0 320 196" aria-hidden=true
-          defs
-            radialGradient id="today-sun"
-              stop offset=0 stop-color="pr"
-              stop offset=1 stop-color="pr" stop-opacity=0
-          path d=hzArc(s0, s1, s0, s1) stroke="raised" stroke-width=9 fill="none" stroke-linecap="round"
-          for b in live key=b.key
-            path d=hzArc(b.start + 2, max(b.start + 3, b.end - 2), s0, s1) stroke=b.tint stroke-width=(isNowB(b, n) ? 14 : 9)
-              stroke-opacity=(b.end <= n ? 0.25 : 1) fill="none" stroke-linecap="round"
-          line x1=10 y1=172 x2=310 y2=172 stroke="line.strong" stroke-dasharray="2 5"
-          circle cx=hzX(sun, s0, s1) cy=hzY(sun, s0, s1) r=22 fill="url(#today-sun)"
-          circle cx=hzX(sun, s0, s1) cy=hzY(sun, s0, s1) r=7 fill="pr"
-          text tc(s0) x=14 y=189 fill="subtle" font-size="0.625rem" font-weight=600
-          text tc(s1) x=306 y=189 text-anchor="end" fill="subtle" font-size="0.625rem" font-weight=600
-        text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` margin-top=-4 text-align="center" font-size=66 font-weight=620 line-height=1.1
-          letter-spacing="-0.045em" color="ink" font-variant-numeric="tabular-nums"
-        column margin-top=8 padding="0 16px" align-items="center"
-          TodayStatus(cur=cur, next=next, n=n, after=after, size=14)
-        if lastEnd > 0 and n < lastEnd
-          text `Your day ends ${tc(lastEnd)} · ${dur(ceil(lastEnd - n))} to go` margin-top=2 text-align="center" font="-exact-caption1" color="muted"
-
-// Tape: the day slides under a fixed mint needle at now.
-component TodayTape
-  props
-    blocks: TodayBlock[]
-    n: number
-    dateLabel: string
-    after: string
-    openBlock: action
-  derive live = blocks.filter(b => isLive(b))
-  derive cur = live.filter(b => isNowB(b, n))
-  derive next = live.filter(b => b.start > n)
-  derive near = live.filter(b => 160 + (b.start - n) * 2.1 < 360 and 160 + (b.end - n) * 2.1 > -40)
-  view
-    TodayCanvas()
-      column flex=1 padding="8px 8px 0 8px" testId="face-tape"
-        text dateLabel font="-exact-footnote" font-weight=600 color="muted"
-        row align-items="baseline" margin-top=4
-          text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font-size=92 font-weight=700 line-height=1.1 letter-spacing="-0.055em" color="ink"
-            font-variant-numeric="tabular-nums"
-          text `:${pad2(floor(n * 60) % 60)}` font-size="1.875rem" font-weight=700 color="faint" font-variant-numeric="tabular-nums"
-        column margin-top=8
-          TodayStatus(cur=cur, next=next, n=n, after=after, size=14)
-        column flex=1
-        column position="relative" height=100 margin="0 -8px 12px -8px" overflow="hidden"
-          mask-image="linear-gradient(90deg, transparent 0%, #000 16%, #000 84%, transparent 100%)"
-          for b in near key=b.key
-            button appearance="none" press=openBlock(b.key) position="absolute" top=0 height=66 left=(160 + (b.start - n) * 2.1)
-              width=max(4, (b.end - b.start) * 2.1 - 3) border-radius=12 overflow="hidden" text-align="left" padding="8px 10px"
-              border-left-width=3 border-left-style="solid" border-left-color=b.tint display="flex" flex-direction="column"
-              column position="absolute" inset=0 background-color=b.tint opacity=(b.end <= n ? 0.12 : 0.26) pointer-events="none"
-              text b.title position="relative" font="-exact-footnote" font-weight=620 color=(b.end <= n ? "subtle" : "ink") white-space="nowrap"
-              text tspan(b.start, b.end) position="relative" font="-exact-caption2" color="muted" white-space="nowrap" font-variant-numeric="tabular-nums"
-          for h in range(25).filter(h => 160 + (h * 60 - n) * 2.1 > -20 and 160 + (h * 60 - n) * 2.1 < 340) key=h
-            column position="absolute" top=72 left=(160 + (h * 60 - n) * 2.1) align-items="center" width=20 margin-left=-10
-              column width=1 height=5 background-color="line.strong"
-              text `${h}` font-size="0.625rem" font-weight=600 color="faint" font-variant-numeric="tabular-nums"
-          column position="absolute" top=-4 bottom=24 left=159 width=2 background-color="accent" box-shadow="0 0 12px rgba(184, 244, 208, 0.8)"
-
-// Focus: only what's happening now, as a countdown ring.
-component TodayFocus
-  props
-    blocks: TodayBlock[]
-    n: number
-    after: string
-  derive live = blocks.filter(b => isLive(b))
-  derive cur = live.filter(b => isNowB(b, n))
-  derive next = live.filter(b => b.start > n)
-  derive col = match first(cur) { case some(c) => c.tint, case none => match first(next) { case some(x) => x.tint, case none => "accent" } }
-  derive label = match first(cur) { case some(c) => c.title, case none => match first(next) { case some(x) => `Until ${x.title}`, case none => "Day done" } }
-  derive remaining = match first(cur) { case some(c) => c.end - n, case none => match first(next) { case some(x) => x.start - n, case none => 0 } }
-  derive prog = match first(cur) { case some(c) => (n - c.start) / max(1, c.end - c.start), case none => 0 }
-  view
-    TodayCanvas()
-      column testId="face-focus"
-        row padding="4px 8px 0 8px" justify-content="space-between"
-          text (cur.length > 0 ? "Now" : (next.length > 0 ? "Free" : "Tonight")) font="-exact-footnote" font-weight=600 color="muted"
-          text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font="-exact-footnote" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
-        column position="relative" width=236 height=236 margin="0 auto"
-          svg width=236 height=236 viewBox="0 0 240 240" aria-hidden=true
-            circle cx=120 cy=120 r=104 fill="none" stroke=col stroke-opacity=0.15 stroke-width=14
-            circle cx=120 cy=120 r=104 fill="none" stroke=col stroke-width=14 stroke-linecap="round" stroke-dasharray="653.45"
-              stroke-dashoffset=(653.45 * prog) transform="rotate(-90 120 120)"
-          column position="absolute" inset=0 align-items="center" justify-content="center" padding="0 34px"
-            text label.toUpperCase() font-size="0.7812rem" font-weight=700 letter-spacing="0.14em" color=col white-space="nowrap" overflow="hidden"
-              text-overflow="ellipsis" max-width=172
-            text (cur.length > 0 or next.length > 0 ? hms(remaining) : `${floor(n / 60) % 24}:${pad2(floor(n % 60))}`) margin-top=4 font-size=44
-              font-weight=620 line-height=1.1 letter-spacing="-0.04em" color="ink" font-variant-numeric="tabular-nums"
-            text (match first(cur) { case some(c) => `left · ends ${tc(c.end)}`, case none => match first(next) { case some(x) => `starts ${tc(x.start)}`, case none => after } })
-              margin-top=4 font-size="0.7188rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=172
-        column position="relative" margin="4px 12px 0 12px" height=6 border-radius=3 background-color="raised" overflow="hidden"
-          for b in live key=b.key
-            column position="absolute" top=0 bottom=0 border-radius=2 background-color=b.tint opacity=(b.end <= n ? 0.3 : 0.85)
-              left=`${max(0, (b.start - 360) / 1020 * 100)}%` width=`${(b.end - b.start) / 1020 * 100}%`
-          column position="absolute" top=0 bottom=0 width=2 background-color="ink" left=`${min(100, max(0, (n - 360) / 1020 * 100))}%`
-        for c in cur.slice(0, 1) key=c.key
-          for x in next.slice(0, 1) key=x.key
-            text `Then ${x.title} at ${tc(x.start)}` margin-top=8 padding="0 12px" text-align="center" font="-exact-caption1" color="muted"
-              white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-
-// Sentence: the day in words.
-component TodaySentence
-  props
-    blocks: TodayBlock[]
-    n: number
-    dateLabel: string
-    after: string
-  derive live = blocks.filter(b => isLive(b))
-  derive cur = live.filter(b => isNowB(b, n))
-  derive next = live.filter(b => b.start > n)
-  derive done = live.filter(b => b.end <= n).length
-  derive h = floor(n / 60) % 24
-  view
-    TodayCanvas()
-      column flex=1 padding="8px 12px 0 12px" testId="face-sentence"
-        text `${dateLabel.split(",").slice(0, 1).join("")} ${h < 12 ? "morning" : (h < 17 ? "afternoon" : "evening")}`.toUpperCase()
-          font-size="0.7188rem" font-weight=600 letter-spacing="0.12em" color="faint"
-        text margin-top=12 font-size="2.0625rem" line-height=1.12 letter-spacing="-0.01em" color="ink" font-weight=420
-          text "It’s "
-          text `${h}:${pad2(floor(n % 60))}` font-style="italic" font-weight=560
-          text ". "
-          for c in cur.slice(0, 1) key=c.key
-            text "You’re in "
-            text c.title font-style="italic" font-weight=560 color=c.tint
-            text ` for another ${dur(ceil(c.end - n))}. `
-          if cur.length == 0
-            text (next.length > 0 ? "Nothing’s booked right now. " : "The day is done. ")
-          for x in next.slice(0, 1) key=x.key
-            text `${cur.length > 0 ? "Then" : "Next,"} ${x.title} at ${tc(x.start)}.` color="subtle"
-          if next.length == 0 and after != ""
-            text `${after}.` color="subtle"
-        column flex=1
-        column margin-bottom=8
-          row gap=4
-            for b in live key=b.key
-              column height=4 border-radius=2 flex=(b.end - b.start) background-color=b.tint
-                opacity=(b.end <= n ? 0.25 : (isNowB(b, n) ? 1 : 0.6))
-          text `${done} done · ${live.length - done} to go` margin-top=8 text-align="right" font="-exact-caption2" color="muted"
-
-// Matrix: dot numerals, and the day as quarter-hour dots from 6:00 to midnight.
-fn glyph(d: string): string = d == "0" ? "01110100011001110101110011000101110" : (d == "1" ? "00100011000010000100001000010001110" : (d == "2" ? "01110100010000100010001000100011111" : (d == "3" ? "11110000010000101110000010000111110" : (d == "4" ? "00010001100101010010111110001000010" : (d == "5" ? "11111100001111000001000011000101110" : (d == "6" ? "00110010001000011110100011000101110" : (d == "7" ? "11111000010001000100010000100001000" : (d == "8" ? "01110100011000101110100011000101110" : "01110100011000101111000010001001100"))))))))
-fn mxOn(g: string, i: number): bool = g.slice(i, i + 1) == "1"
-
-component TodayMatrix
-  props
-    blocks: TodayBlock[]
-    n: number
-    after: string
-  derive live = blocks.filter(b => isLive(b))
-  derive cur = live.filter(b => isNowB(b, n))
-  derive next = live.filter(b => b.start > n)
-  derive hh = pad2(floor(n / 60) % 24)
-  derive mm = pad2(floor(n % 60))
-  // Each digit: its glyph (5×7) and its column offset; the colon sits at column 12.
-  derive digits = [glyph(hh.slice(0, 1)), glyph(hh.slice(1, 2)), glyph(mm.slice(0, 1)), glyph(mm.slice(1, 2))]
-  view
-    TodayCanvas()
-      column padding="12px 8px 0 8px" testId="face-matrix"
-        svg width=304 height=81 viewBox="0 0 241.4 65.8" aria-label=`${floor(n / 60) % 24}:${mm}`
-          for g, k in digits key=k
-            for i in range(35) key=i
-              circle cx=(((k < 2 ? k * 6 : k * 6 + 2) + i % 5) * 9.4 + 3.5) cy=(floor(i / 5) * 9.4 + 3.5) r=3.5 fill=(mxOn(g, i) ? "ink" : "raised")
-          for i in range(7) key=i
-            circle cx=(12 * 9.4 + 3.5) cy=(i * 9.4 + 3.5) r=3.5 fill=(i == 2 or i == 4 ? "ink" : "raised")
-        text (match first(cur) { case some(c) => `${c.title} · ${dur(ceil(c.end - n))}`, case none => match first(next) { case some(x) => `Free · ${x.title} ${tc(x.start)}`, case none => (after == "" ? "Done" : `Done · ${after}`) } }).toUpperCase()
-          margin-top=12 font-family="ui-monospace, monospace" font-size="0.8125rem" font-weight=600 letter-spacing="0.06em" color="ink"
-          white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-        row margin-top=16 justify-content="space-between"
-          for col in range(18) key=col
-            column gap=4
-              for r in range(4) key=r
-                TodayMatrixDot(live=live, n=n, m=(360 + (col * 4 + r) * 15))
-        row margin-top=6 justify-content="space-between"
-          for h in ["06", "09", "12", "15", "18", "21", "24"] key=h
-            text h font-family="ui-monospace, monospace" font-size="0.5938rem" font-weight=600 color="faint"
-
-component TodayMatrixDot
-  props
-    live: TodayBlock[]
-    n: number
-    m: number
-  derive on = live.filter(k => k.start <= m + 7 and k.end > m + 7)
-  view
-    column width=11 height=11 border-radius=6 background-color=(match first(on) { case some(b) => b.tint, case none => "raised" })
-      opacity=(on.length > 0 and m + 15 <= n ? 0.3 : 1)
-      border-width=(n >= m and n < m + 15 ? 2 : 0) border-style="solid" border-color="ink" box-sizing="border-box"
-
 // --- The display screen's remote (ScreenLink.tsx, screenNotes.tsx) ----------------------------
 
 // The kinds of status the screen can show: each its colour, icon, label and default words.
@@ -1683,7 +657,7 @@ component TodayToastBar
   view
     row position="absolute" left=16 right=16 bottom=16 min-height=52 padding="6px 6px 6px 18px" border-radius=18
       background-color="raised" border-width=1 border-style="solid" border-color="line.strong" align-items="center" gap=8
-      box-shadow="0 8px 24px rgba(0, 0, 0, 0.28)" role="status" aria-live="polite" testId="today-toast"
+      box-shadow="0 8px 24px var(--shadow)" role="status" aria-live="polite" testId="today-toast"
       image (toast.error ? "symbol:icon.info" : "symbol:icon.check") font-size="1rem" color=(toast.error ? "danger" : "accent")
       text toast.message flex=1 min-width=0 font-size="0.875rem" color="ink" testId="today-toast-text"
       if toast.undo
@@ -1716,7 +690,6 @@ component TodayScreenRemote
     me: Account
     now: number
     rev: number
-    changed: action
     back: action
   state confirm = ""
   state manage = false
@@ -1727,7 +700,7 @@ component TodayScreenRemote
   state copied = false
   resource link = todayScreenLink(rev) as shape TodayScreenLink else empty(has=false)
   resource toast = todayToast(rev) as shape TodayToast else empty(id=0)
-  mutation sent as shape Reply queue then afterSend
+  mutation sent as shape Reply queue
   mutation noted as shape Reply then afterNote
   mutation made as shape Reply then afterMade
   mutation browsed as shape BrowserResult
@@ -1735,22 +708,16 @@ component TodayScreenRemote
   derive showing = live and link.seenMode != "" ? link.seenMode : (link.mode != "" ? link.mode : "clock")
   derive noteOn = link.note != "" and not (link.noteUntil > 0 and link.noteUntil <= now)
   derive ends = length > 0 ? now + length * 60000 : 0
-  derive showToast = toast.id > seenToast and toast.message != "" and now - toast.at < 4000
+  derive showToast = toast.id > seenToast and toast.message != ""
   derive status = live ? `Screen is live · showing ${showing}${link.seenFullscreen ? " · full screen" : ""}` : (link.seenAt > 0 ? `Screen last seen ${formatDay(link.seenAt, now, me.offset, "day")} ${formatTime(link.seenAt, me.offset, "short")}` : "No screen has opened the link yet")
 
-  action afterSend
-    changed()
+  task toastShown when showToast key=toast.id
+    after(4000, hideToast)
   action afterNote
-    match noted
-      case some(r)
-        changed()
-        if r.ok
-          tone = ""
-      case none
-        changed()
+    if match noted { case some(r) => r.ok, case none => false }
+      tone = ""
   action afterMade
     confirm = ""
-    changed()
   action command(op: string, text: string, n: number, flag: bool)
     haptic("selection")
     send sent = todayScreenSend(op, text, n, flag, "", now)
@@ -1801,7 +768,7 @@ component TodayScreenRemote
   view
     column flex=1 min-height=0 position="relative" testId="today-remote"
       TodayBar(title="Display screen", tint="", back=back)
-      if not current(link) and pending(link)
+      if not current(link)
         column flex=1 align-items="center" justify-content="center"
           progress aria-label="Loading"
       else if not link.has
@@ -1917,7 +884,7 @@ component TodayNoteOn
     clear: action
   view
     column position="relative" border-radius=16 overflow="hidden" border-width=1 border-style="solid" border-color=toneTint(link.noteTone) testId="remote-note-on"
-      column position="absolute" inset=0 background-color=toneTint(link.noteTone) opacity=0.16 mask-image="linear-gradient(110deg, #000 0%, rgba(0, 0, 0, 0.35) 100%)" pointer-events="none"
+      column position="absolute" inset=0 background-color=toneTint(link.noteTone) opacity=0.16 mask-image="linear-gradient(110deg, var(--mask) 0%, var(--mask.soft) 100%)" pointer-events="none"
       row gap=12 align-items="center" padding=16
         column position="relative" width=44 height=44 border-radius=22 align-items="center" justify-content="center" flex-shrink=0
           column position="absolute" inset=0 border-radius=22 background-color=toneTint(link.noteTone) opacity=0.2 pointer-events="none"
