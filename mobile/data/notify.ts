@@ -266,12 +266,10 @@ function planOf(
   const past = week.days.filter((d) => d.date < today);
   let missedLeft = MISSED_PER_WEEK - past.filter(missedBy).length;
   const items: Item[] = [];
-  const tags: string[] = [];
   for (const d of week.days.filter((x) => x.date === today || x.date === tomorrow)) {
     if (d.mode === 'off') continue;
     const mine: (Item & { rank: number })[] = [];
     const add = (rank: number, min: number, item: Omit<Item, 'at'>) => {
-      tags.push(item.tag);
       if (min >= 0 && !quiet(min)) mine.push({ ...item, at: localTime(d.date, min), rank });
     };
     const g = gymOf(d);
@@ -326,7 +324,7 @@ function planOf(
       .sort((a, b) => a.at - b.at)
       .forEach(({ rank: _rank, ...item }) => items.push(item));
   }
-  return { items, tags, digest: JSON.stringify(items) };
+  return { items, tags: items.map((item) => item.tag), digest: JSON.stringify(items) };
 }
 
 export const sources: Pick<Sources, 'notifyWorkout' | 'notifyEnded' | 'notifyPlan'> = {

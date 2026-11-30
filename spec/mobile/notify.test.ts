@@ -52,3 +52,27 @@ test('a reminder is at the wall-clock minute on the day the clocks spring forwar
   expect(at('gym-2026-03-08')).toBe(localTime('2026-03-08', 8 * 60 + 45));
   expect(at('missed-2026-03-08')).toBe(Date.UTC(2026, 2, 9, 0, 30));
 });
+
+test('a reminder left out by quiet hours or the daily cap is not among the tags kept scheduled', () => {
+  const late = plan('2026-03-04', [day('2026-03-04', [gym(22 * 60 + 30)]), day('2026-03-05', [])]);
+  expect(late.items).toEqual([]);
+  expect(late.tags).toEqual([]);
+
+  const block = (key: string, start: number) => ({
+    key,
+    kind: 'focus',
+    title: key,
+    intent: '',
+    start,
+    end: start + 30,
+    status: 'planned',
+    remindMin: 0,
+  });
+  const busy = plan(
+    '2026-03-04',
+    [day('2026-03-04', [gym(18 * 60), block('a', 9 * 60), block('b', 10 * 60)]), day('2026-03-05', [])],
+    ['gym', 'missed', 'blocks'],
+  );
+  expect(busy.items.map((i) => i.tag)).toEqual(['block-2026-03-04-a', 'gym-2026-03-04', 'missed-2026-03-04']);
+  expect(busy.tags).toEqual(busy.items.map((i) => i.tag));
+});

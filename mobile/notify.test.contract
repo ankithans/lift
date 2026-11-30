@@ -168,3 +168,25 @@ test "a workout in progress says Rest over with the next set and that it is stil
   clock data
   clock settle
   clock until state notifications.length == 0 within 2000
+
+test "a missed-workout check pushed into quiet hours after it was scheduled is taken back"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-01", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-02", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2025-12-31", "mode": "off"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  clock until state notifications.length == 2 within 2000
+  request POST "/test/call" {"path": "planner:shiftDay", "kind": "mutation", "args": {"date": "2026-01-05", "minutes": 210}} as ann
+  clock data
+  clock settle
+  clock until state notifications.length == 1 within 2000
+  clock until state notifications.0.tag == "gym-2026-01-05" within 100
+  clock until state notifications.0.title == "Gym at 21:30 · Upper" within 100
