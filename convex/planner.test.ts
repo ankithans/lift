@@ -174,6 +174,16 @@ describe('planner commands', () => {
     expect(next!.blocks[0].start).toBe(H(7, 30));
   });
 
+  test.fails('shift_day never moves a block before midnight, whatever fromMin (spec/README.md)', async () => {
+    const { user } = await fixture();
+    const refused = await user.mutation(api.planner.shiftDay, { date: MON, minutes: -600, fromMin: -600 }).then(
+      () => false,
+      () => true,
+    );
+    const day = await user.query(api.planner.day, { date: MON });
+    expect(refused || day!.blocks.every((b) => b.start >= 0)).toBe(true);
+  });
+
   test('minimum day swaps what is ahead but keeps fixed work', async () => {
     const { user } = await fixture();
     await user.mutation(api.planner.setDayMode, { date: '2026-12-08', mode: 'minimum' });

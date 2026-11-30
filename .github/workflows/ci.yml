@@ -1,5 +1,5 @@
 # The gate (tools/gate.mjs), split in three jobs: everything that needs only Node, the native
-# app's build and tests, which need Exact, and the formal models (spec/README.md). The app's screenshots and test notes are uploaded, so a
+# app's build and tests, which need Exact, and the TLA+ models and Lean proofs (spec/README.md). The app's screenshots and test notes are uploaded, so a
 # pull request is reviewed by what it looks like and does, not only by its diff.
 name: ci
 on:
@@ -60,11 +60,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - uses: actions/cache@v4
         with:
           path: spec/.tools
-          key: spec-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/spec-tools.mjs') }}
+          key: spec-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/spec-tools.mjs', 'spec/lean/lean-toolchain') }}
+      - run: bun install --frozen-lockfile
       - run: node tools/tla.mjs
+      - run: node tools/lean.mjs

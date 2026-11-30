@@ -1,11 +1,11 @@
 // The one gate before a commit, for the whole repository: the rules (tools/check.mjs, with ESLint),
 // formatting, the backend's tests and types, the web app's types, the native app's build and tests
-// against Lift's real backend in memory (mobile/server.ts), and the formal models (spec/README.md).
+// against Lift's real backend in memory (mobile/server.ts), and the models and proofs (spec/README.md).
 // Each step runs even when an earlier one fails, so one run reports every failure. Done means this
 // passes.
 //
 //   npm run gate            everything (a few minutes)
-//   npm run gate -- --fast  without the native app's tests and the models
+//   npm run gate -- --fast  without the native app's tests, the models and the proofs
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +28,7 @@ const steps = [
     : [
         ['app tests', 'bun', ['exact.mjs', 'test', 'web'], mobile],
         ['models (TLA+)', 'node', ['tools/tla.mjs'], root],
+        ['proofs (Lean)', 'node', ['tools/lean.mjs'], root],
       ]),
 ];
 const failed = [];

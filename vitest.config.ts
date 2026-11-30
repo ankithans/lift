@@ -3,6 +3,6 @@ export default defineConfig({
   test: {
     environment: 'edge-runtime',
     include: ['convex/**/*.test.ts', 'src/**/*.test.ts', 'spec/**/*.test.ts'],
-    exclude: ['spec/mobile/**', '**/node_modules/**'],
+    exclude: ['spec/mobile/**', 'spec/lean/**', '**/node_modules/**'],
   },
 });

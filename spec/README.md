@@ -7,9 +7,11 @@ Tests say what one run did. These say what every run does:
 - `mobile/`: the native app's data logic under vitest, run after the app build (it needs Exact's
   packages): time zones, and the set outbox when saving on the phone fails.
 - `tla/`: TLA+ models of the concurrent parts, model-checked by TLC (`node tools/tla.mjs`).
+- `lean/`: Lean 4 proofs about the planner's `pushRest` (`node tools/lean.mjs`).
 
-`npm run gate` runs all of them; `--fast` skips the models. The tools (a Java runtime and
-`tla2tools.jar`) are fetched into `spec/.tools/`, which git ignores, the first time.
+`npm run gate` runs all of them; `--fast` skips the models and the proofs. Their tools (a Java
+runtime, `tla2tools.jar`, elan and Lean) are fetched into `spec/.tools/`, which git ignores, the
+first time: no sudo, about 3 GB with Lean.
 
 ## TLA+ models (`tla/`)
 
@@ -66,3 +68,30 @@ Invariants: `OneSessionPerPairing`, `SessionIsApproved`, `NothingAfterExpiry`, `
 
 Invariants: `OneLinkEach`, `DeadStaysDead` (a replaced or revoked token answers nothing),
 `OwnPlanOnly`. Teeth: `ScreenLink_noDelete`.
+
+## Lean proofs (`lean/`)
+
+`Lift/PushRest.lean` is `pushRest` (`convex/planner/engine.ts`, behind `shift_day` and
+`extend_block`) line for line: the stable `byStart` sort, the `moving` and `anchors` filters, the
+inner `for (;;)` as `fit` and the outer loop as `step`. `Lift/Proofs.lean` proves, for every day
+whose blocks do not run backwards (`start ≤ end`):
+
+| Theorem                   | Says                                                                        |
+| ------------------------- | --------------------------------------------------------------------------- |
+| `kept_unchanged`          | a block that does not move (before the cutoff, fixed, done, skipped) is returned as it was |
+| `nothing_lost`            | every block comes back once, kept or in the overflow                        |
+| `overflow_moves`          | the overflow holds only blocks that were to move                            |
+| `moved_spec`              | a moved block is its old self at a new time: from `max(from, start + delta)`, no longer than before, at least `min(30, length)`, ending by 23:30 |
+| `moved_in_order`          | moved blocks keep their order                                               |
+| `moved_apart`             | each moved block ends before the next starts                                |
+| `moved_clear_of_anchors`  | a moved block overlaps nothing that stays                                   |
+| `shift_exact`             | with no overlaps, nothing in the way and room before 23:30, every block after the cutoff moves by exactly `delta` |
+
+What the code does not promise, the proofs do not either: a block is kept from 23:30 on, but its
+start is bounded only by the cutoff, so `shift_day` with a negative `fromMin` moves a block before
+midnight (`convex/planner.test.ts`, `test.fails`).
+
+The build fails on any `sorry` or warning. `lean/agree.test.ts` runs the model (built as
+`pushrest`) and the TypeScript on 5,000 generated days and requires the same answer, so the proofs
+are about the code that runs: a model that sorted ties differently still proves every theorem, and
+this test catches it.
