@@ -27,6 +27,15 @@ export const listTokens = defineQuery({
   description:
     "The user's active Lift API tokens (Settings → AI access): name, prefix, created and last used. Secrets are never shown. New tokens can only be created in the app.",
   args: {},
+  returns: v.array(
+    v.object({
+      _id: v.id('apiTokens'),
+      name: v.string(),
+      prefix: v.string(),
+      createdAt: v.number(),
+      lastUsedAt: v.union(v.null(), v.number()),
+    }),
+  ),
   run: async (ctx, { userId }) => await activeTokens(ctx, userId),
 });
 
@@ -36,6 +45,7 @@ export const revokeToken = defineMutation({
     'Revoke a Lift API token so it stops working immediately. Only when the user asks. Revoking the token you are using ends your own access.',
   args: { tokenId: v.id('apiTokens') },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { tokenId }) => {
     const token = await ctx.db.get(tokenId);
     if (!token || token.userId !== userId) fail('Token not found');

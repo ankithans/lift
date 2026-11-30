@@ -1,5 +1,4 @@
 {
-  "command-returns": 90,
   "eslint:no-empty": 2,
   "eslint:no-restricted-imports": 21,
   "eslint:no-useless-assignment": 1,
@@ -12,8 +11,8 @@
   "eslint:react-hooks/set-state-in-effect": 21,
   "file-length": 1,
   "file-length-800": 13,
-  "no-cast": 62,
-  "no-comment": 1679,
+  "no-cast": 59,
+  "no-comment": 1667,
   "no-divider": 127,
   "no-port-note": 76,
   "no-sleep": 3,

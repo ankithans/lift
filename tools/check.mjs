@@ -158,14 +158,15 @@ rule(
   (l) => /^export const \w+ = (query|mutation|action)\(/.test(l),
   'public functions are commands: define it in convex/core/ with defineQuery/defineMutation/defineAction and export it with userQuery/userMutation/userAction, so the web, the app, MCP, audit and calendar sync get it at once',
 );
-ratchet(
+rule(
   'command-returns',
-  hits(backend.filter(is('convex/core/')), (l, f, { lines, i }) => {
+  backend.filter(is('convex/core/')),
+  (l, f, { lines, i }) => {
     if (!/= define(Query|Mutation|Action)\(\{/.test(l)) return false;
     for (let j = i + 1; j < lines.length && !/^\}\);/.test(lines[j]); j++)
       if (/^\s+returns:/.test(lines[j])) return false;
     return true;
-  }),
+  },
   'give the command a `returns` validator, so its result is checked at run time, not just inferred',
 );
 

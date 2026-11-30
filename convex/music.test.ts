@@ -50,7 +50,7 @@ describe('music ownership and OAuth', () => {
     expect(result).toEqual([{ provider: 'spotify', status: 'connected' }]);
     expect(JSON.stringify(result)).not.toMatch(/Token|server-/);
     expect(await stranger.query(api.music.connections, {})).toEqual([]);
-    expect(await t.query(api.music.connections, {})).toBeNull();
+    await expect(t.query(api.music.connections, {})).rejects.toThrow('Not signed in');
     await expect(stranger.action(api.spotify.sdkToken, {})).rejects.toThrow('RECONNECT');
     await expect(t.action(api.spotify.playback, {})).rejects.toThrow('Not signed in');
     expect((await owner.action(api.spotify.sdkToken, {})).accessToken).toBe('server-access');

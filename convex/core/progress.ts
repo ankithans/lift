@@ -3,12 +3,18 @@ import type { Doc, Id } from '../_generated/dataModel';
 import { defineMutation, defineQuery } from '../lib/commands';
 import { exerciseLoader, fail, own, round1 } from '../lib/util';
 import { MUSCLE_GROUPS } from './library';
+import schema, { trackingMode } from '../schema';
 
 export const muscleVolume = defineQuery({
   name: 'get_muscle_volume',
   description:
     'Working sets per muscle group between two epoch-ms timestamps (primary muscle = 1 set, secondary = 0.5). Use for weekly coverage / volume analysis.',
   args: { from: v.number(), to: v.number() },
+  returns: v.object({
+    sets: v.number(),
+    workouts: v.number(),
+    groups: v.array(v.object({ group: v.string(), sets: v.number() })),
+  }),
   run: async (ctx, { userId }, { from, to }) => {
     const load = exerciseLoader(ctx);
     const totals = new Map<string, number>(MUSCLE_GROUPS.map((g) => [g, 0]));
@@ -39,6 +45,20 @@ export const trainingSummary = defineQuery({
   description:
     'Weekly training summary for the last N weeks ending at `weekEnd` (epoch ms, exclusive): workouts, sets, volume (kg) and minutes per week. `weekMs` defaults to 7 days.',
   args: { weekEnd: v.number(), weeks: v.optional(v.number()) },
+  returns: v.object({
+    weeks: v.array(
+      v.object({
+        start: v.number(),
+        workouts: v.number(),
+        sets: v.number(),
+        volumeKg: v.number(),
+        minutes: v.number(),
+      }),
+    ),
+    streakWeeks: v.number(),
+    totalWorkouts: v.number(),
+    firstWorkoutAt: v.union(v.null(), v.number()),
+  }),
   run: async (ctx, { userId }, { weekEnd, weeks }) => {
     const n = Math.max(1, Math.min(weeks ?? 12, 52));
     const weekMs = 7 * 24 * 3600 * 1000;
@@ -90,6 +110,20 @@ export const recentPrs = defineQuery({
   name: 'list_personal_records',
   description: 'Personal records: the best estimated 1RM per exercise, newest first.',
   args: { limit: v.optional(v.number()) },
+  returns: v.array(
+    v.object({
+      exerciseId: v.id('exercises'),
+      name: v.string(),
+      slug: v.string(),
+      tracking: trackingMode,
+      thumbnailUrl: v.union(v.string(), v.null()),
+      bestE1rmKg: v.union(v.number(), v.null()),
+      weightKg: v.union(v.number(), v.null()),
+      reps: v.union(v.number(), v.null()),
+      at: v.number(),
+      totalSets: v.number(),
+    }),
+  ),
   run: async (ctx, { userId }, { limit }) => {
     const load = exerciseLoader(ctx);
     const rows = await ctx.db
@@ -127,6 +161,7 @@ export const listBodyMetrics = defineQuery({
   name: 'list_body_metrics',
   description: "Body measurements of one kind (default 'weight'), newest first.",
   args: { kind: v.optional(v.string()), limit: v.optional(v.number()) },
+  returns: v.array(schema.doc('bodyMetrics')),
   run: async (ctx, { userId }, { kind, limit }) =>
     await ctx.db
       .query('bodyMetrics')
@@ -141,6 +176,7 @@ export const logBodyMetric = defineMutation({
     'Record a body measurement. kind: weight (kg) | bodyFat (%) | waist (cm) | chest (cm) | arm (cm) | thigh (cm).',
   args: { kind: v.string(), value: v.number(), measuredAt: v.optional(v.number()), notes: v.optional(v.string()) },
   audit: true,
+  returns: v.id('bodyMetrics'),
   run: async (ctx, { userId, actor }, { kind, value, measuredAt, notes }) => {
     if (!(value > 0 && value < 1000)) fail('Value out of range');
     const unit = kind === 'weight' ? 'kg' : kind === 'bodyFat' ? '%' : 'cm';
@@ -161,6 +197,7 @@ export const deleteBodyMetric = defineMutation({
   name: 'delete_body_metric',
   description: 'Delete a body measurement.',
   args: { metricId: v.id('bodyMetrics') },
+  returns: v.null(),
   run: async (ctx, { userId }, { metricId }) => {
     const m = await own(ctx, userId, 'bodyMetrics', metricId);
     await ctx.db.delete(m._id);
@@ -173,6 +210,7 @@ export const recentActivity = defineQuery({
   description:
     'Audit log of recent changes (who: user/agent/import, what, when). Useful to explain or review what an agent changed.',
   args: { limit: v.optional(v.number()) },
+  returns: v.array(schema.doc('activity')),
   run: async (ctx, { userId }, { limit }) =>
     await ctx.db
       .query('activity')

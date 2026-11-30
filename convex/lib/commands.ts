@@ -8,123 +8,130 @@
  *
  * Adding a feature = defining one command. Agents get it for free.
  */
-import { getAuthUserId } from '@convex-dev/auth/server';
 import type { RegisteredAction, RegisteredMutation, RegisteredQuery } from 'convex/server';
-import { v, type GenericValidator, type ObjectType, type PropertyValidators } from 'convex/values';
+import {
+  type GenericValidator,
+  type Infer,
+  type ObjectType,
+  type PropertyValidators,
+  type Validator,
+} from 'convex/values';
 import type { Id } from '../_generated/dataModel';
 import { action, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from '../_generated/server';
 import { requireUser } from './auth';
+import { fail } from './util';
 import { requestCalendarSync } from '../calendar/trigger';
 
 export type Actor = 'user' | 'agent' | 'import' | 'system';
 export type Caller = { userId: Id<'users'>; actor: Actor; actorName?: string };
 
-type Base<A extends PropertyValidators> = {
+/** What a command's `returns` may be: any validator of a value that is always there. */
+export type Returns = Validator<unknown, 'required', string>;
+
+type Base<A extends PropertyValidators, V extends Returns> = {
   name: string;
   description: string;
   args: A;
-  returns?: GenericValidator;
+  returns: V;
   forAgents?: false;
 };
 
 // Method syntax keeps `run` bivariant so commands fit the `AnyCommand` registry type.
-export type QueryCommand<A extends PropertyValidators, R> = Base<A> & {
+export type QueryCommand<A extends PropertyValidators, V extends Returns> = Base<A, V> & {
   kind: 'query';
-  run(ctx: QueryCtx, caller: Caller, args: ObjectType<A>): Promise<R>;
+  run(ctx: QueryCtx, caller: Caller, args: ObjectType<A>): Promise<Infer<V>>;
 };
 
-export type MutationCommand<A extends PropertyValidators, R> = Base<A> & {
+export type MutationCommand<A extends PropertyValidators, V extends Returns> = Base<A, V> & {
   kind: 'mutation';
   /** Write an activity row for user-initiated calls too (agents are always audited). */
   audit?: boolean;
   syncsCalendar?: true;
-  run(ctx: MutationCtx, caller: Caller, args: ObjectType<A>): Promise<R>;
-  summarize?(args: ObjectType<A>, result: R): string;
+  run(ctx: MutationCtx, caller: Caller, args: ObjectType<A>): Promise<Infer<V>>;
+  summarize?(args: ObjectType<A>, result: Infer<V>): string;
 };
 
-/**
- * A command that talks to the outside world (Spotify, YouTube, WHOOP OAuth).
- * Agents call these through MCP, where every call is audited; the native app
- * through `userAction`. The web calls the underlying Convex actions directly.
- */
-export type ActionCommand<A extends PropertyValidators, R> = Base<A> & {
+/** A command that talks to the outside world (Spotify, YouTube, WHOOP OAuth); MCP audits every call. */
+export type ActionCommand<A extends PropertyValidators, V extends Returns> = Base<A, V> & {
   kind: 'action';
   /** Reads only (no side effects outside a cache). */
   readOnly?: boolean;
-  run(ctx: ActionCtx, caller: Caller, args: ObjectType<A>): Promise<R>;
-  summarize?(args: ObjectType<A>, result: R): string;
+  run(ctx: ActionCtx, caller: Caller, args: ObjectType<A>): Promise<Infer<V>>;
+  summarize?(args: ObjectType<A>, result: Infer<V>): string;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyCommand = QueryCommand<any, any> | MutationCommand<any, any> | ActionCommand<any, any>;
 
-export function defineQuery<A extends PropertyValidators, R>(
-  spec: Omit<QueryCommand<A, R>, 'kind'>,
-): QueryCommand<A, R> {
+export function defineQuery<A extends PropertyValidators, V extends Returns>(
+  spec: Omit<QueryCommand<A, V>, 'kind'>,
+): QueryCommand<A, V> {
   return { kind: 'query', ...spec };
 }
 
-export function defineMutation<A extends PropertyValidators, R>(
-  spec: Omit<MutationCommand<A, R>, 'kind'>,
-): MutationCommand<A, R> {
+export function defineMutation<A extends PropertyValidators, V extends Returns>(
+  spec: Omit<MutationCommand<A, V>, 'kind'>,
+): MutationCommand<A, V> {
   return { kind: 'mutation', ...spec };
 }
 
-export function defineAction<A extends PropertyValidators, R>(
-  spec: Omit<ActionCommand<A, R>, 'kind'>,
-): ActionCommand<A, R> {
+export function defineAction<A extends PropertyValidators, V extends Returns>(
+  spec: Omit<ActionCommand<A, V>, 'kind'>,
+): ActionCommand<A, V> {
   return { kind: 'action', ...spec };
 }
 
-/**
- * Public query for the signed-in user. When signed out it resolves to null at
- * runtime; the app never renders signed-in screens then, so it is typed as R.
- */
-export function userQuery<A extends PropertyValidators, R>(cmd: QueryCommand<A, R>) {
+export function userQuery<A extends PropertyValidators, V extends Returns>(
+  cmd: QueryCommand<A, V>,
+): RegisteredQuery<'public', ObjectType<A>, Promise<Infer<V>>> {
+  const args: PropertyValidators = cmd.args;
+  const returns: GenericValidator = cmd.returns;
   return query({
-    args: cmd.args as PropertyValidators,
-    ...(cmd.returns ? { returns: v.union(cmd.returns, v.null()) } : {}),
-    handler: async (ctx: QueryCtx, args: ObjectType<A>): Promise<R | null> => {
-      const userId = await getAuthUserId(ctx);
-      if (!userId) return null;
-      return cmd.run(ctx, { userId, actor: 'user' }, args);
+    args,
+    returns,
+    handler: async (ctx, a: ObjectType<A>) => {
+      const userId = await requireUser(ctx);
+      return await cmd.run(ctx, { userId, actor: 'user' }, a);
     },
-  } as never) as RegisteredQuery<'public', ObjectType<A>, Promise<R>>;
+  });
 }
 
-/** Public mutation for the signed-in user. */
-export function userMutation<A extends PropertyValidators, R>(cmd: MutationCommand<A, R>) {
+export function userMutation<A extends PropertyValidators, V extends Returns>(
+  cmd: MutationCommand<A, V>,
+): RegisteredMutation<'public', ObjectType<A>, Promise<Infer<V>>> {
+  const args: PropertyValidators = cmd.args;
+  const returns: GenericValidator = cmd.returns;
   return mutation({
-    args: cmd.args as PropertyValidators,
-    ...(cmd.returns ? { returns: cmd.returns } : {}),
-    handler: async (ctx: MutationCtx, args: ObjectType<A>): Promise<R> => {
+    args,
+    returns,
+    handler: async (ctx, a: ObjectType<A>) => {
       const userId = await requireUser(ctx);
-      return runMutationCommand(ctx, cmd, { userId, actor: 'user' }, args);
+      return await runMutationCommand(ctx, cmd, { userId, actor: 'user' }, a);
     },
-  } as never) as RegisteredMutation<'public', ObjectType<A>, Promise<R>>;
+  });
 }
 
-/**
- * Public action for the signed-in user: a command that reaches another service (Spotify,
- * YouTube, WHOOP), for the native app, which has only Convex's client (mobile/).
- */
-export function userAction<A extends PropertyValidators, R>(cmd: ActionCommand<A, R>) {
+export function userAction<A extends PropertyValidators, V extends Returns>(
+  cmd: ActionCommand<A, V>,
+): RegisteredAction<'public', ObjectType<A>, Promise<Infer<V>>> {
+  const args: PropertyValidators = cmd.args;
+  const returns: GenericValidator = cmd.returns;
   return action({
-    args: cmd.args as PropertyValidators,
-    ...(cmd.returns ? { returns: cmd.returns } : {}),
-    handler: async (ctx: ActionCtx, args: ObjectType<A>): Promise<R> => {
+    args,
+    returns,
+    handler: async (ctx, a: ObjectType<A>) => {
       const userId = await requireUser(ctx);
-      return cmd.run(ctx, { userId, actor: 'user' }, args);
+      return await cmd.run(ctx, { userId, actor: 'user' }, a);
     },
-  } as never) as RegisteredAction<'public', ObjectType<A>, Promise<R>>;
+  });
 }
 
-export async function runMutationCommand<A extends PropertyValidators, R>(
+export async function runMutationCommand<A extends PropertyValidators, V extends Returns>(
   ctx: MutationCtx,
-  cmd: MutationCommand<A, R>,
+  cmd: MutationCommand<A, V>,
   caller: Caller,
   args: ObjectType<A>,
-): Promise<R> {
+): Promise<Infer<V>> {
   const result = await cmd.run(ctx, caller, args);
   if (cmd.syncsCalendar) await requestCalendarSync(ctx, caller.userId);
   if (caller.actor !== 'user' || cmd.audit) {
@@ -146,6 +153,7 @@ export async function runMutationCommand<A extends PropertyValidators, R>(
 type JsonSchema = Record<string, unknown>;
 
 export function toJsonSchema(validator: GenericValidator): JsonSchema {
+  const kind: string = validator.kind;
   switch (validator.kind) {
     case 'string':
       return { type: 'string' };
@@ -174,9 +182,19 @@ export function toJsonSchema(validator: GenericValidator): JsonSchema {
       }
       return { anyOf: members.map(toJsonSchema) };
     }
-    default:
+    case 'any':
       return {};
+    case 'bytes':
+      return { type: 'string', contentEncoding: 'base64' };
+    case 'commitTs':
+      return { type: 'integer' };
+    default:
+      return unknownKind(validator, kind);
   }
+}
+
+function unknownKind(_validator: never, kind: string): never {
+  return fail(`No rule checks a validator of kind ${kind}.`);
 }
 
 export function objectSchema(fields: PropertyValidators): JsonSchema {
@@ -215,6 +233,7 @@ function checkObject(fields: PropertyValidators, value: unknown, path: string): 
 }
 
 function check(v: GenericValidator, value: unknown, path: string): string | null {
+  const kind: string = v.kind;
   switch (v.kind) {
     case 'string':
     case 'id':
@@ -251,7 +270,13 @@ function check(v: GenericValidator, value: unknown, path: string): string | null
       const members = v.members as GenericValidator[];
       return members.some((m) => check(m, value, path) === null) ? null : `${path} does not match any allowed shape`;
     }
-    default:
+    case 'any':
       return null;
+    case 'bytes':
+      return value instanceof ArrayBuffer ? null : `${path} must be bytes`;
+    case 'commitTs':
+      return typeof value === 'bigint' ? null : `${path} must be a commit timestamp`;
+    default:
+      return unknownKind(v, kind);
   }
 }

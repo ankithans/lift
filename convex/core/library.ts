@@ -1,8 +1,9 @@
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import { defineMutation, defineQuery } from '../lib/commands';
-import { e1rm, exerciseSummary, fail, readableExercise, round1, type Ctx } from '../lib/util';
+import { e1rm, exerciseSummary, fail, readableExercise, round1, type Ctx, exerciseSummaryV } from '../lib/util';
 import { statsFor } from './workouts';
+import { muscleRole } from '../schema';
 
 export const MUSCLE_GROUPS = [
   'Chest',
@@ -41,6 +42,7 @@ export const searchExercises = defineQuery({
     group: v.optional(v.string()),
     limit: v.optional(v.number()),
   },
+  returns: v.array(exerciseSummaryV.extend({ categories: v.array(v.string()) })),
   run: async (ctx, { userId }, { query, group, limit }) => {
     const max = Math.max(1, Math.min(limit ?? 400, 400));
     const text = query?.trim();
@@ -74,6 +76,9 @@ export const recentExercises = defineQuery({
   name: 'list_recent_exercises',
   description: 'Exercises the user has logged, most recently used first.',
   args: { limit: v.optional(v.number()) },
+  returns: v.array(
+    exerciseSummaryV.extend({ categories: v.array(v.string()), lastDoneAt: v.union(v.number(), v.null()) }),
+  ),
   run: async (ctx, { userId }, { limit }) => {
     const rows = await ctx.db
       .query('exerciseStats')
@@ -96,6 +101,56 @@ export const getExercise = defineQuery({
   description:
     "Everything about one exercise (by id or slug): muscles worked, equipment, how-to steps, cues, video, plus the user's personal best and recent sessions.",
   args: { id: v.optional(v.string()), slug: v.optional(v.string()), historyLimit: v.optional(v.number()) },
+  returns: exerciseSummaryV.extend({
+    aliases: v.array(v.string()),
+    muscles: v.array(v.object({ name: v.string(), group: v.string(), role: muscleRole })),
+    categories: v.array(v.string()),
+    kind: v.string(),
+    movement: v.union(v.null(), v.string()),
+    steps: v.array(v.string()),
+    cues: v.array(v.string()),
+    tips: v.union(v.null(), v.string()),
+    videoUrl: v.union(v.null(), v.string()),
+    defaults: v.object({ sets: v.number(), repLow: v.number(), repHigh: v.number(), restSec: v.number() }),
+    custom: v.boolean(),
+    stats: v.union(
+      v.null(),
+      v.object({
+        totalSets: v.number(),
+        lastDoneAt: v.union(v.null(), v.number()),
+        lastSets: v.array(
+          v.object({
+            reps: v.optional(v.number()),
+            durationSec: v.optional(v.number()),
+            weightKg: v.optional(v.number()),
+            rir: v.optional(v.number()),
+          }),
+        ),
+        bestE1rmKg: v.union(v.null(), v.number()),
+        bestWeightKg: v.union(v.null(), v.number()),
+        bestReps: v.union(v.null(), v.number()),
+        bestSetAt: v.union(v.null(), v.number()),
+      }),
+    ),
+    sessions: v.array(
+      v.object({
+        workoutId: v.id('workouts'),
+        title: v.string(),
+        at: v.number(),
+        sets: v.array(
+          v.object({
+            weightKg: v.union(v.null(), v.number()),
+            reps: v.union(v.null(), v.number()),
+            durationSec: v.union(v.null(), v.number()),
+            rir: v.union(v.null(), v.number()),
+            isPr: v.boolean(),
+          }),
+        ),
+        bestE1rmKg: v.number(),
+        volumeKg: v.number(),
+      }),
+    ),
+  }),
   run: async (ctx, { userId }, { id, slug, historyLimit }) => {
     let exercise: Doc<'exercises'> | null = null;
     if (id) exercise = await readableExercise(ctx, userId, id);
@@ -197,6 +252,7 @@ export const createExercise = defineMutation({
     steps: v.optional(v.array(v.string())),
   },
   audit: true,
+  returns: v.id('exercises'),
   run: async (ctx, { userId }, args) => {
     const name = args.name.trim();
     if (!name) fail('Name required');

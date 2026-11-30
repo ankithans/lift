@@ -3,6 +3,7 @@ import type { Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import { defineMutation, defineQuery } from '../lib/commands';
 import type { Ctx } from '../lib/util';
+import schema from '../schema';
 
 export async function getProfile(ctx: Ctx, userId: Id<'users'>) {
   return await ctx.db
@@ -30,6 +31,22 @@ export const me = defineQuery({
   description:
     'Who the user is: name, email, preferences (unit kg/lb, week start, default rest) and whether onboarding is complete.',
   args: {},
+  returns: v.object({
+    userId: v.id('users'),
+    name: v.union(v.null(), v.string()),
+    email: v.union(v.null(), v.string()),
+    image: v.union(v.null(), v.string()),
+    profile: v.union(v.null(), schema.doc('profiles')),
+    activeWorkout: v.union(
+      v.null(),
+      v.object({
+        _id: v.id('workouts'),
+        title: v.string(),
+        startedAt: v.number(),
+        restEndsAt: v.union(v.null(), v.number()),
+      }),
+    ),
+  }),
   run: async (ctx, { userId }) => {
     const user = await ctx.db.get(userId);
     const profile = await getProfile(ctx, userId);
@@ -55,6 +72,7 @@ export const ensureProfile = defineMutation({
   forAgents: false,
   description: "Create the user's profile with defaults if it does not exist.",
   args: {},
+  returns: v.id('profiles'),
   run: async (ctx, { userId }) => (await ensureProfileFor(ctx, userId))._id,
 });
 
@@ -73,6 +91,7 @@ export const updateProfile = defineMutation({
     clockFace: v.optional(v.string()),
     screenFace: v.optional(v.string()),
   },
+  returns: v.null(),
   run: async (ctx, { userId }, patch) => {
     const profile = await ensureProfileFor(ctx, userId);
     const faces = ['classic', 'halo', 'island', 'origin', 'horizon', 'tape', 'focus', 'sentence', 'matrix'];

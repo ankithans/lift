@@ -88,6 +88,32 @@ export const getScreenLink = defineQuery({
   description:
     "The user's display-screen link (a wall or TV view of their plan, opened at `url` with no sign-in) and what the remote has it showing: mode (clock | day | week | null = cycle), cycleSec, dim, a status note (note, noteTone focus|call|gym|dnd|custom, noteUntil epoch ms), fullscreen, and when an open screen last checked in (seenAt). null when there is no link.",
   args: {},
+  returns: v.union(
+    v.null(),
+    v.object({
+      url: v.string(),
+      token: v.string(),
+      createdAt: v.number(),
+      mode: v.union(v.null(), v.literal('clock'), v.literal('day'), v.literal('week')),
+      cycleSec: v.union(v.null(), v.number()),
+      dim: v.boolean(),
+      note: v.union(v.null(), v.string()),
+      noteTone: v.union(
+        v.null(),
+        v.literal('focus'),
+        v.literal('call'),
+        v.literal('gym'),
+        v.literal('dnd'),
+        v.literal('custom'),
+      ),
+      noteSince: v.union(v.null(), v.number()),
+      noteUntil: v.union(v.null(), v.number()),
+      fullscreen: v.boolean(),
+      seenAt: v.union(v.null(), v.number()),
+      seenMode: v.union(v.null(), v.string()),
+      seenFullscreen: v.boolean(),
+    }),
+  ),
   run: async (ctx, { userId }) => {
     const link = await screenLinkOf(ctx, userId);
     return link ? { ...link, url: `${appUrl()}/screen/${link.token}` } : null;
@@ -99,6 +125,7 @@ export const createScreenLink = defineAction({
   description:
     'Make a new display-screen link (any old link stops working) and return its url. Open the url on a monitor or TV.',
   args: {},
+  returns: v.object({ url: v.string() }),
   run: async (ctx, { userId }) => {
     const token = randomUrlSafe(24);
     await ctx.runMutation(internal.screen.store, { userId, token });
@@ -112,6 +139,7 @@ export const revokeScreenLink = defineMutation({
   description: "Turn off the user's display-screen link; open screens stop showing the plan. Only when the user asks.",
   args: {},
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }) => {
     for (const old of await ctx.db
       .query('screenLinks')
@@ -128,6 +156,7 @@ export const controlScreenTool = defineMutation({
   description:
     'Remote-control every open display screen: mode (clock | day | week), cycleSec (null stops cycling), dim, fullscreen, reload, and a status note (note; null clears it) with noteTone (focus | call | gym | dnd | custom) and noteUntil (epoch ms; null = until cleared).',
   args: controlArgs,
+  returns: v.null(),
   run: async (ctx, { userId }, args) => {
     await controlScreen(ctx, userId, args);
     return null;

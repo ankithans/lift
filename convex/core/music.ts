@@ -5,7 +5,7 @@ import type { ActionCtx } from '../_generated/server';
 import { defineAction, defineMutation, defineQuery } from '../lib/commands';
 import { oauthState } from '../lib/crypto';
 import { config, problem, SPOTIFY_SCOPES, YOUTUBE_SCOPE } from '../music/api';
-import { provider, type Provider } from '../music/model';
+import { provider, type Provider, libraryPage, musicItem } from '../music/model';
 import {
   sdkTokenResult,
   spotifyControl,
@@ -89,6 +89,13 @@ export const getMusicConnections = defineQuery({
   description:
     'Which music services the user has linked to Lift (spotify, youtube), whether each needs reconnecting, and whether Spotify has Premium (needed for playback control). YouTube is read-only: its music plays inside the Lift app, not through these tools.',
   args: {},
+  returns: v.array(
+    v.object({
+      provider,
+      status: v.union(v.literal('connected'), v.literal('reconnect')),
+      premium: v.optional(v.boolean()),
+    }),
+  ),
   run: async (ctx, { userId }) => await musicConnectionsOf(ctx, userId),
 });
 
@@ -97,6 +104,7 @@ export const connectMusic = defineAction({
   description:
     'Link Spotify or YouTube to Lift. Returns a URL the USER must open in their browser to approve access; it expires in 10 minutes. Nothing is linked until they approve. `returnTo` is the Lift page to come back to (its home, workout or settings; default home).',
   args: { provider, returnTo: v.optional(v.string()) },
+  returns: v.object({ url: v.string(), note: v.string() }),
   run: async (ctx, { userId }, args) =>
     explained(async () => ({
       url: await musicConnectUrl(ctx, userId, {
@@ -113,6 +121,7 @@ export const disconnectMusicTool = defineMutation({
   description: 'Unlink Spotify or YouTube from Lift. Only when the user asks; they can reconnect with connect_music.',
   args: { provider },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, args) => {
     await disconnectMusic(ctx, userId, args.provider);
     return null;
@@ -137,6 +146,7 @@ export const browseMusic = defineAction({
     cursor: v.optional(v.string()),
   },
   readOnly: true,
+  returns: libraryPage,
   run: async (ctx, { userId }, a) =>
     explained(async () => {
       const page = { collection: a.collection, playlistId: a.playlistId, cursor: a.cursor };
@@ -152,6 +162,15 @@ export const getSpotifyPlayback = defineAction({
   description: "What Spotify is playing now: track, device, progress, and whether it's playing.",
   args: {},
   readOnly: true,
+  returns: v.object({
+    item: v.optional(musicItem),
+    device: v.optional(v.string()),
+    deviceId: v.optional(v.string()),
+    playing: v.boolean(),
+    progressMs: v.number(),
+    durationMs: v.number(),
+    restricted: v.boolean(),
+  }),
   run: async (ctx, { userId }) => explained(() => spotifyPlayback(ctx, userId)),
 });
 
@@ -160,6 +179,9 @@ export const listSpotifyDevices = defineAction({
   description: "The user's available Spotify devices (phone, computer, speakers) with ids for control_spotify.",
   args: {},
   readOnly: true,
+  returns: v.array(
+    v.object({ id: v.string(), type: v.string(), name: v.string(), active: v.boolean(), restricted: v.boolean() }),
+  ),
   run: async (ctx, { userId }) => explained(() => spotifyDevices(ctx, userId)),
 });
 
@@ -168,6 +190,7 @@ export const getSpotifyQueue = defineAction({
   description: "The next tracks in the user's Spotify queue (up to 50).",
   args: {},
   readOnly: true,
+  returns: v.array(musicItem),
   run: async (ctx, { userId }) => explained(() => spotifyQueue(ctx, userId)),
 });
 
@@ -176,6 +199,7 @@ export const controlSpotify = defineAction({
   description:
     'Control Spotify playback (needs Premium and an active device). `command`: play, pause, next, previous, or transfer (move playback to `deviceId`). For play, optionally pass `contextUri` (spotify:playlist:… or spotify:album:…) or `uris` (up to 50 spotify:track:…), not both; without either it resumes. `deviceId` (from list_spotify_devices) targets a device.',
   args: spotifyControlArgs.fields,
+  returns: v.null(),
   run: async (ctx, { userId }, a) => explained(() => spotifyControl(ctx, a, userId)),
   summarize: (a) => `Spotify: ${a.command}`,
 });

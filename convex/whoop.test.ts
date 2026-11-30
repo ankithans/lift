@@ -134,7 +134,7 @@ describe('WHOOP ownership, calendar dates and deduplication', () => {
       todayAt: Date.parse('2026-10-23T00:00Z'),
     });
     expect(overlap.days.find((d) => d.date === '2026-10-22')?.linked).toHaveLength(1);
-    expect(await t.query(api.whoop.week, args)).toBeNull();
+    await expect(t.query(api.whoop.week, args)).rejects.toThrow('Not signed in');
   });
   test('OAuth states are single use and expire', async () => {
     const t = convexTest(schema, modules);

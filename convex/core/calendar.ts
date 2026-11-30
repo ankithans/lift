@@ -31,6 +31,7 @@ import type { Block } from '../planner/model';
 import { loadAreas, resolveRange, timezoneOf, trainingByDate, withTraining } from './planner';
 import { loadDayDetail } from './programs';
 import { getProfile } from './profile';
+import { calendarStatus } from '../calendar/model';
 
 const HOUR = 3600_000;
 const appUrl = () => (process.env.SITE_URL ?? 'https://lift.ankithans.com').replace(/\/$/, '');
@@ -282,6 +283,14 @@ export const getCalendarSync = defineQuery({
   description:
     'Google Calendar sync status: connected or not, the Google account, last sync and any error. The planner and workouts are mirrored to the primary calendar, one event per block, coloured by area.',
   args: {},
+  returns: v.object({
+    connected: v.boolean(),
+    status: v.union(calendarStatus, v.null()),
+    email: v.union(v.null(), v.string()),
+    lastSyncedAt: v.union(v.null(), v.number()),
+    syncing: v.boolean(),
+    error: v.union(v.null(), v.string()),
+  }),
   run: async (ctx, { userId }) => {
     const c = await getConnection(ctx, userId);
     return {
@@ -299,6 +308,7 @@ export const syncCalendar = defineMutation({
   name: 'sync_calendar',
   description: 'Bring Google Calendar up to date now (Lift also syncs on every change and every hour).',
   args: {},
+  returns: v.null(),
   run: async (ctx, { userId }) => {
     const c = await getConnection(ctx, userId);
     if (!c) fail('Google Calendar is not connected. The user can connect it in Lift → Settings.');
@@ -317,6 +327,7 @@ export const disconnectCalendar = defineMutation({
     'Stop syncing to Google Calendar: removes upcoming Lift events from the calendar, then forgets the Google connection. Past events stay. Confirm with the user first.',
   args: {},
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }) => {
     const c = await getConnection(ctx, userId);
     if (!c) return null;
@@ -364,6 +375,7 @@ export const connectCalendar = defineAction({
   description:
     "Link (or re-link) the user's Google Calendar so the planner's blocks are mirrored there. Returns a URL the USER must open in their browser to approve access. `timezone` is an IANA zone (the device's); `returnTo` is the Lift page to come back to (default Settings).",
   args: { timezone: v.optional(v.string()), returnTo: v.optional(v.string()) },
+  returns: v.object({ url: v.string(), note: v.string() }),
   run: async (ctx, { userId }, args) => ({
     url: await calendarConnectUrl(ctx, userId, {
       returnTo: args.returnTo ?? `${appUrl()}/settings`,
