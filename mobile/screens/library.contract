@@ -159,7 +159,7 @@ component LibraryList
         IconButton(icon="symbol:icon.search", label="Search exercises", press=toSearch, tid="lib-to-search")
         button appearance="none" press=openFilter aria-label=(filtered ? `Filter: ${filterLabel}` : "Filter") testId="lib-filter-open"
           width=44 height=44 border-radius=22 display="flex" align-items="center" justify-content="center" position="relative"
-          image "symbol:icon.sliders-horizontal" color="ink" font-size=22
+          image "symbol:icon.sliders-horizontal" color="ink" font-size="1.375rem"
           if filtered
             column position="absolute" top=9 right=9 width=8 height=8 border-radius=4 background-color="accent"
         IconButton(icon="symbol:icon.plus", label="New exercise", press=startCreate, tid="lib-new")
@@ -173,10 +173,10 @@ component LibraryList
           LibraryChip(label="Recent", on=(scope == "recent"), press=setScope("recent"), tid="lib-scope-recent")
           if filtered
             row flex=1 min-width=0 justify-content="flex-end" align-items="center"
-              text filterLabel font-size=13 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
+              text filterLabel font="-exact-footnote" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
               button appearance="none" press=clearFilters aria-label=`Clear ${filterLabel} filter` testId="lib-clear-filter"
                 width=40 height=40 display="flex" align-items="center" justify-content="center"
-                image "symbol:icon.x" color="muted" font-size=16
+                image "symbol:icon.x" color="muted" font-size="1rem"
         if failCode != ""
           ErrorLine(message=libraryFailure(failCode), retry=retry)
         if not current(found) and failCode == ""
@@ -185,36 +185,36 @@ component LibraryList
         else if current(found) and found.length == 0
           column align-items="center" gap=8 padding="56px 32px" testId="lib-empty"
             text (scope == "recent" and query == "" and not filtered ? "Nothing logged yet" : (query != "" ? `No exercises match “${query.trim()}”` : "No exercises match"))
-              font-size=17 font-weight=600 color="ink" text-align="center"
+              font-size="1.0625rem" font-weight=600 color="ink" text-align="center"
             text (scope == "recent" and query == "" and not filtered ? "Exercises you log show up here, most recent first." : "Try another name, or make it your own.")
-              font-size=15 color="muted" text-align="center"
+              font-size="0.9375rem" color="muted" text-align="center"
             row gap=8 padding-top=12 flex-wrap="wrap" justify-content="center"
               if query != "" or filtered
                 button appearance="none" press=clearAll testId="lib-clear-all" height=44 padding="0 16px" border-radius=22 background-color="raised"
-                  text "Clear search and filters" font-size=15 font-weight=600 color="ink"
+                  text "Clear search and filters" font="-exact-subheadline" font-weight=600 color="ink"
               if query.trim() != ""
                 button appearance="none" press=startCreate testId="lib-create-empty" height=44 padding="0 16px" border-radius=22 background-color="accent.fill"
                   display="flex" flex-direction="row" align-items="center" gap=6
-                  image "symbol:icon.plus" color="accent.ink" font-size=16
-                  text `Create “${query.trim()}”` font-size=15 font-weight=650 color="accent.ink"
+                  image "symbol:icon.plus" color="accent.ink" font-size="1rem"
+                  text `Create “${query.trim()}”` font="-exact-subheadline" font-weight=650 color="accent.ink"
         for e in (current(found) ? found : []) key=e.id
           column
             if e.letter != ""
-              text e.letter role="heading" aria-level=2 font-size=13 font-weight=600 letter-spacing="0.08em" color="muted" padding="20px 20px 6px 20px"
+              text e.letter role="heading" aria-level=2 font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted" padding="20px 20px 6px 20px"
             link href=`/library/${e.slug}` testId=`lib-row-${e.slug}` display="flex" flex-direction="row" align-items="center" gap=14
               min-height=68 padding="6px 16px 6px 20px" text-decoration="none"
               Thumb(src=e.thumb, name=e.name, size=48)
               column flex=1 min-width=0 gap=2
-                text e.name font-size=16 font-weight=550 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                text (scope == "recent" and e.lastDone != "" ? `${e.detail} · ${e.lastDone}` : e.detail) font-size=13 color="muted"
+                text e.name font="-exact-callout" font-weight=550 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text (scope == "recent" and e.lastDone != "" ? `${e.detail} · ${e.lastDone}` : e.detail) font="-exact-footnote" color="muted"
                   white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-              image "symbol:icon.chevron-right" color="faint" font-size=16
+              image "symbol:icon.chevron-right" color="faint" font-size="1rem"
         if current(found) and found.length > 0 and query.trim() != "" and found.filter(x => x.name.toLowerCase() == query.trim().toLowerCase()).length == 0
           button appearance="none" press=startCreate testId="lib-create-row"
             display="flex" flex-direction="row" align-items="center" gap=14 padding="6px 20px" min-height=68
             column width=48 height=48 border-radius=12 background-color="accent.dim" align-items="center" justify-content="center"
-              image "symbol:icon.plus" color="accent" font-size=20
-            text `Create “${query.trim()}”` font-size=16 font-weight=600 color="accent"
+              image "symbol:icon.plus" color="accent" font-size="1.25rem"
+            text `Create “${query.trim()}”` font="-exact-callout" font-weight=600 color="accent"
       // Filter: muscle and equipment, applied as they are tapped.
       dialog id="lib-filter" closedby="any" aria-label="Filter" testId="lib-filter"
         width="100%" max-width="100%" height="100%" max-height="100%" margin=0 padding=0 border="none" background-color="transparent"
@@ -223,19 +223,19 @@ component LibraryList
           column background-color="surface" border-top-left-radius=24 border-top-right-radius=24 max-height="85%"
             padding-bottom="calc(16px + var(--exact-safe-area-inset-bottom))"
             row align-items="center" padding="16px 8px 4px 20px"
-              text "Filter" role="heading" aria-level=2 flex=1 font-size=20 font-weight=700 letter-spacing="-0.01em" color="ink"
+              text "Filter" role="heading" aria-level=2 flex=1 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
               if filtered
                 button appearance="none" press=clearFilters testId="lib-filter-clear" height=44 padding="0 12px"
-                  text "Clear" font-size=15 font-weight=600 color="accent"
+                  text "Clear" font="-exact-subheadline" font-weight=600 color="accent"
               button appearance="none" press=closeFilter testId="lib-filter-done" height=44 padding="0 12px"
-                text "Done" font-size=15 font-weight=650 color="ink"
+                text "Done" font="-exact-subheadline" font-weight=650 color="ink"
             scroll flex-shrink=1 min-height=0
               column padding="8px 20px 8px 20px" gap=10
-                text "MUSCLE" font-size=13 font-weight=600 letter-spacing="0.08em" color="muted"
+                text "MUSCLE" font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted"
                 row flex-wrap="wrap" gap=8 role="group" aria-label="Muscle"
                   for g in libraryGroups(true) key=g
                     LibraryChip(label=g, on=(group == g), press=setGroup(g), tid=`lib-group-${g}`)
-                text "EQUIPMENT" font-size=13 font-weight=600 letter-spacing="0.08em" color="muted" padding-top=14
+                text "EQUIPMENT" font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted" padding-top=14
                 row flex-wrap="wrap" gap=8 role="group" aria-label="Equipment"
                   for q in libraryEquipment() key=q
                     LibraryChip(label=q, on=(equip == q), press=setEquip(q), tid=`lib-equip-${q}`)
@@ -290,8 +290,8 @@ component LibraryExercise
           column padding="4px 16px 40px 16px" gap=0
             column gap=6 padding="4px 4px 20px 4px"
               if ex.eyebrow != ""
-                text ex.eyebrow font-size=15 font-weight=500 color="muted"
-              text ex.name role="heading" aria-level=1 font-size=30 font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink" testId="ex-name"
+                text ex.eyebrow font="-exact-subheadline" font-weight=500 color="muted"
+              text ex.name role="heading" aria-level=1 font-size="1.875rem" font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink" testId="ex-name"
               if ex.custom
                 row gap=6 padding-top=4
                   Tag(label="Custom", tone="accent")
@@ -307,9 +307,9 @@ component LibraryExercise
                 // exact-accept lower-colour-one-scheme
                 row position="absolute" left=12 bottom=12 align-items="center" gap=8 padding="6px 14px 6px 6px" border-radius=999 background-color="rgba(0,0,0,0.7)"
                   column width=28 height=28 border-radius=14 background-color="accent.fill" align-items="center" justify-content="center"
-                    image "symbol:icon.play" color="accent.ink" font-size=14
+                    image "symbol:icon.play" color="accent.ink" font-size="0.875rem"
                   // exact-accept lower-colour-one-scheme
-                  text "Watch form" font-size=13 font-weight=600 color="#ffffff"
+                  text "Watch form" font="-exact-footnote" font-weight=600 color="#ffffff"
             else if ex.thumb != ""
               // The library's photos are shot on white.
               // exact-accept lower-colour-one-scheme
@@ -319,10 +319,10 @@ component LibraryExercise
             row role="tablist" aria-label="Exercise view" margin-top=16 padding=4 border-radius=14 background-color="surface" testId="ex-tabs"
               button role="tab" appearance="none" aria-selected=(tab == "form") aria-controls="ex-panel" press=pickTab("form") testId="ex-tab-form"
                 flex=1 height=40 border-radius=10 background-color=(tab == "form" ? "pressed" : "transparent")
-                text "Form" font-size=15 font-weight=600 color=(tab == "form" ? "ink" : "muted")
+                text "Form" font="-exact-subheadline" font-weight=600 color=(tab == "form" ? "ink" : "muted")
               button role="tab" appearance="none" aria-selected=(tab == "history") aria-controls="ex-panel" press=pickTab("history") testId="ex-tab-history"
                 flex=1 height=40 border-radius=10 background-color=(tab == "history" ? "pressed" : "transparent")
-                text (ex.sessionCount > 0 ? `History · ${ex.sessionCount}` : "History") font-size=15 font-weight=600 color=(tab == "history" ? "ink" : "muted")
+                text (ex.sessionCount > 0 ? `History · ${ex.sessionCount}` : "History") font="-exact-subheadline" font-weight=600 color=(tab == "history" ? "ink" : "muted")
                   font-variant-numeric="tabular-nums"
             column role="tabpanel" id="ex-panel"
               if tab == "form"
@@ -340,33 +340,33 @@ component LibraryForm
     column testId="ex-form"
       if ex.primary != "" or ex.secondary != ""
         column gap=10 padding-top=24
-          text "MUSCLES" font-size=13 font-weight=600 letter-spacing="0.08em" color="muted"
+          text "MUSCLES" font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted"
           row flex-wrap="wrap" gap=8
             for m in (ex.primary == "" ? [] : ex.primary.split(", ")) key=m
               row height=34 padding="0 14px" border-radius=17 background-color="accent.dim" align-items="center"
-                text m font-size=14 font-weight=600 color="accent"
+                text m font-size="0.875rem" font-weight=600 color="accent"
             for m in (ex.secondary == "" ? [] : ex.secondary.split(", ")) key=`s-${m}`
               row height=34 padding="0 14px" border-radius=17 background-color="raised" align-items="center"
-                text m font-size=14 font-weight=550 color="muted"
+                text m font-size="0.875rem" font-weight=550 color="muted"
       if ex.equipment != ""
-        text `Equipment · ${ex.equipment}` font-size=15 color="muted" padding-top=14
+        text `Equipment · ${ex.equipment}` font="-exact-subheadline" color="muted" padding-top=14
       if ex.steps.length > 0
         column padding-top=28 gap=14
-          text "HOW TO" font-size=13 font-weight=600 letter-spacing="0.08em" color="muted"
+          text "HOW TO" font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted"
           for s, i in (allSteps ? ex.steps : ex.steps.slice(0, 3)) key=`${i}`
             row gap=12 align-items="flex-start"
               column width=26 height=26 border-radius=13 background-color="raised" align-items="center" justify-content="center" flex-shrink=0 margin-top=1
-                text `${i + 1}` font-size=13 font-weight=600 color="muted" font-variant-numeric="tabular-nums"
-              text s flex=1 min-width=0 font-size=16 line-height=1.5 color="ink" line-clamp=(allSteps ? 0 : 3)
+                text `${i + 1}` font="-exact-footnote" font-weight=600 color="muted" font-variant-numeric="tabular-nums"
+              text s flex=1 min-width=0 font="-exact-callout" line-height=1.5 color="ink" line-clamp=(allSteps ? 0 : 3)
           if longSteps
             button appearance="none" press=toggleSteps testId="ex-steps-toggle" height=44 align-self="flex-start"
-              text (allSteps ? "Show less" : "Full instructions") font-size=15 font-weight=600 color="accent"
+              text (allSteps ? "Show less" : "Full instructions") font="-exact-subheadline" font-weight=600 color="accent"
       if ex.cue != ""
         column margin-top=20 padding=16 border-radius=18 background-color="surface" gap=6
-          text "CUES" font-size=13 font-weight=600 letter-spacing="0.08em" color="muted"
-          text ex.cue font-size=16 line-height=1.5 color="ink"
+          text "CUES" font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted"
+          text ex.cue font="-exact-callout" line-height=1.5 color="ink"
       if ex.steps.length == 0 and ex.cue == ""
-        text (ex.custom ? "Your own exercise: no how-to steps yet." : "No how-to for this one yet.") font-size=15 color="muted" padding-top=24
+        text (ex.custom ? "Your own exercise: no how-to steps yet." : "No how-to for this one yet.") font="-exact-subheadline" color="muted" padding-top=24
 
 component LibraryHistory
   props
@@ -376,23 +376,23 @@ component LibraryHistory
     column testId="ex-history"
       if ex.sessions.length == 0
         column align-items="center" gap=6 padding="48px 24px" testId="ex-history-empty"
-          image "symbol:icon.history" color="muted" font-size=28
-          text "No sets logged yet" font-size=17 font-weight=600 color="ink" padding-top=6
-          text "Your first session sets the baseline." font-size=15 color="muted" text-align="center"
+          image "symbol:icon.history" color="muted" font-size="1.75rem"
+          text "No sets logged yet" font="-exact-body" font-weight=600 color="ink" padding-top=6
+          text "Your first session sets the baseline." font="-exact-subheadline" color="muted" text-align="center"
       else
         // The best set, gold, as the web's PR language.
         if ex.bestText != ""
           row margin-top=16 padding=16 border-radius=18 background-color="pr.dim" gap=14 align-items="center" testId="ex-best"
             column width=44 height=44 border-radius=22 background-color="pr.dim" align-items="center" justify-content="center"
-              image "symbol:icon.trophy" color="pr" font-size=22
+              image "symbol:icon.trophy" color="pr" font-size="1.375rem"
             column flex=1 min-width=0 gap=2
-              text ex.metricName font-size=13 font-weight=600 color="pr"
-              text ex.bestText font-size=26 font-weight=650 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums"
+              text ex.metricName font="-exact-footnote" font-weight=600 color="pr"
+              text ex.bestText font-size="1.625rem" font-weight=650 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums"
             column align-items="flex-end" gap=2
               row gap=4 align-items="center"
-                image "symbol:icon.medal" color="pr" font-size=13
-                text "Best" font-size=13 font-weight=600 color="pr"
-              text ex.bestDate font-size=13 color="muted" font-variant-numeric="tabular-nums"
+                image "symbol:icon.medal" color="pr" font-size="0.8125rem"
+                text "Best" font="-exact-footnote" font-weight=600 color="pr"
+              text ex.bestDate font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
         row gap=8 margin-top=8
           if ex.e1rm != ""
             LibraryStat(label="Est. 1RM", value=`${ex.e1rm} ${ex.unit}`)
@@ -402,9 +402,9 @@ component LibraryHistory
         if ex.chartLine != ""
           column margin-top=8 padding="16px 0 12px 0" border-radius=18 background-color="surface" testId="ex-chart"
             row align-items="baseline" padding="0 16px" gap=6
-              text ex.metricName.toUpperCase() flex=1 font-size=13 font-weight=600 letter-spacing="0.08em" color="muted"
-              text ex.chartLast font-size=20 font-weight=650 color="ink" font-variant-numeric="tabular-nums"
-              text ex.chartUnit font-size=14 color="muted"
+              text ex.metricName.toUpperCase() flex=1 font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted"
+              text ex.chartLast font="-exact-title3" font-weight=650 color="ink" font-variant-numeric="tabular-nums"
+              text ex.chartUnit font-size="0.875rem" color="muted"
             svg width="100%" height=150 viewBox="0 0 358 150" preserveAspectRatio="none" margin-top=8 role="img"
               aria-label=`${ex.metricName}, ${ex.chartDots.length == 1 ? "1 session" : `${ex.chartDots.length} sessions`} from ${ex.chartFrom} to ${ex.chartTo}; latest ${ex.chartLast} ${ex.chartUnit}`
               defs
@@ -418,22 +418,22 @@ component LibraryHistory
               for d in ex.chartDots key=d.key
                 circle cx=d.x cy=d.y r=3 fill="var(--surface)" stroke="var(--accent)" stroke-width=2 vector-effect="non-scaling-stroke"
             row padding="4px 16px 0 16px"
-              text ex.chartFrom flex=1 font-size=12 color="muted" font-variant-numeric="tabular-nums"
-              text ex.chartTo font-size=12 color="muted" font-variant-numeric="tabular-nums"
-        text "SESSIONS" font-size=13 font-weight=600 letter-spacing="0.08em" color="muted" padding="28px 4px 4px 4px"
+              text ex.chartFrom flex=1 font="-exact-caption1" color="muted" font-variant-numeric="tabular-nums"
+              text ex.chartTo font="-exact-caption1" color="muted" font-variant-numeric="tabular-nums"
+        text "SESSIONS" font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted" padding="28px 4px 4px 4px"
         for s in ex.sessions key=s.workoutId
           button appearance="none" press=openSession(s.workoutId) testId=`ex-session-${s.workoutId}` aria-label=`${s.date}, ${s.title}`
             display="flex" flex-direction="column" align-items="stretch" gap=6 padding="14px 4px" text-align="start"
             border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
             row align-items="baseline" gap=8
-              text s.date font-size=16 font-weight=600 color="ink" font-variant-numeric="tabular-nums"
-              text s.title flex=1 min-width=0 font-size=14 color="muted" text-align="end" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              text s.date font="-exact-callout" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
+              text s.title flex=1 min-width=0 font-size="0.875rem" color="muted" text-align="end" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
             row flex-wrap="wrap" column-gap=16 row-gap=4
               for x in s.sets key=x.key
                 row gap=4 align-items="center"
                   if x.pr
-                    image "symbol:icon.medal" color="pr" font-size=13 aria-label="Personal record"
-                  text x.text font-size=16 color=(x.pr ? "pr" : "ink") font-variant-numeric="tabular-nums"
+                    image "symbol:icon.medal" color="pr" font-size="0.8125rem" aria-label="Personal record"
+                  text x.text font="-exact-callout" color=(x.pr ? "pr" : "ink") font-variant-numeric="tabular-nums"
 
 component LibraryStat
   props
@@ -441,8 +441,8 @@ component LibraryStat
     value: string
   view
     column flex=1 min-width=0 padding="12px 14px" border-radius=16 background-color="surface" gap=2
-      text label font-size=12 font-weight=500 color="muted" white-space="nowrap"
-      text value font-size=17 font-weight=650 color="ink" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+      text label font="-exact-caption1" font-weight=500 color="muted" white-space="nowrap"
+      text value font="-exact-body" font-weight=650 color="ink" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
 
 // --- Shared parts -----------------------------------------------------------------------------
 
@@ -457,7 +457,7 @@ component LibraryChip
     button appearance="none" press=press aria-pressed=on testId=tid flex-shrink=0
       height=38 padding="0 15px" border-radius=19 display="flex" align-items="center" justify-content="center"
       background-color=(on ? "ink" : "transparent") border-width=1 border-style="solid" border-color=(on ? "ink" : "line.strong")
-      text label font-size=14 font-weight=550 color=(on ? "canvas" : "ink") white-space="nowrap"
+      text label font-size="0.875rem" font-weight=550 color=(on ? "canvas" : "ink") white-space="nowrap"
 
 // The search field: a magnifier, the field, and a clear button once something is typed.
 component LibrarySearchField
@@ -471,14 +471,14 @@ component LibrarySearchField
   view
     row margin="0 16px" height=50 border-radius=14 background-color=(raised ? "raised" : "surface") border-width=1 border-style="solid" border-color="line.strong"
       align-items="center" padding-left=14 gap=10
-      image "symbol:icon.search" color="subtle" font-size=18
+      image "symbol:icon.search" color="subtle" font-size="1.125rem"
       input id=fid type="search" appearance="none" value=value input=search placeholder=placeholder aria-label=placeholder
         enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck=false testId=fid outline="none"
-        flex=1 min-width=0 height=48 border="none" background-color="transparent" color="ink" font-size=16 padding=0
+        flex=1 min-width=0 height=48 border="none" background-color="transparent" color="ink" font-size="1rem" padding=0
       if value != ""
         button appearance="none" press=clear aria-label="Clear search" testId=`${fid}-clear` width=44 height=48
           display="flex" align-items="center" justify-content="center"
-          image "symbol:icon.x" color="subtle" font-size=18
+          image "symbol:icon.x" color="subtle" font-size="1.125rem"
       else
         column width=6
 
@@ -519,19 +519,19 @@ component LibraryCreate
   view
     column padding="16px 20px 16px 20px" gap=18 testId="create-form"
       if showTitle
-        text "New exercise" role="heading" aria-level=2 font-size=20 font-weight=700 letter-spacing="-0.01em" color="ink"
+        text "New exercise" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
       column gap=8
-        text "Name" font-size=14 color="muted"
+        text "Name" font-size="0.875rem" color="muted"
         input value=name input=editName submit=save maxlength=80 aria-label="Name" testId="create-name" autocapitalize="words"
           appearance="none" height=52 padding="0 16px" border-radius=14 background-color="raised" border-width=1 border-style="solid" border-color="line.strong"
-          color="ink" font-size=16
+          color="ink" font-size="1rem"
       column gap=8
-        text "Main muscles" font-size=14 color="muted"
+        text "Main muscles" font-size="0.875rem" color="muted"
         row flex-wrap="wrap" gap=8 role="group" aria-label="Main muscles"
           for g in libraryGroups(false) key=g
             LibraryChip(label=g, on=groups.includes(g), press=toggle(g), tid=`create-group-${g}`)
       column gap=8
-        text "How you log it" font-size=14 color="muted"
+        text "How you log it" font-size="0.875rem" color="muted"
         column gap=8 role="radiogroup" aria-label="How you log it" appearance="none"
           row gap=8
             LibraryTrack(label="Weight × reps", on=(tracking == "weight_reps"), press=setTracking("weight_reps"), tid="create-weight_reps")
@@ -540,15 +540,15 @@ component LibraryCreate
             LibraryTrack(label="Bodyweight + load", on=(tracking == "weighted_bodyweight"), press=setTracking("weighted_bodyweight"), tid="create-weighted_bodyweight")
             LibraryTrack(label="Time", on=(tracking == "duration"), press=setTracking("duration"), tid="create-duration")
       if error != "" and not busy
-        text error font-size=14 color="danger" role="alert" testId="create-error"
+        text error font-size="0.875rem" color="danger" role="alert" testId="create-error"
       row gap=8
         button appearance="none" press=cancel testId="create-cancel" flex=1 height=52 border-radius=26 background-color="raised"
-          text cancelLabel font-size=16 font-weight=600 color="ink"
+          text cancelLabel font="-exact-callout" font-weight=600 color="ink"
         button appearance="none" press=save disabled=(busy or name.trim() == "") testId="create-save" flex=1 height=52 border-radius=26
           background-color="accent.fill" opacity=(busy or name.trim() == "" ? 0.5 : 1) display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
           if busy
             progress aria-label="Creating"
-          text (busy ? "Creating…" : "Create") font-size=16 font-weight=650 color="accent.ink"
+          text (busy ? "Creating…" : "Create") font="-exact-callout" font-weight=650 color="accent.ink"
 
 component LibraryTrack
   props
@@ -559,7 +559,7 @@ component LibraryTrack
   view
     button role="radio" aria-checked=on appearance="none" press=press testId=tid flex=1 height=48 border-radius=14
       background-color=(on ? "ink" : "raised")
-      text label font-size=14 font-weight=600 color=(on ? "canvas" : "muted")
+      text label font-size="0.875rem" font-weight=600 color=(on ? "canvas" : "muted")
 
 // --- The picker ---------------------------------------------------------------------------------
 
@@ -612,12 +612,12 @@ component ExercisePicker
         if creating
           button appearance="none" press=endCreate aria-label="Back to the list" testId="picker-back"
             width=44 height=44 border-radius=22 background-color="raised" display="flex" align-items="center" justify-content="center"
-            image "symbol:icon.chevron-left" color="ink" font-size=20
-        text (creating ? "New exercise" : title) role="heading" aria-level=2 flex=1 min-width=0 font-size=20 font-weight=700 letter-spacing="-0.01em" color="ink"
+            image "symbol:icon.chevron-left" color="ink" font-size="1.25rem"
+        text (creating ? "New exercise" : title) role="heading" aria-level=2 flex=1 min-width=0 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
           white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
         button appearance="none" press=cancel aria-label="Close" testId="picker-close"
           width=44 height=44 border-radius=22 background-color="raised" display="flex" align-items="center" justify-content="center"
-          image "symbol:icon.x" color="ink" font-size=20
+          image "symbol:icon.x" color="ink" font-size="1.25rem"
       if creating
         scroll flex=1 min-height=0
           LibraryCreate(initialName=libraryTitle(q), showTitle=false, cancelLabel="Back", cancel=endCreate, created=created)
@@ -639,7 +639,7 @@ component ExercisePicker
           else if current(found) and found.length == 0
             column align-items="center" gap=12 padding="40px 24px" testId="picker-empty"
               text (q != "" ? `No exercise called “${q}”.` : (scope == "recent" ? "Nothing logged yet." : "No exercises match."))
-                font-size=15 color="muted" text-align="center"
+                font-size="0.9375rem" color="muted" text-align="center"
               if q != ""
                 SecondaryButton(label=`Create “${q}”`, icon="symbol:icon.plus", press=startCreate, disabled=false, tid="picker-create-empty")
           for e in (current(found) ? found : []) key=e.id
@@ -647,13 +647,13 @@ component ExercisePicker
               display="flex" flex-direction="row" align-items="center" gap=12 padding="6px 20px 6px 16px" min-height=64 text-align="start"
               Thumb(src=e.thumb, name=e.name, size=44)
               column flex=1 min-width=0 gap=2
-                text e.name font-size=15 font-weight=560 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                text e.detail font-size=13 color="subtle" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-              image "symbol:icon.plus" color="accent" font-size=18
+                text e.name font="-exact-subheadline" font-weight=560 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text e.detail font="-exact-footnote" color="subtle" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              image "symbol:icon.plus" color="accent" font-size="1.125rem"
           if current(found) and found.length > 0 and q != "" and not exact
             button appearance="none" press=startCreate testId="picker-create"
               display="flex" flex-direction="row" align-items="center" gap=12 padding="6px 16px" min-height=64
               column width=44 height=44 border-radius=12 background-color="accent.dim" align-items="center" justify-content="center"
-                image "symbol:icon.plus" color="accent" font-size=20
-              text `Create “${q}”` font-size=15 font-weight=600 color="accent"
+                image "symbol:icon.plus" color="accent" font-size="1.25rem"
+              text `Create “${q}”` font="-exact-subheadline" font-weight=600 color="accent"
 

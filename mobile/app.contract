@@ -106,6 +106,8 @@ component Mobile
   derive signOutError = match signedOut { case some(r) => r.error, case none => "" }
 
   // The clock: every 15 s, and every second while a clock with seconds shows.
+  task tickFirst mount
+    after(1, step)
   task tick mount
     every(15000, step)
   task tickSeconds when seconds
@@ -293,18 +295,18 @@ component Mobile
               aria-label=tabLabel(t.name) testId=`tab-${t.name}` flex=1 height=52 border-radius=26 padding=0
               background-color=(nav.tab == t.name ? "bar.selected" : "bar") -exact-press-haptic="selection"
               display="flex" align-items="center" justify-content="center"
-              image tabIcon(t.name) font-size=24 color=(nav.tab == t.name ? "ink" : "muted")
+              image tabIcon(t.name) font-size="1.5rem" color=(nav.tab == t.name ? "ink" : "muted")
         if active.has
           button appearance="none" press=openWorkout testId="fab" aria-label=`Resume ${active.title}`
             height=64 min-width=64 border-radius=22 padding="0 18px" background-color="accent.fill"
             box-shadow="0 10px 30px var(--shadow)" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
-            image "symbol:icon.play" color="accent.ink" font-size=20
-            text elapsed(now - active.startedAt) font-size=16 font-weight=650 color="accent.ink" font-variant-numeric="tabular-nums"
+            image "symbol:icon.play" color="accent.ink" font-size="1.25rem"
+            text elapsed(now - active.startedAt) font="-exact-callout" font-weight=650 color="accent.ink" font-variant-numeric="tabular-nums"
         else
           button appearance="none" press=newBlock testId="fab" aria-label="New block"
             width=64 height=64 border-radius=22 background-color="accent.fill"
             box-shadow="0 10px 30px var(--shadow)" display="flex" align-items="center" justify-content="center"
-            image "symbol:icon.plus" color="accent.ink" font-size=26
+            image "symbol:icon.plus" color="accent.ink" font-size="1.625rem"
 
 // Signed out: pair this device with the account on the web.
 component SignIn

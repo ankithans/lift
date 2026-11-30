@@ -250,11 +250,11 @@ component TrainSheet
           column align-items="center" padding-bottom=8
             column width=36 height=5 border-radius=3 background-color="line.strong"
           row align-items="center" gap=8 min-height=48
-            text title role="heading" aria-level=2 flex=1 min-width=0 font-size=19 font-weight=650 letter-spacing="-0.01em" color="ink"
+            text title role="heading" aria-level=2 flex=1 min-width=0 font-size="1.1875rem" font-weight=650 letter-spacing="-0.01em" color="ink"
               white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
             button appearance="none" press=dismiss aria-label="Close" testId=`${did}-close` width=36 height=36 border-radius=18
               background-color="raised" display="flex" align-items="center" justify-content="center"
-              image "symbol:icon.x" color="muted" font-size=18
+              image "symbol:icon.x" color="muted" font-size="1.125rem"
           scroll min-height=0 flex-shrink=1 padding-top=4
             children
 
@@ -271,11 +271,11 @@ component TrainSheetAction
     button appearance="none" press=press testId=tid width="100%" box-sizing="border-box" min-height=56 padding="8px 4px"
       display="flex" flex-direction="row" align-items="center" gap=14 text-align="left" border-radius=14
       column width=36 height=36 border-radius=18 background-color=(danger ? "danger.dim" : "raised") align-items="center" justify-content="center" flex-shrink=0
-        image icon color=(danger ? "danger" : "ink") font-size=18
+        image icon color=(danger ? "danger" : "ink") font-size="1.125rem"
       column flex=1 min-width=0 gap=1
-        text label font-size=16 font-weight=550 color=(danger ? "danger" : "ink")
+        text label font="-exact-callout" font-weight=550 color=(danger ? "danger" : "ink")
         if hint != ""
-          text hint font-size=13 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+          text hint font="-exact-footnote" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
 
 // A message for a moment over the bottom of the screen, with an optional action (Undo).
 component TrainToast
@@ -288,10 +288,10 @@ component TrainToast
     row position="absolute" left=16 right=16 bottom=lift min-height=52 padding="6px 6px 6px 18px" box-sizing="border-box"
       border-radius=18 background-color="raised" border-width=1 border-style="solid" border-color="line.strong"
       box-shadow="0 8px 28px rgba(0, 0, 0, 0.28)" align-items="center" gap=8 aria-live="polite" role="status" testId="train-toast"
-      text message flex=1 min-width=0 font-size=15 font-weight=500 color="ink"
+      text message flex=1 min-width=0 font="-exact-subheadline" font-weight=500 color="ink"
       if actionLabel != ""
         button appearance="none" press=act testId="train-toast-action" height=40 padding="0 14px" border-radius=20
-          text actionLabel font-size=15 font-weight=650 color="accent"
+          text actionLabel font="-exact-subheadline" font-weight=650 color="accent"
 
 // A number with − and + (Sets, Reps from, Reps to).
 component TrainStepper
@@ -302,15 +302,15 @@ component TrainStepper
     tid: string
   view
     row align-items="center" justify-content="space-between" background-color="raised" border-radius=16 padding="6px 8px 6px 16px"
-      text label font-size=15 font-weight=560 color="muted"
+      text label font="-exact-subheadline" font-weight=560 color="muted"
       row align-items="center" gap=4
         button appearance="none" press=step(-1) aria-label=`Decrease ${label}` testId=`${tid}-minus` width=40 height=40 border-radius=20
           background-color="pressed" display="flex" align-items="center" justify-content="center"
-          image "symbol:icon.minus" color="ink" font-size=16
-        text `${value}` width=48 text-align="center" font-size=19 font-weight=650 color="ink" font-variant-numeric="tabular-nums" testId=`${tid}-value`
+          image "symbol:icon.minus" color="ink" font-size="1rem"
+        text `${value}` width=48 text-align="center" font-size="1.1875rem" font-weight=650 color="ink" font-variant-numeric="tabular-nums" testId=`${tid}-value`
         button appearance="none" press=step(1) aria-label=`Increase ${label}` testId=`${tid}-plus` width=40 height=40 border-radius=20
           background-color="pressed" display="flex" align-items="center" justify-content="center"
-          image "symbol:icon.plus" color="ink" font-size=16
+          image "symbol:icon.plus" color="ink" font-size="1rem"
 
 // Today's WHOOP recovery and what it suggests, under the hero's title.
 component TrainRecovery
@@ -321,7 +321,7 @@ component TrainRecovery
   view
     row align-items="center" gap=8 padding-top=6 testId="hero-recovery"
       column width=16 height=16 border-radius=999 border-width=3 border-style="solid" border-color=band box-sizing="border-box" flex-shrink=0
-      text line font-size=13 color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+      text line font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
 
 // The week in WHOOP: average recovery, strain and sleep, and each day's recovery as a bar.
 component TrainWhoopWeek
@@ -329,12 +329,12 @@ component TrainWhoopWeek
     w: TrainWhoop
   view
     column margin="6px 16px 6px 16px" padding="14px 16px" border-radius=20 background-color="surface" gap=12 testId="whoop-week"
-      text w.label font-size=12 font-weight=600 letter-spacing="0.04em" color="muted"
+      text w.label font="-exact-caption1" font-weight=600 letter-spacing="0.04em" color="muted"
       row gap=8
         for m in [["Avg recovery", w.avgRecovery], ["Avg strain", w.avgStrain], ["Avg sleep", w.avgSleep]] key=m.join("")
           column flex=1 min-width=0 gap=1
-            text match m.at(1) { case some(v) => v, case none => "" } font-size=18 font-weight=650 color="ink" font-variant-numeric="tabular-nums"
-            text match m.at(0) { case some(v) => v, case none => "" } font-size=12 color="muted"
+            text match m.at(1) { case some(v) => v, case none => "" } font-size="1.125rem" font-weight=650 color="ink" font-variant-numeric="tabular-nums"
+            text match m.at(0) { case some(v) => v, case none => "" } font="-exact-caption1" color="muted"
       row height=56 align-items="flex-end" gap=10 aria-hidden=true
         for d in w.days key=d.date
           column flex=1 height="100%" justify-content="flex-end" align-items="center" gap=4
@@ -342,7 +342,7 @@ component TrainWhoopWeek
               height=(d.future or d.recovery < 0 ? 3 : `${max(8, d.recovery)}%`)
       row gap=10 margin-top=-6 aria-hidden=true
         for d in w.days key=d.date
-          text d.letter flex=1 text-align="center" font-size=11 font-weight=(d.isToday ? 700 : 500) color=(d.isToday ? "ink" : "muted")
+          text d.letter flex=1 text-align="center" font="-exact-caption2" font-weight=(d.isToday ? 700 : 500) color=(d.isToday ? "ink" : "muted")
 
 // ---------------------------------------------------------------------------------------------
 // Train: today, then the week.
@@ -532,7 +532,7 @@ component TrainHome
           row align-items="center" justify-content="flex-end" gap=8 height=56 padding="0 12px"
             button appearance="none" press=open("/library") aria-label="Exercise library" testId="train-library" width=44 height=44 border-radius=22
               display="flex" align-items="center" justify-content="center"
-              image "symbol:icon.book-open" color="ink" font-size=22
+              image "symbol:icon.book-open" color="ink" font-size="1.375rem"
             Avatar(initial=(me.firstName != "" ? me.firstName.slice(0, 1) : "·"), press=open("/settings"))
           PageTitle(eyebrow=(now > 0 and current.todayLabel != "" ? `${trainGreeting(floor(((now / 60000 + me.offset) % 1440) / 60))}, ${me.firstName} · ${current.todayLabel}` : ""), title="Train")
           if weekError != "" and not current(week)
@@ -553,61 +553,61 @@ component TrainHome
                 row align-items="center" gap=6
                   if active.has
                     column width=8 height=8 border-radius=4 background-color="accent"
-                  text (active.has ? "In progress" : (current.heroKind == "done" ? "Today · done" : "Today")) font-size=13 font-weight=600
+                  text (active.has ? "In progress" : (current.heroKind == "done" ? "Today · done" : "Today")) font="-exact-footnote" font-weight=600
                     letter-spacing="0.06em" color=(active.has ? "accent" : "muted") testId="hero-label"
                 if active.has
-                  text active.title role="heading" aria-level=2 font-size=28 font-weight=650 letter-spacing="-0.025em" line-height=1.2 color="ink" testId="hero-title"
-                  text `Started ${max(1, round((now - active.startedAt) / 60000))} min ago · ${active.doneSets} of ${active.totalSets} sets` font-size=15 color="muted" font-variant-numeric="tabular-nums"
+                  text active.title role="heading" aria-level=2 font="-exact-title1" font-weight=650 letter-spacing="-0.025em" line-height=1.2 color="ink" testId="hero-title"
+                  text `Started ${max(1, round((now - active.startedAt) / 60000))} min ago · ${active.doneSets} of ${active.totalSets} sets` font="-exact-subheadline" color="muted" font-variant-numeric="tabular-nums"
                   column padding-top=14
                     PrimaryButton(label=`Resume ${active.title}`, icon="symbol:icon.play", press=open("/workout"), disabled=false, tid="hero-resume")
                 else if current.heroKind == "start"
                   button appearance="none" press=open(`/day/${current.heroDayId}`) testId="hero-title" text-align="left" padding=0
                     row align-items="center" gap=6
-                      text current.heroTitle role="heading" aria-level=2 font-size=28 font-weight=650 letter-spacing="-0.025em" line-height=1.2 color="ink"
-                      image "symbol:icon.chevron-right" color="muted" font-size=20
-                  text current.heroSupport font-size=15 color="muted" font-variant-numeric="tabular-nums"
+                      text current.heroTitle role="heading" aria-level=2 font="-exact-title1" font-weight=650 letter-spacing="-0.025em" line-height=1.2 color="ink"
+                      image "symbol:icon.chevron-right" color="muted" font-size="1.25rem"
+                  text current.heroSupport font="-exact-subheadline" color="muted" font-variant-numeric="tabular-nums"
                   if sensor and offset == 0
                     TrainRecovery(value=whoop.heroRecovery, band=whoop.heroBand, line=whoop.heroLine)
                   column padding-top=14
                     PrimaryButton(label=(pending(started) ? "Starting…" : "Start workout"), icon="symbol:icon.play", press=start(current.heroDayId), disabled=pending(started), tid="hero-start")
                 else if current.heroKind == "done"
-                  text current.heroTitle role="heading" aria-level=2 font-size=28 font-weight=650 letter-spacing="-0.025em" line-height=1.2 color="ink" testId="hero-title"
-                  text current.heroSupport font-size=15 color="muted" font-variant-numeric="tabular-nums"
+                  text current.heroTitle role="heading" aria-level=2 font="-exact-title1" font-weight=650 letter-spacing="-0.025em" line-height=1.2 color="ink" testId="hero-title"
+                  text current.heroSupport font="-exact-subheadline" color="muted" font-variant-numeric="tabular-nums"
                   column padding-top=14
                     SecondaryButton(label="View session", icon="symbol:icon.check", press=open(`/history/${current.heroWorkoutId}`), disabled=false, tid="hero-view")
                 else
-                  text current.heroTitle role="heading" aria-level=2 font-size=28 font-weight=650 letter-spacing="-0.025em" line-height=1.2 color="ink" testId="hero-title"
-                  text current.heroSupport font-size=15 color="muted"
+                  text current.heroTitle role="heading" aria-level=2 font="-exact-title1" font-weight=650 letter-spacing="-0.025em" line-height=1.2 color="ink" testId="hero-title"
+                  text current.heroSupport font="-exact-subheadline" color="muted"
                   if sensor and offset == 0
                     TrainRecovery(value=whoop.heroRecovery, band=whoop.heroBand, line=whoop.heroLine)
                   row gap=8 padding-top=14
                     if current.nextId != ""
                       button appearance="none" press=open(`/day/${current.nextId}`) testId="hero-preview" flex=1 min-width=0 height=52 border-radius=26
                         background-color="raised" display="flex" align-items="center" justify-content="center" padding="0 14px"
-                        text `Preview ${current.nextTitle}` font-size=15 font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                        text `Preview ${current.nextTitle}` font="-exact-subheadline" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
                     button appearance="none" press=start("") disabled=pending(started) testId="hero-anyway" flex=1 min-width=0 height=52 border-radius=26
                       border-width=1 border-style="solid" border-color="line.strong" display="flex" align-items="center" justify-content="center" padding="0 14px"
-                      text (pending(started) ? "Starting…" : "Train anyway") font-size=15 font-weight=600 color="ink"
+                      text (pending(started) ? "Starting…" : "Train anyway") font="-exact-subheadline" font-weight=600 color="ink"
 
             // The week: dates fixed on the left; arranging swaps what's planned between days.
             row align-items="flex-end" gap=8 padding="0 8px 0 20px" margin-top=32 margin-bottom=6
               column flex=1 min-width=0 gap=2
-                text trainWeekTitle(offset) role="heading" aria-level=2 font-size=20 font-weight=650 letter-spacing="-0.015em" color="ink" testId="week-title"
-                text ((editing or week.summary == "") ? week.range : `${week.range} · ${week.summary}`) font-size=13 color="muted" font-variant-numeric="tabular-nums" testId="week-range"
+                text trainWeekTitle(offset) role="heading" aria-level=2 font="-exact-title3" font-weight=650 letter-spacing="-0.015em" color="ink" testId="week-title"
+                text ((editing or week.summary == "") ? week.range : `${week.range} · ${week.summary}`) font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums" testId="week-range"
               if editing
                 button appearance="none" press=doneArranging testId="arrange-done" height=44 padding="0 16px" border-radius=22 background-color="accent.dim"
-                  text "Done" font-size=15 font-weight=650 color="accent"
+                  text "Done" font="-exact-subheadline" font-weight=650 color="accent"
               else
                 row align-items="center"
                   if offset != 0
                     button appearance="none" press=thisWeekAgain testId="week-today" height=36 padding="0 12px" border-radius=18 background-color="raised" margin-right=4
-                      text "Today" font-size=13 font-weight=600 color="ink"
+                      text "Today" font="-exact-footnote" font-weight=600 color="ink"
                   IconButton(icon="symbol:icon.chevron-left", label="Previous week", press=prevWeek, tid="week-prev")
                   IconButton(icon="symbol:icon.chevron-right", label="Next week", press=nextWeek, tid="week-next")
             if sensor and not editing
               TrainWhoopWeek(w=whoop)
             if editing
-              text "Drag a workout onto another day to swap them, or tap its handle to choose a day." font-size=13 color="muted" padding="0 20px 6px 20px" line-height=1.4
+              text "Drag a workout onto another day to swap them, or tap its handle to choose a day." font="-exact-footnote" color="muted" padding="0 20px 6px 20px" line-height=1.4
             column padding="0 12px 0 8px" position="relative" testId="week"
               for slot, i in days key=slot.date
                 TrainWeekRow(slot=slot, item=trainDayAt(days, trainItem(swapping, swapA, swapB, i)), i=i, rowH=rowH, editing=editing,
@@ -621,35 +621,35 @@ component TrainHome
             if not editing and canMove
               button appearance="none" press=arrange testId="arrange" margin="8px 16px 0 16px" height=48 border-radius=16 display="flex"
                 flex-direction="row" align-items="center" justify-content="center" gap=8 background-color="surface"
-                image "symbol:icon.arrow-left-right" color="muted" font-size=16
-                text "Arrange week" font-size=15 font-weight=600 color="muted"
+                image "symbol:icon.arrow-left-right" color="muted" font-size="1rem"
+                text "Arrange week" font="-exact-subheadline" font-weight=600 color="muted"
             // Edit the program itself.
             button appearance="none" press=open("/program") testId="open-program" margin="8px 16px 0 16px" min-height=56 border-radius=16
               display="flex" flex-direction="row" align-items="center" gap=12 padding="0 16px" background-color="surface" text-align="left"
-              image "symbol:icon.layout-list" color="muted" font-size=18
+              image "symbol:icon.layout-list" color="muted" font-size="1.125rem"
               column flex=1 min-width=0
-                text week.programName font-size=15 font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                text "Program · days, exercises, sets" font-size=13 color="muted"
-              image "symbol:icon.chevron-right" color="muted" font-size=16
+                text week.programName font="-exact-subheadline" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text "Program · days, exercises, sets" font="-exact-footnote" color="muted"
+              image "symbol:icon.chevron-right" color="muted" font-size="1rem"
             if offset == 0 and last.has
               column padding="0 16px" margin-top=28 gap=6
-                text "Last session" role="heading" aria-level=2 font-size=20 font-weight=650 letter-spacing="-0.015em" color="ink" padding="0 4px"
+                text "Last session" role="heading" aria-level=2 font="-exact-title3" font-weight=650 letter-spacing="-0.015em" color="ink" padding="0 4px"
                 button appearance="none" press=open(`/history/${last.id}`) testId="last-session" min-height=64 border-radius=16 padding="0 16px"
                   display="flex" flex-direction="row" align-items="center" gap=12 background-color="surface" text-align="left"
                   column width=40 height=40 border-radius=20 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
-                    image "symbol:icon.check" color="accent" font-size=18
+                    image "symbol:icon.check" color="accent" font-size="1.125rem"
                   column flex=1 min-width=0
-                    text last.title font-size=16 font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                    text last.detail font-size=13 color="muted" font-variant-numeric="tabular-nums"
-                  image "symbol:icon.chevron-right" color="muted" font-size=16
+                    text last.title font="-exact-callout" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                    text last.detail font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+                  image "symbol:icon.chevron-right" color="muted" font-size="1rem"
       TrainSheet(did=`move-${entry}`, title=(moveFrom >= 0 ? `Move ${trainDayAt(days, trainItem(swapping, swapA, swapB, moveFrom)).planTitle} to…` : "Move to…"), closed=moveClosed)
         for d, j in days key=d.date
           button appearance="none" press=moveTo(j) disabled=(j == moveFrom or not d.movable) testId=`move-to-${j}` width="100%" box-sizing="border-box"
             min-height=56 padding="0 4px" display="flex" flex-direction="row" align-items="center" gap=16 text-align="left"
             opacity=(j == moveFrom or not d.movable ? 0.45 : 1) border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
-            text d.long width=104 flex-shrink=0 font-size=16 font-weight=500 color="ink"
+            text d.long width=104 flex-shrink=0 font="-exact-callout" font-weight=500 color="ink"
             text (j == moveFrom ? "Current day" : (not d.movable ? "Already happened" : trainSwapText(trainDayAt(days, trainItem(swapping, swapA, swapB, j))))) flex=1 min-width=0
-              font-size=14 color=(j == moveFrom or not d.movable ? "muted" : "accent") white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              font-size="0.875rem" color=(j == moveFrom or not d.movable ? "muted" : "accent") white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
       if toast != ""
         TrainToast(message=toast, actionLabel=(undoA >= 0 ? "Undo" : ""), act=undo, lift=16)
 
@@ -682,13 +682,13 @@ component TrainWeekRow
   view
     row height=rowH align-items="stretch" position="relative" z-index=(dragging ? 20 : 0)
       column width=52 flex-shrink=0 justify-content="center" align-items="center" gap=0 aria-hidden=true
-        text slot.short.toUpperCase() font-size=12 font-weight=650 letter-spacing="0.06em" color=(slot.isToday ? "accent" : "muted")
-        text slot.num font-size=20 font-weight=650 color=(slot.isToday ? "accent" : "ink") font-variant-numeric="tabular-nums"
+        text slot.short.toUpperCase() font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color=(slot.isToday ? "accent" : "muted")
+        text slot.num font="-exact-title3" font-weight=650 color=(slot.isToday ? "accent" : "ink") font-variant-numeric="tabular-nums"
       // The place a dragged workout is leaving.
       if dragging
         row position="absolute" top=5 bottom=5 left=56 right=0 border-radius=16 border-width=1.5 border-style="dashed" border-color="line.strong"
           align-items="center" padding-left=14
-          text item.planTitle font-size=16 font-weight=550 color="faint"
+          text item.planTitle font="-exact-callout" font-weight=550 color="faint"
       row flex=1 min-width=0 margin="5px 0" border-radius=16 align-items="center" testId=`day-${i}`
         translate=`0px ${dragDy}px` scale=(dragging ? 1.025 : 1) transition=(dragging ? "none" : "translate 220ms ease-out, scale 220ms ease-out, background-color 300ms")
         background-color=(dragging ? "raised" : (target ? "accent.dim" : (flash ? "accent.dim" : ((slot.isToday and not editing) or (editing and slot.movable) ? "surface" : "canvas"))))
@@ -700,42 +700,42 @@ component TrainWeekRow
           column flex=1 min-width=0 gap=2
             row min-width=0 align-items="baseline" gap=6
               if item.rest and floating == ""
-                image "symbol:icon.coffee" color="muted" font-size=15
-              text (floating != "" ? floating : title) font-size=16 font-weight=(item.rest and floating == "" ? 450 : 600)
+                image "symbol:icon.coffee" color="muted" font-size="0.9375rem"
+              text (floating != "" ? floating : title) font="-exact-callout" font-weight=(item.rest and floating == "" ? 450 : 600)
                 color=(dim or (item.rest and floating == "") ? "muted" : "ink") white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0 flex-shrink=1
               if floating == "" and not moved and slot.oneOff
-                text "this week only" font-size=12 font-weight=600 color="accent" flex-shrink=0
+                text "this week only" font="-exact-caption1" font-weight=600 color="accent" flex-shrink=0
             if floatingSub != ""
-              text floatingSub font-size=13 font-weight=500 color="accent" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              text floatingSub font="-exact-footnote" font-weight=500 color="accent" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
             else if detail != ""
-              text detail font-size=13 color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              text detail font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
             if sensor.line != "" and floatingSub == ""
               row align-items="center" gap=6 min-width=0 aria-label=`WHOOP: ${sensor.line}`
                 column width=7 height=7 border-radius=4 background-color=sensor.band flex-shrink=0
-                text sensor.line font-size=12 color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text sensor.line font="-exact-caption1" color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
           if not editing
             row flex-shrink=0 align-items="center" gap=4 padding-right=8
               if status == "done"
-                image "symbol:icon.check" color="accent" font-size=18
-                text "Done" font-size=13 font-weight=600 color="accent"
+                image "symbol:icon.check" color="accent" font-size="1.125rem"
+                text "Done" font="-exact-footnote" font-weight=600 color="accent"
               else if status == "today"
-                text "Today" font-size=13 font-weight=600 color="accent"
-                image "symbol:icon.chevron-right" color="accent" font-size=16
+                text "Today" font="-exact-footnote" font-weight=600 color="accent"
+                image "symbol:icon.chevron-right" color="accent" font-size="1rem"
               else if status == "active"
                 column width=8 height=8 border-radius=4 background-color="accent"
-                text "Now" font-size=13 font-weight=600 color="accent"
+                text "Now" font="-exact-footnote" font-weight=600 color="accent"
               else if status == "missed"
-                text "Missed" font-size=13 color="muted"
+                text "Missed" font="-exact-footnote" color="muted"
               else if status == "upcoming" and not item.rest
-                image "symbol:icon.chevron-right" color="muted" font-size=16
+                image "symbol:icon.chevron-right" color="muted" font-size="1rem"
         if editing
           if locked
             column width=48 height="100%" align-items="center" justify-content="center" flex-shrink=0 aria-label="Already happened, can’t move"
-              image "symbol:icon.lock" color="muted" font-size=16
+              image "symbol:icon.lock" color="muted" font-size="1rem"
           else
             button appearance="none" press=grip pan=drag panrelease=drop touch-action="none" aria-label=`Move ${title}, ${slot.long}` testId=`grip-${i}`
               width=52 height="100%" flex-shrink=0 display="flex" align-items="center" justify-content="center"
-              image "symbol:icon.grip-vertical" color=(dragging ? "ink" : "muted") font-size=20
+              image "symbol:icon.grip-vertical" color=(dragging ? "ink" : "muted") font-size="1.25rem"
 
 // ---------------------------------------------------------------------------------------------
 // A day's preview: what's planned, what you did last time, and Start.
@@ -831,9 +831,9 @@ component TrainDayPreview
         scroll flex=1 min-height=0 testId="day"
           column padding-bottom=24
             column gap=4 padding="4px 20px 8px 20px"
-              text day.eyebrow font-size=15 font-weight=500 color=(day.oneOff ? "accent" : "muted") testId="day-when"
-              text day.title role="heading" aria-level=1 font-size=34 font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink" testId="day-title"
-              text day.subtitle font-size=15 color="muted" font-variant-numeric="tabular-nums" padding-top=4
+              text day.eyebrow font="-exact-subheadline" font-weight=500 color=(day.oneOff ? "accent" : "muted") testId="day-when"
+              text day.title role="heading" aria-level=1 font="-exact-large-title" font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink" testId="day-title"
+              text day.subtitle font="-exact-subheadline" color="muted" font-variant-numeric="tabular-nums" padding-top=4
             if day.targets.length > 0
               SectionLabel(label="Target muscles", detail="")
               column padding="0 20px" gap=12
@@ -844,15 +844,15 @@ component TrainDayPreview
                   for t, k in day.targets key=t.group
                     row align-items="center" gap=6
                       column width=8 height=8 border-radius=4 background-color=trainShade(k)
-                      text t.group font-size=14 color="ink"
-                      text t.pct font-size=14 color="muted" font-variant-numeric="tabular-nums"
+                      text t.group font-size="0.875rem" color="ink"
+                      text t.pct font-size="0.875rem" color="muted" font-variant-numeric="tabular-nums"
             SectionLabel(label="Exercises", detail=plural(day.totalSets, "set", "sets"))
             column padding="0 8px"
               for e in day.exercises key=e.id
                 if e.letter == "A"
                   row align-items="center" gap=6 padding="10px 12px 2px 12px"
-                    image "symbol:icon.link-2" color="muted" font-size=14
-                    text `Superset · ${plural(e.rounds, "round", "rounds")}` font-size=13 font-weight=550 color="muted"
+                    image "symbol:icon.link-2" color="muted" font-size="0.875rem"
+                    text `Superset · ${plural(e.rounds, "round", "rounds")}` font="-exact-footnote" font-weight=550 color="muted"
                 button appearance="none" press=open(`/library/${e.slug}`) testId=`day-ex-${e.slug}` width="100%" box-sizing="border-box" min-height=84
                   padding="10px 12px" border-radius=16 display="flex" flex-direction="row" align-items="center" gap=14 text-align="left" position="relative"
                   if e.letter != ""
@@ -861,12 +861,12 @@ component TrainDayPreview
                   column flex=1 min-width=0 gap=2
                     row gap=6 align-items="baseline"
                       if e.letter != ""
-                        text e.letter font-size=13 font-weight=700 color="accent"
-                      text e.name font-size=16 font-weight=600 color="ink" line-height=1.3
-                    text e.plan font-size=14 color="muted" font-variant-numeric="tabular-nums"
+                        text e.letter font="-exact-footnote" font-weight=700 color="accent"
+                      text e.name font="-exact-callout" font-weight=600 color="ink" line-height=1.3
+                    text e.plan font-size="0.875rem" color="muted" font-variant-numeric="tabular-nums"
                     if e.last != ""
-                      text e.last font-size=13 color="subtle" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                  image "symbol:icon.chevron-right" color="muted" font-size=16
+                      text e.last font="-exact-footnote" color="subtle" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                  image "symbol:icon.chevron-right" color="muted" font-size="1rem"
               if day.exercises.length == 0
                 Empty(icon="symbol:icon.dumbbell", title=(day.rest ? "A rest day" : "No exercises yet"), message="Add exercises in the program editor.")
                   column padding-top=12
@@ -875,7 +875,7 @@ component TrainDayPreview
         column padding="12px 20px 16px 20px" border-top-width=1 border-top-style="solid" border-top-color="line" background-color="canvas" gap=8
           if active.has
             if active.title != day.title
-              text `${active.title} is still in progress.` font-size=13 color="muted" text-align="center"
+              text `${active.title} is still in progress.` font="-exact-footnote" color="muted" text-align="center"
             PrimaryButton(label=`Resume ${active.title}`, icon="symbol:icon.play", press=open("/workout"), disabled=false, tid="day-resume")
           else
             PrimaryButton(label=(pending(started) ? "Starting…" : "Start workout"), icon="symbol:icon.play", press=start, disabled=(pending(started) or day.exercises.length == 0), tid="day-start")
@@ -888,16 +888,16 @@ component TrainDayPreview
           TrainSheetAction(icon="symbol:icon.undo-2", label="Back to the usual plan", hint=`Removes the change for ${day.when}`, danger=false, press=usual, tid="day-usual")
       TrainSheet(did=`daydetails-${entry}`, title="Workout details", closed=noop)
         row min-height=52 align-items="center" justify-content="space-between" border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
-          text "Working sets" font-size=16 color="ink"
-          text `${day.totalSets}` font-size=16 color="muted" font-variant-numeric="tabular-nums"
+          text "Working sets" font="-exact-callout" color="ink"
+          text `${day.totalSets}` font="-exact-callout" color="muted" font-variant-numeric="tabular-nums"
         row min-height=52 align-items="center" justify-content="space-between" border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
-          text (day.oneOff ? "Only on" : "Usual day") font-size=16 color="ink"
-          text day.usualDay font-size=16 color="muted"
-        text "MUSCLE EMPHASIS" font-size=13 font-weight=600 letter-spacing="0.08em" color="muted" padding="20px 0 4px 0"
+          text (day.oneOff ? "Only on" : "Usual day") font="-exact-callout" color="ink"
+          text day.usualDay font="-exact-callout" color="muted"
+        text "MUSCLE EMPHASIS" font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted" padding="20px 0 4px 0"
         for t in day.targets key=t.group
           row min-height=48 align-items="center" justify-content="space-between" border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
-            text t.group font-size=16 color="ink"
-            text t.pct font-size=16 color="muted" font-variant-numeric="tabular-nums"
+            text t.group font="-exact-callout" color="ink"
+            text t.pct font="-exact-callout" color="muted" font-variant-numeric="tabular-nums"
       if toast != ""
         TrainToast(message=toast, actionLabel="", act=noop, lift=100)
 
@@ -1088,9 +1088,9 @@ component TrainProgram
         scroll flex=1 min-height=0 testId="program"
           column padding-bottom=40
             column gap=4 padding="4px 20px 20px 20px"
-              text "Program" font-size=15 font-weight=500 color="muted"
-              text program.name role="heading" aria-level=1 font-size=34 font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink" testId="program-name"
-              text `${plural(program.training, "training day", "training days")}. Changes apply to future workouts.` font-size=15 color="muted" padding-top=4
+              text "Program" font="-exact-subheadline" font-weight=500 color="muted"
+              text program.name role="heading" aria-level=1 font="-exact-large-title" font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink" testId="program-name"
+              text `${plural(program.training, "training day", "training days")}. Changes apply to future workouts.` font="-exact-subheadline" color="muted" padding-top=4
             column gap=8 padding="0 16px"
               for d in program.days key=d.id
                 column background-color="surface" border-radius=20 overflow="hidden" testId=`pday-${d.id}`
@@ -1099,12 +1099,12 @@ component TrainProgram
                     min-height=(d.rest ? 60 : 72) padding="0 16px" display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
                     text d.label width=54 flex-shrink=0 font-size=(d.oneOff ? 13 : 14) font-weight=600 white-space="nowrap" color=(d.oneOff ? "accent" : "muted")
                     column flex=1 min-width=0 gap=2
-                      text d.title font-size=16 font-weight=(d.rest ? 450 : 600) color=(d.rest ? "muted" : "ink") white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                      text d.title font="-exact-callout" font-weight=(d.rest ? 450 : 600) color=(d.rest ? "muted" : "ink") white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
                       if d.oneOff
-                        text "This date only" font-size=13 font-weight=550 color="accent"
+                        text "This date only" font="-exact-footnote" font-weight=550 color="accent"
                       else if d.detail != ""
-                        text d.detail font-size=13 color="muted" font-variant-numeric="tabular-nums"
-                    image (openId == d.id ? "symbol:icon.chevron-down" : "symbol:icon.chevron-right") color="muted" font-size=18
+                        text d.detail font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+                    image (openId == d.id ? "symbol:icon.chevron-down" : "symbol:icon.chevron-right") color="muted" font-size="1.125rem"
                   if openId == d.id
                     column padding="0 8px 8px 8px" border-top-width=1 border-top-style="solid" border-top-color="line"
                       for s in d.exercises key=s.id
@@ -1114,20 +1114,20 @@ component TrainProgram
                             column position="absolute" left=3 top=(s.groupTop ? 14 : 0) bottom=(s.groupBottom ? 14 : 0) width=2 background-color="accent"
                           Thumb(src=s.thumb, name=s.name, size=44)
                           column flex=1 min-width=0 gap=2
-                            text s.name font-size=15 font-weight=600 color="ink" line-height=1.3
-                            text s.plan font-size=13 color="muted" font-variant-numeric="tabular-nums"
-                          image "symbol:icon.chevron-right" color="muted" font-size=16
+                            text s.name font="-exact-subheadline" font-weight=600 color="ink" line-height=1.3
+                            text s.plan font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+                          image "symbol:icon.chevron-right" color="muted" font-size="1rem"
                       if d.exercises.length == 0
-                        text (d.rest ? "A rest day. Add an exercise to make it a training day." : "No exercises yet.") font-size=14 color="muted" padding="14px 12px 6px 12px"
+                        text (d.rest ? "A rest day. Add an exercise to make it a training day." : "No exercises yet.") font-size="0.875rem" color="muted" padding="14px 12px 6px 12px"
                       row gap=8 padding="6px 4px 0 4px"
                         button appearance="none" press=add(d.id) testId=`add-${d.label}` flex=1 height=44 border-radius=14 background-color="accent.dim"
                           display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
-                          image "symbol:icon.plus" color="accent" font-size=16
-                          text "Add exercise" font-size=14 font-weight=650 color="accent"
+                          image "symbol:icon.plus" color="accent" font-size="1rem"
+                          text "Add exercise" font-size="0.875rem" font-weight=650 color="accent"
                         button appearance="none" press=openDay(d.id) testId=`dayset-${d.label}` flex=1 height=44 border-radius=14 background-color="raised"
                           display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
-                          image "symbol:icon.sliders-horizontal" color="ink" font-size=16
-                          text "Day settings" font-size=14 font-weight=600 color="ink"
+                          image "symbol:icon.sliders-horizontal" color="ink" font-size="1rem"
+                          text "Day settings" font-size="0.875rem" font-weight=600 color="ink"
       TrainSheet(did=`slot-${entry}`, title=slot.name, closed=slotClosed)
         if slotId != ""
           TrainSlotEditor(slot=slot, sets=sets, lo=lo, hi=hi, rest=rest, stepSets=stepSets, stepLo=stepLo, stepHi=stepHi, setRest=setRest,
@@ -1141,10 +1141,10 @@ component TrainProgram
       TrainSheet(did=`rename-${entry}`, title="Rename program", closed=noop)
         row gap=8 padding-bottom=4
           input appearance="none" value=nameDraft input=editName submit=saveName maxlength=60 aria-label="Program name" testId="program-name-field"
-            flex=1 min-width=0 height=52 padding="0 16px" border-radius=16 background-color="raised" color="ink" font-size=16
+            flex=1 min-width=0 height=52 padding="0 16px" border-radius=16 background-color="raised" color="ink" font-size="1rem"
           button appearance="none" press=saveName disabled=(nameDraft.trim() == "") testId="program-name-save" height=52 padding="0 22px" border-radius=26
             background-color="accent.fill" opacity=(nameDraft.trim() == "" ? 0.5 : 1)
-            text "Save" font-size=16 font-weight=650 color="accent.ink"
+            text "Save" font="-exact-callout" font-weight=650 color="accent.ink"
       dialog id=`picker-${entry}` close=pickClosed background-color="canvas" width="100%" height="100%" max-width="100%" max-height="100%" margin=0 padding=0 border-radius=0
         border="none" box-sizing="border-box" color="ink" font-family="Inter"
         column height="100%" padding-top="var(--exact-safe-area-inset-top)" padding-bottom="var(--exact-safe-area-inset-bottom)" box-sizing="border-box"
@@ -1178,13 +1178,13 @@ component TrainSlotEditor
       TrainStepper(label="Reps to", value=hi, step=stepHi, tid="slot-hi")
       column background-color="raised" border-radius=16 padding=12 gap=10
         row justify-content="space-between" padding="0 4px"
-          text "Rest" font-size=15 font-weight=560 color="muted"
-          text `${sets} × ${trainReps(lo, hi)} · rest ${trainClock(rest)}` font-size=13 color="muted" font-variant-numeric="tabular-nums" testId="slot-summary"
+          text "Rest" font="-exact-subheadline" font-weight=560 color="muted"
+          text `${sets} × ${trainReps(lo, hi)} · rest ${trainClock(rest)}` font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums" testId="slot-summary"
         row gap=6 role="radiogroup" aria-label="Rest" appearance="none"
           for r in [30, 60, 90, 120, 180] key=r
             button appearance="none" role="radio" aria-checked=(rest == r) press=setRest(r) testId=`rest-${r}` flex=1 height=40 border-radius=12
               background-color=(rest == r ? "ink" : "pressed") display="flex" align-items="center" justify-content="center"
-              text trainClock(r) font-size=14 font-weight=650 color=(rest == r ? "canvas" : "muted") font-variant-numeric="tabular-nums"
+              text trainClock(r) font-size="0.875rem" font-weight=650 color=(rest == r ? "canvas" : "muted") font-variant-numeric="tabular-nums"
       column padding-top=6
         TrainSheetAction(icon="symbol:icon.repeat", label="Replace exercise", hint="Keeps sets, reps and rest", danger=false, press=replace, tid="slot-replace")
         if slot.grouped
@@ -1213,25 +1213,25 @@ component TrainDayEditor
         for k in ["workout", "rest"] key=k
           button appearance="none" role="radio" aria-checked=(kind == k) press=setKind(k) testId=`kind-${k}` flex=1 height=40 border-radius=20
             background-color=(kind == k ? "ink" : "raised") display="flex" align-items="center" justify-content="center"
-            text (k == "workout" ? "Training day" : "Rest day") font-size=14 font-weight=650 color=(kind == k ? "canvas" : "muted")
+            text (k == "workout" ? "Training day" : "Rest day") font-size="0.875rem" font-weight=650 color=(kind == k ? "canvas" : "muted")
       if kind == "workout"
         row gap=8
           input appearance="none" value=title input=edit submit=saveTitle placeholder="Name" aria-label="Day name" maxlength=60 testId="day-name-field"
-            flex=1 min-width=0 height=52 padding="0 16px" border-radius=16 background-color="raised" color="ink" font-size=16
+            flex=1 min-width=0 height=52 padding="0 16px" border-radius=16 background-color="raised" color="ink" font-size="1rem"
           button appearance="none" press=saveTitle testId="day-name-save" height=52 padding="0 22px" border-radius=26 background-color="accent.fill"
-            text "Save" font-size=16 font-weight=650 color="accent.ink"
+            text "Save" font="-exact-callout" font-weight=650 color="accent.ink"
       if day.oneOff
-        text "This change is only for this date. Your weekly program stays the same." font-size=14 color="muted" line-height=1.45
+        text "This change is only for this date. Your weekly program stays the same." font-size="0.875rem" color="muted" line-height=1.45
       else
         column gap=8
-          text "Day of the week" font-size=14 color="muted"
+          text "Day of the week" font-size="0.875rem" color="muted"
           row gap=6
             for w in [0, 1, 2, 3, 4, 5, 6] key=w
               button appearance="none" aria-pressed=(day.weekday == w) press=setWeekday(w) testId=`weekday-${w}` flex=1 height=44 border-radius=12
                 background-color=(day.weekday == w ? "ink" : "raised") display="flex" align-items="center" justify-content="center"
                 aria-label=trainWeekdayLong(w)
-                text trainWeekdayLong(w).slice(0, 3) font-size=13 font-weight=650 color=(day.weekday == w ? "canvas" : "muted")
-          text "Moving onto a taken day swaps the two." font-size=12 color="subtle"
+                text trainWeekdayLong(w).slice(0, 3) font="-exact-footnote" font-weight=650 color=(day.weekday == w ? "canvas" : "muted")
+          text "Moving onto a taken day swaps the two." font="-exact-caption1" color="subtle"
 
 // ---------------------------------------------------------------------------------------------
 // Choosing a program: first run, and Switch program.
@@ -1278,21 +1278,21 @@ component TrainChoose
             row height=56 align-items="center" margin-left=-8
               button id="back" appearance="none" press=cancel aria-label="Back" width=44 height=44 border-radius=22 background-color="raised"
                 display="flex" align-items="center" justify-content="center" testId="back"
-                image "symbol:icon.chevron-left" color="ink" font-size=22
+                image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
           else
             image "assets/icon-1024.png" alt="" width=56 height=56 border-radius=14
           column gap=8 padding-top=(switching ? 8 : 28)
             text (switching ? "Switch program" : (me.firstName != "" ? `Welcome, ${me.firstName}.` : "Choose your week")) role="heading" aria-level=1
-              font-size=34 font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink" testId="choose-title"
-            text (switching ? "Your history and records stay." : "Pick a plan to fill your week. You can change every exercise later.") font-size=17 color="muted" line-height=1.45
+              font-size="2.125rem" font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink" testId="choose-title"
+            text (switching ? "Your history and records stay." : "Pick a plan to fill your week. You can change every exercise later.") font="-exact-body" color="muted" line-height=1.45
           if not switching
             row align-items="center" justify-content="space-between" margin-top=28
-              text "I lift in" font-size=17 font-weight=500 color="ink"
+              text "I lift in" font="-exact-body" font-weight=500 color="ink"
               row role="radiogroup" aria-label="Weight unit" appearance="none" background-color="surface" border-radius=24 padding=4 gap=4
                 for u in ["kg", "lb"] key=u
                   button appearance="none" role="radio" aria-checked=(unit == u) press=setUnit(u) testId=`unit-${u}` width=64 height=40 border-radius=20
                     background-color=(unit == u ? "ink" : "surface") display="flex" align-items="center" justify-content="center"
-                    text u font-size=16 font-weight=650 color=(unit == u ? "canvas" : "muted")
+                    text u font="-exact-callout" font-weight=650 color=(unit == u ? "canvas" : "muted")
           column role="radiogroup" aria-label="Program" gap=12 margin-top=24
             if not current(templates)
               if templatesError != ""
@@ -1307,36 +1307,36 @@ component TrainChoose
                 row align-items="flex-start" gap=12
                   column flex=1 min-width=0 gap=4
                     row align-items="center" gap=8 flex-wrap="wrap"
-                      text t.name font-size=20 font-weight=650 letter-spacing="-0.015em" color="ink"
+                      text t.name font="-exact-title3" font-weight=650 letter-spacing="-0.015em" color="ink"
                       if t.key == "ulppl"
                         row gap=4 align-items="center" padding="3px 9px" border-radius=999 background-color="accent.dim"
-                          image "symbol:icon.sparkles" color="accent" font-size=12
-                          text "Popular" font-size=12 font-weight=650 color="accent"
-                    text t.meta font-size=14 color="muted"
+                          image "symbol:icon.sparkles" color="accent" font-size="0.75rem"
+                          text "Popular" font="-exact-caption1" font-weight=650 color="accent"
+                    text t.meta font-size="0.875rem" color="muted"
                   column width=28 height=28 border-radius=14 flex-shrink=0 align-items="center" justify-content="center"
                     background-color=(choice == t.key ? "accent.fill" : "surface") border-width=1.5 border-style="solid" border-color=(choice == t.key ? "accent.fill" : "edge")
                     if choice == t.key
-                      image "symbol:icon.check" color="accent.ink" font-size=16
-                text t.description font-size=15 color="muted" line-height=1.45
+                      image "symbol:icon.check" color="accent.ink" font-size="1rem"
+                text t.description font="-exact-subheadline" color="muted" line-height=1.45
                 row gap=4 margin-top=8 aria-hidden=true
                   for d in t.week key=d.weekday
                     column flex=1 min-width=0 height=56 border-radius=12 align-items="center" justify-content="center" gap=2
                       background-color=(d.work ? "raised" : "transparent")
-                      text d.letter font-size=12 font-weight=650 color="muted"
-                      text (d.work ? d.label : "—") font-size=12 font-weight=600 color=(d.work ? "ink" : "faint") white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width="100%"
+                      text d.letter font="-exact-caption1" font-weight=650 color="muted"
+                      text (d.work ? d.label : "—") font="-exact-caption1" font-weight=600 color=(d.work ? "ink" : "faint") white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width="100%"
             if current(templates)
               button appearance="none" role="radio" aria-checked=(choice == "empty") press=pick("empty") testId="template-empty"
                 width="100%" box-sizing="border-box" padding=20 border-radius=24 text-align="left" display="flex" flex-direction="row" align-items="center" gap=12
                 background-color="surface" border-width=1.5 border-style="solid" border-color=(choice == "empty" ? "accent" : "line")
                 column flex=1 min-width=0 gap=4
-                  text "Start from scratch" font-size=20 font-weight=650 letter-spacing="-0.015em" color="ink"
-                  text "Build your own week, day by day." font-size=14 color="muted"
+                  text "Start from scratch" font="-exact-title3" font-weight=650 letter-spacing="-0.015em" color="ink"
+                  text "Build your own week, day by day." font-size="0.875rem" color="muted"
                 column width=28 height=28 border-radius=14 flex-shrink=0 align-items="center" justify-content="center"
                   background-color=(choice == "empty" ? "accent.fill" : "surface") border-width=1.5 border-style="solid" border-color=(choice == "empty" ? "accent.fill" : "edge")
                   if choice == "empty"
-                    image "symbol:icon.check" color="accent.ink" font-size=16
+                    image "symbol:icon.check" color="accent.ink" font-size="1rem"
           if chooseError != "" and not pending(chosen)
-            text chooseError color="danger" font-size=14 role="alert" padding-top=12
+            text chooseError color="danger" font-size="0.875rem" role="alert" padding-top=12
       row gap=8 padding="12px 20px 16px 20px" background-color="canvas" border-top-width=1 border-top-style="solid" border-top-color="line"
         if switching
           SecondaryButton(label="Cancel", icon="", press=cancel, disabled=false, tid="choose-cancel")

@@ -290,30 +290,30 @@ component TodayHome
             if screen.has
               button appearance="none" press=remote aria-label="Screen remote" testId="today-screen" width=44 height=44 border-radius=22
                 display="flex" align-items="center" justify-content="center" position="relative"
-                image "symbol:icon.monitor-smartphone" font-size=20 color="ink"
+                image "symbol:icon.monitor-smartphone" font-size="1.25rem" color="ink"
                 if screen.seenAt > 0 and now - screen.seenAt < 180000
                   column position="absolute" top=10 right=10 width=8 height=8 border-radius=4 background-color="accent" testId="today-screen-live"
             button appearance="none" press=calendar aria-label=(cal.connected ? "Open Google Calendar" : "Connect Google Calendar")
               testId="today-calendar" width=44 height=44 border-radius=22 display="flex" align-items="center" justify-content="center"
-              image (cal.connected ? "symbol:icon.calendar-check-2" : "symbol:icon.calendar-days") font-size=20
+              image (cal.connected ? "symbol:icon.calendar-check-2" : "symbol:icon.calendar-days") font-size="1.25rem"
                 color=(cal.attention ? "warning" : "ink")
             button appearance="none" press=adjust aria-label="Adjust the day" testId="today-adjust" width=44 height=44 border-radius=22
               display="flex" align-items="center" justify-content="center"
-              image "symbol:icon.zap" font-size=20 color="ink"
+              image "symbol:icon.zap" font-size="1.25rem" color="ink"
             Avatar(initial=(me.firstName == "" ? "·" : me.firstName.slice(0, 1)), press=settings)
           column padding="4px 20px 24px 20px" gap=4
-            text day.label == "" ? formatDate(now, me.offset, "medium") : day.label font-size=15 color="muted" testId="today-eyebrow"
+            text day.label == "" ? formatDate(now, me.offset, "medium") : day.label font="-exact-subheadline" color="muted" testId="today-eyebrow"
             text (me.firstName == "" ? "Today" : `${greeting(floor(nm / 60))}, ${me.firstName}`) role="heading" aria-level=1
-              font-size=30 font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink" testId="today-title"
+              font-size="1.875rem" font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink" testId="today-title"
           if not current(plan) and failed(plan)
             ErrorLine(message="Couldn’t load your day.", retry=retry)
           else if not plan.ready
             column margin="0 20px" height=380 border-radius=24 background-color="surface" testId="today-loading"
           else if plan.areas.length == 0
             column margin="0 16px" padding=24 border-radius=24 background-color="surface" gap=8 testId="today-setup"
-              text "Plan your days in time blocks" role="heading" aria-level=2 font-size=22 font-weight=650 letter-spacing="-0.02em" color="ink"
+              text "Plan your days in time blocks" role="heading" aria-level=2 font="-exact-title2" font-weight=650 letter-spacing="-0.02em" color="ink"
               text "Design your usual week once. Today becomes a live clock of it, and it all mirrors to Google Calendar."
-                font-size=15 line-height=1.5 color="muted"
+                font-size="0.9375rem" line-height=1.5 color="muted"
               column padding-top=16
                 PrimaryButton(label="Set up my week", icon="symbol:icon.calendar-range", press=open("/plan"), disabled=false, tid="today-setup-go")
           else
@@ -323,17 +323,17 @@ component TodayHome
                 button appearance="none" press=closeout testId="today-closeout" margin-bottom=16 padding=16 border-radius=20
                   background-color="surface" border-width=1 border-style="solid" border-color="line"
                   display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
-                  image "symbol:icon.moon" font-size=20 color="accent"
+                  image "symbol:icon.moon" font-size="1.25rem" color="accent"
                   column flex=1 min-width=0 gap=2
-                    text "Close the day" font-size=15 font-weight=600 color="ink"
-                    text "Two minutes: what got done, and tomorrow’s first move." font-size=13 color="muted"
-                  image "symbol:icon.chevron-right" font-size=16 color="muted"
+                    text "Close the day" font="-exact-subheadline" font-weight=600 color="ink"
+                    text "Two minutes: what got done, and tomorrow’s first move." font="-exact-footnote" color="muted"
+                  image "symbol:icon.chevron-right" font-size="1rem" color="muted"
               if day.mode != "normal"
                 row margin-bottom=16 padding="12px 16px" border-radius=20 background-color="surface" align-items="center" gap=12 testId="today-mode"
-                  image "symbol:icon.sparkles" font-size=16 color="accent"
-                  text (day.mode == "minimum" ? "Minimum day: small wins keep the streak." : "Day off. Rest is part of the plan.") flex=1 font-size=14 color="ink"
+                  image "symbol:icon.sparkles" font-size="1rem" color="accent"
+                  text (day.mode == "minimum" ? "Minimum day: small wins keep the streak." : "Day off. Rest is part of the plan.") flex=1 font-size="0.875rem" color="ink"
                   button appearance="none" press=adjust testId="today-mode-change" min-height=36 padding="0 4px"
-                    text "Change" font-size=13 font-weight=600 color="accent"
+                    text "Change" font="-exact-footnote" font-weight=600 color="accent"
             // The clock, in the face picked in Settings → Clock style.
             column aria-label="Clock" padding="8px 0 0 0"
               TodayFace(face=plan.face, blocks=day.blocks, busy=day.busy, n=n, dateLabel=day.label, after=after, openBlock=openBlock)
@@ -350,8 +350,8 @@ component TodayHome
                         column width=20 height=20 border-radius=6 align-items="center" justify-content="center"
                           background-color=(t.done ? c.tint : "transparent") border-width=(t.done ? 0 : 1.5) border-style="solid" border-color="edge"
                           if t.done
-                            image "symbol:icon.check" font-size=13 color="canvas"
-                        text t.text flex=1 min-width=0 font-size=14 color=(t.done ? "muted" : "ink")
+                            image "symbol:icon.check" font-size="0.8125rem" color="canvas"
+                        text t.text flex=1 min-width=0 font-size="0.875rem" color=(t.done ? "muted" : "ink")
                           text-decoration-line=(t.done ? "line-through" : "none")
             if whoop.has
               TodayReadiness(w=whoop)
@@ -359,23 +359,23 @@ component TodayHome
               if live.length == 0
                 column margin="0 6px 16px 6px" padding=24 border-radius=20 border-width=1 border-style="dashed" border-color="line.strong"
                   align-items="center" gap=8 testId="today-open-day"
-                  image "symbol:icon.calendar-days" font-size=24 color="subtle"
-                  text (day.mode == "off" ? "Nothing planned. Enjoy it." : "An open day") font-size=15 font-weight=560 color="ink"
+                  image "symbol:icon.calendar-days" font-size="1.5rem" color="subtle"
+                  text (day.mode == "off" ? "Nothing planned. Enjoy it." : "An open day") font="-exact-subheadline" font-weight=560 color="ink"
               TodaySectionHead(title="Today", meta=(dayOver ? `${dur(doneMin)} done` : `${left.length} to go · ${dur(doneMin)} done`), link=false, press=retry)
               TodayAgenda(items=day.items, n=n, fold=true, showPast=showPast, togglePast=togglePast, tappable=true, openBlock=openBlock, add=add)
               button appearance="none" press=addNow testId="today-add" height=40 margin-top=4 padding-left=61
                 display="flex" flex-direction="row" align-items="center" gap=8
-                image "symbol:icon.plus" font-size=16 color="subtle"
-                text "Add a block" font-size=13.5 color="subtle"
+                image "symbol:icon.plus" font-size="1rem" color="subtle"
+                text "Add a block" font-size="0.8438rem" color="subtle"
               if skipped.length > 0
                 column margin="20px 6px 0 6px" gap=8 testId="today-skipped"
-                  text "Skipped" font-size=13 font-weight=550 color="muted"
+                  text "Skipped" font="-exact-footnote" font-weight=550 color="muted"
                   row flex-wrap="wrap" gap=8
                     for b in skipped key=b.key
                       button appearance="none" press=backOn(b) testId=`today-restore-${b.key}` height=36 padding="0 14px" border-radius=18
                         background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
-                        image "symbol:icon.rotate-ccw" font-size=14 color="muted"
-                        text b.title font-size=14 color="ink"
+                        image "symbol:icon.rotate-ccw" font-size="0.875rem" color="muted"
+                        text b.title font-size="0.875rem" color="ink"
               if dayOver and tomorrowLive.length > 0
                 column margin-top=32 testId="today-tomorrow"
                   TodaySectionHead(title=`Tomorrow · ${plan.next.weekday}`, meta="Open in Plan", link=true, press=planTomorrow)
@@ -402,9 +402,9 @@ component TodayPill
     button appearance="none" press=press aria-label=aria testId=tid height=40 min-width=44 padding="0 14px" border-radius=20
       background-color="raised" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
       if icon != ""
-        image icon font-size=16 color="ink"
+        image icon font-size="1rem" color="ink"
       if label != ""
-        text label font-size=15 font-weight=600 color="ink" font-variant-numeric="tabular-nums"
+        text label font="-exact-subheadline" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
 
 // The section label over an agenda: small caps, and its meta or a link on the right.
 component TodaySectionHead
@@ -415,13 +415,13 @@ component TodaySectionHead
     press: action
   view
     row align-items="center" padding="0 6px 4px 61px" min-height=28
-      text title.toUpperCase() flex=1 font-size=12 font-weight=650 letter-spacing="0.08em" color="subtle"
+      text title.toUpperCase() flex=1 font="-exact-caption1" font-weight=650 letter-spacing="0.08em" color="subtle"
       if link
         button appearance="none" press=press testId="today-open-plan" min-height=32 display="flex" flex-direction="row" align-items="center" gap=4
-          text meta font-size=12 color="subtle"
-          image "symbol:icon.chevron-right" font-size=14 color="subtle"
+          text meta font="-exact-caption1" color="subtle"
+          image "symbol:icon.chevron-right" font-size="0.875rem" color="subtle"
       else
-        text meta font-size=12 color="subtle" font-variant-numeric="tabular-nums" testId="today-meta"
+        text meta font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums" testId="today-meta"
 
 // Morning check-in: energy (with WHOOP recovery) → a minimum day when the tank is low.
 component TodayCheckIn
@@ -437,26 +437,26 @@ component TodayCheckIn
     if day.mode == "normal" and day.energy == 0 and nm < 840
       column margin-bottom=16 padding=16 border-radius=20 background-color="surface" gap=12 testId="today-checkin"
         row align-items="baseline"
-          text "How’s your energy?" role="heading" aria-level=2 flex=1 font-size=15 font-weight=620 color="ink"
+          text "How’s your energy?" role="heading" aria-level=2 flex=1 font="-exact-subheadline" font-weight=620 color="ink"
           if whoop.recovery >= 0
-            text `WHOOP recovery ${round(whoop.recovery)}%` font-size=12.5 color="muted" font-variant-numeric="tabular-nums"
+            text `WHOOP recovery ${round(whoop.recovery)}%` font-size="0.7812rem" color="muted" font-variant-numeric="tabular-nums"
         row gap=8
           for e, i in ["😵", "🥱", "🙂", "😄", "🔥"] key=e
             button appearance="none" press=energy(i + 1) aria-label=`Energy ${i + 1} of 5` testId=`today-energy-${i + 1}`
               flex=1 height=48 border-radius=14 background-color="raised" display="flex" align-items="center" justify-content="center"
               -exact-press-haptic="selection"
-              text e font-size=22
+              text e font="-exact-title2"
     else if day.mode == "normal" and low and nm < 1080
       row margin-bottom=16 padding=16 border-radius=20 background-color="surface" gap=12 align-items="center" testId="today-low"
-        image "symbol:icon.sparkles" font-size=20 color="warning"
+        image "symbol:icon.sparkles" font-size="1.25rem" color="warning"
         column flex=1 min-width=0 gap=2
-          text "Low tank today" font-size=15 font-weight=600 color="ink"
-          text "A minimum day keeps the streak without burning you out. Never miss twice." font-size=13 line-height=1.4 color="muted"
+          text "Low tank today" font="-exact-subheadline" font-weight=600 color="ink"
+          text "A minimum day keeps the streak without burning you out. Never miss twice." font="-exact-footnote" line-height=1.4 color="muted"
         column gap=2 align-items="stretch"
           button appearance="none" press=goMinimum testId="today-go-minimum" height=36 padding="0 12px" border-radius=18 background-color="accent.fill"
-            text "Go minimum" font-size=13 font-weight=650 color="accent.ink"
+            text "Go minimum" font="-exact-footnote" font-weight=650 color="accent.ink"
           button appearance="none" press=adjust testId="today-other-options" height=32
-            text "Other options" font-size=12 color="muted"
+            text "Other options" font="-exact-caption1" color="muted"
 
 // What's on now, under the clock: what exactly (tap to edit), then Start / Resume / Done, +15, and the bolt.
 component TodayNowActions
@@ -474,10 +474,10 @@ component TodayNowActions
       button appearance="none" press=openBlock(b.key) testId="today-now-intent" flex=1 min-width=0 min-height=40 text-align="left"
         display="flex" flex-direction="row" align-items="center" gap=4
         if b.intent != ""
-          text `→ ${b.intent}` font-size=13 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+          text `→ ${b.intent}` font="-exact-footnote" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
         else
-          image "symbol:icon.pencil" font-size=12 color="muted"
-          text "What exactly?" font-size=13 color="muted" white-space="nowrap"
+          image "symbol:icon.pencil" font-size="0.75rem" color="muted"
+          text "What exactly?" font="-exact-footnote" color="muted" white-space="nowrap"
       if b.kind == "workout" and b.workoutId == "" and b.programDayId != ""
         SmallPrimary(label="Start", icon="symbol:icon.play", press=start, disabled=busy, tid="today-now-start")
       else if b.workoutStatus == "active"
@@ -500,16 +500,16 @@ component TodayReadiness
             circle cx=18 cy=18 r=14 fill="none" stroke=recoveryTone(w.recovery) stroke-width=4 stroke-linecap="round"
               stroke-dasharray="87.96" stroke-dashoffset=(87.96 * (1 - min(1, w.recovery / 100))) transform="rotate(-90 18 18)"
           column gap=0
-            text `${round(w.recovery)}%` font-size=17 font-weight=650 color="ink" font-variant-numeric="tabular-nums"
-            text "Recovery" font-size=11.5 color="subtle"
+            text `${round(w.recovery)}%` font="-exact-body" font-weight=650 color="ink" font-variant-numeric="tabular-nums"
+            text "Recovery" font-size="0.7188rem" color="subtle"
       if w.sleepHours >= 0
         column flex=1 min-width=0 gap=0
-          text `${w.sleepHours.toFixed(1)}h` font-size=17 font-weight=650 color="ink" font-variant-numeric="tabular-nums"
-          text (w.sleepPerformance >= 0 ? `Sleep · ${round(w.sleepPerformance)}%` : "Sleep") font-size=11.5 color="subtle"
+          text `${w.sleepHours.toFixed(1)}h` font="-exact-body" font-weight=650 color="ink" font-variant-numeric="tabular-nums"
+          text (w.sleepPerformance >= 0 ? `Sleep · ${round(w.sleepPerformance)}%` : "Sleep") font-size="0.7188rem" color="subtle"
       if w.strain >= 0
         column flex=1 min-width=0 gap=0
-          text w.strain.toFixed(1) font-size=17 font-weight=650 color="ink" font-variant-numeric="tabular-nums"
-          text "Strain" font-size=11.5 color="subtle"
+          text w.strain.toFixed(1) font="-exact-body" font-weight=650 color="ink" font-variant-numeric="tabular-nums"
+          text "Strain" font-size="0.7188rem" color="subtle"
 
 // The day as one tight row per block (Agenda.tsx): free gaps written out ("45m free", tap to add
 // a block there), other calendar events woven in, and what already ended folded into one line.
@@ -534,10 +534,10 @@ component TodayAgenda
       if fold and past.length > 0
         button appearance="none" press=togglePast testId="agenda-past" min-height=36 padding="6px 6px 6px 61px"
           display="flex" flex-direction="row" align-items="center" gap=8 text-align="left"
-          image "symbol:icon.check" font-size=14 color="subtle"
+          image "symbol:icon.check" font-size="0.875rem" color="subtle"
           text (showPast ? "Hide earlier" : `${past.length} done · ${past.slice(0, 2).map(b => b.title).join(", ")}${past.length > 2 ? "…" : ""}`)
-            flex=1 min-width=0 font-size=12.5 color="subtle"
-          image (showPast ? "symbol:icon.chevron-up" : "symbol:icon.chevron-down") font-size=14 color="subtle"
+            flex=1 min-width=0 font-size="0.7812rem" color="subtle"
+          image (showPast ? "symbol:icon.chevron-up" : "symbol:icon.chevron-down") font-size="0.875rem" color="subtle"
       for b, k in shown key=b.key
         if (k == 0 ? cursor : maxEnd(shown.slice(0, k), cursor)) >= 0 and b.start - (k == 0 ? cursor : maxEnd(shown.slice(0, k), cursor)) >= 15
           TodayGap(from=(k == 0 ? cursor : maxEnd(shown.slice(0, k), cursor)), to=b.start, tappable=tappable, add=add)
@@ -547,7 +547,7 @@ component TodayAgenda
           button appearance="none" press=openBlock(b.key) testId=`agenda-${b.key}` display="flex" flex-direction="column" text-align="left"
             TodayRow(b=b, n=n)
       if live.length == 0
-        text "Nothing planned." padding="16px 0" text-align="center" font-size=13 color="subtle"
+        text "Nothing planned." padding="16px 0" text-align="center" font="-exact-footnote" color="subtle"
 
 component TodayGap
   props
@@ -558,10 +558,10 @@ component TodayGap
   view
     button appearance="none" press=add(ceil(from / 5) * 5) disabled=(not tappable) testId=`gap-${from}` height=32 padding="0 6px 0 61px"
       display="flex" flex-direction="row" align-items="center" gap=8
-      text `${dur(to - from)} free` font-size=12 color="subtle" font-variant-numeric="tabular-nums"
+      text `${dur(to - from)} free` font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums"
       column flex=1 height=0 border-top-width=1 border-top-style="dashed" border-top-color="line.strong"
       if tappable
-        image "symbol:icon.plus" font-size=14 color="subtle" opacity=0.6
+        image "symbol:icon.plus" font-size="0.875rem" color="subtle" opacity=0.6
 
 // One agenda row: the start, the area's bar, the title (done ✓, the gym's dumbbell, fixed 🔒, NOW),
 // what exactly and the steps left, and the length (or what's left of it, now).
@@ -579,32 +579,32 @@ component TodayRow
       if isNow
         column position="absolute" inset=0 background-color=b.tint opacity=0.2 mask-image="linear-gradient(90deg, #000 0%, rgba(0, 0, 0, 0.3) 100%)"
           pointer-events="none"
-      text tc(b.start) width=42 flex-shrink=0 text-align="right" font-size=12.5 font-weight=550 font-variant-numeric="tabular-nums"
+      text tc(b.start) width=42 flex-shrink=0 text-align="right" font-size="0.7812rem" font-weight=550 font-variant-numeric="tabular-nums"
         color=(isNow ? "ink" : (b.busy ? "subtle" : "muted"))
       if b.busy
         column width=3 align-self="stretch" margin="4px 0" border-radius=2 flex-shrink=0
           background-image="repeating-linear-gradient(180deg, var(--edge) 0 3px, transparent 3px 6px)"
         row flex=1 min-width=0 gap=6 align-items="center"
-          image "symbol:icon.calendar-days" font-size=14 color="subtle"
-          text b.title flex=1 min-width=0 font-size=14 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-        text dur(b.end - b.start) font-size=11.5 color="subtle" font-variant-numeric="tabular-nums"
+          image "symbol:icon.calendar-days" font-size="0.875rem" color="subtle"
+          text b.title flex=1 min-width=0 font-size="0.875rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        text dur(b.end - b.start) font-size="0.7188rem" color="subtle" font-variant-numeric="tabular-nums"
       else
         column width=3 align-self="stretch" margin="4px 0" border-radius=2 background-color=b.tint flex-shrink=0
         column flex=1 min-width=0 gap=2
           row gap=6 align-items="center" min-width=0
             if b.status == "done"
-              image "symbol:icon.check" font-size=16 color=b.tint
+              image "symbol:icon.check" font-size="1rem" color=b.tint
             else if b.kind == "workout"
-              image "symbol:icon.dumbbell" font-size=16 color=b.tint
-            text b.title flex-shrink=1 min-width=0 font-size=15 font-weight=620 line-height=1.25 color="ink"
+              image "symbol:icon.dumbbell" font-size="1rem" color=b.tint
+            text b.title flex-shrink=1 min-width=0 font="-exact-subheadline" font-weight=620 line-height=1.25 color="ink"
               white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
             if b.fixed
-              image "symbol:icon.lock" font-size=12 color="subtle"
+              image "symbol:icon.lock" font-size="0.75rem" color="subtle"
             if isNow
-              text "NOW" padding="1px 6px" border-radius=6 background-color="accent.fill" color="accent.ink" font-size=10 font-weight=700
+              text "NOW" padding="1px 6px" border-radius=6 background-color="accent.fill" color="accent.ink" font-size="0.625rem" font-weight=700
           if sub != ""
-            text sub font-size=12.5 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-        text (isNow ? `${dur(b.end - n)} left` : dur(b.end - b.start)) font-size=11.5 font-variant-numeric="tabular-nums"
+            text sub font-size="0.7812rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        text (isNow ? `${dur(b.end - n)} left` : dur(b.end - b.start)) font-size="0.7188rem" font-variant-numeric="tabular-nums"
           color=(isNow ? "ink" : "subtle")
       if isNow
         column position="absolute" left=0 bottom=0 height=2 width=`${(n - b.start) / (b.end - b.start) * 100}%` background-color=b.tint
@@ -616,8 +616,8 @@ component TodayWeekPulse
   view
     column margin="40px 20px 0 20px" aria-label="This week" testId="today-week"
       row align-items="baseline" margin-bottom=12
-        text "THIS WEEK" flex=1 font-size=12 font-weight=650 letter-spacing="0.08em" color="subtle"
-        text `${dur(sum(rows.map(r => r.doneMin)))} of ${dur(sum(rows.map(r => r.plannedMin)))}` font-size=12 color="subtle" font-variant-numeric="tabular-nums"
+        text "THIS WEEK" flex=1 font="-exact-caption1" font-weight=650 letter-spacing="0.08em" color="subtle"
+        text `${dur(sum(rows.map(r => r.doneMin)))} of ${dur(sum(rows.map(r => r.plannedMin)))}` font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums"
       row flex-wrap="wrap" row-gap=12
         for r in rows key=r.areaId
           row width="50%" min-width=0 gap=10 align-items="center" padding-right=8 box-sizing="border-box"
@@ -626,8 +626,8 @@ component TodayWeekPulse
               circle cx=17 cy=17 r=13 fill="none" stroke=r.tint stroke-width=4 stroke-linecap="round"
                 stroke-dasharray="81.68" stroke-dashoffset=(81.68 * (1 - min(1, r.doneMin / max(1, r.plannedMin)))) transform="rotate(-90 17 17)"
             column flex=1 min-width=0
-              text r.name font-size=13 font-weight=580 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-              text `${hours1(r.doneMin)} / ${hours1(r.plannedMin)}h` font-size=11.5 color="subtle" font-variant-numeric="tabular-nums"
+              text r.name font="-exact-footnote" font-weight=580 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              text `${hours1(r.doneMin)} / ${hours1(r.plannedMin)}h` font-size="0.7188rem" color="subtle" font-variant-numeric="tabular-nums"
 
 // The face picked in Settings → Clock style (profile clockFace); Classic by default.
 component TodayFace
@@ -679,18 +679,18 @@ component TodayBar
     row align-items="center" gap=8 height=56 padding="0 12px" testId="topbar"
       button id="back" appearance="none" press=back aria-label="Back" width=44 height=44 border-radius=22
         background-color="raised" display="flex" align-items="center" justify-content="center" testId="back"
-        image "symbol:icon.chevron-left" color="ink" font-size=22
+        image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
       row flex=1 min-width=0 justify-content="center" align-items="center" gap=8
         if tint != ""
           column width=12 height=12 border-radius=6 background-color=tint
-        text title role="heading" aria-level=1 font-size=17 font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        text title role="heading" aria-level=1 font="-exact-body" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
       column width=44
 
 component TodayLabel
   props
     label: string
   view
-    text label font-size=13 font-weight=550 color="muted" margin="20px 0 8px 0"
+    text label font="-exact-footnote" font-weight=550 color="muted" margin="20px 0 8px 0"
 
 // A chip (an area, a length, a reminder): raised, or filled when picked.
 component TodayChip
@@ -706,7 +706,7 @@ component TodayChip
       -exact-press-haptic="selection"
       if tint != ""
         column width=10 height=10 border-radius=5 background-color=(on ? "canvas" : tint)
-      text label font-size=14 font-weight=560 color=(on ? "canvas" : "ink") white-space="nowrap"
+      text label font-size="0.875rem" font-weight=560 color=(on ? "canvas" : "ink") white-space="nowrap"
 
 // A setting on or off, drawn as Lift's switch (the web's Toggle).
 component TodaySwitch
@@ -720,9 +720,9 @@ component TodaySwitch
     button appearance="none" press=press role="switch" aria-checked=on testId=tid min-height=56 padding="8px 0"
       display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
       column flex=1 min-width=0 gap=2
-        text label font-size=15 color="ink"
+        text label font="-exact-subheadline" color="ink"
         if hint != ""
-          text hint font-size=12 line-height=1.35 color="subtle"
+          text hint font="-exact-caption1" line-height=1.35 color="subtle"
       row width=50 height=30 border-radius=15 flex-shrink=0 background-color=(on ? "accent.fill" : "pressed") padding=3 box-sizing="border-box"
         justify-content=(on ? "flex-end" : "flex-start")
         column width=24 height=24 border-radius=12 background-color=(on ? "accent.ink" : "muted")
@@ -738,8 +738,8 @@ component TodayTile
   view
     button appearance="none" press=press testId=tid flex=1 height=68 border-radius=16 background-color=(accent ? "accent.fill" : "raised")
       display="flex" flex-direction="column" align-items="center" justify-content="center" gap=4
-      image icon font-size=20 color=(accent ? "accent.ink" : "ink")
-      text label font-size=13 font-weight=580 color=(accent ? "accent.ink" : "ink")
+      image icon font-size="1.25rem" color=(accent ? "accent.ink" : "ink")
+      text label font="-exact-footnote" font-weight=580 color=(accent ? "accent.ink" : "ink")
 
 // A row of a list of choices (Adjust the day): icon, title, hint, and a check when it is the day's.
 component TodayModeRow
@@ -753,12 +753,12 @@ component TodayModeRow
   view
     button appearance="none" press=press testId=tid min-height=64 padding="12px 16px" display="flex" flex-direction="row"
       align-items="center" gap=12 text-align="left"
-      image icon font-size=20 color=(on ? "accent" : "muted")
+      image icon font-size="1.25rem" color=(on ? "accent" : "muted")
       column flex=1 min-width=0 gap=2
-        text title font-size=15 font-weight=560 color="ink"
-        text hint font-size=12.5 line-height=1.35 color="subtle"
+        text title font="-exact-subheadline" font-weight=560 color="ink"
+        text hint font-size="0.7812rem" line-height=1.35 color="subtle"
       if on
-        image "symbol:icon.check" font-size=20 color="accent"
+        image "symbol:icon.check" font-size="1.25rem" color="accent"
 
 // A block on today: Done / Skip / Swap, the gym slot's workout, and every field (BlockSheet).
 // With no `bkey` it is "New block" at `at` (minutes), as the web's add-a-block.
@@ -908,22 +908,22 @@ component TodayBlockScreen
           progress aria-label="Loading"
       else if missing
         column flex=1 align-items="center" justify-content="center" gap=8 padding=32
-          text "This block isn’t on today any more." font-size=15 color="muted" text-align="center"
+          text "This block isn’t on today any more." font="-exact-subheadline" color="muted" text-align="center"
       else
         scroll flex=1 min-height=0
           column padding="8px 20px 32px 20px"
             for b in found key=b.key
               if swapping
                 column gap=0 testId="today-swap"
-                  text `Swap “${b.title}” with… (each keeps its time slot)` font-size=14 color="muted" margin-bottom=12
+                  text `Swap “${b.title}” with… (each keeps its time slot)` font-size="0.875rem" color="muted" margin-bottom=12
                   for o in others key=o.key
                     button appearance="none" press=swapWith(b, o) testId=`swap-${o.key}` min-height=56 display="flex" flex-direction="row"
                       align-items="center" gap=12 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line" text-align="left"
                       column width=4 height=32 border-radius=2 background-color=o.tint
-                      text o.title flex=1 min-width=0 font-size=15 color="ink"
-                      text tspan(o.start, o.end) font-size=13 color="muted" font-variant-numeric="tabular-nums"
+                      text o.title flex=1 min-width=0 font="-exact-subheadline" color="ink"
+                      text tspan(o.start, o.end) font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
                   button appearance="none" press=setSwapping(false) testId="swap-cancel" height=48 margin-top=12
-                    text "Cancel" font-size=15 font-weight=600 color="muted"
+                    text "Cancel" font="-exact-subheadline" font-weight=600 color="muted"
               else
                 row gap=8 margin-bottom=8
                   if b.status == "done"
@@ -938,9 +938,9 @@ component TodayBlockScreen
                 if b.kind == "workout"
                   column margin-top=12 padding=16 border-radius=16 background-color="surface" border-width=1 border-style="solid" border-color="line" gap=4 testId="block-workout"
                     row gap=8 align-items="center"
-                      image "symbol:icon.dumbbell" font-size=16 color="muted"
-                      text "From your training program" font-size=13 color="muted"
-                    text (workoutName(b.title) == "" ? "Workout" : workoutName(b.title)) font-size=18 font-weight=620 color="ink"
+                      image "symbol:icon.dumbbell" font-size="1rem" color="muted"
+                      text "From your training program" font="-exact-footnote" color="muted"
+                    text (workoutName(b.title) == "" ? "Workout" : workoutName(b.title)) font-size="1.125rem" font-weight=620 color="ink"
                     if b.workoutStatus == "active"
                       column margin-top=8
                         SmallPrimary(label="Resume workout", icon="symbol:icon.play", press=open("/workout"), disabled=false, tid="block-resume")
@@ -954,7 +954,7 @@ component TodayBlockScreen
                         column flex=1
                           SmallPrimary(label="Start", icon="symbol:icon.play", press=startWorkout(b.programDayId), disabled=pending(started), tid="block-start")
                     else
-                      text "Rest day in your program. Keep the time for mobility or a walk, or skip it." font-size=13 line-height=1.4 color="muted"
+                      text "Rest day in your program. Keep the time for mobility or a walk, or skip it." font="-exact-footnote" line-height=1.4 color="muted"
             if not swapping
               TodayBlockFields(creating=creating, workout=workout, rhythm=(match first(found) { case some(b) => b.rhythm, case none => false }),
                 title=title, areas=plan.areas, areaId=areaId, start=start, end=end, startText=(match startText { case some(v) => v, case none => hm(start) }),
@@ -967,12 +967,12 @@ component TodayBlockScreen
                 if not b.rhythm
                   button appearance="none" press=remove(b) testId="block-delete" min-height=48 margin-top=16 display="flex" flex-direction="row"
                     align-items="center" justify-content="center" gap=8
-                    image "symbol:icon.trash-2" font-size=16 color="danger"
-                    text "Delete block" font-size=14 color="danger"
+                    image "symbol:icon.trash-2" font-size="1rem" color="danger"
+                    text "Delete block" font-size="0.875rem" color="danger"
         if not swapping
           column padding="12px 20px 16px 20px" gap=8 border-top-width=1 border-top-style="solid" border-top-color="line" background-color="canvas"
             if saveError != ""
-              text saveError font-size=13 color="danger" role="alert" testId="block-error"
+              text saveError font="-exact-footnote" color="danger" role="alert" testId="block-error"
             PrimaryButton(label=(pending(saved) ? "Saving…" : (creating ? "Add to the day" : "Save")), icon="", press=save, disabled=(not canSave), tid="block-save")
 
 // The block's fields: title, area, time, what exactly, steps, reminder, fixed, and the usual week.
@@ -1017,7 +1017,7 @@ component TodayBlockFields
       if not workout
         TodayLabel(label="Title")
         input appearance="none" value=title input=editTitle placeholder="Deep work, DSA, Team sync…" aria-label="Title" testId="block-title"
-          autofocus=creating height=48 padding="0 14px" border-radius=14 background-color="raised" color="ink" font-size=16
+          autofocus=creating height=48 padding="0 14px" border-radius=14 background-color="raised" color="ink" font-size="1rem"
       TodayLabel(label="Area")
       row flex-wrap="wrap" gap=8 role="radiogroup" aria-label="Area"
         for a in areas.filter(x => not x.archived or x.id == areaId) key=a.id
@@ -1029,11 +1029,11 @@ component TodayBlockFields
       row flex-wrap="wrap" gap=8 margin-top=12
         for d in [30, 45, 60, 90, 120, 150, 180, 300] key=d
           TodayChip(label=dur(d), on=(end - start == d), tint="", press=lengthOf(d), tid=`length-${d}`)
-      text `${tspan(start, end)} · ${dur(end - start)}` margin-top=8 font-size=12 color="subtle" font-variant-numeric="tabular-nums" testId="block-span"
+      text `${tspan(start, end)} · ${dur(end - start)}` margin-top=8 font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums" testId="block-span"
       TodayLabel(label="What exactly?")
       textarea appearance="none" value=intent input=editIntent rows=2 aria-label="What exactly?" testId="block-intent"
         placeholder=(workout ? "Optional note for the session" : "One concrete outcome, e.g. “NeetCode 150 #34–36, redo #31”")
-        min-height=76 padding="12px 14px" border-radius=14 background-color="raised" color="ink" font-size=16 line-height=1.5
+        min-height=76 padding="12px 14px" border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.5
       if not workout
         TodayLabel(label="Steps")
         column
@@ -1045,15 +1045,15 @@ component TodayBlockFields
                 width=24 height=24 border-radius=7 flex-shrink=0 display="flex" align-items="center" justify-content="center"
                 background-color=(t.done ? "accent.fill" : "transparent") border-width=(t.done ? 0 : 1.5) border-style="solid" border-color="edge"
                 if t.done
-                  image "symbol:icon.check" font-size=15 color="accent.ink"
+                  image "symbol:icon.check" font-size="0.9375rem" color="accent.ink"
               input appearance="none" value=t.text input=editTodo(i) aria-label="Step" testId=`step-${i}` flex=1 min-width=0 height=40
-                background-color="transparent" font-size=15 color=(t.done ? "muted" : "ink") text-decoration-line=(t.done ? "line-through" : "none")
+                background-color="transparent" font-size="0.9375rem" color=(t.done ? "muted" : "ink") text-decoration-line=(t.done ? "line-through" : "none")
               button appearance="none" press=dropTodo(i) aria-label="Remove step" testId=`step-drop-${i}` width=36 height=36 border-radius=18
                 display="flex" align-items="center" justify-content="center"
-                image "symbol:icon.minus" font-size=16 color="muted"
+                image "symbol:icon.minus" font-size="1rem" color="muted"
           if todos.length < 8
             input appearance="none" value=stepDraft input=editStep submit=addStep placeholder="+ Add a step" aria-label="Add a step"
-              testId="step-add" height=44 background-color="transparent" font-size=15 color="ink" enterkeyhint="done"
+              testId="step-add" height=44 background-color="transparent" font-size="0.9375rem" color="ink" enterkeyhint="done"
       TodayLabel(label="Reminder before it starts")
       row flex-wrap="wrap" gap=8
         for r in [-1, 0, 5, 10, 15, 30] key=r
@@ -1077,16 +1077,16 @@ component TodayTimeRow
     tid: string
   view
     row gap=8 align-items="center"
-      text label width=48 font-size=14 color="muted"
+      text label width=48 font-size="0.875rem" color="muted"
       button appearance="none" press=nudge(-15) aria-label=`${label} 15 minutes earlier` testId=`${tid}-minus` width=44 height=44 border-radius=22
         background-color="raised" display="flex" align-items="center" justify-content="center"
-        image "symbol:icon.minus" font-size=16 color="ink"
+        image "symbol:icon.minus" font-size="1rem" color="ink"
       input appearance="none" value=text input=type change=commit submit=commit(text) inputmode="numeric" aria-label=`${label} time` testId=tid
-        width=120 height=44 border-radius=14 background-color="raised" color="ink" font-size=18 font-weight=600 text-align="center"
+        width=120 height=44 border-radius=14 background-color="raised" color="ink" font-size="1.125rem" font-weight=600 text-align="center"
         font-variant-numeric="tabular-nums"
       button appearance="none" press=nudge(15) aria-label=`${label} 15 minutes later` testId=`${tid}-plus` width=44 height=44 border-radius=22
         background-color="raised" display="flex" align-items="center" justify-content="center"
-        image "symbol:icon.plus" font-size=16 color="ink"
+        image "symbol:icon.plus" font-size="1rem" color="ink"
 
 // Adjust the day (AdjustSheet): start the late block now, push the rest, minimum day / day off /
 // back to the full plan, close the day, edit the usual week, reset the day.
@@ -1131,19 +1131,19 @@ component TodayAdjustScreen
           if lateBy > 0
             button appearance="none" press=push(lateBy) testId="adjust-late" margin-bottom=20 padding=16 border-radius=16 background-color="accent.dim"
               display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
-              image "symbol:icon.zap" font-size=20 color="accent"
+              image "symbol:icon.zap" font-size="1.25rem" color="accent"
               column flex=1 min-width=0 gap=2
-                text `Start ${firstTitle} now` font-size=15 font-weight=620 color="ink"
-                text `Push everything flexible by ${dur(lateBy)}; fixed blocks stay.` font-size=13 color="muted"
-          text "Running late? Push the rest by" font-size=13 font-weight=550 color="muted"
+                text `Start ${firstTitle} now` font="-exact-subheadline" font-weight=620 color="ink"
+                text `Push everything flexible by ${dur(lateBy)}; fixed blocks stay.` font="-exact-footnote" color="muted"
+          text "Running late? Push the rest by" font="-exact-footnote" font-weight=550 color="muted"
           row gap=8 margin-top=8
             for m in [15, 30, 45, 60, 90] key=m
               button appearance="none" press=push(m) disabled=pending(acted) testId=`push-${m}` flex=1 height=48 border-radius=14 background-color="raised"
                 display="flex" align-items="center" justify-content="center" -exact-press-haptic="selection"
-                text dur(m) font-size=15 font-weight=600 color="ink" font-variant-numeric="tabular-nums"
+                text dur(m) font="-exact-subheadline" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
           text "Flexible blocks keep their order and hop over fixed ones. Anything that won’t fit before 23:30 is skipped (you can undo)."
-            margin-top=8 font-size=12 line-height=1.4 color="subtle"
-          text "How’s the day going?" margin-top=28 font-size=13 font-weight=550 color="muted"
+            margin-top=8 font-size="0.75rem" line-height=1.4 color="subtle"
+          text "How’s the day going?" margin-top=28 font="-exact-footnote" font-weight=550 color="muted"
           column margin-top=8 border-radius=16 background-color="surface" overflow="hidden"
             TodayModeRow(icon="symbol:icon.sparkles", title="Minimum day", hint="Low energy or chaos: keep the streak with the smallest version of your day",
               on=(day.mode == "minimum"), press=mode("minimum", "Minimum day. Small wins count."), tid="mode-minimum")
@@ -1214,10 +1214,10 @@ component TodayCloseScreen
       else
         scroll flex=1 min-height=0
           column padding="8px 20px 32px 20px"
-            text "Tap anything that didn’t happen. The rest counts as done." font-size=14 line-height=1.4 color="muted"
+            text "Tap anything that didn’t happen. The rest counts as done." font-size="0.875rem" line-height=1.4 color="muted"
             row align-items="baseline" gap=6 margin-top=12
-              text dur(doneMin) font-size=28 font-weight=650 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums" testId="close-done"
-              text `of ${dur(plannedMin)} planned` font-size=15 color="muted"
+              text dur(doneMin) font="-exact-title1" font-weight=650 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums" testId="close-done"
+              text `of ${dur(plannedMin)} planned` font="-exact-subheadline" color="muted"
             column margin-top=12
               for b in blocks key=b.key
                 button appearance="none" press=toggle(b.key) testId=`close-${b.key}` min-height=48 display="flex" flex-direction="row" align-items="center"
@@ -1225,20 +1225,20 @@ component TodayCloseScreen
                   column width=24 height=24 border-radius=12 align-items="center" justify-content="center" flex-shrink=0
                     background-color=(off.includes(b.key) ? "transparent" : b.tint) border-width=(off.includes(b.key) ? 1.5 : 0) border-style="solid" border-color="edge"
                     if not off.includes(b.key)
-                      image "symbol:icon.check" font-size=15 color="canvas"
-                  text b.title flex=1 min-width=0 font-size=15 color=(off.includes(b.key) ? "subtle" : "ink")
+                      image "symbol:icon.check" font-size="0.9375rem" color="canvas"
+                  text b.title flex=1 min-width=0 font="-exact-subheadline" color=(off.includes(b.key) ? "subtle" : "ink")
                     text-decoration-line=(off.includes(b.key) ? "line-through" : "none")
-                  text tspan(b.start, b.end) font-size=13 color="muted" font-variant-numeric="tabular-nums"
+                  text tspan(b.start, b.end) font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
             TodayLabel(label=match first(firsts) { case some(f) => `Tomorrow’s first move · ${f.title} at ${tc(f.start)}`, case none => "Tomorrow’s first move" })
             textarea appearance="none" value=intent input=editIntent rows=2 aria-label="Tomorrow’s first move" testId="close-intent"
               placeholder="Exactly what you’ll start with, so the morning has no decisions"
-              min-height=76 padding="12px 14px" border-radius=14 background-color="raised" color="ink" font-size=16 line-height=1.5
+              min-height=76 padding="12px 14px" border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.5
             TodayLabel(label="One line about today (optional)")
             input appearance="none" value=note input=editNote placeholder="What worked, what didn’t" aria-label="One line about today" testId="close-note"
-              height=48 padding="0 14px" border-radius=14 background-color="raised" color="ink" font-size=16
+              height=48 padding="0 14px" border-radius=14 background-color="raised" color="ink" font-size="1rem"
         column padding="12px 20px 16px 20px" gap=8 border-top-width=1 border-top-style="solid" border-top-color="line"
           if closeError != ""
-            text closeError font-size=13 color="danger" role="alert"
+            text closeError font="-exact-footnote" color="danger" role="alert"
           PrimaryButton(label=(pending(closed) ? "Closing…" : "Close the day"), icon="symbol:icon.moon", press=close, disabled=pending(closed), tid="close-go")
 
 // --- Faces ------------------------------------------------------------------------------------
@@ -1271,7 +1271,7 @@ component TodayClassic
             stroke=(h % 3 == 0 ? "edge" : "line.strong") stroke-width=(h % 3 == 0 ? 1.5 : 1) stroke-linecap="round"
         for h in [0, 3, 6, 9, 12, 15, 18, 21] key=h
           text `${h}` x=dx(170, 171.7, h * 60) y=dy(170, 171.7, h * 60) text-anchor="middle" dominant-baseline="central"
-            fill="subtle" font-size=11 font-weight=600
+            fill="subtle" font-size="0.6875rem" font-weight=600
         for x in busy key=x.key
           path d=arc(170, 112.2, x.start + 1, max(x.start + 2, x.end - 1)) fill="none" stroke="subtle" stroke-opacity=0.55
             stroke-width=5 stroke-linecap="round"
@@ -1292,18 +1292,18 @@ component TodayClassic
           row align-items="baseline"
             text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font-size=56 font-weight=640 letter-spacing="-0.04em" line-height=1.1
               font-variant-numeric="tabular-nums" color="ink" testId="face-time"
-            text `:${pad2(floor(n * 60) % 60)}` font-size=19 font-weight=640 color="subtle" font-variant-numeric="tabular-nums"
+            text `:${pad2(floor(n * 60) % 60)}` font-size="1.1875rem" font-weight=640 color="subtle" font-variant-numeric="tabular-nums"
           for c in cur.slice(0, 1) key=c.key
-            text c.title margin-top=8 font-size=17 font-weight=620 color=c.tint white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
-            text `${dur(ceil(c.end - n))} left` font-size=12.5 color="muted" font-variant-numeric="tabular-nums"
+            text c.title margin-top=8 font="-exact-body" font-weight=620 color=c.tint white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
+            text `${dur(ceil(c.end - n))} left` font-size="0.7812rem" color="muted" font-variant-numeric="tabular-nums"
           if cur.length == 0
             for x in next.slice(0, 1) key=x.key
-              text `Free · next in ${dur(ceil(x.start - n))}` margin-top=8 font-size=13.5 color="muted"
-              text x.title font-size=14.5 font-weight=600 color=x.tint white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
+              text `Free · next in ${dur(ceil(x.start - n))}` margin-top=8 font-size="0.8438rem" color="muted"
+              text x.title font-size="0.9062rem" font-weight=600 color=x.tint white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
             if next.length == 0
-              text "Day done" margin-top=8 font-size=15.5 font-weight=600 color="ink"
+              text "Day done" margin-top=8 font-size="0.9688rem" font-weight=600 color="ink"
               if after != ""
-                text after font-size=12 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
+                text after font="-exact-caption1" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
 
 // The faces below are drawn on a 320×320 canvas (as ClockFaces.tsx is) and scaled to the slot.
 component TodayCanvas
@@ -1381,7 +1381,7 @@ component TodayIsland
   view
     TodayCanvas()
       column flex=1 padding="0 8px" testId="face-island"
-        text dateLabel margin-top=12 text-align="center" font-size=14 font-weight=600 color="ink" opacity=0.8
+        text dateLabel margin-top=12 text-align="center" font-size="0.875rem" font-weight=600 color="ink" opacity=0.8
         svg width=304 height=112 viewBox="0 0 304 112" aria-hidden=true
           defs
             linearGradient id="today-island" x1=0 y1=0 x2=0 y2=1
@@ -1399,28 +1399,28 @@ component TodayIsland
                 column position="absolute" inset=0 border-radius=10 background-color=c.tint opacity=0.22 pointer-events="none"
                 column width=10 height=10 border-radius=5 background-color=c.tint
               column flex=1 min-width=0
-                text c.title font-size=16 font-weight=620 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                text (c.intent != "" ? c.intent : c.areaName) font-size=12 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-              text hms(c.end - n) font-size=25 font-weight=700 color=c.tint font-variant-numeric="tabular-nums"
+                text c.title font="-exact-callout" font-weight=620 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text (c.intent != "" ? c.intent : c.areaName) font="-exact-caption1" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              text hms(c.end - n) font-size="1.5625rem" font-weight=700 color=c.tint font-variant-numeric="tabular-nums"
             column margin-top=12 height=6 border-radius=3 background-color="pressed" overflow="hidden"
               column height=6 border-radius=3 background-color=c.tint width=`${(n - c.start) / max(1, c.end - c.start) * 100}%`
             row margin-top=6 gap=8
-              text tc(c.start) font-size=11 color="muted" font-variant-numeric="tabular-nums"
+              text tc(c.start) font="-exact-caption2" color="muted" font-variant-numeric="tabular-nums"
               text (match first(next) { case some(x) => `Next ${tc(x.start)} · ${x.title}`, case none => "Last block today" }) flex=1 min-width=0
-                text-align="center" font-size=11 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-              text tc(c.end) font-size=11 color="muted" font-variant-numeric="tabular-nums"
+                text-align="center" font-size="0.6875rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              text tc(c.end) font="-exact-caption2" color="muted" font-variant-numeric="tabular-nums"
           if cur.length == 0
             for x in next.slice(0, 1) key=x.key
               row gap=12 align-items="center"
                 column width=10 height=10 border-radius=5 background-color=x.tint
                 column flex=1 min-width=0
-                  text `Free · up next at ${tc(x.start)}` font-size=12 color="muted"
-                  text x.title font-size=16 font-weight=620 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                text dur(ceil(x.start - n)) font-size=22 font-weight=700 color="muted" font-variant-numeric="tabular-nums"
+                  text `Free · up next at ${tc(x.start)}` font="-exact-caption1" color="muted"
+                  text x.title font="-exact-callout" font-weight=620 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text dur(ceil(x.start - n)) font="-exact-title2" font-weight=700 color="muted" font-variant-numeric="tabular-nums"
             if next.length == 0
-              text "Day done" font-size=16 font-weight=620 color="ink"
+              text "Day done" font="-exact-callout" font-weight=620 color="ink"
               if after != ""
-                text after font-size=12.5 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text after font-size="0.7812rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
 
 // Origin: bold stacked numerals (the hour in the block's colour, the minutes outlined) beside the
 // day, 6:00 to midnight, as a slim column with a glowing line at now.
@@ -1447,7 +1447,7 @@ component TodayOrigin
             text pad2(floor(n % 60)) x=-4 y=208 fill="none" stroke="ink" stroke-width=2 font-size=132 font-weight=800 letter-spacing=-8.5
           column margin-top=12
             TodayStatus(cur=cur, next=next, n=n, after=after, size=15)
-          text dateLabel font-size=12 color="muted"
+          text dateLabel font="-exact-caption1" color="muted"
         column position="relative" width=16 margin="8px 0" border-radius=8 background-color="raised" flex-shrink=0
           for b in live key=b.key
             column position="absolute" left=0 right=0 border-radius=3 background-color=b.tint opacity=(b.end <= n ? 0.3 : 0.9)
@@ -1488,14 +1488,14 @@ component TodayHorizon
           line x1=10 y1=172 x2=310 y2=172 stroke="line.strong" stroke-dasharray="2 5"
           circle cx=hzX(sun, s0, s1) cy=hzY(sun, s0, s1) r=22 fill="url(#today-sun)"
           circle cx=hzX(sun, s0, s1) cy=hzY(sun, s0, s1) r=7 fill="pr"
-          text tc(s0) x=14 y=189 fill="subtle" font-size=10 font-weight=600
-          text tc(s1) x=306 y=189 text-anchor="end" fill="subtle" font-size=10 font-weight=600
+          text tc(s0) x=14 y=189 fill="subtle" font-size="0.625rem" font-weight=600
+          text tc(s1) x=306 y=189 text-anchor="end" fill="subtle" font-size="0.625rem" font-weight=600
         text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` margin-top=-4 text-align="center" font-size=66 font-weight=620 line-height=1.1
           letter-spacing="-0.045em" color="ink" font-variant-numeric="tabular-nums"
         column margin-top=8 padding="0 16px" align-items="center"
           TodayStatus(cur=cur, next=next, n=n, after=after, size=14)
         if lastEnd > 0 and n < lastEnd
-          text `Your day ends ${tc(lastEnd)} · ${dur(ceil(lastEnd - n))} to go` margin-top=2 text-align="center" font-size=12 color="muted"
+          text `Your day ends ${tc(lastEnd)} · ${dur(ceil(lastEnd - n))} to go` margin-top=2 text-align="center" font="-exact-caption1" color="muted"
 
 // Tape: the day slides under a fixed mint needle at now.
 component TodayTape
@@ -1512,11 +1512,11 @@ component TodayTape
   view
     TodayCanvas()
       column flex=1 padding="8px 8px 0 8px" testId="face-tape"
-        text dateLabel font-size=13 font-weight=600 color="muted"
+        text dateLabel font="-exact-footnote" font-weight=600 color="muted"
         row align-items="baseline" margin-top=4
           text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font-size=92 font-weight=700 line-height=1.1 letter-spacing="-0.055em" color="ink"
             font-variant-numeric="tabular-nums"
-          text `:${pad2(floor(n * 60) % 60)}` font-size=30 font-weight=700 color="faint" font-variant-numeric="tabular-nums"
+          text `:${pad2(floor(n * 60) % 60)}` font-size="1.875rem" font-weight=700 color="faint" font-variant-numeric="tabular-nums"
         column margin-top=8
           TodayStatus(cur=cur, next=next, n=n, after=after, size=14)
         column flex=1
@@ -1527,12 +1527,12 @@ component TodayTape
               width=max(4, (b.end - b.start) * 2.1 - 3) border-radius=12 overflow="hidden" text-align="left" padding="8px 10px"
               border-left-width=3 border-left-style="solid" border-left-color=b.tint display="flex" flex-direction="column"
               column position="absolute" inset=0 background-color=b.tint opacity=(b.end <= n ? 0.12 : 0.26) pointer-events="none"
-              text b.title position="relative" font-size=13 font-weight=620 color=(b.end <= n ? "subtle" : "ink") white-space="nowrap"
-              text tspan(b.start, b.end) position="relative" font-size=11 color="muted" white-space="nowrap" font-variant-numeric="tabular-nums"
+              text b.title position="relative" font="-exact-footnote" font-weight=620 color=(b.end <= n ? "subtle" : "ink") white-space="nowrap"
+              text tspan(b.start, b.end) position="relative" font="-exact-caption2" color="muted" white-space="nowrap" font-variant-numeric="tabular-nums"
           for h in range(25).filter(h => 160 + (h * 60 - n) * 2.1 > -20 and 160 + (h * 60 - n) * 2.1 < 340) key=h
             column position="absolute" top=72 left=(160 + (h * 60 - n) * 2.1) align-items="center" width=20 margin-left=-10
               column width=1 height=5 background-color="line.strong"
-              text `${h}` font-size=10 font-weight=600 color="faint" font-variant-numeric="tabular-nums"
+              text `${h}` font-size="0.625rem" font-weight=600 color="faint" font-variant-numeric="tabular-nums"
           column position="absolute" top=-4 bottom=24 left=159 width=2 background-color="accent" box-shadow="0 0 12px rgba(184, 244, 208, 0.8)"
 
 // Focus: only what's happening now, as a countdown ring.
@@ -1552,20 +1552,20 @@ component TodayFocus
     TodayCanvas()
       column testId="face-focus"
         row padding="4px 8px 0 8px" justify-content="space-between"
-          text (cur.length > 0 ? "Now" : (next.length > 0 ? "Free" : "Tonight")) font-size=13 font-weight=600 color="muted"
-          text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font-size=13 font-weight=600 color="ink" font-variant-numeric="tabular-nums"
+          text (cur.length > 0 ? "Now" : (next.length > 0 ? "Free" : "Tonight")) font="-exact-footnote" font-weight=600 color="muted"
+          text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font="-exact-footnote" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
         column position="relative" width=236 height=236 margin="0 auto"
           svg width=236 height=236 viewBox="0 0 240 240" aria-hidden=true
             circle cx=120 cy=120 r=104 fill="none" stroke=col stroke-opacity=0.15 stroke-width=14
             circle cx=120 cy=120 r=104 fill="none" stroke=col stroke-width=14 stroke-linecap="round" stroke-dasharray="653.45"
               stroke-dashoffset=(653.45 * prog) transform="rotate(-90 120 120)"
           column position="absolute" inset=0 align-items="center" justify-content="center" padding="0 34px"
-            text label.toUpperCase() font-size=12.5 font-weight=700 letter-spacing="0.14em" color=col white-space="nowrap" overflow="hidden"
+            text label.toUpperCase() font-size="0.7812rem" font-weight=700 letter-spacing="0.14em" color=col white-space="nowrap" overflow="hidden"
               text-overflow="ellipsis" max-width=172
             text (cur.length > 0 or next.length > 0 ? hms(remaining) : `${floor(n / 60) % 24}:${pad2(floor(n % 60))}`) margin-top=4 font-size=44
               font-weight=620 line-height=1.1 letter-spacing="-0.04em" color="ink" font-variant-numeric="tabular-nums"
             text (match first(cur) { case some(c) => `left · ends ${tc(c.end)}`, case none => match first(next) { case some(x) => `starts ${tc(x.start)}`, case none => after } })
-              margin-top=4 font-size=11.5 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=172
+              margin-top=4 font-size="0.7188rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=172
         column position="relative" margin="4px 12px 0 12px" height=6 border-radius=3 background-color="raised" overflow="hidden"
           for b in live key=b.key
             column position="absolute" top=0 bottom=0 border-radius=2 background-color=b.tint opacity=(b.end <= n ? 0.3 : 0.85)
@@ -1573,7 +1573,7 @@ component TodayFocus
           column position="absolute" top=0 bottom=0 width=2 background-color="ink" left=`${min(100, max(0, (n - 360) / 1020 * 100))}%`
         for c in cur.slice(0, 1) key=c.key
           for x in next.slice(0, 1) key=x.key
-            text `Then ${x.title} at ${tc(x.start)}` margin-top=8 padding="0 12px" text-align="center" font-size=12 color="muted"
+            text `Then ${x.title} at ${tc(x.start)}` margin-top=8 padding="0 12px" text-align="center" font="-exact-caption1" color="muted"
               white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
 
 // Sentence: the day in words.
@@ -1592,8 +1592,8 @@ component TodaySentence
     TodayCanvas()
       column flex=1 padding="8px 12px 0 12px" testId="face-sentence"
         text `${dateLabel.split(",").slice(0, 1).join("")} ${h < 12 ? "morning" : (h < 17 ? "afternoon" : "evening")}`.toUpperCase()
-          font-size=11.5 font-weight=600 letter-spacing="0.12em" color="faint"
-        text margin-top=12 font-size=33 line-height=1.12 letter-spacing="-0.01em" color="ink" font-weight=420
+          font-size="0.7188rem" font-weight=600 letter-spacing="0.12em" color="faint"
+        text margin-top=12 font-size="2.0625rem" line-height=1.12 letter-spacing="-0.01em" color="ink" font-weight=420
           text "It’s "
           text `${h}:${pad2(floor(n % 60))}` font-style="italic" font-weight=560
           text ". "
@@ -1613,7 +1613,7 @@ component TodaySentence
             for b in live key=b.key
               column height=4 border-radius=2 flex=(b.end - b.start) background-color=b.tint
                 opacity=(b.end <= n ? 0.25 : (isNowB(b, n) ? 1 : 0.6))
-          text `${done} done · ${live.length - done} to go` margin-top=8 text-align="right" font-size=11 color="muted"
+          text `${done} done · ${live.length - done} to go` margin-top=8 text-align="right" font="-exact-caption2" color="muted"
 
 // Matrix: dot numerals, and the day as quarter-hour dots from 6:00 to midnight.
 fn glyph(d: string): string = d == "0" ? "01110100011001110101110011000101110" : (d == "1" ? "00100011000010000100001000010001110" : (d == "2" ? "01110100010000100010001000100011111" : (d == "3" ? "11110000010000101110000010000111110" : (d == "4" ? "00010001100101010010111110001000010" : (d == "5" ? "11111100001111000001000011000101110" : (d == "6" ? "00110010001000011110100011000101110" : (d == "7" ? "11111000010001000100010000100001000" : (d == "8" ? "01110100011000101110100011000101110" : "01110100011000101111000010001001100"))))))))
@@ -1641,7 +1641,7 @@ component TodayMatrix
           for i in range(7) key=i
             circle cx=(12 * 9.4 + 3.5) cy=(i * 9.4 + 3.5) r=3.5 fill=(i == 2 or i == 4 ? "ink" : "raised")
         text (match first(cur) { case some(c) => `${c.title} · ${dur(ceil(c.end - n))}`, case none => match first(next) { case some(x) => `Free · ${x.title} ${tc(x.start)}`, case none => (after == "" ? "Done" : `Done · ${after}`) } }).toUpperCase()
-          margin-top=12 font-family="ui-monospace, monospace" font-size=13 font-weight=600 letter-spacing="0.06em" color="ink"
+          margin-top=12 font-family="ui-monospace, monospace" font-size="0.8125rem" font-weight=600 letter-spacing="0.06em" color="ink"
           white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
         row margin-top=16 justify-content="space-between"
           for col in range(18) key=col
@@ -1650,7 +1650,7 @@ component TodayMatrix
                 TodayMatrixDot(live=live, n=n, m=(360 + (col * 4 + r) * 15))
         row margin-top=6 justify-content="space-between"
           for h in ["06", "09", "12", "15", "18", "21", "24"] key=h
-            text h font-family="ui-monospace, monospace" font-size=9.5 font-weight=600 color="faint"
+            text h font-family="ui-monospace, monospace" font-size="0.5938rem" font-weight=600 color="faint"
 
 component TodayMatrixDot
   props
@@ -1684,14 +1684,14 @@ component TodayToastBar
     row position="absolute" left=16 right=16 bottom=16 min-height=52 padding="6px 6px 6px 18px" border-radius=18
       background-color="raised" border-width=1 border-style="solid" border-color="line.strong" align-items="center" gap=8
       box-shadow="0 8px 24px rgba(0, 0, 0, 0.28)" role="status" aria-live="polite" testId="today-toast"
-      image (toast.error ? "symbol:icon.info" : "symbol:icon.check") font-size=16 color=(toast.error ? "danger" : "accent")
-      text toast.message flex=1 min-width=0 font-size=14 color="ink" testId="today-toast-text"
+      image (toast.error ? "symbol:icon.info" : "symbol:icon.check") font-size="1rem" color=(toast.error ? "danger" : "accent")
+      text toast.message flex=1 min-width=0 font-size="0.875rem" color="ink" testId="today-toast-text"
       if toast.undo
         button appearance="none" press=undo testId="today-undo" height=40 padding="0 14px" border-radius=20
-          text "Undo" font-size=14 font-weight=650 color="accent"
+          text "Undo" font-size="0.875rem" font-weight=650 color="accent"
       button appearance="none" press=hide aria-label="Dismiss" testId="today-toast-close" width=40 height=40 border-radius=20
         display="flex" align-items="center" justify-content="center"
-        image "symbol:icon.x" font-size=15 color="muted"
+        image "symbol:icon.x" font-size="0.9375rem" color="muted"
 
 // A big choice on the remote (Clock / Day / Week, Full screen, Reload): ink when it is on.
 component TodayRemoteTile
@@ -1707,7 +1707,7 @@ component TodayRemoteTile
       background-color=(on ? "ink" : "raised") display="flex" flex-direction=(tall ? "column" : "row") align-items="center"
       justify-content="center" gap=(tall ? 6 : 8) -exact-press-haptic="selection"
       image icon font-size=(tall ? 20 : 16) color=(on ? "canvas" : "ink")
-      text label font-size=14 font-weight=600 color=(on ? "canvas" : "ink")
+      text label font-size="0.875rem" font-weight=600 color=(on ? "canvas" : "ink")
 
 // The remote for the display screen: what it shows, full screen, reload, rotating views, a status
 // note with its tone and length, dim, and the link itself (copy, open, share, new, turn off).
@@ -1807,16 +1807,16 @@ component TodayScreenRemote
       else if not link.has
         column padding="8px 20px" gap=24
           row gap=12 align-items="flex-start"
-            image "symbol:icon.monitor-smartphone" font-size=20 width=20 height=20 flex-shrink=0 margin-top=2 color="accent"
+            image "symbol:icon.monitor-smartphone" font-size="1.25rem" width=20 height=20 flex-shrink=0 margin-top=2 color="accent"
             text "A live, full-screen view of your day for a monitor, TV or spare tablet: the 24-hour clock, your day, or the week. Once it’s open you control it from here."
-              flex=1 font-size=15 line-height=1.55 color="muted"
+              flex=1 font-size="0.9375rem" line-height=1.55 color="muted"
           PrimaryButton(label=(pending(made) ? "Creating…" : "Create screen link"), icon="", press=create, disabled=pending(made), tid="remote-create")
       else
         scroll flex=1 min-height=0
           column padding="8px 20px 40px 20px"
             row gap=8 align-items="center"
               column width=8 height=8 border-radius=4 background-color=(live ? "accent" : "faint")
-              text status flex=1 font-size=13 color=(live ? "ink" : "muted") testId="remote-status"
+              text status flex=1 font="-exact-footnote" color=(live ? "ink" : "muted") testId="remote-status"
             TodayLabel(label="Show")
             row gap=8
               TodayRemoteTile(label="Clock", icon="symbol:icon.clock-3", on=(showing == "clock"), tall=true, press=command("mode", "clock", 0, false), tid="remote-clock")
@@ -1828,13 +1828,13 @@ component TodayScreenRemote
               TodayRemoteTile(label="Reload screen", icon="symbol:icon.rotate-cw", on=false, tall=false, press=command("reload", "", 0, true), tid="remote-reload")
             if link.fullscreen and live and not link.seenFullscreen
               text "The screen is asking for one tap or keypress: browsers only go full screen from a touch on that device."
-                margin-top=8 font-size=12.5 line-height=1.45 color="subtle"
+                margin-top=8 font-size="0.7812rem" line-height=1.45 color="subtle"
             TodayLabel(label="Rotate views")
             row gap=8
               for c in [-1, 30, 60, 300] key=c
                 button appearance="none" press=command("cycle", "", c, false) aria-pressed=(link.cycleSec == c) testId=`remote-cycle-${c}`
                   flex=1 height=40 border-radius=20 background-color=(link.cycleSec == c ? "ink" : "raised") display="flex" align-items="center" justify-content="center"
-                  text cycleLabel(c) font-size=14 font-weight=560 color=(link.cycleSec == c ? "canvas" : "ink")
+                  text cycleLabel(c) font-size="0.875rem" font-weight=560 color=(link.cycleSec == c ? "canvas" : "ink")
             TodayLabel(label="Status on the screen")
             if noteOn
               TodayNoteOn(link=link, now=now, offset=me.offset, extend=extend, clear=clearNote)
@@ -1848,50 +1848,50 @@ component TodayScreenRemote
                   TodayToneTile(t="dnd", press=pickTone("dnd"))
                 button appearance="none" press=pickTone("custom") testId="tone-custom" height=48 border-radius=16 border-width=1 border-style="dashed"
                   border-color="line.strong" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
-                  image "symbol:icon.message-square-text" font-size=16 color="muted"
-                  text "Write your own" font-size=14 color="muted"
+                  image "symbol:icon.message-square-text" font-size="1rem" color="muted"
+                  text "Write your own" font-size="0.875rem" color="muted"
             else
               column position="relative" border-radius=16 padding=12 overflow="hidden" border-width=1 border-style="solid" border-color=toneTint(tone) testId="remote-composer"
                 column position="absolute" inset=0 background-color=toneTint(tone) opacity=0.08 pointer-events="none"
                 row gap=8 align-items="center"
-                  image toneIcon(tone) font-size=16 color=toneTint(tone)
-                  text toneLabel(tone).toUpperCase() flex=1 font-size=12 font-weight=700 letter-spacing="0.12em" color=toneTint(tone)
+                  image toneIcon(tone) font-size="1rem" color=toneTint(tone)
+                  text toneLabel(tone).toUpperCase() flex=1 font="-exact-caption1" font-weight=700 letter-spacing="0.12em" color=toneTint(tone)
                   button appearance="none" press=cancelTone testId="tone-cancel" min-height=32
-                    text "Cancel" font-size=12 color="muted"
+                    text "Cancel" font="-exact-caption1" color="muted"
                 input appearance="none" value=draft input=editDraft submit=showNote maxlength=140 autofocus=true placeholder="What should the screen say?"
                   aria-label="What should the screen say?" testId="remote-note" margin-top=8 height=48 padding="0 14px" border-radius=14
-                  background-color="raised" color="ink" font-size=16 font-weight=560
+                  background-color="raised" color="ink" font-size="1rem" font-weight=560
                 row flex-wrap="wrap" gap=8 margin-top=8
                   for m in [-1, 30, 60, 120] key=m
                     TodayChip(label=lengthLabel(m), on=(length == m), tint="", press=setLength(m), tid=`remote-length-${m}`)
                 button appearance="none" press=showNote disabled=(draft.trim() == "" or pending(noted)) testId="remote-show" margin-top=12 height=44
                   border-radius=22 background-color=toneTint(tone) opacity=(draft.trim() == "" ? 0.5 : 1) display="flex" align-items="center" justify-content="center"
-                  text (ends > 0 ? `Show on screen until ${tc(todayMin(ends, me.offset))}` : "Show on screen") font-size=15 font-weight=650 color="canvas"
+                  text (ends > 0 ? `Show on screen until ${tc(todayMin(ends, me.offset))}` : "Show on screen") font="-exact-subheadline" font-weight=650 color="canvas"
             column margin-top=16 border-top-width=1 border-top-style="solid" border-top-color="line" border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
               TodaySwitch(on=link.dim, label="Dim the screen", hint="For the evening, or when you’re not looking at it", press=command("dim", "", 0, not link.dim), tid="remote-dim")
             button appearance="none" press=toggleManage testId="remote-manage" margin-top=16 min-height=44 display="flex" flex-direction="row" align-items="center" gap=8
-              image (manage ? "symbol:icon.chevron-down" : "symbol:icon.chevron-right") font-size=16 color="muted"
-              text "Screen link" font-size=14 color="muted"
+              image (manage ? "symbol:icon.chevron-down" : "symbol:icon.chevron-right") font-size="1rem" color="muted"
+              text "Screen link" font-size="0.875rem" color="muted"
             if manage
               column gap=12 margin-top=4
-                text link.url padding=12 border-radius=16 background-color="raised" font-size=13 line-height=1.5 color="ink" overflow-wrap="anywhere" testId="remote-url"
+                text link.url padding=12 border-radius=16 background-color="raised" font="-exact-footnote" line-height=1.5 color="ink" overflow-wrap="anywhere" testId="remote-url"
                 row gap=8
                   TodayRemoteTile(label=(copied ? "Copied" : "Copy"), icon=(copied ? "symbol:icon.check" : "symbol:icon.copy"), on=false, tall=false, press=copy, tid="remote-copy")
                   TodayRemoteTile(label="Open", icon="symbol:icon.external-link", on=false, tall=false, press=openLink, tid="remote-open")
                   TodayRemoteTile(label="Share", icon="symbol:icon.link-2", on=false, tall=false, press=shareLink, tid="remote-share")
                 text "No sign-in needed on the screen, so treat the link like a key: anyone with it can see your plan (they can’t change anything)."
-                  font-size=12.5 line-height=1.5 color="subtle"
+                  font-size="0.7812rem" line-height=1.5 color="subtle"
                 if confirm != ""
                   text (confirm == "new" ? "The current link stops working on every screen that has it open." : "Every screen using this link goes blank until you make a new one.")
-                    font-size=14 line-height=1.45 color="muted" testId="remote-confirm"
+                    font-size="0.875rem" line-height=1.45 color="muted" testId="remote-confirm"
                 row gap=8
                   button appearance="none" press=newLink disabled=pending(made) testId="remote-new" flex=1 height=48 border-radius=24 border-width=1
                     border-style="solid" border-color="line.strong" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
-                    image "symbol:icon.refresh-cw" font-size=16 color="ink"
-                    text (confirm == "new" ? "Make new link" : "New link") font-size=15 font-weight=600 color="ink"
+                    image "symbol:icon.refresh-cw" font-size="1rem" color="ink"
+                    text (confirm == "new" ? "Make new link" : "New link") font="-exact-subheadline" font-weight=600 color="ink"
                   button appearance="none" press=turnOff disabled=pending(made) testId="remote-off" flex=1 height=48 border-radius=24 border-width=1
                     border-style="solid" border-color="line.strong" display="flex" align-items="center" justify-content="center"
-                    text (confirm == "off" ? "Turn off now" : "Turn off") font-size=15 font-weight=600 color="danger"
+                    text (confirm == "off" ? "Turn off now" : "Turn off") font="-exact-subheadline" font-weight=600 color="danger"
       if showToast
         TodayToastBar(toast=toast, undo=none0, hide=hideToast)
 
@@ -1904,8 +1904,8 @@ component TodayToneTile
     button appearance="none" press=press testId=`tone-${t}` flex=1 height=58 border-radius=16 position="relative" overflow="hidden"
       border-width=1 border-style="solid" border-color=toneTint(t) display="flex" flex-direction="row" align-items="center" gap=12 padding="0 14px"
       column position="absolute" inset=0 background-color=toneTint(t) opacity=0.1 pointer-events="none"
-      image toneIcon(t) font-size=18 color=toneTint(t)
-      text toneLabel(t) font-size=14 font-weight=600 color="ink"
+      image toneIcon(t) font-size="1.125rem" color=toneTint(t)
+      text toneLabel(t) font-size="0.875rem" font-weight=600 color="ink"
 
 // The status the screen is showing now: its tone, words and end, with +30 min and Clear.
 component TodayNoteOn
@@ -1921,15 +1921,15 @@ component TodayNoteOn
       row gap=12 align-items="center" padding=16
         column position="relative" width=44 height=44 border-radius=22 align-items="center" justify-content="center" flex-shrink=0
           column position="absolute" inset=0 border-radius=22 background-color=toneTint(link.noteTone) opacity=0.2 pointer-events="none"
-          image toneIcon(link.noteTone) font-size=20 color=toneTint(link.noteTone)
+          image toneIcon(link.noteTone) font-size="1.25rem" color=toneTint(link.noteTone)
         column flex=1 min-width=0
-          text `${toneLabel(link.noteTone)} · on the screen`.toUpperCase() font-size=11 font-weight=700 letter-spacing="0.12em" color=toneTint(link.noteTone)
-          text link.note font-size=16 font-weight=620 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+          text `${toneLabel(link.noteTone)} · on the screen`.toUpperCase() font="-exact-caption2" font-weight=700 letter-spacing="0.12em" color=toneTint(link.noteTone)
+          text link.note font="-exact-callout" font-weight=620 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
           text (link.noteUntil > 0 ? `Until ${tc(todayMin(link.noteUntil, offset))} · ${dur(max(1, ceil((link.noteUntil - now) / 60000)))} left` : "Until you clear it")
-            font-size=12.5 color="muted" font-variant-numeric="tabular-nums"
+            font-size="0.7812rem" color="muted" font-variant-numeric="tabular-nums"
       row border-top-width=1 border-top-style="solid" border-top-color="line"
         button appearance="none" press=extend testId="remote-extend" flex=1 height=44
-          text "+30 min" font-size=14 font-weight=600 color="ink"
+          text "+30 min" font-size="0.875rem" font-weight=600 color="ink"
         column width=1 background-color="line"
         button appearance="none" press=clear testId="remote-clear" flex=1 height=44
-          text "Clear" font-size=14 font-weight=600 color="danger"
+          text "Clear" font-size="0.875rem" font-weight=600 color="danger"

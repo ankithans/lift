@@ -216,12 +216,12 @@ component SettingsHome
                 image profile.image alt="" width=56 height=56 border-radius=28 object-fit="cover" background-color="raised"
               else
                 column width=56 height=56 border-radius=28 background-color="raised" align-items="center" justify-content="center"
-                  text initial.toUpperCase() font-size=22 font-weight=650 color="ink"
+                  text initial.toUpperCase() font="-exact-title2" font-weight=650 color="ink"
               column flex=1 min-width=0 gap=2
-                text (profile.name != "" ? profile.name : "Lifter") font-size=19 font-weight=650 color="ink" testId="settings-name"
+                text (profile.name != "" ? profile.name : "Lifter") font-size="1.1875rem" font-weight=650 color="ink" testId="settings-name"
                   white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                text profile.email font-size=14 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-              image "symbol:icon.pencil" color="muted" font-size=18
+                text profile.email font-size="0.875rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              image "symbol:icon.pencil" color="muted" font-size="1.125rem"
 
             SettingsLabel(label="Training")
             SettingsGroup()
@@ -237,13 +237,13 @@ component SettingsHome
                   SettingsSeg(label="Sat", on=(shownWeek == 6), press=pickWeek(6), tid="settings-week-6", grow=false)
               column padding="14px 16px 16px 16px" gap=12
                 row align-items="baseline"
-                  text "Default rest" flex=1 font-size=16 color="ink"
-                  text "For exercises you add" font-size=13 color="muted"
+                  text "Default rest" flex=1 font="-exact-callout" color="ink"
+                  text "For exercises you add" font="-exact-footnote" color="muted"
                 row role="radiogroup" aria-label="Default rest" appearance="none" padding=3 border-radius=12 background-color="raised" gap=2
                   for s in [45, 60, 90, 120, 150, 180, 240] key=s
                     SettingsSeg(label=settingsRest(s), on=(shownRest == s), press=pickRest(s), tid=`settings-rest-${s}`, grow=true)
             if saveError != "" and not pending(saved)
-              text saveError font-size=14 color="danger" role="alert" padding="8px 20px 0 20px" testId="settings-save-error"
+              text saveError font-size="0.875rem" color="danger" role="alert" padding="8px 20px 0 20px" testId="settings-save-error"
 
             SettingsLabel(label="Plan")
             SettingsGroup()
@@ -274,19 +274,19 @@ component SettingsHome
               SettingsRow(label="Privacy", value="", sub="", press=web("/privacy"), tid="settings-privacy", last=false)
               button appearance="none" press=askSignOut testId="settings-signout" min-height=56 padding="0 16px"
                 display="flex" flex-direction="row" align-items="center" gap=12
-                image "symbol:icon.log-out" color="danger" font-size=20
-                text "Sign out" flex=1 font-size=16 font-weight=550 color="danger" text-align="start"
-            text "Lift 1.0 · made for lifting, not scrolling" font-size=12 color="subtle" text-align="center" padding-top=32
+                image "symbol:icon.log-out" color="danger" font-size="1.25rem"
+                text "Sign out" flex=1 font="-exact-callout" font-weight=550 color="danger" text-align="start"
+            text "Lift 1.0 · made for lifting, not scrolling" font="-exact-caption1" color="subtle" text-align="center" padding-top=32
 
       // The name Lift calls you.
       SettingsSheet(sid="settings-name", label="Your name", close=closeName)
         column padding="20px 20px 16px 20px" gap=14
-          text "Your name" role="heading" aria-level=2 font-size=20 font-weight=700 letter-spacing="-0.01em" color="ink"
+          text "Your name" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
           input value=nameDraft input=typeName submit=saveName maxlength=60 aria-label="Your name" testId="settings-name-field" autocapitalize="words"
             appearance="none" height=52 padding="0 16px" border-radius=14 background-color="raised" border-width=1 border-style="solid" border-color="line.strong"
-            color="ink" font-size=16
+            color="ink" font-size="1rem"
           if nameError != "" and not pending(named)
-            text nameError font-size=14 color="danger" role="alert"
+            text nameError font-size="0.875rem" color="danger" role="alert"
           row gap=8
             SettingsButton(label="Cancel", tone="", press=closeName, disabled=false, tid="settings-name-cancel")
             SettingsButton(label=(pending(named) ? "Saving…" : "Save"), tone="accent", press=saveName, disabled=(nameDraft.trim() == "" or pending(named)), tid="settings-name-save")
@@ -294,8 +294,8 @@ component SettingsHome
       // Sign out: this device's token is revoked.
       SettingsSheet(sid="settings-signout", label="Sign out?", close=closeSignOut)
         column padding="24px 20px 16px 20px" gap=8
-          text "Sign out of Lift on this device?" role="heading" aria-level=2 font-size=20 font-weight=700 letter-spacing="-0.01em" color="ink"
-          text "This device’s access token is revoked. Your training stays in your account; sign in again any time." font-size=15 line-height=1.45 color="muted"
+          text "Sign out of Lift on this device?" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
+          text "This device’s access token is revoked. Your training stays in your account; sign in again any time." font="-exact-subheadline" line-height=1.45 color="muted"
           row gap=8 padding-top=12
             SettingsButton(label="Cancel", tone="", press=closeSignOut, disabled=false, tid="settings-signout-cancel")
             SettingsButton(label="Sign out", tone="danger", press=confirmSignOut, disabled=false, tid="settings-signout-confirm")
@@ -370,7 +370,7 @@ component SettingsAi
         column padding-bottom=40
           PageTitle(eyebrow="Settings", title="AI access")
           text "Let Claude, Codex or any MCP client read your training and log or adjust workouts. Every change they make is recorded."
-            font-size=15 line-height=1.5 color="muted" padding="0 20px"
+            font-size="0.9375rem" line-height=1.5 color="muted" padding="0 20px"
 
           SettingsLabel(label="Access tokens")
           if failCode != ""
@@ -380,30 +380,30 @@ component SettingsAi
           else
             SettingsGroup()
               if tokens.length == 0
-                text "No tokens yet." font-size=15 color="muted" padding=16
+                text "No tokens yet." font="-exact-subheadline" color="muted" padding=16
               for t, i in tokens key=t.id
                 row min-height=64 padding="10px 8px 10px 16px" gap=12 align-items="center" testId=`token-${t.prefix}`
                   border-bottom-width=(i == tokens.length - 1 ? 0 : 1) border-bottom-style="solid" border-bottom-color="line"
                   column width=36 height=36 border-radius=18 background-color="raised" align-items="center" justify-content="center"
-                    image (t.mine ? "symbol:icon.smartphone" : "symbol:icon.key-round") color="muted" font-size=18
+                    image (t.mine ? "symbol:icon.smartphone" : "symbol:icon.key-round") color="muted" font-size="1.125rem"
                   column flex=1 min-width=0 gap=2
                     row gap=6 align-items="center"
-                      text t.name font-size=16 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
+                      text t.name font="-exact-callout" color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
                       if t.mine
                         Tag(label="This device", tone="accent")
                     text `${t.prefix}… · ${t.lastUsedAt > 0 ? settingsUsed(formatDay(t.lastUsedAt, now, me.offset, "day")) : "never used"}`
-                      font-size=13 color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                      font-size="0.8125rem" color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
                   button appearance="none" press=ask(t.id, t.name, t.mine) aria-label=`Revoke token ${t.name}` testId=`revoke-${t.prefix}` height=44 padding="0 10px"
-                    text "Revoke" font-size=15 font-weight=600 color="danger"
+                    text "Revoke" font="-exact-subheadline" font-weight=600 color="danger"
           // Tokens are made on the web: no agent may mint one.
           column margin="12px 16px 0 16px" padding=16 border-radius=20 background-color="surface" gap=12
             row gap=12 align-items="flex-start"
               column width=40 height=40 border-radius=20 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
-                image "symbol:icon.sparkles" color="accent" font-size=20
+                image "symbol:icon.sparkles" color="accent" font-size="1.25rem"
               column flex=1 min-width=0 gap=4
-                text "New token" font-size=16 font-weight=650 color="ink"
+                text "New token" font="-exact-callout" font-weight=650 color="ink"
                 text "Tokens are created on the web and shown once, so the secret never passes through another app. Name it after the agent that will use it."
-                  font-size=14 line-height=1.45 color="muted"
+                  font-size="0.875rem" line-height=1.45 color="muted"
             SecondaryButton(label="Create on lift.ankithans.com", icon="symbol:icon.external-link", press=createOnWeb, disabled=(not current(profile)), tid="token-create-web")
 
           SettingsLabel(label="Connect your agent")
@@ -412,15 +412,15 @@ component SettingsAi
             SettingsSnippet(title="Claude Code", code=claudeCmd, what="claude", copied=(copied == "claude"), copy=copy("claude", claudeCmd))
             SettingsSnippet(title="Codex (~/.codex/config.toml)", code=codexToml, what="codex", copied=(copied == "codex"), copy=copy("codex", codexToml))
             SettingsSnippet(title="Any MCP client (JSON)", code=jsonCfg, what="json", copied=(copied == "json"), copy=copy("json", jsonCfg))
-            text "Replace YOUR_TOKEN with a token from above. Streamable HTTP · Bearer token auth." font-size=13 line-height=1.45 color="subtle"
+            text "Replace YOUR_TOKEN with a token from above. Streamable HTTP · Bearer token auth." font="-exact-footnote" line-height=1.45 color="subtle"
 
       SettingsSheet(sid="settings-revoke", label=`Revoke “${aimedName}”?`, close=closeRevoke)
         column padding="24px 20px 16px 20px" gap=8
-          text `Revoke “${aimedName}”?` role="heading" aria-level=2 font-size=20 font-weight=700 letter-spacing="-0.01em" color="ink"
+          text `Revoke “${aimedName}”?` role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
           text (aimedMine ? "This is the token this device uses: revoking it signs this device out." : "Agents using this token stop working immediately. You can create a new one any time.")
-            font-size=15 line-height=1.45 color="muted"
+            font-size="0.9375rem" line-height=1.45 color="muted"
           if revokeError != "" and not pending(revoked)
-            text revokeError font-size=14 color="danger" role="alert"
+            text revokeError font-size="0.875rem" color="danger" role="alert"
           row gap=8 padding-top=12
             SettingsButton(label="Cancel", tone="", press=closeRevoke, disabled=false, tid="revoke-cancel")
             SettingsButton(label=(aimedMine ? "Sign out" : (pending(revoked) ? "Revoking…" : "Revoke")), tone="danger", press=confirmRevoke, disabled=pending(revoked), tid="revoke-confirm")
@@ -435,12 +435,12 @@ component SettingsSnippet
   view
     column gap=8
       row align-items="center"
-        text title flex=1 font-size=13 font-weight=600 color="muted"
+        text title flex=1 font="-exact-footnote" font-weight=600 color="muted"
         button appearance="none" press=copy aria-label=`Copy ${title}` testId=`copy-${what}` height=34 padding="0 12px" border-radius=17
           border-width=1 border-style="solid" border-color="line.strong" display="flex" flex-direction="row" align-items="center" gap=6
-          image (copied ? "symbol:icon.check" : "symbol:icon.copy") color=(copied ? "accent" : "ink") font-size=14
-          text (copied ? "Copied" : "Copy") font-size=13 font-weight=600 color=(copied ? "accent" : "ink")
-      text code font-family="ui-monospace, Menlo, monospace" font-size=12 line-height=1.5 color="ink" white-space="pre-wrap" overflow-wrap="anywhere"
+          image (copied ? "symbol:icon.check" : "symbol:icon.copy") color=(copied ? "accent" : "ink") font-size="0.875rem"
+          text (copied ? "Copied" : "Copy") font="-exact-footnote" font-weight=600 color=(copied ? "accent" : "ink")
+      text code font-family="ui-monospace, Menlo, monospace" font="-exact-caption1" line-height=1.5 color="ink" white-space="pre-wrap" overflow-wrap="anywhere"
         padding=12 border-radius=14 background-color="surface" user-select="text"
 
 // --- WHOOP ---------------------------------------------------------------------------------------
@@ -511,41 +511,41 @@ component SettingsWhoopScreen
             column margin="0 16px" padding=20 border-radius=20 background-color="surface" gap=14 testId="whoop-card"
               row gap=12 align-items="center"
                 column width=44 height=44 border-radius=22 background-color=(connected and whoop.error == "" ? "accent.dim" : "raised") align-items="center" justify-content="center"
-                  image "symbol:icon.activity" color=(connected and whoop.error == "" ? "accent" : "muted") font-size=22
+                  image "symbol:icon.activity" color=(connected and whoop.error == "" ? "accent" : "muted") font-size="1.375rem"
                 column flex=1 min-width=0 gap=2
                   text (connected ? (whoop.status == "reconnect" ? "Needs reconnecting" : (whoop.status == "syncing" ? "Syncing…" : "Connected")) : "Not connected")
-                    font-size=17 font-weight=650 color="ink" testId="whoop-status"
+                    font-size="1.0625rem" font-weight=650 color="ink" testId="whoop-status"
                   if connected
                     text (whoop.lastSyncedAt > 0 ? `Last synced ${formatDay(whoop.lastSyncedAt, now, me.offset, "day-time")}` : "Your first sync is in progress.")
-                      font-size=14 color="muted"
+                      font-size="0.875rem" color="muted"
               if connected and whoop.error != ""
-                text whoop.error font-size=14 line-height=1.45 color="warning" role="alert"
+                text whoop.error font-size="0.875rem" line-height=1.45 color="warning" role="alert"
               if not connected
-                text "See recovery, sleep and strain beside your training week. Your last 60 days import after you connect." font-size=15 line-height=1.5 color="muted"
+                text "See recovery, sleep and strain beside your training week. Your last 60 days import after you connect." font="-exact-subheadline" line-height=1.5 color="muted"
                 text "WHOOP asks you to allow read access to recovery, cycles, sleep, workouts, profile and body measurements. Tokens stay on Lift’s server. You can disconnect and remove imported readings here."
-                  font-size=13 line-height=1.5 color="muted"
+                  font-size="0.8125rem" line-height=1.5 color="muted"
             column padding="16px 16px 0 16px" gap=10
               if not connected or whoop.status == "reconnect"
                 PrimaryButton(label=(pending(linked) ? "Opening WHOOP…" : (connected ? "Reconnect WHOOP" : "Connect WHOOP")), icon="symbol:icon.link-2", press=connect, disabled=pending(linked), tid="whoop-connect")
               else
                 SecondaryButton(label=(pending(synced) ? "Syncing…" : "Sync now"), icon="symbol:icon.refresh-cw", press=sync, disabled=(pending(synced) or whoop.status == "syncing"), tid="whoop-sync")
               if linkError != "" and not pending(linked)
-                text linkError font-size=14 color="danger" role="alert" text-align="center"
+                text linkError font-size="0.875rem" color="danger" role="alert" text-align="center"
               if syncReply != "" and not pending(synced)
-                text syncReply font-size=14 color="muted" role="status" text-align="center" testId="whoop-sync-reply"
+                text syncReply font-size="0.875rem" color="muted" role="status" text-align="center" testId="whoop-sync-reply"
               if connected
                 button appearance="none" press=askUnlink testId="whoop-disconnect" min-height=48
-                  text "Disconnect WHOOP" font-size=15 font-weight=550 color="danger"
+                  text "Disconnect WHOOP" font="-exact-subheadline" font-weight=550 color="danger"
               button appearance="none" press=privacy testId="whoop-privacy" min-height=44 display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
-                text "Privacy policy" font-size=13 color="muted" text-decoration="underline"
-                image "symbol:icon.external-link" color="muted" font-size=12
+                text "Privacy policy" font="-exact-footnote" color="muted" text-decoration="underline"
+                image "symbol:icon.external-link" color="muted" font-size="0.75rem"
 
       SettingsSheet(sid="settings-whoop-off", label="Disconnect WHOOP?", close=closeUnlink)
         column padding="24px 20px 16px 20px" gap=8
-          text "Disconnect WHOOP?" role="heading" aria-level=2 font-size=20 font-weight=700 letter-spacing="-0.01em" color="ink"
-          text "Disconnect and remove your imported WHOOP readings from Lift? Your Lift workouts stay saved." font-size=15 line-height=1.45 color="muted"
+          text "Disconnect WHOOP?" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
+          text "Disconnect and remove your imported WHOOP readings from Lift? Your Lift workouts stay saved." font="-exact-subheadline" line-height=1.45 color="muted"
           if unlinkError != "" and not pending(unlinked)
-            text unlinkError font-size=14 color="danger" role="alert"
+            text unlinkError font-size="0.875rem" color="danger" role="alert"
           row gap=8 padding-top=12
             SettingsButton(label="Cancel", tone="", press=closeUnlink, disabled=false, tid="whoop-off-cancel")
             SettingsButton(label=(pending(unlinked) ? "Removing…" : "Disconnect"), tone="danger", press=unlink, disabled=pending(unlinked), tid="whoop-off-confirm")
@@ -621,44 +621,44 @@ component SettingsCalendarScreen
             column margin="0 16px" padding=20 border-radius=20 background-color="surface" gap=14 testId="calendar-card"
               row gap=12 align-items="center"
                 column width=44 height=44 border-radius=22 background-color=(calendar.connected and calendar.error == "" ? "accent.dim" : "raised") align-items="center" justify-content="center"
-                  image "symbol:icon.calendar-days" color=(calendar.connected and calendar.error == "" ? "accent" : "muted") font-size=22
+                  image "symbol:icon.calendar-days" color=(calendar.connected and calendar.error == "" ? "accent" : "muted") font-size="1.375rem"
                 column flex=1 min-width=0 gap=2
-                  text (calendar.connected ? (calendar.email != "" ? calendar.email : "Connected") : "Not connected") font-size=17 font-weight=650 color="ink"
+                  text (calendar.connected ? (calendar.email != "" ? calendar.email : "Connected") : "Not connected") font="-exact-body" font-weight=650 color="ink"
                     white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId="calendar-status"
                   if calendar.connected
                     text (calendar.syncing ? "Syncing…" : (calendar.lastSyncedAt > 0 ? `Last synced ${formatDay(calendar.lastSyncedAt, now, me.offset, "day-time")}` : "First sync is on its way."))
-                      font-size=14 color="muted"
+                      font-size="0.875rem" color="muted"
               if calendar.connected and calendar.error != ""
-                text calendar.error font-size=14 line-height=1.45 color="warning" role="alert"
+                text calendar.error font-size="0.875rem" line-height=1.45 color="warning" role="alert"
               if not calendar.connected
                 text "Lift puts your day plan and workouts on your Google Calendar, colour-coded by area, and keeps every event up to date as your day changes."
-                  font-size=15 line-height=1.5 color="muted"
+                  font-size="0.9375rem" line-height=1.5 color="muted"
                 text `Events go to the primary calendar of ${me.email != "" ? me.email : "your Google account"}. Lift only manages the events it creates. Google may warn that the app is unverified.`
-                  font-size=13 line-height=1.5 color="muted"
+                  font-size="0.8125rem" line-height=1.5 color="muted"
             column padding="16px 16px 0 16px" gap=10
               if calendar.connected and calendar.error.includes("not enabled")
                 SecondaryButton(label="Enable the Calendar API", icon="symbol:icon.external-link", press=enableApi, disabled=false, tid="calendar-enable")
               if not calendar.connected or calendar.status == "reconnect"
                 PrimaryButton(label=(pending(linked) ? "Opening Google…" : (calendar.connected ? "Reconnect Google Calendar" : "Connect Google Calendar")), icon="symbol:icon.calendar-days", press=connect, disabled=pending(linked), tid="calendar-connect")
                 if linkError != "" and not pending(linked)
-                  text linkError font-size=14 color="danger" role="alert" text-align="center"
+                  text linkError font-size="0.875rem" color="danger" role="alert" text-align="center"
               else
                 SecondaryButton(label=(pending(synced) ? "Syncing…" : "Sync now"), icon="symbol:icon.refresh-cw", press=sync, disabled=(pending(synced) or calendar.syncing), tid="calendar-sync")
               if syncReply != "" and not pending(synced)
-                text syncReply font-size=14 color="muted" role="status" text-align="center" testId="calendar-sync-reply"
+                text syncReply font-size="0.875rem" color="muted" role="status" text-align="center" testId="calendar-sync-reply"
               if calendar.connected
                 button appearance="none" press=askUnlink testId="calendar-disconnect" min-height=48
-                  text "Disconnect Google Calendar" font-size=15 font-weight=550 color="danger"
+                  text "Disconnect Google Calendar" font="-exact-subheadline" font-weight=550 color="danger"
                 button appearance="none" press=manage testId="calendar-manage" min-height=44 display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
-                  text "Manage Google access" font-size=13 color="muted" text-decoration="underline"
-                  image "symbol:icon.external-link" color="muted" font-size=12
+                  text "Manage Google access" font="-exact-footnote" color="muted" text-decoration="underline"
+                  image "symbol:icon.external-link" color="muted" font-size="0.75rem"
 
       SettingsSheet(sid="settings-cal-off", label="Disconnect Google Calendar?", close=closeUnlink)
         column padding="24px 20px 16px 20px" gap=8
-          text "Disconnect Google Calendar?" role="heading" aria-level=2 font-size=20 font-weight=700 letter-spacing="-0.01em" color="ink"
-          text "Remove upcoming Lift events from your calendar and disconnect? Past events stay." font-size=15 line-height=1.45 color="muted"
+          text "Disconnect Google Calendar?" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
+          text "Remove upcoming Lift events from your calendar and disconnect? Past events stay." font="-exact-subheadline" line-height=1.45 color="muted"
           if unlinkError != "" and not pending(unlinked)
-            text unlinkError font-size=14 color="danger" role="alert"
+            text unlinkError font-size="0.875rem" color="danger" role="alert"
           row gap=8 padding-top=12
             SettingsButton(label="Cancel", tone="", press=closeUnlink, disabled=false, tid="calendar-off-cancel")
             SettingsButton(label=(pending(unlinked) ? "Removing…" : "Remove events and disconnect"), tone="danger", press=unlink, disabled=pending(unlinked), tid="calendar-off-confirm")
@@ -767,18 +767,18 @@ component SettingsScreenRemote
             column margin="0 16px" padding=20 border-radius=20 background-color="surface" gap=16 testId="screen-off"
               row gap=12 align-items="flex-start"
                 column width=44 height=44 border-radius=22 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
-                  image "symbol:icon.monitor-smartphone" color="accent" font-size=22
+                  image "symbol:icon.monitor-smartphone" color="accent" font-size="1.375rem"
                 text "A live, full-screen view of your day for a monitor, TV or spare tablet: the 24-hour clock, your day, or the week. Once it’s open you control it from here."
-                  flex=1 min-width=0 font-size=15 line-height=1.5 color="muted"
+                  flex=1 min-width=0 font-size="0.9375rem" line-height=1.5 color="muted"
               PrimaryButton(label=(pending(made) ? "Creating…" : "Create screen link"), icon="", press=create, disabled=pending(made), tid="screen-create")
               if makeError != "" and not pending(made)
-                text makeError font-size=14 color="danger" role="alert"
+                text makeError font-size="0.875rem" color="danger" role="alert"
           else
             // Live state.
             row gap=8 align-items="center" padding="0 20px" testId="screen-state"
               column width=8 height=8 border-radius=4 background-color=(live ? "accent" : "faint")
               text (live ? `Screen is live · showing ${showing}${link.seenFullscreen ? " · full screen" : ""}` : (link.seenAt > 0 ? `Screen last seen ${formatDay(link.seenAt, now, me.offset, "day-time")}` : "No screen has opened the link yet"))
-                flex=1 min-width=0 font-size=14 color=(live ? "ink" : "muted")
+                flex=1 min-width=0 font-size="0.875rem" color=(live ? "ink" : "muted")
             SettingsLabel(label="Show")
             row gap=8 padding="0 16px"
               SettingsMode(label="Clock", icon="symbol:icon.clock-3", on=(showing == "clock"), press=control("mode", "clock"), tid="screen-mode-clock")
@@ -787,17 +787,17 @@ component SettingsScreenRemote
             row gap=8 padding="8px 16px 0 16px"
               button appearance="none" press=control("fullscreen", (link.fullscreen ? "false" : "true")) aria-pressed=link.fullscreen testId="screen-fullscreen"
                 flex=1 height=48 border-radius=16 background-color=(link.fullscreen ? "ink" : "surface") display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
-                image (link.fullscreen ? "symbol:icon.minimize" : "symbol:icon.maximize") color=(link.fullscreen ? "canvas" : "ink") font-size=16
-                text (link.fullscreen ? "Exit full screen" : "Full screen") font-size=14 font-weight=600 color=(link.fullscreen ? "canvas" : "ink")
+                image (link.fullscreen ? "symbol:icon.minimize" : "symbol:icon.maximize") color=(link.fullscreen ? "canvas" : "ink") font-size="1rem"
+                text (link.fullscreen ? "Exit full screen" : "Full screen") font-size="0.875rem" font-weight=600 color=(link.fullscreen ? "canvas" : "ink")
               button appearance="none" press=control("reload", "true") testId="screen-reload"
                 flex=1 height=48 border-radius=16 background-color="surface" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
-                image "symbol:icon.rotate-cw" color="ink" font-size=16
-                text "Reload screen" font-size=14 font-weight=600 color="ink"
+                image "symbol:icon.rotate-cw" color="ink" font-size="1rem"
+                text "Reload screen" font-size="0.875rem" font-weight=600 color="ink"
             if link.fullscreen and live and not link.seenFullscreen
               text "The screen is asking for one tap or keypress: browsers only go full screen from a touch on that device."
-                font-size=13 line-height=1.45 color="subtle" padding="8px 20px 0 20px"
+                font-size="0.8125rem" line-height=1.45 color="subtle" padding="8px 20px 0 20px"
             if error != "" and not pending(sent)
-              text error font-size=14 color="danger" role="alert" padding="8px 20px 0 20px"
+              text error font-size="0.875rem" color="danger" role="alert" padding="8px 20px 0 20px"
 
             SettingsLabel(label="Rotate views")
             row role="radiogroup" aria-label="Rotate views" appearance="none" margin="0 16px" padding=4 border-radius=14 background-color="surface" gap=4
@@ -812,17 +812,17 @@ component SettingsScreenRemote
                 column border-radius=20 background-color="surface" border-width=1 border-style="solid" border-color=settingsToneColor(link.noteTone) overflow="hidden" testId="screen-note-on"
                   row gap=12 align-items="center" padding=16
                     column width=44 height=44 border-radius=22 background-color="raised" align-items="center" justify-content="center"
-                      image settingsToneIcon(link.noteTone) color=settingsToneColor(link.noteTone) font-size=20
+                      image settingsToneIcon(link.noteTone) color=settingsToneColor(link.noteTone) font-size="1.25rem"
                     column flex=1 min-width=0 gap=2
-                      text `${settingsToneLabel(link.noteTone).toUpperCase()} · ON THE SCREEN` font-size=11 font-weight=700 letter-spacing="0.12em" color=settingsToneColor(link.noteTone)
-                      text link.note font-size=16 font-weight=620 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                      text `${settingsToneLabel(link.noteTone).toUpperCase()} · ON THE SCREEN` font="-exact-caption2" font-weight=700 letter-spacing="0.12em" color=settingsToneColor(link.noteTone)
+                      text link.note font="-exact-callout" font-weight=620 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
                       text (link.noteUntil > 0 ? `Until ${formatTime(link.noteUntil, me.offset, "short")} · ${dur(max(1, ceil((link.noteUntil - now) / 60000)))} left` : "Until you clear it")
-                        font-size=13 color="muted" font-variant-numeric="tabular-nums"
+                        font-size="0.8125rem" color="muted" font-variant-numeric="tabular-nums"
                   row border-top-width=1 border-top-style="solid" border-top-color="line"
                     button appearance="none" press=extend testId="screen-note-extend" flex=1 height=46
-                      text "+30 min" font-size=14 font-weight=600 color="ink"
+                      text "+30 min" font-size="0.875rem" font-weight=600 color="ink"
                     button appearance="none" press=clearNote testId="screen-note-clear" flex=1 height=46 border-left-width=1 border-left-style="solid" border-left-color="line"
-                      text "Clear" font-size=14 font-weight=600 color="danger"
+                      text "Clear" font-size="0.875rem" font-weight=600 color="danger"
               else if tone == ""
                 column gap=8
                   row gap=8
@@ -833,31 +833,31 @@ component SettingsScreenRemote
                     SettingsTone(tone="dnd", press=pickTone("dnd"))
                   button appearance="none" press=pickTone("custom") testId="screen-tone-custom" height=48 border-radius=16
                     border-width=1 border-style="dashed" border-color="line.strong" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
-                    image "symbol:icon.message-square-text" color="muted" font-size=16
-                    text "Write your own" font-size=14 color="muted"
+                    image "symbol:icon.message-square-text" color="muted" font-size="1rem"
+                    text "Write your own" font-size="0.875rem" color="muted"
               else
                 column padding=14 gap=10 border-radius=20 background-color="surface" border-width=1 border-style="solid" border-color=settingsToneColor(tone) testId="screen-note-form"
                   row align-items="center" gap=8
-                    image settingsToneIcon(tone) color=settingsToneColor(tone) font-size=16
-                    text settingsToneLabel(tone).toUpperCase() flex=1 font-size=12 font-weight=700 letter-spacing="0.12em" color=settingsToneColor(tone)
+                    image settingsToneIcon(tone) color=settingsToneColor(tone) font-size="1rem"
+                    text settingsToneLabel(tone).toUpperCase() flex=1 font="-exact-caption1" font-weight=700 letter-spacing="0.12em" color=settingsToneColor(tone)
                     button appearance="none" press=cancelNote testId="screen-note-cancel" height=36 padding="0 6px"
-                      text "Cancel" font-size=13 color="muted"
+                      text "Cancel" font="-exact-footnote" color="muted"
                   input value=noteText input=typeNote submit=showNote maxlength=140 placeholder="What should the screen say?" aria-label="Screen status" testId="screen-note-text"
-                    appearance="none" height=48 padding="0 14px" border-radius=12 background-color="raised" color="ink" font-size=16 font-weight=560
+                    appearance="none" height=48 padding="0 14px" border-radius=12 background-color="raised" color="ink" font-size="1rem" font-weight=560
                   row gap=8 flex-wrap="wrap"
                     for m in [0, 30, 60, 120] key=m
                       button appearance="none" press=pickLength(m) aria-pressed=(noteMin == m) testId=`screen-len-${m}` flex-shrink=0 height=36 padding="0 14px" border-radius=18
                         background-color=(noteMin == m ? "ink" : "transparent") border-width=1 border-style="solid" border-color=(noteMin == m ? "ink" : "line.strong")
-                        text settingsLength(m) font-size=13 font-weight=550 color=(noteMin == m ? "canvas" : "ink") white-space="nowrap"
+                        text settingsLength(m) font="-exact-footnote" font-weight=550 color=(noteMin == m ? "canvas" : "ink") white-space="nowrap"
                   button appearance="none" press=showNote disabled=(noteText.trim() == "" or pending(noted)) testId="screen-note-send" height=48 border-radius=24
                     background-color="accent.fill" opacity=(noteText.trim() == "" ? 0.5 : 1)
-                    text (ends > 0 ? `Show on screen until ${formatTime(ends, me.offset, "short")}` : "Show on screen") font-size=15 font-weight=650 color="accent.ink"
+                    text (ends > 0 ? `Show on screen until ${formatTime(ends, me.offset, "short")}` : "Show on screen") font="-exact-subheadline" font-weight=650 color="accent.ink"
 
             column margin="16px 16px 0 16px" border-radius=20 background-color="surface" overflow="hidden"
               row min-height=60 padding="8px 12px 8px 16px" align-items="center" gap=12
                 column flex=1 min-width=0 gap=2
-                  text "Dim the screen" font-size=16 color="ink"
-                  text "For the evening, or when you’re not looking at it" font-size=13 color="muted"
+                  text "Dim the screen" font="-exact-callout" color="ink"
+                  text "For the evening, or when you’re not looking at it" font="-exact-footnote" color="muted"
                 button role="switch" aria-checked=link.dim aria-label="Dim the screen" appearance="none" press=control("dim", (link.dim ? "false" : "true")) testId="screen-dim"
                   width=52 height=32 border-radius=16 padding=3 background-color=(link.dim ? "accent.fill" : "raised") display="flex" flex-direction="row"
                   justify-content=(link.dim ? "flex-end" : "flex-start") align-items="center"
@@ -865,11 +865,11 @@ component SettingsScreenRemote
 
             button appearance="none" press=toggleManage aria-expanded=manage testId="screen-manage" margin="16px 16px 0 16px" min-height=44
               display="flex" flex-direction="row" align-items="center" gap=8
-              image (manage ? "symbol:icon.chevron-down" : "symbol:icon.chevron-right") color="muted" font-size=16
-              text "Screen link" font-size=14 color="muted"
+              image (manage ? "symbol:icon.chevron-down" : "symbol:icon.chevron-right") color="muted" font-size="1rem"
+              text "Screen link" font-size="0.875rem" color="muted"
             if manage
               column padding="4px 16px 0 16px" gap=10 testId="screen-link"
-                text link.url font-family="ui-monospace, Menlo, monospace" font-size=13 line-height=1.5 color="ink" overflow-wrap="anywhere" user-select="text"
+                text link.url font-family="ui-monospace, Menlo, monospace" font="-exact-footnote" line-height=1.5 color="ink" overflow-wrap="anywhere" user-select="text"
                   padding=12 border-radius=14 background-color="surface"
                 row gap=8
                   column flex=1
@@ -877,18 +877,18 @@ component SettingsScreenRemote
                   column flex=1
                     SecondaryButton(label="Open", icon="symbol:icon.external-link", press=openLink, disabled=false, tid="screen-open")
                 text "No sign-in needed on the screen, so treat the link like a key: anyone with it can see your plan (they can’t change anything)."
-                  font-size=13 line-height=1.45 color="subtle"
+                  font-size="0.8125rem" line-height=1.45 color="subtle"
                 if confirm != ""
                   text (confirm == "new" ? "The current link stops working on every screen that has it open." : "Every screen using this link goes blank until you make a new one.")
-                    font-size=14 line-height=1.45 color="muted" role="alert"
+                    font-size="0.875rem" line-height=1.45 color="muted" role="alert"
                 row gap=8
                   button appearance="none" press=newLink disabled=(pending(made) or pending(revoked)) testId="screen-new" flex=1 height=48 border-radius=24
                     border-width=1 border-style="solid" border-color="line.strong" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
-                    image "symbol:icon.refresh-cw" color="ink" font-size=16
-                    text (confirm == "new" ? "Make new link" : "New link") font-size=15 font-weight=600 color="ink"
+                    image "symbol:icon.refresh-cw" color="ink" font-size="1rem"
+                    text (confirm == "new" ? "Make new link" : "New link") font="-exact-subheadline" font-weight=600 color="ink"
                   button appearance="none" press=turnOff disabled=(pending(made) or pending(revoked)) testId="screen-off-btn" flex=1 height=48 border-radius=24
                     border-width=1 border-style="solid" border-color="line.strong"
-                    text (confirm == "off" ? "Turn off now" : "Turn off") font-size=15 font-weight=600 color="danger"
+                    text (confirm == "off" ? "Turn off now" : "Turn off") font="-exact-subheadline" font-weight=600 color="danger"
 
 component SettingsMode
   props
@@ -900,8 +900,8 @@ component SettingsMode
   view
     button appearance="none" press=press aria-pressed=on testId=tid flex=1 height=76 border-radius=16
       background-color=(on ? "ink" : "surface") display="flex" flex-direction="column" align-items="center" justify-content="center" gap=6
-      image icon color=(on ? "canvas" : "ink") font-size=20
-      text label font-size=14 font-weight=600 color=(on ? "canvas" : "ink")
+      image icon color=(on ? "canvas" : "ink") font-size="1.25rem"
+      text label font-size="0.875rem" font-weight=600 color=(on ? "canvas" : "ink")
 
 component SettingsTone
   props
@@ -911,8 +911,8 @@ component SettingsTone
     button appearance="none" press=press testId=`screen-tone-${tone}` flex=1 height=58 border-radius=16 padding="0 14px"
       background-color="surface" border-width=1 border-style="solid" border-color="line"
       display="flex" flex-direction="row" align-items="center" gap=12 text-align="start"
-      image settingsToneIcon(tone) color=settingsToneColor(tone) font-size=18
-      text settingsToneLabel(tone) flex=1 min-width=0 font-size=14 font-weight=600 color="ink"
+      image settingsToneIcon(tone) color=settingsToneColor(tone) font-size="1.125rem"
+      text settingsToneLabel(tone) flex=1 min-width=0 font-size="0.875rem" font-weight=600 color="ink"
 
 // --- Clock style ---------------------------------------------------------------------------------
 
@@ -970,14 +970,14 @@ component SettingsClock
                   min-height=64 padding="10px 16px" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start"
                   border-bottom-width=(i == 8 ? 0 : 1) border-bottom-style="solid" border-bottom-color="line"
                   column flex=1 min-width=0 gap=2
-                    text settingsFaceName(f) font-size=16 font-weight=(current == f ? 650 : 500) color="ink"
-                    text settingsFaceBlurb(f) font-size=13 color="muted"
+                    text settingsFaceName(f) font="-exact-callout" font-weight=(current == f ? 650 : 500) color="ink"
+                    text settingsFaceBlurb(f) font="-exact-footnote" color="muted"
                   if current == f
-                    image "symbol:icon.check" color="accent" font-size=20
+                    image "symbol:icon.check" color="accent" font-size="1.25rem"
             if saveError != "" and not pending(saved)
-              text saveError font-size=14 color="danger" role="alert" padding="8px 20px"
+              text saveError font-size="0.875rem" color="danger" role="alert" padding="8px 20px"
             text (target == "today" ? "The face on Today’s clock, on every device." : "The face the wall screen shows. Set the screen up on the web.")
-              font-size=13 color="subtle" padding="12px 20px"
+              font-size="0.8125rem" color="subtle" padding="12px 20px"
 
 // --- Parts --------------------------------------------------------------------------------------
 
@@ -985,7 +985,7 @@ component SettingsLabel
   props
     label: string
   view
-    text label.toUpperCase() font-size=13 font-weight=600 letter-spacing="0.08em" color="muted" padding="28px 20px 8px 20px"
+    text label.toUpperCase() font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted" padding="28px 20px 8px 20px"
 
 // A grouped panel of rows, as the web's settings list on a surface card.
 component SettingsGroup
@@ -1008,12 +1008,12 @@ component SettingsRow
       display="flex" flex-direction="row" align-items="center" gap=12 text-align="start"
       border-bottom-width=(last ? 0 : 1) border-bottom-style="solid" border-bottom-color="line"
       column flex=1 min-width=0 gap=2
-        text label font-size=16 color="ink"
+        text label font="-exact-callout" color="ink"
         if sub != ""
-          text sub font-size=13 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+          text sub font="-exact-footnote" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
       if value != ""
-        text value font-size=15 color="muted" max-width="55%" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" font-variant-numeric="tabular-nums"
-      image "symbol:icon.chevron-right" color="faint" font-size=16
+        text value font="-exact-subheadline" color="muted" max-width="55%" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" font-variant-numeric="tabular-nums"
+      image "symbol:icon.chevron-right" color="faint" font-size="1rem"
 
 // A row holding a control at its end (a segmented choice).
 component SettingsField
@@ -1026,9 +1026,9 @@ component SettingsField
     row min-height=60 padding="8px 12px 8px 16px" align-items="center" gap=12
       border-bottom-width=(last ? 0 : 1) border-bottom-style="solid" border-bottom-color="line"
       column flex=1 min-width=0 gap=2
-        text label font-size=16 color="ink"
+        text label font="-exact-callout" color="ink"
         if sub != ""
-          text sub font-size=13 color="muted"
+          text sub font="-exact-footnote" color="muted"
       children
 
 // One segment of Lift's segmented control: ink-filled when chosen.
@@ -1042,7 +1042,7 @@ component SettingsSeg
   view
     button role="radio" aria-checked=on appearance="none" press=press testId=tid flex=(grow ? 1 : 0) min-width=(grow ? 0 : 52) height=36 padding="0 10px" border-radius=9
       background-color=(on ? "ink" : "transparent")
-      text label font-size=14 font-weight=600 color=(on ? "canvas" : "muted") font-variant-numeric="tabular-nums" white-space="nowrap"
+      text label font-size="0.875rem" font-weight=600 color=(on ? "canvas" : "muted") font-variant-numeric="tabular-nums" white-space="nowrap"
 
 // An appearance choice: a symbol over its name.
 component SettingsLook
@@ -1055,8 +1055,8 @@ component SettingsLook
   view
     button role="radio" aria-checked=on appearance="none" press=press testId=tid flex=1 height=72 border-radius=12
       background-color=(on ? "ink" : "transparent") display="flex" flex-direction="column" align-items="center" justify-content="center" gap=6
-      image icon color=(on ? "canvas" : "muted") font-size=22
-      text label font-size=14 font-weight=600 color=(on ? "canvas" : "muted")
+      image icon color=(on ? "canvas" : "muted") font-size="1.375rem"
+      text label font-size="0.875rem" font-weight=600 color=(on ? "canvas" : "muted")
 
 // A sheet's button: raised, mint (accent) or red (danger).
 component SettingsButton
@@ -1069,7 +1069,7 @@ component SettingsButton
   view
     button appearance="none" press=press disabled=disabled testId=tid flex=1 min-height=52 padding="0 12px" border-radius=26
       background-color=(tone == "accent" ? "accent.fill" : (tone == "danger" ? "danger.dim" : "raised")) opacity=(disabled ? 0.5 : 1)
-      text label font-size=16 font-weight=650 color=(tone == "accent" ? "accent.ink" : (tone == "danger" ? "danger" : "ink")) text-align="center"
+      text label font="-exact-callout" font-weight=650 color=(tone == "accent" ? "accent.ink" : (tone == "danger" ? "danger" : "ink")) text-align="center"
 
 // A sheet from the bottom over a dim, in Lift's surface (a tap above it closes it).
 component SettingsSheet

@@ -688,11 +688,11 @@ component WorkoutScreen
         WorkoutSkeleton()
       else if not wk.has
         column flex=1 align-items="center" justify-content="center" gap=8 padding=32 testId="workout-none"
-          text "No workout in progress" role="heading" aria-level=1 font-size=28 font-weight=700 letter-spacing="-0.02em" color="ink" text-align="center"
-          text "Start one from your week." font-size=16 color="muted" text-align="center"
+          text "No workout in progress" role="heading" aria-level=1 font="-exact-title1" font-weight=700 letter-spacing="-0.02em" color="ink" text-align="center"
+          text "Start one from your week." font="-exact-callout" color="muted" text-align="center"
           button appearance="none" press=open("/train") testId="workout-to-train" margin-top=16 height=52 padding="0 24px" border-radius=26
             background-color="accent.fill" display="flex" align-items="center"
-            text "Go to Train" font-size=16 font-weight=650 color="accent.ink"
+            text "Go to Train" font="-exact-callout" font-weight=650 color="accent.ink"
       else
         WorkoutHeader(title=wk.title, clock=(now > 0 ? wClock((now - wk.startedAt) / 1000) : "0:00"), done=doneN, total=totalN, offline=offline,
           gold=gold, me=me, now=now, rev=rev, changed=changed, back=back, finish=openSheet("finish", "", ""))
@@ -700,15 +700,15 @@ component WorkoutScreen
           column padding=(kOpen ? "12px 12px 470px 12px" : "12px 12px 170px 12px") gap=12 max-width=680 width="100%" margin="0 auto" box-sizing="border-box"
             if wk.count == 0
               column align-items="center" gap=6 padding="64px 16px" testId="workout-empty"
-                text "Empty workout" role="heading" aria-level=2 font-size=24 font-weight=700 letter-spacing="-0.02em" color="ink"
-                text "Add exercises as you go." font-size=16 color="muted"
+                text "Empty workout" role="heading" aria-level=2 font-size="1.5rem" font-weight=700 letter-spacing="-0.02em" color="ink"
+                text "Add exercises as you go." font="-exact-callout" color="muted"
             for b in wk.blocks key=b.key
               column gap=4 border-radius=22 aria-label=(b.superset ? `Superset: ${b.label}` : b.label)
                 background-color=(b.superset ? "surface" : "transparent") padding=(b.superset ? "4px 0 4px 10px" : "0")
                 if b.superset
                   row align-items="center" gap=8 padding="10px 4px 4px 4px"
-                    image "symbol:icon.link-2" color="accent" font-size=14
-                    text `Superset · ${b.rounds} ${b.rounds == 1 ? "round" : "rounds"}` font-size=13 font-weight=550 color="muted" font-variant-numeric="tabular-nums"
+                    image "symbol:icon.link-2" color="accent" font-size="0.875rem"
+                    text `Superset · ${b.rounds} ${b.rounds == 1 ? "round" : "rounds"}` font="-exact-footnote" font-weight=550 color="muted" font-variant-numeric="tabular-nums"
                 column gap=(b.superset ? 0 : 12) border-left-width=(b.superset ? 2 : 0) border-left-style="solid" border-left-color="accent.dim"
                   for x in b.items key=x.id
                     if x.sets.length > 0 and x.sets.filter(s => not wGone(echo, s) and not wDone(echo, s)).length == 0 and not expanded.includes(x.id) and kWe != x.id
@@ -722,10 +722,10 @@ component WorkoutScreen
               display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
               :active
                 background-color="pressed"
-              image "symbol:icon.plus" color="ink" font-size=20
-              text "Add exercise" font-size=17 font-weight=600 color="ink"
+              image "symbol:icon.plus" color="ink" font-size="1.25rem"
+              text "Add exercise" font="-exact-body" font-weight=600 color="ink"
             button appearance="none" press=openSheet("discard", "", "") testId="discard" align-self="center" height=44 padding="0 16px" margin-top=8
-              text "Discard workout" font-size=15 font-weight=560 color="danger"
+              text "Discard workout" font="-exact-subheadline" font-weight=560 color="danger"
         if kOpen
           for x in kEx key=x.id
             for s in x.sets.filter(t => t.id == kSet) key=s.id
@@ -741,11 +741,11 @@ component WorkoutScreen
             border-color=(toastTone == "pr" ? "pr" : (toastTone == "error" ? "danger" : "line.strong")) box-shadow="0 12px 32px rgba(0, 0, 0, 0.28)"
             testId="toast"
             image (toastTone == "pr" ? "symbol:icon.trophy" : (toastTone == "error" ? "symbol:icon.cloud-off" : "symbol:icon.check"))
-              color=(toastTone == "pr" ? "pr" : (toastTone == "error" ? "danger" : "accent")) font-size=20
-            text toast flex=1 min-width=0 font-size=15 font-weight=600 color=(toastTone == "pr" ? "pr" : "ink") role="status" testId="toast-text"
+              color=(toastTone == "pr" ? "pr" : (toastTone == "error" ? "danger" : "accent")) font-size="1.25rem"
+            text toast flex=1 min-width=0 font="-exact-subheadline" font-weight=600 color=(toastTone == "pr" ? "pr" : "ink") role="status" testId="toast-text"
             if toastUndo != ""
               button appearance="none" press=undoPr testId="toast-undo" height=40 padding="0 12px" border-radius=20
-                text "Undo" font-size=15 font-weight=650 color="accent"
+                text "Undo" font="-exact-subheadline" font-weight=650 color="accent"
       dialog id="ws-sheet" close=sheetClosed closedby="any" testId="ws-sheet" aria-label=(sheet == "finish" ? "Finish workout?" : (sheet == "discard" ? "Discard this workout?" : "Options"))
         position="absolute" top=0 left=0 right=0 bottom=0 width="100%" height="100%" max-width="none" max-height="none" margin=0 padding=0
         // A scrim is dark in both schemes, as the web's sheet's is.
@@ -798,26 +798,26 @@ component WorkoutHeader
           display="flex" align-items="center" justify-content="center"
           :active
             background-color="raised"
-          image "symbol:icon.chevron-down" color="ink" font-size=24
+          image "symbol:icon.chevron-down" color="ink" font-size="1.5rem"
         column flex=1 min-width=0 gap=1
-          text title role="heading" aria-level=1 font-size=16 font-weight=650 letter-spacing="-0.01em" color="ink"
+          text title role="heading" aria-level=1 font="-exact-callout" font-weight=650 letter-spacing="-0.01em" color="ink"
             white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId="workout-title"
           row align-items="center" gap=6 min-width=0
-            text `${clock} · ${done}/${total} ${total == 1 ? "set" : "sets"}` font-size=13 color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" testId="workout-progress"
+            text `${clock} · ${done}/${total} ${total == 1 ? "set" : "sets"}` font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" testId="workout-progress"
             if offline
               row align-items="center" gap=4 padding="2px 8px" border-radius=999 background-color="raised" flex-shrink=0 testId="workout-offline"
                 aria-label="Offline. Sets save when you are back online."
-                image "symbol:icon.cloud-off" color="warning" font-size=12
-                text "Offline" font-size=12 font-weight=600 color="warning" white-space="nowrap"
+                image "symbol:icon.cloud-off" color="warning" font-size="0.75rem"
+                text "Offline" font="-exact-caption1" font-weight=600 color="warning" white-space="nowrap"
         MusicControl(me=me, now=now, rev=rev, changed=changed)
         button appearance="none" press=finish testId="finish" height=44 padding="0 18px" border-radius=22 background-color="accent.fill"
           display="flex" align-items="center" margin-right=4
           :active
             opacity=0.8
-          text "Finish" font-size=16 font-weight=650 color="accent.ink"
+          text "Finish" font="-exact-callout" font-weight=650 color="accent.ink"
       if offline
         row align-items="center" gap=8 padding="6px 16px" background-color="raised" testId="workout-offline-note"
-          text "Sets you log are kept and save as soon as you’re back online." font-size=13 color="muted" role="status"
+          text "Sets you log are kept and save as soon as you’re back online." font="-exact-footnote" color="muted" role="status"
       row height=2 background-color="line" role="progressbar" aria-label="Sets done" aria-valuemin=0 aria-valuemax=total aria-valuenow=done
         row height=2 width=(total > 0 ? `${done / total * 100}%` : "0%") background-color=(gold ? "pr" : "accent")
           transition="background-color 500ms ease-out" -exact-layout-transition="500ms ease-out"
@@ -836,16 +836,16 @@ component WorkoutFolded
       :active
         background-color="raised"
       column width=36 height=36 border-radius=18 background-color="accent.fill" align-items="center" justify-content="center" flex-shrink=0
-        image "symbol:icon.check" color="accent.ink" font-size=18
+        image "symbol:icon.check" color="accent.ink" font-size="1.125rem"
       column flex=1 min-width=0 gap=2
         row align-items="center" gap=8 min-width=0
           if x.letter != ""
             WorkoutLetter(letter=x.letter)
-          text x.name font-size=15 font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
+          text x.name font="-exact-subheadline" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
           if x.prs > 0
-            image "symbol:icon.medal" color="pr" font-size=14 flex-shrink=0
-        text x.fold font-size=13 color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-      image "symbol:icon.chevron-down" color="subtle" font-size=20 flex-shrink=0
+            image "symbol:icon.medal" color="pr" font-size="0.875rem" flex-shrink=0
+        text x.fold font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+      image "symbol:icon.chevron-down" color="subtle" font-size="1.25rem" flex-shrink=0
 
 // A superset member's letter: A, B, …
 component WorkoutLetter
@@ -853,7 +853,7 @@ component WorkoutLetter
     letter: string
   view
     column width=20 height=20 border-radius=6 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
-      text letter font-size=11 font-weight=750 color="accent"
+      text letter font="-exact-caption2" font-weight=750 color="accent"
 
 // One exercise: its photo and name (both open its sheet), target and best, ⋯, its note, the set
 // table, and Add set | rest.
@@ -890,43 +890,43 @@ component WorkoutCard
           row align-items="flex-start" gap=8
             if x.letter != ""
               WorkoutLetter(letter=x.letter)
-            text x.name role="heading" aria-level=2 font-size=18 font-weight=600 letter-spacing="-0.015em" line-height=1.3 line-clamp=2
+            text x.name role="heading" aria-level=2 font-size="1.125rem" font-weight=600 letter-spacing="-0.015em" line-height=1.3 line-clamp=2
               color=(allDone ? "muted" : "ink") id=`ws-ex-${x.id}`
           row align-items="center" gap=6 flex-wrap="wrap"
             if x.repsTarget != ""
-              text `${x.repsTarget} reps` font-size=13 color="muted" font-variant-numeric="tabular-nums"
+              text `${x.repsTarget} reps` font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
             if x.repsTarget != "" and x.best != ""
-              text "·" font-size=13 color="muted"
+              text "·" font="-exact-footnote" color="muted"
             if x.best != ""
               row align-items="center" gap=3
-                image "symbol:icon.trophy" color="muted" font-size=12
-                text x.best font-size=13 color="muted" font-variant-numeric="tabular-nums"
+                image "symbol:icon.trophy" color="muted" font-size="0.75rem"
+                text x.best font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
             if allDone
               row align-items="center" gap=3
-                image "symbol:icon.check" color="accent" font-size=13
-                text "Done" font-size=13 font-weight=550 color="accent"
+                image "symbol:icon.check" color="accent" font-size="0.8125rem"
+                text "Done" font="-exact-footnote" font-weight=550 color="accent"
         if allDone and expanded
           button appearance="none" press=collapse aria-label=`Collapse ${x.name}` aria-expanded=true testId=`collapse-${x.id}` width=40 height=40 border-radius=20
             display="flex" align-items="center" justify-content="center" margin-top=-6 flex-shrink=0
-            image "symbol:icon.chevron-up" color="muted" font-size=20
+            image "symbol:icon.chevron-up" color="muted" font-size="1.25rem"
         button appearance="none" press=menu aria-label=`${x.name} options` testId=`menu-${x.id}` width=44 height=44 border-radius=22
           display="flex" align-items="center" justify-content="center" margin-top=-8 margin-right=-4 flex-shrink=0
           :active
             background-color="raised"
-          image "symbol:icon.ellipsis" color="muted" font-size=22
+          image "symbol:icon.ellipsis" color="muted" font-size="1.375rem"
       if x.notes != ""
-        text `“${x.notes}”` font-size=14 font-style="italic" line-height=1.4 color="muted" padding="8px 8px 0 8px" testId=`note-${x.id}`
+        text `“${x.notes}”` font-size="0.875rem" font-style="italic" line-height=1.4 color="muted" padding="8px 8px 0 8px" testId=`note-${x.id}`
       // The table: Set, Previous, the fields, the tick.
       row align-items="center" gap=6 padding="14px 4px 4px 4px"
-        text "SET" width=36 text-align="center" font-size=11 font-weight=600 letter-spacing="0.06em" color="muted" aria-hidden=true
-        text "PREVIOUS" width=64 font-size=11 font-weight=600 letter-spacing="0.06em" color="muted" aria-hidden=true
+        text "SET" width=36 text-align="center" font="-exact-caption2" font-weight=600 letter-spacing="0.06em" color="muted" aria-hidden=true
+        text "PREVIOUS" width=64 font="-exact-caption2" font-weight=600 letter-spacing="0.06em" color="muted" aria-hidden=true
           white-space="nowrap" overflow="hidden"
         for c in cols key=c
           if c == "rir"
             button appearance="none" press=rirHelp aria-label="What is RIR?" testId=`rir-help-${x.id}` width=44 height=28 padding=0
-              text "RIR" font-size=11 font-weight=600 letter-spacing="0.06em" color="muted" text-align="center"
+              text "RIR" font="-exact-caption2" font-weight=600 letter-spacing="0.06em" color="muted" text-align="center"
           else
-            text wColLabel(c, x) flex=1 min-width=0 text-align="center" font-size=11 font-weight=600 letter-spacing="0.06em" color="muted" aria-hidden=true
+            text wColLabel(c, x) flex=1 min-width=0 text-align="center" font="-exact-caption2" font-weight=600 letter-spacing="0.06em" color="muted" aria-hidden=true
         column width=46 flex-shrink=0
       for s in x.sets.filter(t => not wGone(echo, t)) key=s.id
         WorkoutSetRow(x=x, s=s, echo=echo, unit=unit, cols=cols, active=(kSet == s.id), kField=kField, kDraft=kDraft,
@@ -936,16 +936,16 @@ component WorkoutCard
           display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
           :active
             background-color="raised"
-          image "symbol:icon.plus" color="muted" font-size=16
-          text "Add set" font-size=14 font-weight=600 color="muted"
+          image "symbol:icon.plus" color="muted" font-size="1rem"
+          text "Add set" font-size="0.875rem" font-weight=600 color="muted"
         column width=1 height=20 background-color="line"
         button appearance="none" press=rest testId=`rest-${x.id}` flex=1 height=44 border-radius=12
           aria-label=`Rest after each set: ${x.restSec > 0 ? x.restText : "off"}. Change`
           display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
           :active
             background-color="raised"
-          image "symbol:icon.timer" color="muted" font-size=16
-          text x.restText font-size=14 font-weight=600 color="muted" font-variant-numeric="tabular-nums"
+          image "symbol:icon.timer" color="muted" font-size="1rem"
+          text x.restText font-size="0.875rem" font-weight=600 color="muted" font-variant-numeric="tabular-nums"
 
 // One set: its label (the set's menu), last session's, a cell per field (the keypad), the tick.
 // Swiping it left deletes it.
@@ -971,7 +971,7 @@ component WorkoutSetRow
     row id=`ws-set-${s.id}` testId=`set-${s.id}` scroll-margin-top=150 min-height=54 align-items="center" gap=6 padding="0 4px" border-radius=14 position="relative"
       background-color=(pr ? "pr.dim" : (done ? "accent.dim" : (active ? "raised" : "transparent")))
       swipe=remove swipe-follow="left" touch-action="pan-y" transition="translate -exact-spring(300, 30, 1)"
-      image "symbol:icon.trash-2" swipeIndicator=true position="absolute" right=-34 top=17 color="danger" font-size=20 opacity=0 scale=0.5
+      image "symbol:icon.trash-2" swipeIndicator=true position="absolute" right=-34 top=17 color="danger" font-size="1.25rem" opacity=0 scale=0.5
         transition="opacity -exact-spring(300, 30, 1), scale -exact-spring(300, 30, 1)" aria-hidden=true
       if pr
         column position="absolute" left=0 top=9 bottom=9 width=2 border-radius=1 background-color="pr" aria-hidden=true
@@ -982,12 +982,12 @@ component WorkoutSetRow
           background-color="pressed"
         if pr
           row align-items="center" gap=2
-            image "symbol:icon.medal" color="pr" font-size=12
-            text "PR" font-size=10 font-weight=650 color="pr"
+            image "symbol:icon.medal" color="pr" font-size="0.75rem"
+            text "PR" font-size="0.625rem" font-weight=650 color="pr"
         else
-          text label font-size=14 font-weight=700 font-variant-numeric="tabular-nums"
+          text label font-size="0.875rem" font-weight=700 font-variant-numeric="tabular-nums"
             color=(kind != "working" ? "warning" : (done ? "accent" : "muted"))
-      text s.prev width=64 font-size=13 color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+      text s.prev width=64 font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
         aria-label=`Previous ${s.prev}`
       for c in cols key=c
         WorkoutCell(field=c, text=(active and kField == c ? kDraft : wText(echo, x, s, c)), suggested=(not (active and kField == c) and wSug(echo, s, c)),
@@ -998,7 +998,7 @@ component WorkoutSetRow
         flex-shrink=0 display="flex" align-items="center" justify-content="center" box-sizing="border-box"
         background-color=(done ? "accent.fill" : "transparent") border-width=(done ? 0 : 1.5) border-style="solid" border-color="edge"
         -exact-press-haptic="impact-light" -exact-press-scale=0.92 transition="background-color 200ms ease-out"
-        image "symbol:icon.check" color=(done ? "accent.ink" : "subtle") font-size=20
+        image "symbol:icon.check" color=(done ? "accent.ink" : "subtle") font-size="1.25rem"
 
 // A value cell: raised when it waits for a number, ink while the keypad types into it, plain once done.
 component WorkoutCell
@@ -1061,43 +1061,43 @@ component WorkoutKeypad
       box-shadow="0 -20px 50px rgba(0, 0, 0, 0.35)" padding="12px 12px calc(10px + var(--exact-safe-area-inset-bottom)) 12px" gap=8
       row align-items="center" gap=8 padding="0 4px" height=40
         row flex=1 min-width=0 align-items="baseline" gap=6
-          text x.name font-size=13 font-weight=550 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
-          text `Set ${wLabel(echo, s)} of ${count}` font-size=13 font-weight=550 color="ink" font-variant-numeric="tabular-nums" white-space="nowrap" flex-shrink=0
+          text x.name font="-exact-footnote" font-weight=550 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
+          text `Set ${wLabel(echo, s)} of ${count}` font="-exact-footnote" font-weight=550 color="ink" font-variant-numeric="tabular-nums" white-space="nowrap" flex-shrink=0
         if x.repsTarget != ""
           row height=32 padding="0 10px" border-radius=16 align-items="center" background-color=(repsIn ? "accent.dim" : "raised")
-            text x.repsTarget font-size=12 font-weight=650 color=(repsIn ? "accent" : "muted") font-variant-numeric="tabular-nums"
+            text x.repsTarget font="-exact-caption1" font-weight=650 color=(repsIn ? "accent" : "muted") font-variant-numeric="tabular-nums"
               aria-label=`${x.repsTarget} reps target`
         if resting
           row height=32 padding="0 10px" border-radius=16 align-items="center" gap=5 background-color="accent.dim" testId="keypad-rest"
-            image "symbol:icon.timer" color="accent" font-size=13
-            text restText font-size=13 font-weight=650 color="accent" font-variant-numeric="tabular-nums" aria-label=`Rest ${restText}`
+            image "symbol:icon.timer" color="accent" font-size="0.8125rem"
+            text restText font="-exact-footnote" font-weight=650 color="accent" font-variant-numeric="tabular-nums" aria-label=`Rest ${restText}`
         else if restOver
           row height=32 padding="0 10px" border-radius=16 align-items="center" gap=5 background-color="accent.fill"
-            image "symbol:icon.check" color="accent.ink" font-size=13
-            text "Rest done" font-size=13 font-weight=650 color="accent.ink"
+            image "symbol:icon.check" color="accent.ink" font-size="0.8125rem"
+            text "Rest done" font="-exact-footnote" font-weight=650 color="accent.ink"
         button appearance="none" press=close aria-label="Close keypad" testId="keypad-close" width=40 height=40 border-radius=20
           display="flex" align-items="center" justify-content="center"
           :active
             background-color="raised"
-          image "symbol:icon.chevron-down" color="ink" font-size=22
+          image "symbol:icon.chevron-down" color="ink" font-size="1.375rem"
       row gap=8
         for t in tabs key=t
           button appearance="none" press=pick(t) aria-pressed=(t == field) testId=`keypad-tab-${t}` flex=1 min-width=0 height=60 border-radius=14
             aria-label=`${wFieldLabel(t, x)} ${(t == field ? draft : wText(echo, x, s, t)) == "" ? "empty" : (t == field ? draft : wText(echo, x, s, t))}`
             background-color=(t == field ? "ink" : "raised") display="flex" flex-direction="column" align-items="flex-start" justify-content="center"
             padding="0 12px" gap=1
-            text wFieldLabel(t, x).toUpperCase() font-size=11 font-weight=650 letter-spacing="0.08em" color=(t == field ? "edge" : "subtle")
+            text wFieldLabel(t, x).toUpperCase() font="-exact-caption2" font-weight=650 letter-spacing="0.08em" color=(t == field ? "edge" : "subtle")
             row align-items="center" gap=1
               if t == field
-                text (draft == "" ? (t == "rir" ? "–" : "0") : draft) font-size=24 font-weight=650 letter-spacing="-0.02em" font-variant-numeric="tabular-nums"
+                text (draft == "" ? (t == "rir" ? "–" : "0") : draft) font-size="1.5rem" font-weight=650 letter-spacing="-0.02em" font-variant-numeric="tabular-nums"
                   color=(draft == "" ? "edge" : "canvas") padding="0 3px" border-radius=5
                   background-color=(fresh and draft != "" ? "edge" : "transparent") testId="keypad-value"
                 column width=2 height=22 border-radius=1 background-color="canvas"
               else
-                text (wText(echo, x, s, t) == "" ? "—" : wText(echo, x, s, t)) font-size=24 font-weight=650 letter-spacing="-0.02em"
+                text (wText(echo, x, s, t) == "" ? "—" : wText(echo, x, s, t)) font-size="1.5rem" font-weight=650 letter-spacing="-0.02em"
                   font-variant-numeric="tabular-nums" color=(wText(echo, x, s, t) == "" ? "subtle" : "ink")
       if warning != ""
-        text warning role="alert" font-size=13 font-weight=560 color="warning" padding="8px 12px" border-radius=12 background-color="raised" testId="keypad-warning"
+        text warning role="alert" font="-exact-footnote" font-weight=560 color="warning" padding="8px 12px" border-radius=12 background-color="raised" testId="keypad-warning"
       if field == "rir"
         column gap=8 height=246 testId="keypad-rir"
           row gap=8 flex=1
@@ -1106,19 +1106,19 @@ component WorkoutKeypad
           row gap=8 flex=1
             for v in [3, 4, 5] key=v
               WorkoutRirKey(v=v, on=(draft == `${v}`), press=rir(v))
-          text "How many more good reps you could have done. Optional." font-size=12 color="muted" text-align="center"
+          text "How many more good reps you could have done. Optional." font="-exact-caption1" color="muted" text-align="center"
           row gap=8 height=58
             button appearance="none" press=skipRir testId="keypad-rir-skip" flex=1 border-radius=14 background-color="raised"
               display="flex" align-items="center" justify-content="center"
               :active
                 background-color="pressed"
-              text "Skip" font-size=16 font-weight=600 color="muted"
+              text "Skip" font="-exact-callout" font-weight=600 color="muted"
             button appearance="none" press=log testId="keypad-log" flex=2 border-radius=14 background-color="accent.fill"
               display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8 -exact-press-haptic="impact-medium"
               :active
                 opacity=0.85
-              image "symbol:icon.check" color="accent.ink" font-size=20
-              text "Log set" font-size=17 font-weight=650 color="accent.ink"
+              image "symbol:icon.check" color="accent.ink" font-size="1.25rem"
+              text "Log set" font="-exact-body" font-weight=650 color="accent.ink"
       else
         row gap=8 height=246
           column flex=3 gap=8
@@ -1131,22 +1131,22 @@ component WorkoutKeypad
               display="flex" flex-direction="row" align-items="center" justify-content="center" gap=2 -exact-press-haptic="selection"
               :active
                 background-color="pressed"
-              image "symbol:icon.minus" color="muted" font-size=15
-              text wNum(step) font-size=15 font-weight=560 color="muted" font-variant-numeric="tabular-nums"
+              image "symbol:icon.minus" color="muted" font-size="0.9375rem"
+              text wNum(step) font="-exact-subheadline" font-weight=560 color="muted" font-variant-numeric="tabular-nums"
             button appearance="none" press=bump(1) aria-label=`Plus ${step}` testId="keypad-plus" flex=1 border-radius=14 background-color="raised"
               display="flex" flex-direction="row" align-items="center" justify-content="center" gap=2 -exact-press-haptic="selection"
               :active
                 background-color="pressed"
-              image "symbol:icon.plus" color="muted" font-size=15
-              text wNum(step) font-size=15 font-weight=560 color="muted" font-variant-numeric="tabular-nums"
+              image "symbol:icon.plus" color="muted" font-size="0.9375rem"
+              text wNum(step) font="-exact-subheadline" font-weight=560 color="muted" font-variant-numeric="tabular-nums"
             button appearance="none" press=next testId="keypad-next" flex=2 border-radius=14
               background-color=(field == last ? "accent.fill" : "ink") display="flex" flex-direction="column" align-items="center" justify-content="center" gap=4
               -exact-press-haptic="impact-medium"
               :active
                 opacity=0.85
               if field == last
-                image "symbol:icon.check" color="accent.ink" font-size=24
-              text (field == last ? "Log set" : "Next") font-size=16 font-weight=650 color=(field == last ? "accent.ink" : "canvas")
+                image "symbol:icon.check" color="accent.ink" font-size="1.5rem"
+              text (field == last ? "Log set" : "Next") font="-exact-callout" font-weight=650 color=(field == last ? "accent.ink" : "canvas")
 
 component WorkoutKey
   props
@@ -1160,9 +1160,9 @@ component WorkoutKey
       :active
         background-color="pressed"
       if k == "back"
-        image "symbol:icon.delete" color="muted" font-size=24
+        image "symbol:icon.delete" color="muted" font-size="1.5rem"
       else
-        text k font-size=24 font-weight=560 color="ink" font-variant-numeric="tabular-nums" opacity=(off ? 0 : 1)
+        text k font-size="1.5rem" font-weight=560 color="ink" font-variant-numeric="tabular-nums" opacity=(off ? 0 : 1)
 
 component WorkoutRirKey
   props
@@ -1176,8 +1176,8 @@ component WorkoutRirKey
       -exact-press-haptic="selection"
       :active
         background-color=(on ? "accent.fill" : "pressed")
-      text (v == 5 ? "5+" : `${v}`) font-size=24 font-weight=650 color=(on ? "accent.ink" : "ink") font-variant-numeric="tabular-nums"
-      text wRirWord(v) font-size=12 font-weight=500 color=(on ? "accent.ink" : "muted")
+      text (v == 5 ? "5+" : `${v}`) font-size="1.5rem" font-weight=650 color=(on ? "accent.ink" : "ink") font-variant-numeric="tabular-nums"
+      text wRirWord(v) font="-exact-caption1" font-weight=500 color=(on ? "accent.ink" : "muted")
 
 // The rest strip over the bottom: a ring and the countdown, −15 / +15, Skip, and what is next;
 // "Rest over" for a few minutes once it ends.
@@ -1203,34 +1203,34 @@ component WorkoutRest
             circle cx=23 cy=23 r=19 fill="none" stroke="accent" stroke-width=3.5 stroke-linecap="round"
               stroke-dasharray=119.38 stroke-dashoffset=(119.38 * (1 - pct)) transform="rotate(-90 23 23)"
           column flex=1 min-width=0 padding-left=8
-            text "Rest" font-size=12 font-weight=500 color="muted"
-            text wClock(min(left, total)) font-size=24 font-weight=600 letter-spacing="-0.02em" line-height=1.1 color="ink" font-variant-numeric="tabular-nums" testId="rest-left"
+            text "Rest" font="-exact-caption1" font-weight=500 color="muted"
+            text wClock(min(left, total)) font-size="1.5rem" font-weight=600 letter-spacing="-0.02em" line-height=1.1 color="ink" font-variant-numeric="tabular-nums" testId="rest-left"
           button appearance="none" press=adjust(-15) aria-label="15 seconds less" testId="rest-minus" height=44 padding="0 12px" border-radius=22
             :active
               background-color="pressed"
-            text "−15" font-size=15 font-weight=650 color="muted" font-variant-numeric="tabular-nums"
+            text "−15" font="-exact-subheadline" font-weight=650 color="muted" font-variant-numeric="tabular-nums"
           button appearance="none" press=adjust(15) aria-label="15 seconds more" testId="rest-plus" height=44 padding="0 12px" border-radius=22
             :active
               background-color="pressed"
-            text "+15" font-size=15 font-weight=650 color="muted" font-variant-numeric="tabular-nums"
+            text "+15" font="-exact-subheadline" font-weight=650 color="muted" font-variant-numeric="tabular-nums"
           button appearance="none" press=skip aria-label=`Skip rest, ${wClock(left)} left` testId="rest-skip" height=44 padding="0 18px" border-radius=22 background-color="ink"
             :active
               opacity=0.85
-            text "Skip" font-size=15 font-weight=650 color="canvas"
+            text "Skip" font="-exact-subheadline" font-weight=650 color="canvas"
         if next != ""
           row padding="10px 16px" gap=8 border-top-width=1 border-top-style="solid" border-top-color="line" align-items="baseline"
-            text "Next" font-size=13 font-weight=600 color="muted"
-            text next flex=1 min-width=0 font-size=13 color="ink" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId="rest-next"
+            text "Next" font="-exact-footnote" font-weight=600 color="muted"
+            text next flex=1 min-width=0 font="-exact-footnote" color="ink" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId="rest-next"
       else
         row height=68 align-items="center" gap=12 padding="0 8px 0 12px"
           column width=44 height=44 border-radius=22 background-color="accent.fill" align-items="center" justify-content="center"
-            image "symbol:icon.check" color="accent.ink" font-size=20
+            image "symbol:icon.check" color="accent.ink" font-size="1.25rem"
           column flex=1 min-width=0
-            text "Rest over" font-size=15 font-weight=650 color="ink" testId="rest-over" role="status"
-            text `${ago} ago` font-size=13 color="muted" font-variant-numeric="tabular-nums"
+            text "Rest over" font="-exact-subheadline" font-weight=650 color="ink" testId="rest-over" role="status"
+            text `${ago} ago` font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
           button appearance="none" press=dismiss aria-label="Dismiss" testId="rest-dismiss" width=44 height=44 border-radius=22
             display="flex" align-items="center" justify-content="center"
-            image "symbol:icon.x" color="muted" font-size=20
+            image "symbol:icon.x" color="muted" font-size="1.25rem"
 
 // A sheet row: an icon in a circle, a label, a detail under it or a value beside it.
 component WorkoutAction
@@ -1249,15 +1249,15 @@ component WorkoutAction
       :active
         background-color="raised"
       column width=40 height=40 border-radius=20 background-color=(danger ? "danger.dim" : "raised") align-items="center" justify-content="center" flex-shrink=0
-        image icon color=(danger ? "danger" : "ink") font-size=18
+        image icon color=(danger ? "danger" : "ink") font-size="1.125rem"
       column flex=1 min-width=0 gap=2
-        text label font-size=17 font-weight=500 color=(danger ? "danger" : "ink")
+        text label font="-exact-body" font-weight=500 color=(danger ? "danger" : "ink")
         if detail != ""
-          text detail font-size=14 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+          text detail font-size="0.875rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
       if value != ""
-        text value font-size=15 color="muted" font-variant-numeric="tabular-nums"
+        text value font="-exact-subheadline" color="muted" font-variant-numeric="tabular-nums"
       if checked
-        image "symbol:icon.check" color="accent" font-size=20 aria-label="current"
+        image "symbol:icon.check" color="accent" font-size="1.25rem" aria-label="current"
 
 // The sheets: what the bottom panel holds for each.
 component WorkoutSheet
@@ -1314,13 +1314,13 @@ component WorkoutSheet
         ExercisePicker(rev=rev, title=(kind == "add" ? "Add exercise" : "Replace with"), pick=picked, cancel=close)
       else
         row align-items="center" gap=8 min-height=48
-          text title role="heading" aria-level=2 flex=1 min-width=0 font-size=22 font-weight=650 letter-spacing="-0.02em" color="ink"
+          text title role="heading" aria-level=2 flex=1 min-width=0 font="-exact-title2" font-weight=650 letter-spacing="-0.02em" color="ink"
             white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
           button appearance="none" press=close aria-label="Close" testId="sheet-close" width=40 height=40 border-radius=20
             display="flex" align-items="center" justify-content="center" margin-right=-8
             :active
               background-color="raised"
-            image "symbol:icon.x" color="muted" font-size=20
+            image "symbol:icon.x" color="muted" font-size="1.25rem"
         scroll flex=(tall ? 1 : "0 1 auto") min-height=0
           column padding-top=8
             if kind == "exercise"
@@ -1345,14 +1345,14 @@ component WorkoutSheet
                   if wPr(echo, t)
                     column gap=4 padding="12px 16px" margin-bottom=12 border-radius=16 background-color="pr.dim" border-left-width=2 border-left-style="solid" border-left-color="pr"
                       row align-items="center" gap=6
-                        image "symbol:icon.medal" color="pr" font-size=14
-                        text (t.prLoaded ? "Best estimated 1RM" : "Most reps") font-size=13 font-weight=550 color="pr"
+                        image "symbol:icon.medal" color="pr" font-size="0.875rem"
+                        text (t.prLoaded ? "Best estimated 1RM" : "Most reps") font="-exact-footnote" font-weight=550 color="pr"
                       row align-items="baseline" gap=8
-                        text t.setText font-size=20 font-weight=550 color="ink" font-variant-numeric="tabular-nums"
+                        text t.setText font="-exact-title3" font-weight=550 color="ink" font-variant-numeric="tabular-nums"
                         if t.prLoaded
-                          text t.e1rm font-size=14 color="muted" font-variant-numeric="tabular-nums"
+                          text t.e1rm font-size="0.875rem" color="muted" font-variant-numeric="tabular-nums"
                       if e.bestSet != ""
-                        text `Previous best ${e.bestSet}${t.prLoaded and e.bestE1rm != "" ? ` ${e.bestE1rm}` : ""}` font-size=13 color="muted" font-variant-numeric="tabular-nums"
+                        text `Previous best ${e.bestSet}${t.prLoaded and e.bestE1rm != "" ? ` ${e.bestE1rm}` : ""}` font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
                   WorkoutAction(icon="symbol:icon.dumbbell", label="Working set", detail="", value="", checked=(wKind(echo, t) == "working"), danger=false, tid="kind-working", press=setKind("working"))
                   WorkoutAction(icon="symbol:icon.flame", label="Warm-up", detail="", value="", checked=(wKind(echo, t) == "warmup"), danger=false, tid="kind-warmup", press=setKind("warmup"))
                   WorkoutAction(icon="symbol:icon.trending-down", label="Drop set", detail="", value="", checked=(wKind(echo, t) == "drop"), danger=false, tid="kind-drop", press=setKind("drop"))
@@ -1363,7 +1363,7 @@ component WorkoutSheet
                   WorkoutAction(icon="symbol:icon.trash-2", label="Delete set", detail="", value="", checked=false, danger=true, tid="set-delete", press=removeSet)
             if kind == "rest"
               for e in x key=e.id
-                text `After each set of ${e.name}.` font-size=14 color="muted"
+                text `After each set of ${e.name}.` font-size="0.875rem" color="muted"
                 column gap=8 margin-top=16 padding-bottom=8
                   for r in [[0, 30, 45, 60], [90, 120, 150, 180], [240, 300]] key=`${r.join("-")}`
                     row gap=8
@@ -1372,18 +1372,18 @@ component WorkoutSheet
                           background-color=(e.restSec == sec ? "accent.fill" : "raised") display="flex" align-items="center" justify-content="center"
                           :active
                             opacity=0.8
-                          text (sec == 0 ? "Off" : wClock(sec)) font-size=16 font-weight=600 color=(e.restSec == sec ? "accent.ink" : "ink") font-variant-numeric="tabular-nums"
+                          text (sec == 0 ? "Off" : wClock(sec)) font="-exact-callout" font-weight=600 color=(e.restSec == sec ? "accent.ink" : "ink") font-variant-numeric="tabular-nums"
             if kind == "rir"
               column gap=12 padding-bottom=8
-                text "How many more good reps you could have done. 0 means you couldn’t do another." font-size=16 line-height=1.5 color="ink"
-                text "It’s optional. Logging it helps you see when you’re ready to add weight." font-size=16 line-height=1.5 color="muted"
+                text "How many more good reps you could have done. 0 means you couldn’t do another." font="-exact-callout" line-height=1.5 color="ink"
+                text "It’s optional. Logging it helps you see when you’re ready to add weight." font="-exact-callout" line-height=1.5 color="muted"
             if kind == "notes"
               column gap=12 padding-bottom=8
                 textarea appearance="none" value=noteDraft input=editNote rows=4 placeholder="Seat height 4, slow negatives…" aria-label="Note" autofocus=true
-                  testId="note-field" padding="12px 14px" border-radius=14 background-color="raised" color="ink" font-size=16 line-height=1.5 border-width=0
+                  testId="note-field" padding="12px 14px" border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.5 border-width=0
                 button appearance="none" press=saveNote testId="note-save" height=52 border-radius=26 background-color="accent.fill"
                   display="flex" align-items="center" justify-content="center"
-                  text "Save note" font-size=16 font-weight=650 color="accent.ink"
+                  text "Save note" font="-exact-callout" font-weight=650 color="accent.ink"
             if kind == "info"
               WorkoutInfoBody(info=info, ready=infoReady, tab=infoTab, steps=infoSteps, muscles=infoMuscles,
                 setTab=setInfoTab, toggleSteps=toggleSteps, toggleMuscles=toggleMuscles, watch=watch, openSession=openSession)
@@ -1391,48 +1391,48 @@ component WorkoutSheet
               column gap=14 padding-bottom=4
                 row gap=32
                   column gap=2
-                    text wDuration(now - wk.startedAt) font-size=20 font-weight=600 color="ink" font-variant-numeric="tabular-nums" testId="finish-duration"
-                    text "Duration" font-size=12 color="muted"
+                    text wDuration(now - wk.startedAt) font="-exact-title3" font-weight=600 color="ink" font-variant-numeric="tabular-nums" testId="finish-duration"
+                    text "Duration" font="-exact-caption1" color="muted"
                   column gap=2
-                    text `${doneN}` font-size=20 font-weight=600 color="ink" font-variant-numeric="tabular-nums" testId="finish-sets"
-                    text "Sets" font-size=12 color="muted"
+                    text `${doneN}` font="-exact-title3" font-weight=600 color="ink" font-variant-numeric="tabular-nums" testId="finish-sets"
+                    text "Sets" font="-exact-caption1" color="muted"
                   if wk.volume != ""
                     column gap=2
-                      text wk.volume font-size=20 font-weight=600 color="ink" font-variant-numeric="tabular-nums"
-                      text `Volume, ${wk.unit}` font-size=12 color="muted"
+                      text wk.volume font="-exact-title3" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
+                      text `Volume, ${wk.unit}` font="-exact-caption1" color="muted"
                 if wk.prCount > 0
                   row align-items="center" gap=8
-                    image "symbol:icon.medal" color="pr" font-size=16
-                    text plural(wk.prCount, "new personal record", "new personal records") font-size=14 font-weight=550 color="pr"
+                    image "symbol:icon.medal" color="pr" font-size="1rem"
+                    text plural(wk.prCount, "new personal record", "new personal records") font-size="0.875rem" font-weight=550 color="pr"
                 if totalN - doneN > 0
-                  text `${plural(totalN - doneN, "planned set", "planned sets")} not logged. ${totalN - doneN > 1 ? "They" : "It"}’ll be left out.` font-size=14 line-height=1.4 color="muted"
+                  text `${plural(totalN - doneN, "planned set", "planned sets")} not logged. ${totalN - doneN > 1 ? "They" : "It"}’ll be left out.` font-size="0.875rem" line-height=1.4 color="muted"
                 textarea appearance="none" value=finishNotes input=editFinishNotes rows=2 placeholder="How did it feel? (optional)" aria-label="Notes"
-                  testId="finish-notes" padding="12px 14px" border-radius=14 background-color="raised" color="ink" font-size=16 line-height=1.5 border-width=0
+                  testId="finish-notes" padding="12px 14px" border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.5 border-width=0
                 row gap=8
                   button appearance="none" press=close testId="finish-cancel" flex=1 height=52 border-radius=26 background-color="raised"
                     display="flex" align-items="center" justify-content="center"
-                    text "Keep going" font-size=16 font-weight=600 color="ink"
+                    text "Keep going" font="-exact-callout" font-weight=600 color="ink"
                   button appearance="none" press=finish disabled=(finishing or doneN == 0) testId="finish-confirm" flex=1 height=52 border-radius=26
                     background-color="accent.fill" opacity=(finishing or doneN == 0 ? 0.5 : 1) display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
                     if finishing
                       progress aria-label="Finishing"
                     else
-                      image "symbol:icon.check" color="accent.ink" font-size=18
-                    text "Finish" font-size=16 font-weight=650 color="accent.ink"
+                      image "symbol:icon.check" color="accent.ink" font-size="1.125rem"
+                    text "Finish" font="-exact-callout" font-weight=650 color="accent.ink"
                 if slow or (finishing and wk.offline)
-                  text "Still saving… keep Lift open. It finishes as soon as you’re back online." font-size=13 color="warning" text-align="center"
+                  text "Still saving… keep Lift open. It finishes as soon as you’re back online." font="-exact-footnote" color="warning" text-align="center"
                 if doneN == 0
-                  text "Log at least one set, or discard the workout." font-size=13 color="muted" text-align="center"
+                  text "Log at least one set, or discard the workout." font="-exact-footnote" color="muted" text-align="center"
             if kind == "discard"
               column gap=20 padding-bottom=4
-                text (doneN == 0 ? "Nothing is logged yet." : `All ${plural(doneN, "logged set", "logged sets")} will be deleted. This can’t be undone.`) font-size=15 line-height=1.4 color="muted"
+                text (doneN == 0 ? "Nothing is logged yet." : `All ${plural(doneN, "logged set", "logged sets")} will be deleted. This can’t be undone.`) font="-exact-subheadline" line-height=1.4 color="muted"
                 row gap=8
                   button appearance="none" press=close testId="discard-cancel" flex=1 height=52 border-radius=26 background-color="raised"
                     display="flex" align-items="center" justify-content="center"
-                    text "Keep training" font-size=16 font-weight=600 color="ink"
+                    text "Keep training" font="-exact-callout" font-weight=600 color="ink"
                   button appearance="none" press=discard disabled=discarding testId="discard-confirm" flex=1 height=52 border-radius=26 background-color="danger.dim"
                     display="flex" align-items="center" justify-content="center"
-                    text "Discard" font-size=16 font-weight=650 color="danger"
+                    text "Discard" font="-exact-callout" font-weight=650 color="danger"
 
 // The exercise's sheet (the web's ExerciseInfo): Form (video, technique, muscles) and History
 // (the best set, a chart of the heaviest set per session, the sessions).
@@ -1459,7 +1459,7 @@ component WorkoutInfoBody
           for t in ["form", "history"] key=t
             button role="tab" appearance="none" aria-selected=(tab == t) press=setTab(t) testId=`info-tab-${t}` flex=1 height=40 border-radius=9
               background-color=(tab == t ? "surface" : "transparent") display="flex" align-items="center" justify-content="center"
-              text (t == "form" ? "Form" : (info.sessions.length > 0 ? `History · ${info.sessions.length}` : "History")) font-size=14 font-weight=600 color=(tab == t ? "ink" : "muted")
+              text (t == "form" ? "Form" : (info.sessions.length > 0 ? `History · ${info.sessions.length}` : "History")) font-size="0.875rem" font-weight=600 color=(tab == t ? "ink" : "muted")
         if tab == "form"
           column gap=20
             if info.poster != ""
@@ -1468,67 +1468,67 @@ component WorkoutInfoBody
                 image info.poster alt="" width="100%" height="100%" object-fit="cover"
                 row position="absolute" left=12 bottom=12 align-items="center" gap=8 padding="6px 14px 6px 6px" border-radius=999 background-color="ink"
                   column width=28 height=28 border-radius=14 background-color="canvas" align-items="center" justify-content="center"
-                    image "symbol:icon.play" color="ink" font-size=14
-                  text "Watch form" font-size=13 font-weight=600 color="canvas"
+                    image "symbol:icon.play" color="ink" font-size="0.875rem"
+                  text "Watch form" font="-exact-footnote" font-weight=600 color="canvas"
             if info.steps.length > 0
               column gap=12
-                text "Technique" role="heading" aria-level=3 font-size=18 font-weight=600 color="ink"
+                text "Technique" role="heading" aria-level=3 font-size="1.125rem" font-weight=600 color="ink"
                 for st, i in (steps ? info.steps : info.steps.slice(0, 3)) key=`${i}`
                   row gap=12
-                    text `${i + 1}` width=16 font-size=14 color="muted" font-variant-numeric="tabular-nums" padding-top=1
-                    text st flex=1 min-width=0 font-size=16 line-height=1.5 color="ink" line-clamp=(steps ? 0 : 3)
+                    text `${i + 1}` width=16 font-size="0.875rem" color="muted" font-variant-numeric="tabular-nums" padding-top=1
+                    text st flex=1 min-width=0 font="-exact-callout" line-height=1.5 color="ink" line-clamp=(steps ? 0 : 3)
                 if info.steps.length > 3
                   button appearance="none" press=toggleSteps testId="info-steps" height=44 align-self="flex-start"
-                    text (steps ? "Show less" : "Full instructions") font-size=14 font-weight=600 color="accent"
+                    text (steps ? "Show less" : "Full instructions") font-size="0.875rem" font-weight=600 color="accent"
                 if info.cue != ""
-                  text info.cue font-size=15 line-height=1.5 color="muted"
+                  text info.cue font="-exact-subheadline" line-height=1.5 color="muted"
             if info.primary != "" or info.secondary != ""
               column border-top-width=1 border-top-style="solid" border-top-color="line"
                 button appearance="none" press=toggleMuscles aria-expanded=muscles testId="info-muscles" min-height=64 display="flex" flex-direction="row" align-items="center" gap=12 text-align="start"
                   column flex=1 min-width=0 gap=2
-                    text "Muscles" font-size=16 font-weight=550 color="ink"
+                    text "Muscles" font="-exact-callout" font-weight=550 color="ink"
                     if not muscles
-                      text `${info.primary}${info.secondary != "" ? ` · also ${info.secondary}` : ""}` font-size=13 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                  image (muscles ? "symbol:icon.chevron-up" : "symbol:icon.chevron-down") color="muted" font-size=16
+                      text `${info.primary}${info.secondary != "" ? ` · also ${info.secondary}` : ""}` font="-exact-footnote" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                  image (muscles ? "symbol:icon.chevron-up" : "symbol:icon.chevron-down") color="muted" font-size="1rem"
                 if muscles
                   column gap=4 padding-bottom=12
-                    text "Primary" font-size=13 color="muted"
-                    text (info.primary == "" ? "—" : info.primary) font-size=15 color="ink" margin-bottom=8
+                    text "Primary" font="-exact-footnote" color="muted"
+                    text (info.primary == "" ? "—" : info.primary) font="-exact-subheadline" color="ink" margin-bottom=8
                     if info.secondary != ""
-                      text "Secondary" font-size=13 color="muted"
-                      text info.secondary font-size=15 color="ink"
+                      text "Secondary" font="-exact-footnote" color="muted"
+                      text info.secondary font="-exact-subheadline" color="ink"
         else
           if info.sessions.length == 0
             column align-items="center" gap=4 padding="40px 0"
-              text "No sets logged yet" font-size=16 font-weight=550 color="ink"
-              text "Your first session sets the baseline." font-size=14 color="muted"
+              text "No sets logged yet" font="-exact-callout" font-weight=550 color="ink"
+              text "Your first session sets the baseline." font-size="0.875rem" color="muted"
           else
             column gap=4
               if info.bestText != ""
                 row align-items="center" gap=14 padding=16 border-radius=16 background-color="pr.dim"
-                  image "symbol:icon.trophy" color="pr" font-size=24
+                  image "symbol:icon.trophy" color="pr" font-size="1.5rem"
                   column flex=1 min-width=0 gap=2
-                    text info.metricName font-size=13 font-weight=600 color="pr"
-                    text info.bestText font-size=24 font-weight=600 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums" testId="info-best"
-                  text info.bestDate font-size=13 color="muted"
+                    text info.metricName font="-exact-footnote" font-weight=600 color="pr"
+                    text info.bestText font-size="1.5rem" font-weight=600 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums" testId="info-best"
+                  text info.bestDate font="-exact-footnote" color="muted"
               if info.line != ""
                 column margin-top=12 gap=4
                   svg width="100%" height=140 viewBox="0 0 320 120" preserveAspectRatio="none" aria-label=`${info.metricName} per session, ${info.metricUnit}`
                     path d=info.area fill="accent.dim" stroke="none"
                     path d=info.line fill="none" stroke="accent" stroke-width=2 stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"
                   row justify-content="space-between"
-                    text info.chartFrom font-size=12 color="muted"
-                    text info.chartTo font-size=12 color="muted"
+                    text info.chartFrom font="-exact-caption1" color="muted"
+                    text info.chartTo font="-exact-caption1" color="muted"
               column margin-top=12
                 for se in info.sessions key=se.id
                   button appearance="none" press=openSession(se.id) testId=`info-session-${se.id}` padding="14px 0" text-align="start"
                     display="flex" flex-direction="column" align-items="stretch" gap=6 border-top-width=1 border-top-style="solid" border-top-color="line"
                     row align-items="baseline"
-                      text se.date flex=1 font-size=17 font-weight=600 color="ink"
-                      text se.title font-size=14 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width="60%"
+                      text se.date flex=1 font="-exact-body" font-weight=600 color="ink"
+                      text se.title font-size="0.875rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width="60%"
                     row flex-wrap="wrap" column-gap=16 row-gap=4
                       for st in se.sets key=st.key
                         row align-items="center" gap=4
                           if st.pr
-                            image "symbol:icon.medal" color="pr" font-size=13 aria-label="Personal record"
-                          text st.text font-size=16 color=(st.pr ? "pr" : "muted") font-variant-numeric="tabular-nums"
+                            image "symbol:icon.medal" color="pr" font-size="0.8125rem" aria-label="Personal record"
+                          text st.text font="-exact-callout" color=(st.pr ? "pr" : "muted") font-variant-numeric="tabular-nums"

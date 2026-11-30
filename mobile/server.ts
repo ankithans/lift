@@ -66,6 +66,7 @@ async function person(name: string) {
   if (known) return known;
   const id = await t.run((ctx) => ctx.db.insert('users', { name: name.charAt(0).toUpperCase() + name.slice(1), email: `${name}@example.com` }));
   people.set(name, id);
+  await t.withIdentity({ subject: `${id}|web` }).mutation(ref('mutation', 'profile:ensure') as never, {} as never);
   return id;
 }
 const as = async (name: string) => t.withIdentity({ subject: `${await person(name)}|web` });

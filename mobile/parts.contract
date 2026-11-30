@@ -25,8 +25,8 @@ component PageTitle
   view
     column gap=4 padding="8px 20px 20px 20px"
       if eyebrow != ""
-        text eyebrow font-size=15 font-weight=500 color="muted" font-variant-numeric="tabular-nums"
-      text title role="heading" aria-level=1 font-size=34 font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink"
+        text eyebrow font="-exact-subheadline" font-weight=500 color="muted" font-variant-numeric="tabular-nums"
+      text title role="heading" aria-level=1 font="-exact-large-title" font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink"
 
 // A pushed screen's bar: a round back button, a centred title, and an optional action.
 component TopBar
@@ -38,8 +38,8 @@ component TopBar
     row align-items="center" gap=8 height=56 padding="0 12px" testId="topbar"
       button id="back" appearance="none" press=back aria-label="Back" width=44 height=44 border-radius=22
         display="flex" background-color="raised" align-items="center" justify-content="center" testId="back"
-        image "symbol:icon.chevron-left" color="ink" font-size=22
-      text title role="heading" aria-level=2 flex=1 min-width=0 font-size=17 font-weight=600 color="ink"
+        image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
+      text title role="heading" aria-level=2 flex=1 min-width=0 font="-exact-body" font-weight=600 color="ink"
         text-align="center" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
       row min-width=44 justify-content="flex-end" gap=8
         children
@@ -51,9 +51,9 @@ component SectionLabel
     detail: string
   view
     row align-items="baseline" padding="0 20px" margin-top=24 margin-bottom=8
-      text label.toUpperCase() flex=1 font-size=13 font-weight=600 letter-spacing="0.08em" color="muted"
+      text label.toUpperCase() flex=1 font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted"
       if detail != ""
-        text detail font-size=13 color="muted" font-variant-numeric="tabular-nums"
+        text detail font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
 
 // A card: the web's surface panel.
 component Card
@@ -75,8 +75,8 @@ component PrimaryButton
       height=56 border-radius=28 background-color="accent.fill" opacity=(disabled ? 0.5 : 1)
       display="flex" flex-direction="row" align-items="center" justify-content="center" gap=10 padding="0 24px"
       if icon != ""
-        image icon color="accent.ink" font-size=20
-      text label color="accent.ink" font-size=17 font-weight=650
+        image icon color="accent.ink" font-size="1.25rem"
+      text label color="accent.ink" font="-exact-body" font-weight=650
 
 // A compact mint pill (a row's Start, the bar's Finish).
 component SmallPrimary
@@ -91,8 +91,8 @@ component SmallPrimary
       height=40 border-radius=20 background-color="accent.fill" opacity=(disabled ? 0.5 : 1)
       display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6 padding="0 16px"
       if icon != ""
-        image icon color="accent.ink" font-size=16
-      text label color="accent.ink" font-size=15 font-weight=650
+        image icon color="accent.ink" font-size="1rem"
+      text label color="accent.ink" font="-exact-subheadline" font-weight=650
 
 // A secondary action: a raised pill.
 component SecondaryButton
@@ -107,8 +107,8 @@ component SecondaryButton
       height=52 border-radius=26 background-color="raised" opacity=(disabled ? 0.5 : 1)
       display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8 padding="0 20px"
       if icon != ""
-        image icon color="ink" font-size=18
-      text label color="ink" font-size=16 font-weight=600
+        image icon color="ink" font-size="1.125rem"
+      text label color="ink" font="-exact-callout" font-weight=600
 
 // A text button (Add set, Discard workout); `danger` reds it.
 component TextButton
@@ -122,8 +122,8 @@ component TextButton
     button appearance="none" press=press testId=tid min-height=44 padding="0 8px"
       display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
       if icon != ""
-        image icon color=(danger ? "danger" : "muted") font-size=16
-      text label color=(danger ? "danger" : "muted") font-size=15 font-weight=550
+        image icon color=(danger ? "danger" : "muted") font-size="1rem"
+      text label color=(danger ? "danger" : "muted") font="-exact-subheadline" font-weight=550
 
 // A round icon button (the header's calendar, the menu's ⋯).
 component IconButton
@@ -135,7 +135,7 @@ component IconButton
   view
     button appearance="none" press=press aria-label=label testId=tid width=44 height=44 border-radius=22
       display="flex" align-items="center" justify-content="center"
-      image icon color="ink" font-size=22
+      image icon color="ink" font-size="1.375rem"
 
 // A tag: done, a PR, an area.
 component Tag
@@ -145,7 +145,7 @@ component Tag
   view
     row padding="3px 9px" border-radius=999 gap=4 align-items="center"
       background-color=(tone == "pr" ? "pr.dim" : (tone == "accent" ? "accent.dim" : (tone == "danger" ? "danger.dim" : "raised")))
-      text label font-size=12 font-weight=600
+      text label font="-exact-caption1" font-weight=600
         color=(tone == "pr" ? "pr" : (tone == "accent" ? "accent" : (tone == "danger" ? "danger" : "muted")))
 
 // An exercise's thumbnail on white, as the web shows the photo set.
@@ -159,7 +159,7 @@ component Thumb
       image src alt="" width=size height=size border-radius=10 object-fit="cover" background-color="photo" flex-shrink=0
     else
       column width=size height=size border-radius=10 background-color="raised" align-items="center" justify-content="center" flex-shrink=0
-        text name.slice(0, 1) font-size=17 font-weight=600 color="muted"
+        text name.slice(0, 1) font="-exact-body" font-weight=600 color="muted"
 
 // The person's initial in a circle (the header's avatar → Settings).
 component Avatar
@@ -169,7 +169,7 @@ component Avatar
   view
     button appearance="none" press=press aria-label="Settings" testId="avatar" width=44 height=44 border-radius=22
       background-color="raised" display="flex" align-items="center" justify-content="center"
-      text initial.toUpperCase() font-size=17 font-weight=600 color="ink"
+      text initial.toUpperCase() font="-exact-body" font-weight=600 color="ink"
 
 // An empty state: an icon, a line, a hint, and the caller's button under it.
 component Empty
@@ -180,9 +180,9 @@ component Empty
   slot
   view
     column align-items="center" gap=8 padding="48px 32px" testId="empty"
-      image icon color="muted" font-size=32
-      text title font-size=17 font-weight=600 color="ink" text-align="center"
-      text message font-size=15 color="muted" text-align="center"
+      image icon color="muted" font-size="2rem"
+      text title font="-exact-body" font-weight=600 color="ink" text-align="center"
+      text message font="-exact-subheadline" color="muted" text-align="center"
       children
 
 // A spinner row while a screen's first answer is on its way.
@@ -198,6 +198,6 @@ component ErrorLine
     retry: action
   view
     row gap=8 align-items="center" padding="12px 20px"
-      text message flex=1 min-width=0 font-size=14 color="danger" role="alert"
+      text message flex=1 min-width=0 font-size="0.875rem" color="danger" role="alert"
       button appearance="none" press=retry testId="retry"
-        text "Try again" font-size=14 font-weight=600 color="ink"
+        text "Try again" font-size="0.875rem" font-weight=600 color="ink"

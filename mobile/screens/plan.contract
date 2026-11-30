@@ -223,7 +223,7 @@ component PlanLabel
   props
     label: string
   view
-    text label font-size=13 font-weight=550 color="muted" margin-top=22 margin-bottom=8
+    text label font="-exact-footnote" font-weight=550 color="muted" margin-top=22 margin-bottom=8
 
 // A chip: a raised pill, inked when on.
 component PlanChip
@@ -236,7 +236,7 @@ component PlanChip
     button appearance="none" press=press testId=tid aria-pressed=on height=38 padding="0 14px" border-radius=19 flex-shrink=0
       background-color=(on ? "ink" : "raised") display="flex" align-items="center" justify-content="center"
       -exact-press-haptic="selection"
-      text label font-size=14 font-weight=580 color=(on ? "canvas" : "ink") white-space="nowrap" font-variant-numeric="tabular-nums"
+      text label font-size="0.875rem" font-weight=580 color=(on ? "canvas" : "ink") white-space="nowrap" font-variant-numeric="tabular-nums"
 
 // A switch row: a label, a hint, and Lift's own mint switch.
 component PlanToggle
@@ -250,9 +250,9 @@ component PlanToggle
     button appearance="none" role="switch" aria-checked=on press=press testId=tid min-height=60 padding="10px 0"
       display="flex" flex-direction="row" align-items="center" gap=12 -exact-press-haptic="selection" background-color="canvas"
       column flex=1 min-width=0 gap=2 align-items="flex-start"
-        text label font-size=15 color="ink" text-align="left"
+        text label font="-exact-subheadline" color="ink" text-align="left"
         if hint != ""
-          text hint font-size=12.5 line-height=1.35 color="subtle" text-align="left"
+          text hint font-size="0.7812rem" line-height=1.35 color="subtle" text-align="left"
       view width=50 height=30 border-radius=15 flex-shrink=0 position="relative" background-color=(on ? "accent" : "pressed")
         // exact-accept lower-colour-one-scheme
         view position="absolute" top=3 left=(on ? 23 : 3) width=24 height=24 border-radius=12 background-color="#ffffff"
@@ -287,7 +287,7 @@ component PlanSaveBar
       flex-shrink=0
       button appearance="none" press=press disabled=disabled testId=tid height=54 border-radius=27 background-color="accent.fill"
         opacity=(disabled ? 0.45 : 1) display="flex" align-items="center" justify-content="center" -exact-press-haptic="impact-light"
-        text label font-size=17 font-weight=650 color="accent.ink"
+        text label font="-exact-body" font-weight=650 color="accent.ink"
 
 // The hour grid shared by a day and the usual week: hour lines, tappable half hours, the blocks
 // (coloured by area, laned when they overlap), other calendar events dashed, and the now line.
@@ -342,7 +342,7 @@ component PlanTimeline
   view
     column position="relative" height=height margin="8px 16px 0 4px" testId="timeline"
       for h in grid.hours key=h.at
-        text h.label position="absolute" left=0 width=34 text-align="right" top=((h.at - grid.from) * ppm - 7) font-size=11
+        text h.label position="absolute" left=0 width=34 text-align="right" top=((h.at - grid.from) * ppm - 7) font="-exact-caption2"
           line-height="14px" color="subtle" font-variant-numeric="tabular-nums" aria-hidden=true
         view position="absolute" left=44 right=0 top=((h.at - grid.from) * ppm) height=1 background-color="line" aria-hidden=true
       column position="absolute" left=44 right=0 top=0 bottom=0
@@ -356,9 +356,9 @@ component PlanTimeline
               left=`calc(${it.lane / it.of * 100}% + 2px)` width=`calc(${100 / it.of}% - 4px)` border-radius=8 border-width=1
               border-style="dashed" border-color="line.strong" padding="4px 8px" overflow="hidden" pointer-events="none"
               background-color="canvas"
-              text it.title font-size=11 font-weight=550 color="subtle" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              text it.title font="-exact-caption2" font-weight=550 color="subtle" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
               if (it.end - it.start) * ppm > 30
-                text it.span font-size=11 color="subtle" font-variant-numeric="tabular-nums"
+                text it.span font="-exact-caption2" color="subtle" font-variant-numeric="tabular-nums"
           else
             PlanBlockBox(it=it, ppm=ppm, from=grid.from, past=(it.end <= pastBefore and not it.done), current=(it.id == highlight),
               lifted=(lifted == it.id), resizing=(lifted == it.id and mode == "resize"), shift=(lifted == it.id ? snapped : 0),
@@ -416,22 +416,22 @@ component PlanBlockBox
         pointer-events="none"
         row align-items="center" gap=4 min-width=0
           if it.done
-            image "symbol:icon.check" color=it.tint font-size=12 flex-shrink=0
+            image "symbol:icon.check" color=it.tint font-size="0.75rem" flex-shrink=0
           else if it.workout
-            image "symbol:icon.dumbbell" color=it.tint font-size=12 flex-shrink=0
+            image "symbol:icon.dumbbell" color=it.tint font-size="0.75rem" flex-shrink=0
           text it.title flex=1 min-width=0 font-size=(compact ? 11.5 : 12.5) font-weight=620 line-height="15px" color="ink"
             white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
           if compact
-            text planClock(start) font-size=10.5 color="muted" font-variant-numeric="tabular-nums" flex-shrink=0
+            text planClock(start) font-size="0.6562rem" color="muted" font-variant-numeric="tabular-nums" flex-shrink=0
           else if it.fixed
-            image "symbol:icon.lock" color="subtle" font-size=10 flex-shrink=0
+            image "symbol:icon.lock" color="subtle" font-size="0.625rem" flex-shrink=0
         if not compact
-          text planSpan(start, end) font-size=11 line-height="14px" color="muted" font-variant-numeric="tabular-nums"
+          text planSpan(start, end) font="-exact-caption2" line-height="14px" color="muted" font-variant-numeric="tabular-nums"
         if not compact and h > 54 and it.detail != ""
-          text it.detail font-size=11 line-height="14px" color="muted" margin-top=2 overflow="hidden" max-height=28
+          text it.detail font="-exact-caption2" line-height="14px" color="muted" margin-top=2 overflow="hidden" max-height=28
       if lifted
         text planSpan(start, end) position="absolute" right=6 top=4 padding="1px 6px" border-radius=6 background-color="ink"
-          color="canvas" font-size=11 font-weight=600 font-variant-numeric="tabular-nums" pointer-events="none"
+          color="canvas" font-size="0.6875rem" font-weight=600 font-variant-numeric="tabular-nums" pointer-events="none"
         button appearance="none" pan=grip panrelease=release touch-action="none" position="absolute" left=0 right=0 bottom=0 height=22
           aria-label="Drag to resize" testId=`grip-${it.id}` display="flex" align-items="flex-end" justify-content="center" padding-bottom=4
           view width=28 height=4 border-radius=2 background-color="ink" opacity=0.6
@@ -460,14 +460,14 @@ component PlanToast
       row position="absolute" left=16 right=16 bottom=bottom min-height=52 padding="8px 8px 8px 18px" border-radius=18
         background-color="raised" border-width=1 border-style="solid" border-color="line.strong" align-items="center" gap=8
         box-shadow="0 8px 24px rgba(0, 0, 0, 0.25)" testId="plan-toast" aria-live="polite" role="status"
-        text notice.message flex=1 min-width=0 font-size=14 line-height=1.35 color=(notice.error ? "danger" : "ink") testId="plan-toast-text"
+        text notice.message flex=1 min-width=0 font-size="0.875rem" line-height=1.35 color=(notice.error ? "danger" : "ink") testId="plan-toast-text"
         if notice.undo
           button appearance="none" press=undo testId="plan-undo" height=36 padding="0 14px" border-radius=18 background-color="accent.dim"
-            text "Undo" font-size=14 font-weight=650 color="accent"
+            text "Undo" font-size="0.875rem" font-weight=650 color="accent"
         else
           button appearance="none" press=dismiss aria-label="Dismiss" width=36 height=36 display="flex" align-items="center"
             justify-content="center"
-            image "symbol:icon.x" color="muted" font-size=16
+            image "symbol:icon.x" color="muted" font-size="1rem"
 
 // --- A day ---------------------------------------------------------------------------------------
 
@@ -531,7 +531,7 @@ component PlanDayScreen
           if pushed
             button appearance="none" press=back aria-label="Back" width=44 height=44 border-radius=22 background-color="raised"
               display="flex" align-items="center" justify-content="center" testId="back"
-              image "symbol:icon.chevron-left" color="ink" font-size=22
+              image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
           view flex=1
           if rhythm.areas.length > 0
             IconButton(icon="symbol:icon.plus", label="New block", press=newBlock, tid="plan-new")
@@ -551,26 +551,26 @@ component PlanDayScreen
             row role="tablist" aria-label="View" background-color="surface" border-radius=22 padding=4 gap=2
               button role="tab" appearance="none" aria-selected=true height=36 padding="0 14px" border-radius=18 background-color="raised"
                 testId="view-day"
-                text "Day" font-size=14 font-weight=580 color="ink"
+                text "Day" font-size="0.875rem" font-weight=580 color="ink"
               button role="tab" appearance="none" aria-selected=false press=toRhythm height=36 padding="0 14px" border-radius=18
                 testId="view-rhythm"
-                text "Usual week" font-size=14 font-weight=580 color="muted" white-space="nowrap"
+                text "Usual week" font-size="0.875rem" font-weight=580 color="muted" white-space="nowrap"
             view flex=1
             button appearance="none" press=go(day.prev) disabled=(day.date != date) aria-label="Previous day" width=36 height=40
               display="flex" align-items="center" justify-content="center" testId="day-prev"
-              image "symbol:icon.chevron-left" color="ink" font-size=20
+              image "symbol:icon.chevron-left" color="ink" font-size="1.25rem"
             if not isToday
               button appearance="none" press=toToday height=34 padding="0 12px" border-radius=17 border-width=1 border-style="solid"
                 border-color="line.strong" testId="day-today"
-                text "Today" font-size=13.5 font-weight=580 color="ink"
+                text "Today" font-size="0.8438rem" font-weight=580 color="ink"
             button appearance="none" press=go(day.next) disabled=(day.date != date) aria-label="Next day" width=36 height=40
               display="flex" align-items="center" justify-content="center" testId="day-next"
-              image "symbol:icon.chevron-right" color="ink" font-size=20
+              image "symbol:icon.chevron-right" color="ink" font-size="1.25rem"
             button appearance="none" press=toCalendar width=38 height=40 display="flex" align-items="center" justify-content="center"
               aria-label=(sync.connected ? (sync.error != "" or sync.reconnect ? "Google Calendar needs attention" : "In Google Calendar") : "Sync to Google Calendar")
               testId="plan-sync"
               image (sync.connected ? "symbol:icon.calendar-check-2" : "symbol:icon.calendar-days")
-                color=(sync.error != "" or sync.reconnect ? "warning" : (sync.connected ? "subtle" : "ink")) font-size=19
+                color=(sync.error != "" or sync.reconnect ? "warning" : (sync.connected ? "subtle" : "ink")) font-size="1.1875rem"
           PlanWeekStrip(week=week, date=date, today=today, pick=go)
           if failed(day)
             ErrorLine(message=(match failure(day) { case some(f) => f.message, case none => "Couldn’t load the day." }), retry=retry)
@@ -580,29 +580,29 @@ component PlanDayScreen
             if day.mode != "normal"
               row margin="0 16px 14px 16px" padding="12px 16px" border-radius=18 background-color="surface" align-items="center" gap=12
                 testId="mode-banner"
-                image "symbol:icon.sparkles" color="accent" font-size=17
+                image "symbol:icon.sparkles" color="accent" font-size="1.0625rem"
                 text (day.mode == "minimum" ? "Minimum day: small wins keep the streak." : "Day off. Rest is part of the plan.")
-                  flex=1 min-width=0 font-size=14 line-height=1.35 color="ink"
+                  flex=1 min-width=0 font-size="0.875rem" line-height=1.35 color="ink"
                 button appearance="none" press=adjust testId="mode-change" height=36 padding="0 4px"
-                  text "Change" font-size=13.5 font-weight=600 color="accent"
+                  text "Change" font-size="0.8438rem" font-weight=600 color="accent"
             if day.liveCount == 0
               column margin="0 16px 6px 16px" padding=22 border-radius=18 border-width=1 border-style="dashed" border-color="line.strong"
                 align-items="center" gap=6 testId="day-empty"
-                image "symbol:icon.calendar-days" color="subtle" font-size=24
-                text (day.mode == "off" ? "Day off." : "An open day") font-size=15 font-weight=560 color="ink"
-                text (date >= today ? "Tap the calendar to add a block." : "Nothing was planned.") font-size=13 color="muted"
+                image "symbol:icon.calendar-days" color="subtle" font-size="1.5rem"
+                text (day.mode == "off" ? "Day off." : "An open day") font="-exact-subheadline" font-weight=560 color="ink"
+                text (date >= today ? "Tap the calendar to add a block." : "Nothing was planned.") font="-exact-footnote" color="muted"
             PlanTimeline(grid=day.grid, ppm=1.0, nowMin=(isToday ? nowMin : -1), pastBefore=(date < today ? 1441 : (isToday ? nowMin : -1)),
               highlight=currentKey, canAdd=(date >= today), tapBlock=openBlock, tapSlot=newAt, move=moveBlock)
             if day.skipped.length > 0
               column padding="20px 16px 0 16px" gap=8 testId="skipped"
-                text "Skipped" font-size=13 font-weight=550 color="muted"
+                text "Skipped" font="-exact-footnote" font-weight=550 color="muted"
                 row flex-wrap="wrap" gap=8
                   for b in day.skipped key=b.key
                     button appearance="none" press=restore(b.key, b.baseTitle) height=36 padding="0 12px" border-radius=18
                       background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6 testId=`restore-${b.key}`
                       aria-label=`Put ${b.title} back on`
-                      image "symbol:icon.rotate-ccw" color="muted" font-size=13
-                      text b.title font-size=13.5 font-weight=560 color="ink"
+                      image "symbol:icon.rotate-ccw" color="muted" font-size="0.8125rem"
+                      text b.title font-size="0.8438rem" font-weight=560 color="ink"
           PlanPulse(week=week)
           view height=72
       PlanToast(rev=rev, bottom="12px", changed=changed)
@@ -620,8 +620,8 @@ component PlanWeekStrip
         button appearance="none" press=pick(d.date) flex=1 min-width=0 padding="8px 0" border-radius=16 aria-pressed=(d.date == date)
           background-color=(d.date == date ? "raised" : "canvas") display="flex" flex-direction="column" align-items="center" gap=3
           aria-label=d.date testId=`strip-${d.date}` -exact-press-haptic="selection"
-          text d.letters font-size=11 font-weight=600 color=(d.date == today ? "accent" : "subtle")
-          text d.num font-size=17 font-weight=640 color=(d.date == today and d.date != date ? "accent" : "ink") font-variant-numeric="tabular-nums"
+          text d.letters font="-exact-caption2" font-weight=600 color=(d.date == today ? "accent" : "subtle")
+          text d.num font="-exact-body" font-weight=640 color=(d.date == today and d.date != date ? "accent" : "ink") font-variant-numeric="tabular-nums"
           row width=30 height=4 border-radius=2 overflow="hidden" background-color="line" margin-top=3
             for s, i in d.segs key=i
               view flex-grow=s.grow flex-basis=0 height=4 background-color=s.tint
@@ -634,8 +634,8 @@ component PlanPulse
     if week.pulse.length > 0
       column padding="36px 20px 0 20px" gap=12 testId="week-pulse"
         row align-items="baseline"
-          text "THIS WEEK" flex=1 font-size=12 font-weight=650 letter-spacing="0.08em" color="subtle"
-          text week.total font-size=12 color="subtle" font-variant-numeric="tabular-nums"
+          text "THIS WEEK" flex=1 font="-exact-caption1" font-weight=650 letter-spacing="0.08em" color="subtle"
+          text week.total font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums"
         row flex-wrap="wrap" row-gap=14
           for r in week.pulse key=r.areaId
             row width="50%" min-width=0 align-items="center" gap=10 padding-right=8 box-sizing="border-box"
@@ -644,8 +644,8 @@ component PlanPulse
                 circle cx=17 cy=17 r=13 fill="none" stroke=r.tint stroke-width=4 stroke-linecap="round" stroke-dasharray=81.68
                   stroke-dashoffset=(81.68 * (1 - r.frac)) transform="rotate(-90 17 17)"
               column min-width=0 flex=1
-                text r.name font-size=13 font-weight=580 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                text r.label font-size=11.5 color="subtle" font-variant-numeric="tabular-nums"
+                text r.name font="-exact-footnote" font-weight=580 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text r.label font-size="0.7188rem" color="subtle" font-variant-numeric="tabular-nums"
 
 // No areas yet: what the planner is, and starter areas in a tap.
 component PlanEmptyPlanner
@@ -662,14 +662,14 @@ component PlanEmptyPlanner
           view flex=1 height=40 border-radius=8 background-color="area.c6" opacity=0.55
           view flex=1 height=40 border-radius=8 background-color="area.c10" opacity=0.55
           view flex=1 height=40 border-radius=8 background-color="area.c5" opacity=0.55
-        text "Plan your days in time blocks" role="heading" aria-level=2 margin-top=20 font-size=22 font-weight=650
+        text "Plan your days in time blocks" role="heading" aria-level=2 margin-top=20 font="-exact-title2" font-weight=650
           letter-spacing="-0.02em" color="ink"
         text "Design your usual week once, as coloured blocks for each area of your life. Every day starts from it and bends in a tap when life happens: running late, low energy, a fire at work. It all mirrors to Google Calendar."
-          margin-top=8 font-size=15 line-height=1.5 color="muted"
+          margin-top=8 font-size="0.9375rem" line-height=1.5 color="muted"
         button appearance="none" press=press disabled=busy testId="plan-setup" margin-top=24 height=54 border-radius=27
           background-color="accent.fill" opacity=(busy ? 0.5 : 1) display="flex" align-items="center" justify-content="center"
-          text (busy ? "Setting up…" : "Start with starter areas") font-size=17 font-weight=650 color="accent.ink"
-        text "Or ask Claude: “Set up my usual week in Lift.”" margin-top=12 text-align="center" font-size=13 color="subtle"
+          text (busy ? "Setting up…" : "Start with starter areas") font="-exact-body" font-weight=650 color="accent.ink"
+        text "Or ask Claude: “Set up my usual week in Lift.”" margin-top=12 text-align="center" font="-exact-footnote" color="subtle"
 
 // --- A block (the web's BlockSheet) ----------------------------------------------------------------
 
@@ -713,7 +713,7 @@ component PlanBlockScreen
           case none
             PlanBar(title="Block", back=back, icon="x")
             column align-items="center" padding=48 gap=8
-              text "This block isn’t on the day any more." font-size=15 color="muted" text-align="center"
+              text "This block isn’t on the day any more." font="-exact-subheadline" color="muted" text-align="center"
 
 component PlanBlockEditor
   props
@@ -831,21 +831,21 @@ component PlanBlockEditor
     column flex=1 min-height=0 testId="block-editor"
       PlanBar(title=(creating ? "New block" : (workout ? "Training" : "Block")), back=back, icon="x")
         view width=12 height=12 border-radius=6 background-color=tint
-        text (creating ? "New block" : (workout ? "Training" : "Block")) font-size=17 font-weight=650 color="ink"
+        text (creating ? "New block" : (workout ? "Training" : "Block")) font="-exact-body" font-weight=650 color="ink"
       scroll flex=1 min-height=0 keyboardDismissMode="interactive"
         if swapping
           column padding="8px 20px 24px 20px" testId="swap-list"
-            text `Swap “${block.baseTitle}” with… (each keeps its time slot)` font-size=14 line-height=1.4 color="muted" margin-bottom=10
+            text `Swap “${block.baseTitle}” with… (each keeps its time slot)` font-size="0.875rem" line-height=1.4 color="muted" margin-bottom=10
             for o in others key=o.key
               button appearance="none" press=swapWith(o.key, o.baseTitle) min-height=58 display="flex" flex-direction="row" align-items="center"
                 gap=12 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line" testId=`swap-${o.key}`
                 view width=4 height=32 border-radius=2 background-color=o.tint
-                text o.title flex=1 min-width=0 font-size=15 color="ink" text-align="left"
-                text o.span font-size=13 color="muted" font-variant-numeric="tabular-nums"
+                text o.title flex=1 min-width=0 font="-exact-subheadline" color="ink" text-align="left"
+                text o.span font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
             if others.length == 0
-              text "Nothing else on the day to swap with." font-size=14 color="subtle" padding="16px 0"
+              text "Nothing else on the day to swap with." font-size="0.875rem" color="subtle" padding="16px 0"
             button appearance="none" press=stopSwap margin-top=14 height=50 border-radius=25 background-color="raised" testId="swap-cancel"
-              text "Cancel" font-size=16 font-weight=600 color="ink"
+              text "Cancel" font="-exact-callout" font-weight=600 color="ink"
         else
           column padding="4px 20px 28px 20px"
             if not creating
@@ -862,42 +862,42 @@ component PlanBlockEditor
             if workout and block.hasWorkout
               column margin-top=18 padding=16 border-radius=18 background-color="raised" gap=4 testId="workout-card"
                 row gap=6 align-items="center"
-                  image "symbol:icon.dumbbell" color="muted" font-size=15
-                  text "From your training program" font-size=13 color="muted"
-                text (block.session != "" ? block.session : "Workout") font-size=18 font-weight=620 color="ink"
+                  image "symbol:icon.dumbbell" color="muted" font-size="0.9375rem"
+                  text "From your training program" font="-exact-footnote" color="muted"
+                text (block.session != "" ? block.session : "Workout") font-size="1.125rem" font-weight=620 color="ink"
                 if block.wStatus == "active"
                   button appearance="none" press=resume testId="workout-resume" margin-top=10 height=44 border-radius=22
                     background-color="accent.fill" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
-                    image "symbol:icon.play" color="accent.ink" font-size=15
-                    text "Resume workout" font-size=15 font-weight=650 color="accent.ink"
+                    image "symbol:icon.play" color="accent.ink" font-size="0.9375rem"
+                    text "Resume workout" font="-exact-subheadline" font-weight=650 color="accent.ink"
                 else if block.workoutId != ""
                   button appearance="none" press=session testId="workout-session" margin-top=10 height=44 border-radius=22
                     background-color="pressed" display="flex" align-items="center" justify-content="center"
-                    text "View session" font-size=15 font-weight=600 color="ink"
+                    text "View session" font="-exact-subheadline" font-weight=600 color="ink"
                 else if block.programDayId != ""
                   row gap=8 margin-top=10
                     button appearance="none" press=preview testId="workout-preview" flex=1 height=44 border-radius=22
                       background-color="pressed" display="flex" align-items="center" justify-content="center"
-                      text "Preview" font-size=15 font-weight=600 color="ink"
+                      text "Preview" font="-exact-subheadline" font-weight=600 color="ink"
                     button appearance="none" press=startWorkout disabled=pending(started) testId="workout-start" flex=1 height=44 border-radius=22
                       background-color="accent.fill" opacity=(pending(started) ? 0.5 : 1) display="flex" flex-direction="row"
                       align-items="center" justify-content="center" gap=6
-                      image "symbol:icon.play" color="accent.ink" font-size=15
-                      text "Start" font-size=15 font-weight=650 color="accent.ink"
+                      image "symbol:icon.play" color="accent.ink" font-size="0.9375rem"
+                      text "Start" font="-exact-subheadline" font-weight=650 color="accent.ink"
                   match started
                     case some(r)
                       if not r.ok
-                        text r.error font-size=13 color="danger" margin-top=6
+                        text r.error font="-exact-footnote" color="danger" margin-top=6
                     case none
                       view
                 else
-                  text "Rest day in your program. Keep the time for mobility or a walk, or skip it." margin-top=4 font-size=13
+                  text "Rest day in your program. Keep the time for mobility or a walk, or skip it." margin-top=4 font="-exact-footnote"
                     line-height=1.4 color="muted"
             if not workout
               PlanLabel(label="Title")
               input appearance="none" value=title input=editTitle placeholder="Deep work, DSA, Team sync…" autofocus=creating
                 aria-label="Title" testId="block-title" height=50 padding="0 16px" border-radius=14 background-color="raised"
-                color="ink" font-size=16
+                color="ink" font-size="1rem"
             PlanLabel(label="Area")
             PlanAreaPicker(areas=areas, value=areaId, pick=pickArea)
             PlanLabel(label="Time")
@@ -906,7 +906,7 @@ component PlanBlockEditor
             PlanLabel(label="What exactly?")
             textarea appearance="none" value=intent input=editIntent rows=3 aria-label="What exactly?" testId="block-intent"
               placeholder=(workout ? "Optional note for the session" : "One concrete outcome, e.g. “NeetCode 150 #34–36, redo #31”")
-              min-height=84 padding="12px 16px" border-radius=14 background-color="raised" color="ink" font-size=16 line-height=1.45
+              min-height=84 padding="12px 16px" border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.45
             if not workout
               PlanLabel(label="Steps")
               column
@@ -918,18 +918,18 @@ component PlanBlockEditor
                       background-color=(t.done ? "accent.fill" : "canvas") display="flex" align-items="center" justify-content="center"
                       testId=`todo-${i}`
                       if t.done
-                        image "symbol:icon.check" color="accent.ink" font-size=15
+                        image "symbol:icon.check" color="accent.ink" font-size="0.9375rem"
                     input appearance="none" value=t.text input=editTodo(i) aria-label="Checklist item" flex=1 min-width=0 height=42
-                      color=(t.done ? "muted" : "ink") font-size=15 border="none" background-color="canvas"
+                      color=(t.done ? "muted" : "ink") font-size="0.9375rem" border="none" background-color="canvas"
                       text-decoration=(t.done ? "line-through" : "none")
                     button appearance="none" press=removeTodo(i) aria-label="Remove item" width=36 height=36 display="flex"
                       align-items="center" justify-content="center"
-                      image "symbol:icon.minus" color="muted" font-size=16
+                      image "symbol:icon.minus" color="muted" font-size="1rem"
                 if todos.length < 8
                   row min-height=46 align-items="center" gap=10
-                    image "symbol:icon.plus" color="subtle" font-size=18 width=24
+                    image "symbol:icon.plus" color="subtle" font-size="1.125rem" width=24
                     input appearance="none" value=step input=editStep submit=addStep enterkeyhint="done" placeholder="Add a step"
-                      aria-label="Add a step" testId="todo-new" flex=1 min-width=0 height=42 font-size=15 color="ink" border="none"
+                      aria-label="Add a step" testId="todo-new" flex=1 min-width=0 height=42 font-size="0.9375rem" color="ink" border="none"
                       background-color="canvas"
             PlanLabel(label="Reminder before it starts")
             PlanReminders(value=remind, pick=setRemind)
@@ -944,10 +944,10 @@ component PlanBlockEditor
             if not creating and not block.rhythm
               button appearance="none" press=remove testId="block-delete" margin-top=16 min-height=48 display="flex" flex-direction="row"
                 align-items="center" justify-content="center" gap=8
-                image "symbol:icon.trash-2" color="danger" font-size=16
-                text "Delete block" font-size=15 color="danger"
+                image "symbol:icon.trash-2" color="danger" font-size="1rem"
+                text "Delete block" font="-exact-subheadline" color="danger"
             if saveError != "" and not pending(saved)
-              text saveError role="alert" margin-top=12 font-size=14 color="danger" testId="block-error"
+              text saveError role="alert" margin-top=12 font-size="0.875rem" color="danger" testId="block-error"
       if not swapping
         PlanSaveBar(label=(creating ? "Add to the day" : "Save"), press=save, disabled=(not canSave), tid="block-save")
 
@@ -962,8 +962,8 @@ component PlanTile
   view
     button appearance="none" press=press testId=tid flex=1 height=70 border-radius=18 background-color=(accent ? "accent.fill" : "raised")
       display="flex" flex-direction="column" align-items="center" justify-content="center" gap=5 -exact-press-haptic="impact-light"
-      image icon color=(accent ? "accent.ink" : "ink") font-size=20
-      text label font-size=13 font-weight=600 color=(accent ? "accent.ink" : "ink")
+      image icon color=(accent ? "accent.ink" : "ink") font-size="1.25rem"
+      text label font="-exact-footnote" font-weight=600 color=(accent ? "accent.ink" : "ink")
 
 // Areas as chips in a strip; the chosen one is filled with its colour.
 component PlanAreaPicker
@@ -985,7 +985,7 @@ component PlanAreaPicker
             padding="0 14px" border-radius=20 flex-shrink=0 display="flex" flex-direction="row" align-items="center" gap=8
             background-color=(a.id == value ? a.tint : "raised") -exact-press-haptic="selection"
             view width=10 height=10 border-radius=5 background-color=(a.id == value ? "accent.ink" : a.tint)
-            text a.name font-size=14.5 font-weight=580 color=(a.id == value ? "accent.ink" : "ink") white-space="nowrap"
+            text a.name font-size="0.9062rem" font-weight=580 color=(a.id == value ? "accent.ink" : "ink") white-space="nowrap"
 
 // Start and end with ±15 steppers and a typed time, and quick lengths.
 component PlanTimeRange
@@ -1009,7 +1009,7 @@ component PlanTimeRange
         row gap=8 padding="0 20px"
           for d in [30, 45, 60, 90, 120, 150, 180, 300] key=d
             PlanChip(label=dur(d), on=(end - start == d), press=setLength(d), tid=`len-${d}`)
-      text `${planSpan(start, end)} · ${dur(end - start)}` font-size=12.5 color="subtle" font-variant-numeric="tabular-nums" testId="time-span"
+      text `${planSpan(start, end)} · ${dur(end - start)}` font-size="0.7812rem" color="subtle" font-variant-numeric="tabular-nums" testId="time-span"
 
 component PlanTimeRow
   props
@@ -1021,16 +1021,16 @@ component PlanTimeRow
     commit: action
   view
     row align-items="center" gap=10
-      text label width=44 font-size=14 color="muted"
+      text label width=44 font-size="0.875rem" color="muted"
       button appearance="none" press=minus aria-label=`${label} 15 minutes earlier` testId=`${label.toLowerCase()}-minus` width=44 height=44
         border-radius=22 background-color="raised" display="flex" align-items="center" justify-content="center" -exact-press-haptic="selection"
-        image "symbol:icon.minus" color="ink" font-size=17
+        image "symbol:icon.minus" color="ink" font-size="1.0625rem"
       input appearance="none" value=value input=edit change=commit inputmode="numeric" aria-label=`${label} time`
         testId=`${label.toLowerCase()}-time` width=112 height=46 border-radius=14 background-color="raised" color="ink"
-        font-size=19 font-weight=620 text-align="center" font-variant-numeric="tabular-nums"
+        font-size="1.1875rem" font-weight=620 text-align="center" font-variant-numeric="tabular-nums"
       button appearance="none" press=plus aria-label=`${label} 15 minutes later` testId=`${label.toLowerCase()}-plus` width=44 height=44
         border-radius=22 background-color="raised" display="flex" align-items="center" justify-content="center" -exact-press-haptic="selection"
-        image "symbol:icon.plus" color="ink" font-size=17
+        image "symbol:icon.plus" color="ink" font-size="1.0625rem"
 
 component PlanReminders
   props
@@ -1082,7 +1082,7 @@ component PlanAdjustScreen
   view
     column flex=1 min-height=0 testId="adjust"
       PlanBar(title="Adjust the day", back=back, icon="x")
-        text "Adjust the day" font-size=17 font-weight=650 color="ink"
+        text "Adjust the day" font="-exact-body" font-weight=650 color="ink"
       if day.date != date
         Loading()
       else
@@ -1091,19 +1091,19 @@ component PlanAdjustScreen
             if lateBy > 0
               button appearance="none" press=startNow testId="adjust-start-now" margin-bottom=22 padding=16 border-radius=18
                 background-color="accent.dim" display="flex" flex-direction="row" align-items="center" gap=12
-                image "symbol:icon.zap" color="accent" font-size=20
+                image "symbol:icon.zap" color="accent" font-size="1.25rem"
                 column flex=1 min-width=0 gap=2
-                  text `Start ${firstTitle} now` font-size=15 font-weight=620 color="ink"
-                  text `Push everything flexible by ${dur(lateBy)}; fixed blocks stay.` font-size=13 line-height=1.35 color="muted"
-            text "Running late? Push the rest by" font-size=13 font-weight=550 color="muted"
+                  text `Start ${firstTitle} now` font="-exact-subheadline" font-weight=620 color="ink"
+                  text `Push everything flexible by ${dur(lateBy)}; fixed blocks stay.` font="-exact-footnote" line-height=1.35 color="muted"
+            text "Running late? Push the rest by" font="-exact-footnote" font-weight=550 color="muted"
             row gap=8 margin-top=10
               for m in [15, 30, 45, 60, 90] key=m
                 button appearance="none" press=push(m) disabled=pending(bent) testId=`push-${m}` flex=1 height=50 border-radius=14
                   background-color="raised" display="flex" align-items="center" justify-content="center" -exact-press-haptic="impact-light"
-                  text dur(m) font-size=15 font-weight=620 color="ink" white-space="nowrap"
+                  text dur(m) font="-exact-subheadline" font-weight=620 color="ink" white-space="nowrap"
             text "Flexible blocks keep their order and hop over fixed ones. Anything that won't fit before 23:30 is skipped (you can undo)."
-              margin-top=10 font-size=12.5 line-height=1.4 color="subtle"
-            text "How's the day going?" margin-top=28 font-size=13 font-weight=550 color="muted"
+              margin-top=10 font-size="0.7812rem" line-height=1.4 color="subtle"
+            text "How's the day going?" margin-top=28 font="-exact-footnote" font-weight=550 color="muted"
             column margin-top=10 border-radius=18 background-color="surface" overflow="hidden"
               PlanModeRow(icon="symbol:icon.sparkles", title="Minimum day", hint="Low energy or chaos: keep the streak with the smallest version of your day",
                 on=(day.mode == "minimum"), press=setMode("minimum"), tid="mode-minimum")
@@ -1128,7 +1128,7 @@ component PlanAdjustScreen
             match bent
               case some(r)
                 if not r.ok and not pending(bent)
-                  text r.error role="alert" margin-top=14 font-size=14 color="danger"
+                  text r.error role="alert" margin-top=14 font-size="0.875rem" color="danger"
               case none
                 view
 
@@ -1143,12 +1143,12 @@ component PlanModeRow
   view
     button appearance="none" press=press testId=tid min-height=66 padding="12px 16px" display="flex" flex-direction="row"
       align-items="center" gap=14
-      image icon color=(on ? "accent" : "muted") font-size=20 width=22
+      image icon color=(on ? "accent" : "muted") font-size="1.25rem" width=22
       column flex=1 min-width=0 gap=2
-        text title font-size=15 font-weight=560 color="ink" text-align="left"
-        text hint font-size=12.5 line-height=1.35 color="subtle" text-align="left"
+        text title font="-exact-subheadline" font-weight=560 color="ink" text-align="left"
+        text hint font-size="0.7812rem" line-height=1.35 color="subtle" text-align="left"
       if on
-        image "symbol:icon.check" color="accent" font-size=19
+        image "symbol:icon.check" color="accent" font-size="1.1875rem"
 
 // --- Close the day (the web's CloseoutSheet) ---------------------------------------------------------
 
@@ -1167,7 +1167,7 @@ component PlanCloseScreen
         PlanCloser(day=day, tomorrow=tomorrow, changed=changed, back=back)
       else
         PlanBar(title="Close the day", back=back, icon="x")
-          text "Close the day" font-size=17 font-weight=650 color="ink"
+          text "Close the day" font="-exact-body" font-weight=650 color="ink"
         Loading()
 
 component PlanCloser
@@ -1199,14 +1199,14 @@ component PlanCloser
   view
     column flex=1 min-height=0
       PlanBar(title="Close the day", back=back, icon="x")
-        text "Close the day" font-size=17 font-weight=650 color="ink"
+        text "Close the day" font="-exact-body" font-weight=650 color="ink"
       scroll flex=1 min-height=0 keyboardDismissMode="interactive"
         column padding="4px 20px 28px 20px"
-          text "Tap anything that didn't happen. The rest counts as done." font-size=14 line-height=1.4 color="muted"
+          text "Tap anything that didn't happen. The rest counts as done." font-size="0.875rem" line-height=1.4 color="muted"
           row align-items="baseline" gap=8 margin-top=12
-            text dur(doneMin) font-size=30 font-weight=650 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums"
+            text dur(doneMin) font-size="1.875rem" font-weight=650 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums"
               testId="close-done"
-            text `of ${dur(plannedMin)} planned` font-size=15 color="muted" font-variant-numeric="tabular-nums"
+            text `of ${dur(plannedMin)} planned` font="-exact-subheadline" color="muted" font-variant-numeric="tabular-nums"
           column margin-top=10
             for b in blocks key=b.key
               button appearance="none" press=flip(b.key) testId=`close-${b.key}` min-height=52 display="flex" flex-direction="row"
@@ -1216,21 +1216,21 @@ component PlanCloser
                   background-color=(skipped.includes(b.key) ? "canvas" : b.tint) border-width=(skipped.includes(b.key) ? 1.5 : 0)
                   border-style="solid" border-color="edge"
                   if not skipped.includes(b.key)
-                    image "symbol:icon.check" color="accent.ink" font-size=15
-                text b.title flex=1 min-width=0 font-size=15 text-align="left"
+                    image "symbol:icon.check" color="accent.ink" font-size="0.9375rem"
+                text b.title flex=1 min-width=0 font="-exact-subheadline" text-align="left"
                   color=(skipped.includes(b.key) ? "subtle" : "ink") text-decoration=(skipped.includes(b.key) ? "line-through" : "none")
-                text b.span font-size=13 color="muted" font-variant-numeric="tabular-nums"
+                text b.span font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
           PlanLabel(label=(match firstMove { case some(f) => `Tomorrow's first move · ${f.title} at ${planClock(f.start)}`, case none => "Tomorrow's first move" }))
           textarea appearance="none" value=intent input=editIntent rows=3 aria-label="Tomorrow's first move" testId="close-intent"
             placeholder="Exactly what you'll start with, so the morning has no decisions" min-height=84 padding="12px 16px"
-            border-radius=14 background-color="raised" color="ink" font-size=16 line-height=1.45
+            border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.45
           PlanLabel(label="One line about today (optional)")
           input appearance="none" value=note input=editNote placeholder="What worked, what didn't" aria-label="One line about today"
-            testId="close-note" height=50 padding="0 16px" border-radius=14 background-color="raised" color="ink" font-size=16
+            testId="close-note" height=50 padding="0 16px" border-radius=14 background-color="raised" color="ink" font-size="1rem"
           match closed
             case some(r)
               if not r.ok and not pending(closed)
-                text r.error role="alert" margin-top=12 font-size=14 color="danger"
+                text r.error role="alert" margin-top=12 font-size="0.875rem" color="danger"
             case none
               view
       PlanSaveBar(label="Close the day", press=close, disabled=pending(closed), tid="close-save")
@@ -1265,7 +1265,7 @@ component PlanCalendarScreen
   view
     column flex=1 min-height=0 testId="calendar"
       PlanBar(title="Google Calendar", back=back, icon="chevron")
-        text "Google Calendar" font-size=17 font-weight=650 color="ink"
+        text "Google Calendar" font="-exact-body" font-weight=650 color="ink"
       if not sync.loaded
         Loading()
       else
@@ -1275,40 +1275,40 @@ component PlanCalendarScreen
               view width=48 height=48 border-radius=24 background-color=(sync.connected ? "accent.dim" : "raised") display="flex"
                 align-items="center" justify-content="center"
                 image (sync.connected ? "symbol:icon.calendar-check-2" : "symbol:icon.calendar-days")
-                  color=(sync.error != "" or sync.reconnect ? "warning" : (sync.connected ? "accent" : "muted")) font-size=24
+                  color=(sync.error != "" or sync.reconnect ? "warning" : (sync.connected ? "accent" : "muted")) font-size="1.5rem"
               column flex=1 min-width=0 gap=3
                 text (sync.connected ? (sync.reconnect ? "Reconnect calendar" : (sync.error != "" ? "Calendar needs attention" : "In Google Calendar")) : "Not connected")
-                  font-size=17 font-weight=620 color="ink" testId="sync-status"
+                  font-size="1.0625rem" font-weight=620 color="ink" testId="sync-status"
                 text (sync.connected ? (sync.syncing ? "Syncing…" : (sync.last != "" ? sync.last : "First sync is on its way.")) : "Your plan stays in Lift.")
-                  font-size=13 color="muted" font-variant-numeric="tabular-nums"
+                  font-size="0.8125rem" color="muted" font-variant-numeric="tabular-nums"
             if sync.connected
               if sync.email != ""
-                text `Events go to the primary calendar of ${sync.email}, one per block, coloured by area.` font-size=14 line-height=1.45
+                text `Events go to the primary calendar of ${sync.email}, one per block, coloured by area.` font-size="0.875rem" line-height=1.45
                   color="muted"
               if sync.error != ""
-                text sync.error role="alert" font-size=13.5 line-height=1.4 color="warning"
+                text sync.error role="alert" font-size="0.8438rem" line-height=1.4 color="warning"
               if sync.reconnect
                 button appearance="none" press=connect testId="sync-connect" height=52 border-radius=26 background-color="accent.fill"
                   display="flex" align-items="center" justify-content="center"
-                  text "Reconnect on lift.ankithans.com" font-size=16 font-weight=650 color="accent.ink"
+                  text "Reconnect on lift.ankithans.com" font="-exact-callout" font-weight=650 color="accent.ink"
               else
                 button appearance="none" press=syncNow disabled=pending(synced) testId="sync-now" height=52 border-radius=26
                   background-color="raised" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
-                  image "symbol:icon.refresh-cw" color="ink" font-size=17
-                  text (pending(synced) ? "Syncing…" : "Sync now") font-size=16 font-weight=600 color="ink"
+                  image "symbol:icon.refresh-cw" color="ink" font-size="1.0625rem"
+                  text (pending(synced) ? "Syncing…" : "Sync now") font="-exact-callout" font-weight=600 color="ink"
               button appearance="none" press=openGoogle testId="sync-open" height=52 border-radius=26 background-color="raised"
                 display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
-                image "symbol:icon.external-link" color="ink" font-size=17
-                text "Open Google Calendar" font-size=16 font-weight=600 color="ink"
+                image "symbol:icon.external-link" color="ink" font-size="1.0625rem"
+                text "Open Google Calendar" font="-exact-callout" font-weight=600 color="ink"
             else
               text "Lift puts your day plan and workouts on your Google Calendar, colour-coded by area, and keeps every event up to date as your day changes."
-                font-size=15 line-height=1.5 color="muted"
+                font-size="0.9375rem" line-height=1.5 color="muted"
               text "Connecting asks Google for permission, so it happens on lift.ankithans.com. Come back here once it's done."
-                font-size=13 line-height=1.45 color="subtle"
+                font-size="0.8125rem" line-height=1.45 color="subtle"
               button appearance="none" press=connect testId="sync-connect" height=54 border-radius=27 background-color="accent.fill"
                 display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
-                image "symbol:icon.calendar-days" color="accent.ink" font-size=18
-                text "Connect Google Calendar" font-size=17 font-weight=650 color="accent.ink"
+                image "symbol:icon.calendar-days" color="accent.ink" font-size="1.125rem"
+                text "Connect Google Calendar" font="-exact-body" font-weight=650 color="accent.ink"
 
 // --- The usual week (the web's RhythmEditor) ---------------------------------------------------------
 
@@ -1348,15 +1348,15 @@ component PlanRhythmScreen
         row align-items="center" height=52 padding="4px 12px 0 12px"
           button appearance="none" press=back aria-label="Back" width=44 height=44 border-radius=22 background-color="raised"
             display="flex" align-items="center" justify-content="center" testId="back"
-            image "symbol:icon.chevron-left" color="ink" font-size=22
+            image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
         PageTitle(eyebrow="The rhythm every day starts from", title="Usual week")
         row align-items="center" gap=6 padding="0 16px" margin-top=-6 margin-bottom=16
           row role="tablist" aria-label="View" background-color="surface" border-radius=22 padding=4 gap=2
             button role="tab" appearance="none" aria-selected=false press=back height=36 padding="0 14px" border-radius=18 testId="view-day"
-              text "Day" font-size=14 font-weight=580 color="muted"
+              text "Day" font-size="0.875rem" font-weight=580 color="muted"
             button role="tab" appearance="none" aria-selected=true height=36 padding="0 14px" border-radius=18 background-color="raised"
               testId="view-rhythm"
-              text "Usual week" font-size=14 font-weight=580 color="ink" white-space="nowrap"
+              text "Usual week" font-size="0.875rem" font-weight=580 color="ink" white-space="nowrap"
         if not rhythm.loaded
           Loading()
         else
@@ -1365,31 +1365,31 @@ component PlanRhythmScreen
               for v in ["standard", "minimum"] key=v
                 button role="tab" appearance="none" aria-selected=(variant == v) press=pickVariant(v) height=36 padding="0 16px"
                   border-radius=18 background-color=(variant == v ? "raised" : "surface") testId=`variant-${v}`
-                  text (v == "standard" ? "Normal day" : "Minimum day") font-size=14 font-weight=580 color=(variant == v ? "ink" : "muted")
+                  text (v == "standard" ? "Normal day" : "Minimum day") font-size="0.875rem" font-weight=580 color=(variant == v ? "ink" : "muted")
             text (variant == "standard" ? "Every untouched day follows this. Changing a single day never edits it." : "The smallest version of your day, one tap away when energy is low.")
-              font-size=12.5 line-height=1.4 color="subtle"
+              font-size="0.7812rem" line-height=1.4 color="subtle"
           column padding="18px 16px 0 16px" gap=10
-            text "Areas · hours per week" font-size=13 font-weight=550 color="muted"
+            text "Areas · hours per week" font="-exact-footnote" font-weight=550 color="muted"
             row flex-wrap="wrap" gap=8
               for a in rhythm.areas key=a.id
                 button appearance="none" press=openArea(a.id) testId=`area-chip-${a.id}` height=40 padding="0 14px" border-radius=20
                   background-color="raised" opacity=(a.archived ? 0.5 : 1) display="flex" flex-direction="row" align-items="center" gap=8
                   view width=10 height=10 border-radius=5 background-color=a.tint
-                  text a.name font-size=14 font-weight=560 color="ink"
-                  text (variant == "standard" ? a.stdHours : a.minHours) font-size=13 color="subtle" font-variant-numeric="tabular-nums"
+                  text a.name font-size="0.875rem" font-weight=560 color="ink"
+                  text (variant == "standard" ? a.stdHours : a.minHours) font="-exact-footnote" color="subtle" font-variant-numeric="tabular-nums"
               button appearance="none" press=openArea("new") testId="area-new" height=40 padding="0 14px" border-radius=20
                 border-width=1 border-style="dashed" border-color="line.strong" display="flex" flex-direction="row" align-items="center" gap=6
-                image "symbol:icon.plus" color="ink" font-size=15
-                text "Area" font-size=14 font-weight=560 color="ink"
+                image "symbol:icon.plus" color="ink" font-size="0.9375rem"
+                text "Area" font-size="0.875rem" font-weight=560 color="ink"
           row gap=4 padding="18px 16px 0 16px" role="tablist" aria-label="Weekday"
             for d in order key=d
               button role="tab" appearance="none" aria-selected=(weekday == d) press=pickDay(d) flex=1 height=44 border-radius=12
                 background-color=(weekday == d ? "ink" : "surface") testId=`rwd-${d}` -exact-press-haptic="selection"
-                text planWd(d).slice(0, 2) font-size=13 font-weight=600 color=(weekday == d ? "canvas" : "muted")
+                text planWd(d).slice(0, 2) font="-exact-footnote" font-weight=600 color=(weekday == d ? "canvas" : "muted")
           if shown.key == gridKey and shown.count == 0
             text (variant == "minimum" ? "Add the 3–4 things that keep a bad day from being a zero: 20 minutes of practice, work, a short workout." : "Tap the grid to add your first block.")
               margin="14px 16px 0 16px" padding=18 border-radius=18 border-width=1 border-style="dashed" border-color="line.strong"
-              text-align="center" font-size=14 line-height=1.45 color="muted" testId="rhythm-empty"
+              text-align="center" font-size="0.875rem" line-height=1.45 color="muted" testId="rhythm-empty"
           if shown.key != ""
             PlanTimeline(grid=shown.grid, ppm=1.1, nowMin=-1, pastBefore=-1, highlight="", canAdd=true, tapBlock=openBlock,
               tapSlot=newAt, move=moveBlock)
@@ -1426,7 +1426,7 @@ component PlanRhythmBlockScreen
             PlanRhythmEditor(block=b, areas=rhythm.areas, startsOn=me.weekStartsOn, changed=changed, back=back)
           case none
             PlanBar(title="Usual week", back=back, icon="x")
-            text "This block isn’t in your usual week any more." padding=48 text-align="center" font-size=15 color="muted"
+            text "This block isn’t in your usual week any more." padding=48 text-align="center" font="-exact-subheadline" color="muted"
 
 component PlanRhythmEditor
   props
@@ -1512,12 +1512,12 @@ component PlanRhythmEditor
     column flex=1 min-height=0 testId="rhythm-editor"
       PlanBar(title=heading, back=back, icon="x")
         view width=12 height=12 border-radius=6 background-color=tint
-        text heading font-size=16 font-weight=650 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        text heading font="-exact-callout" font-weight=650 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
       scroll flex=1 min-height=0 keyboardDismissMode="interactive"
         column padding="0 20px 28px 20px"
           PlanLabel(label="Title")
           input appearance="none" value=title input=editTitle placeholder="DSA, Tessell, Gym…" autofocus=creating aria-label="Title"
-            testId="rhythm-title" height=50 padding="0 16px" border-radius=14 background-color="raised" color="ink" font-size=16
+            testId="rhythm-title" height=50 padding="0 16px" border-radius=14 background-color="raised" color="ink" font-size="1rem"
           PlanLabel(label="Area")
           PlanAreaPicker(areas=areas, value=areaId, pick=pickArea)
           PlanLabel(label="Repeats on")
@@ -1525,7 +1525,7 @@ component PlanRhythmEditor
             for d in order key=d
               button appearance="none" press=flipDay(d) aria-pressed=weekdays.includes(d) aria-label=planWd(d) testId=`repeat-${d}`
                 flex=1 height=44 border-radius=12 background-color=(weekdays.includes(d) ? "ink" : "raised") -exact-press-haptic="selection"
-                text planLetter(d) font-size=14 font-weight=600 color=(weekdays.includes(d) ? "canvas" : "muted")
+                text planLetter(d) font-size="0.875rem" font-weight=600 color=(weekdays.includes(d) ? "canvas" : "muted")
           PlanLabel(label="Time")
           PlanTimeRange(start=start, end=end, startText=startText, endText=endText, nudgeStart=nudgeStart, nudgeEnd=nudgeEnd,
             typeStart=typeStart, typeEnd=typeEnd, commitStart=commitStart, commitEnd=commitEnd, setLength=lengthOf)
@@ -1535,13 +1535,13 @@ component PlanRhythmEditor
               button appearance="none" press=pickKind(k) aria-pressed=(kind == k) testId=`kind-${k}` flex=1 min-height=46 padding="6px 8px"
                 border-radius=14 background-color=(kind == k ? "ink" : "raised") display="flex" align-items="center" justify-content="center"
                 -exact-press-haptic="selection"
-                text (k == "block" ? "Focus block" : (k == "workout" ? "Gym (training plan)" : "Ritual")) font-size=13.5 font-weight=580
+                text (k == "block" ? "Focus block" : (k == "workout" ? "Gym (training plan)" : "Ritual")) font-size="0.8438rem" font-weight=580
                   text-align="center" line-height=1.25 color=(kind == k ? "canvas" : "ink")
-          text planKindHint(kind) margin-top=8 font-size=12.5 line-height=1.4 color="subtle"
+          text planKindHint(kind) margin-top=8 font-size="0.7812rem" line-height=1.4 color="subtle"
           PlanLabel(label="Default “what exactly”")
           textarea appearance="none" value=intent input=editIntent rows=3 aria-label="Default what exactly" testId="rhythm-intent"
             placeholder="What this block is for when you haven't planned anything specific" min-height=80 padding="12px 16px"
-            border-radius=14 background-color="raised" color="ink" font-size=16 line-height=1.45
+            border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.45
           PlanLabel(label="Reminder before it starts")
           PlanReminders(value=remind, pick=setRemind)
           column margin-top=14 border-top-width=1 border-top-style="solid" border-top-color="line" border-bottom-width=1
@@ -1551,12 +1551,12 @@ component PlanRhythmEditor
           if not creating
             button appearance="none" press=remove disabled=pending(removed) testId="rhythm-remove" margin-top=16 min-height=48 display="flex"
               flex-direction="row" align-items="center" justify-content="center" gap=8
-              image "symbol:icon.trash-2" color="danger" font-size=16
-              text (confirm ? "Tap again to remove from every day" : "Remove from usual week") font-size=15 color="danger"
+              image "symbol:icon.trash-2" color="danger" font-size="1rem"
+              text (confirm ? "Tap again to remove from every day" : "Remove from usual week") font="-exact-subheadline" color="danger"
           match saved
             case some(r)
               if not r.ok and not pending(saved)
-                text r.error role="alert" margin-top=12 font-size=14 color="danger"
+                text r.error role="alert" margin-top=12 font-size="0.875rem" color="danger"
             case none
               view
       PlanSaveBar(label="Save", press=save, disabled=(not canSave), tid="rhythm-save")
@@ -1607,12 +1607,12 @@ component PlanAreaEditor
   view
     column flex=1 min-height=0 testId="area-editor"
       PlanBar(title=(creating ? "New area" : "Area"), back=back, icon="x")
-        text (creating ? "New area" : "Area") font-size=17 font-weight=650 color="ink"
+        text (creating ? "New area" : "Area") font="-exact-body" font-weight=650 color="ink"
       scroll flex=1 min-height=0
         column padding="0 20px 28px 20px"
           PlanLabel(label="Name")
           input appearance="none" value=name input=editName placeholder="Interview prep, Startup, Work, Health…" autofocus=creating
-            aria-label="Name" testId="area-name" height=50 padding="0 16px" border-radius=14 background-color="raised" color="ink" font-size=16
+            aria-label="Name" testId="area-name" height=50 padding="0 16px" border-radius=14 background-color="raised" color="ink" font-size="1rem"
           PlanLabel(label="Colour (matches Google Calendar)")
           row flex-wrap="wrap" gap=10
             for c in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"] key=c
@@ -1620,19 +1620,19 @@ component PlanAreaEditor
                 width="calc((100% - 51px) / 6)" aspect-ratio=1 box-sizing="border-box" border-radius=16 background-color=`area.c${c}` display="flex" align-items="center" justify-content="center"
                 border-width=(colorId == c ? 3 : 0) border-style="solid" border-color="ink" -exact-press-haptic="selection"
                 if colorId == c
-                  image "symbol:icon.check" color="accent.ink" font-size=20
-          text `${planColorName(colorId)} in Google Calendar` margin-top=10 font-size=12.5 color="subtle" testId="area-color-name"
+                  image "symbol:icon.check" color="accent.ink" font-size="1.25rem"
+          text `${planColorName(colorId)} in Google Calendar` margin-top=10 font-size="0.7812rem" color="subtle" testId="area-color-name"
           match saved
             case some(r)
               if not r.ok and not pending(saved)
-                text r.error role="alert" margin-top=12 font-size=14 color="danger"
+                text r.error role="alert" margin-top=12 font-size="0.875rem" color="danger"
             case none
               view
       row gap=10 padding="12px 20px 16px 20px" border-top-width=1 border-top-style="solid" border-top-color="line" flex-shrink=0
         if not creating
           button appearance="none" press=archive disabled=pending(saved) testId="area-archive" height=54 padding="0 22px" border-radius=27
             background-color="raised" display="flex" align-items="center" justify-content="center"
-            text (area.archived ? "Unarchive" : "Archive") font-size=16 font-weight=600 color="ink"
+            text (area.archived ? "Unarchive" : "Archive") font="-exact-callout" font-weight=600 color="ink"
         button appearance="none" press=save disabled=(name.trim() == "" or pending(saved)) testId="area-save" flex=1 height=54 border-radius=27
           background-color="accent.fill" opacity=(name.trim() == "" ? 0.45 : 1) display="flex" align-items="center" justify-content="center"
-          text "Save" font-size=17 font-weight=650 color="accent.ink"
+          text "Save" font="-exact-body" font-weight=650 color="accent.ink"
