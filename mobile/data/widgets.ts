@@ -1,16 +1,18 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { Sources, Storage } from '../app.contract.d.ts';
 import { addDays, api, isBake, midnightOf, read, ymd } from './core.ts';
-import { fmtDuration, fmtVolume, fmtWeight, unitOf, type Unit } from './history.ts';
+import { fmtDuration, fmtSet, fmtVolume, fmtWeight, toDisplayWeight, unitOf, type Unit } from './history.ts';
+import { readinessTimeline, sleepTimeline, weightTimeline } from './widget-health.ts';
 import {
   nowNextTimeline,
-  readinessTimeline,
+  regionOf,
   sessionTimeline,
   SIGNED_OUT,
   weekTimeline,
   type SnapBlock,
   type SnapDay,
   type SnapMuscle,
+  type SnapPr,
   type Snapshot,
   type SnapSession,
   type SnapWeek,
@@ -26,6 +28,9 @@ type ProgramDay = Program['days'][number];
 type Workout = NonNullable<FunctionReturnType<typeof api.workouts.active>>;
 type Whoop = FunctionReturnType<typeof api.whoop.summary>;
 type Muscles = FunctionReturnType<typeof api.progress.muscles>;
+type Prs = FunctionReturnType<typeof api.progress.prs>;
+type Summary = FunctionReturnType<typeof api.progress.summary>;
+type Metrics = FunctionReturnType<typeof api.progress.bodyMetrics>;
 
 const encode = (v: string) => new TextEncoder().encode(v);
 let written = '';
@@ -65,16 +70,34 @@ function planDay(d: PlanDay): SnapDay {
 
 const repsText = (lo: number, hi: number) => (lo && hi && lo !== hi ? `${lo}–${hi}` : String(hi || lo || ''));
 
-function loadText(e: ProgramDay['exercises'][number], unit: Unit) {
-  const sets = e.last?.sets ?? [];
-  if (e.exercise.tracking === 'duration') {
+type Slot = ProgramDay['exercises'][number];
+type Done = Slot['last'];
+
+function loadText(tracking: string, sets: NonNullable<Done>['sets'], unit: Unit) {
+  if (tracking === 'duration') {
     const sec = Math.max(0, ...sets.map((s) => s.durationSec ?? 0));
     return sec ? `${sec}s` : '';
   }
-  if (e.exercise.tracking === 'reps') return '';
+  if (tracking === 'reps') return '';
   const kg = Math.max(0, ...sets.map((s) => s.weightKg ?? 0));
-  if (!kg) return e.exercise.tracking === 'weighted_bodyweight' ? 'BW' : '';
-  return `${e.exercise.tracking === 'weighted_bodyweight' ? '+' : ''}${fmtWeight(kg, unit)} ${unit}`;
+  if (!kg) return tracking === 'weighted_bodyweight' ? 'BW' : '';
+  return `${tracking === 'weighted_bodyweight' ? '+' : ''}${fmtWeight(kg, unit)} ${unit}`;
+}
+
+function topSet(tracking: string, last: Done, unit: Unit) {
+  const sets = last?.sets ?? [];
+  if (!sets.length) return '';
+  const top = [...sets].sort((a, b) => (b.weightKg ?? 0) - (a.weightKg ?? 0) || (b.reps ?? 0) - (a.reps ?? 0))[0];
+  return fmtSet(top, tracking, unit);
+}
+
+function splitOf(exercises: Slot[]) {
+  const split = [0, 0, 0, 0];
+  for (const e of exercises) {
+    const r = regionOf(e.exercise.primaryGroups[0]);
+    if (r) split[r - 1] += e.sets;
+  }
+  return split;
 }
 
 function sessionsOf(weeks: Week[], program: Program | null, plans: PlanDay[], unit: Unit): SnapSession[] {
@@ -85,6 +108,7 @@ function sessionsOf(weeks: Week[], program: Program | null, plans: PlanDay[], un
       const full = program?.days.find((x) => x._id === planned?._id);
       const gym = plans.find((p) => p.date === d.date);
       const stats = d.workout?.stats;
+      const workouts = [...(d.workout ? [d.workout] : []), ...d.extras];
       return {
         date: d.date,
         midnight: d.start,
@@ -93,11 +117,15 @@ function sessionsOf(weeks: Week[], program: Program | null, plans: PlanDay[], un
         rest,
         title: d.workout?.title ?? (rest ? 'Rest' : planned.title),
         dayId: rest ? '' : planned._id,
+        workoutId: d.workout && d.workout.status === 'completed' ? d.workout._id : '',
         at: gym?.blocks.find((b) => b.kind === 'workout' && b.status !== 'skipped')?.start ?? -1,
-        exercises: (full?.exercises ?? []).slice(0, 6).map((e) => ({
+        exercises: (full?.exercises ?? []).slice(0, 8).map((e) => ({
           name: e.exercise.name,
+          slug: e.exercise.slug,
           scheme: e.repLow || e.repHigh ? `${e.sets}×${repsText(e.repLow, e.repHigh)}` : `${e.sets} sets`,
-          load: loadText(e, unit),
+          last: topSet(e.exercise.tracking, e.last, unit),
+          load: loadText(e.exercise.tracking, e.last?.sets ?? [], unit),
+          region: regionOf(e.exercise.primaryGroups[0]),
         })),
         count: rest ? 0 : planned.exerciseCount,
         minutes: rest ? 0 : planned.estimatedMinutes,
@@ -105,22 +133,31 @@ function sessionsOf(weeks: Week[], program: Program | null, plans: PlanDay[], un
           ? `${fmtDuration(stats.durationSec)} · ${stats.sets} ${stats.sets === 1 ? 'set' : 'sets'} · ${fmtVolume(stats.volumeKg, unit)} ${unit}`
           : '',
         prs: stats?.prs ?? 0,
+        sets: workouts.reduce((n, x) => n + (x.stats?.sets ?? 0), 0),
+        split: splitOf(full?.exercises ?? []),
       };
     }),
   );
 }
 
-function workoutOf(w: Workout): SnapWorkout {
+function workoutOf(w: Workout, unit: Unit): SnapWorkout {
   const sets = w.exercises.flatMap((x) => x.sets);
   const current = w.exercises.find((x) => x.sets.some((s) => !s.done));
+  const next = current?.sets.find((s) => !s.done);
   return {
     title: w.title,
     startedAt: w.startedAt,
     exercise: current?.exercise.name ?? '',
+    slug: current?.exercise.slug ?? '',
     set: current ? current.sets.filter((s) => s.done).length + 1 : 0,
     sets: current?.sets.length ?? 0,
+    load:
+      current && next && (next.weightKg || next.reps || next.durationSec)
+        ? fmtSet(next, current.exercise.tracking, unit)
+        : '',
     doneSets: sets.filter((s) => s.done).length,
     totalSets: sets.length,
+    restEndsAt: w.restEndsAt ?? 0,
   };
 }
 
@@ -134,12 +171,14 @@ function isoWeek(date: string) {
   return 1 + Math.round(((t.getTime() - jan4.getTime()) / 86400000 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
 }
 
+type Extra = { muscles: Muscles | null; prs: Prs | null; summary: Summary | null };
+
 function weekOf(
   start: string,
   week: Week,
   next: Week | null,
   program: Program | null,
-  muscles: Muscles | null,
+  extra: Extra,
   unit: Unit,
 ): SnapWeek {
   const workouts = week.days.flatMap((d) => [...(d.workout ? [d.workout] : []), ...d.extras]);
@@ -152,15 +191,22 @@ function weekOf(
       for (const g of e.exercise.secondaryGroups) targets.set(g, (targets.get(g) ?? 0) + e.sets / 2);
     }
   }
-  const done = new Map((muscles?.groups ?? []).map((g) => [g.group, g.sets]));
+  const done = new Map((extra.muscles?.groups ?? []).map((g) => [g.group, g.sets]));
   const named = [...new Set([...targets.keys(), ...done.keys()])].map((g): SnapMuscle => ({
     name: capital(g),
     done: done.get(g) ?? 0,
     target: targets.get(g) || 10,
+    region: regionOf(g),
   }));
   const planned = (w: Week) => w.days.filter((d) => d.planned && d.planned.kind !== 'rest').length;
+  const from = midnightOf(start);
+  const before = extra.summary?.weeks.find((w) => w.start < from && w.start >= from - 8 * 86400000);
+  const prList: SnapPr[] = (extra.prs ?? [])
+    .filter((p) => p.at >= from)
+    .slice(0, 5)
+    .map((p) => ({ name: p.name, slug: p.slug, set: fmtSet(p, p.tracking, unit), at: p.at }));
   return {
-    midnight: midnightOf(start),
+    midnight: from,
     end: midnightOf(addDays(start, 7)),
     number: isoWeek(addDays(start, 3)),
     done: week.days.filter((d) => d.status === 'done').length,
@@ -168,10 +214,17 @@ function weekOf(
     nextPlanned: next ? planned(next) : planned(week),
     sets: stat('sets'),
     volume: stat('volumeKg') ? `${fmtVolume(stat('volumeKg'), unit)} ${unit}` : '',
+    lastVolume: before && before.volumeKg ? `${fmtVolume(before.volumeKg, unit)} ${unit}` : '',
     prs: stat('prs'),
-    muscles: named.sort((a, b) => b.target - b.done - (a.target - a.done) || b.target - a.target).slice(0, 3),
+    prList,
+    muscles: named.sort((a, b) => b.target - a.target || b.done - a.done).slice(0, 8),
   };
 }
+
+const minutesOf = (hhmm: string | null) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm ?? '');
+  return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+};
 
 function whoopOf(w: Whoop | null): Snapshot['whoop'] {
   if (!w || w.status === 'disconnected') return { connected: false, days: [] };
@@ -187,8 +240,21 @@ function whoopOf(w: Whoop | null): Snapshot['whoop'] {
         rhr: n(d.restingHr),
         sleepHours: n(d.sleepHours),
         strain: n(d.strain),
+        sleepPerf: n(d.sleepPerformance),
+        light: n(d.sleepStagesHours?.light),
+        deep: n(d.sleepStagesHours?.deep),
+        rem: n(d.sleepStagesHours?.rem),
+        awake: n(d.sleepStagesHours?.awake),
+        bed: minutesOf(d.bedtime),
+        wake: minutesOf(d.wakeTime),
       })),
   };
+}
+
+function weightsOf(list: Metrics | null, unit: Unit) {
+  return [...(list ?? [])]
+    .sort((a, b) => a.measuredAt - b.measuredAt)
+    .map((m) => ({ at: m.measuredAt, value: toDisplayWeight(m.value, unit) ?? 0 }));
 }
 
 function save(storage: Storage, snapshot: Snapshot) {
@@ -206,7 +272,7 @@ export function forgetWidgets(storage: Storage) {
   return save(storage, SIGNED_OUT);
 }
 
-const isSnapshot = (x: unknown): x is Snapshot => typeof x === 'object' && x !== null && 'v' in x && x.v === 1;
+const isSnapshot = (x: unknown): x is Snapshot => typeof x === 'object' && x !== null && 'v' in x && x.v === 2;
 
 async function load(storage: Storage): Promise<Snapshot> {
   let bytes: ArrayBuffer;
@@ -226,34 +292,44 @@ function weekStart(today: string, weekStartsOn: number) {
 
 export const sources: Pick<
   Sources,
-  'widgetsSync' | 'widgetsNowNext' | 'widgetsSession' | 'widgetsReadiness' | 'widgetsWeek'
+  | 'widgetsSync'
+  | 'widgetsNowNext'
+  | 'widgetsSession'
+  | 'widgetsReadiness'
+  | 'widgetsWeek'
+  | 'widgetsSleep'
+  | 'widgetsWeight'
 > = {
   widgetsSync: async ([rev, today, unitName, weekStartsOn, platform], _store, storage) => {
     const unit = unitOf(unitName);
     const first = weekStart(today, weekStartsOn);
     const second = addDays(first, 7);
     const bounds = (start: string) => Array.from({ length: 8 }, (_, i) => midnightOf(addDays(start, i)));
-    const [a, b, week, next, program, workout, whoop, muscles] = await Promise.all([
+    const [a, b, week, next, program, workout, whoop, muscles, prs, summary, weights] = await Promise.all([
       optional(() => read(rev, api.planner.day, { date: today }, (d) => d)),
       optional(() => read(rev, api.planner.day, { date: addDays(today, 1) }, (d) => d)),
       optional(() => read(rev, api.programs.week, { boundaries: bounds(first), now: midnightOf(today) }, (w) => w)),
       optional(() => read(rev, api.programs.week, { boundaries: bounds(second), now: midnightOf(today) }, (w) => w)),
       optional(() => read(rev, api.programs.active, {}, (p) => p)),
       optional(() => read(rev, api.workouts.active, {}, (w) => w)),
-      optional(() => read(rev, api.whoop.summary, { from: addDays(today, -1), to: addDays(today, 1) }, (w) => w)),
+      optional(() => read(rev, api.whoop.summary, { from: addDays(today, -29), to: addDays(today, 1) }, (w) => w)),
       optional(() => read(rev, api.progress.muscles, { from: midnightOf(first), to: midnightOf(second) }, (m) => m)),
+      optional(() => read(rev, api.progress.prs, { limit: 12 }, (p) => p)),
+      optional(() => read(rev, api.progress.summary, { weekEnd: midnightOf(first), weeks: 1 }, (x) => x)),
+      optional(() => read(rev, api.progress.bodyMetrics, { kind: 'weight', limit: 60 }, (m) => m)),
     ]);
     const plans = [a, b].filter((d): d is PlanDay => d !== null);
-    const days = plans.map(planDay);
     const snapshot: Snapshot = {
-      v: 1,
+      v: 2,
       signedIn: true,
       apple: platform === 'ios' || platform === 'macos',
-      days,
+      unit,
+      days: plans.map(planDay),
       sessions: week && next ? sessionsOf([week, next], program, plans, unit) : [],
-      active: workout ? workoutOf(workout) : null,
+      active: workout ? workoutOf(workout, unit) : null,
       whoop: whoopOf(whoop),
-      week: week ? weekOf(first, week, next, program, muscles, unit) : null,
+      week: week ? weekOf(first, week, next, program, { muscles, prs, summary }, unit) : null,
+      weights: weightsOf(weights, unit),
     };
     return { saved: save(storage, snapshot) };
   },
@@ -261,4 +337,6 @@ export const sources: Pick<
   widgetsSession: async ([date], _store, storage) => sessionTimeline(await load(storage), date),
   widgetsReadiness: async ([date], _store, storage) => readinessTimeline(await load(storage), date),
   widgetsWeek: async ([date], _store, storage) => weekTimeline(await load(storage), date),
+  widgetsSleep: async ([date], _store, storage) => sleepTimeline(await load(storage), date),
+  widgetsWeight: async ([date], _store, storage) => weightTimeline(await load(storage), date),
 };

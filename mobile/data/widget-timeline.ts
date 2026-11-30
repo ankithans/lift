@@ -12,7 +12,7 @@ export type SnapBlock = {
   todosTotal: number;
 };
 export type SnapDay = { date: string; midnight: number; mode: string; blocks: SnapBlock[] };
-export type SnapExercise = { name: string; scheme: string; load: string };
+export type SnapExercise = { name: string; slug: string; scheme: string; last: string; load: string; region: number };
 export type SnapSession = {
   date: string;
   midnight: number;
@@ -21,21 +21,27 @@ export type SnapSession = {
   rest: boolean;
   title: string;
   dayId: string;
+  workoutId: string;
   at: number;
   exercises: SnapExercise[];
   count: number;
   minutes: number;
   done: string;
   prs: number;
+  sets: number;
+  split: number[];
 };
 export type SnapWorkout = {
   title: string;
   startedAt: number;
   exercise: string;
+  slug: string;
   set: number;
   sets: number;
+  load: string;
   doneSets: number;
   totalSets: number;
+  restEndsAt: number;
 };
 export type SnapWhoopDay = {
   date: string;
@@ -44,8 +50,16 @@ export type SnapWhoopDay = {
   rhr: number;
   sleepHours: number;
   strain: number;
+  sleepPerf: number;
+  light: number;
+  deep: number;
+  rem: number;
+  awake: number;
+  bed: number;
+  wake: number;
 };
-export type SnapMuscle = { name: string; done: number; target: number };
+export type SnapMuscle = { name: string; done: number; target: number; region: number };
+export type SnapPr = { name: string; slug: string; set: string; at: number };
 export type SnapWeek = {
   midnight: number;
   end: number;
@@ -55,72 +69,138 @@ export type SnapWeek = {
   nextPlanned: number;
   sets: number;
   volume: string;
+  lastVolume: string;
   prs: number;
+  prList: SnapPr[];
   muscles: SnapMuscle[];
 };
+export type SnapWeight = { at: number; value: number };
 export type Snapshot = {
-  v: 1;
+  v: 2;
   signedIn: boolean;
   apple: boolean;
+  unit: string;
   days: SnapDay[];
   sessions: SnapSession[];
   active: SnapWorkout | null;
   whoop: { connected: boolean; days: SnapWhoopDay[] };
   week: SnapWeek | null;
+  weights: SnapWeight[];
 };
 
 export const SIGNED_OUT: Snapshot = {
-  v: 1,
+  v: 2,
   signedIn: false,
   apple: true,
+  unit: 'kg',
   days: [],
   sessions: [],
   active: null,
   whoop: { connected: false, days: [] },
   week: null,
+  weights: [],
 };
 
 export type NowNextProps = Result<'widgetsNowNext'>[number]['props'];
 export type SessionProps = Result<'widgetsSession'>[number]['props'];
-export type ReadinessProps = Result<'widgetsReadiness'>[number]['props'];
 export type WeekProps = Result<'widgetsWeek'>[number]['props'];
-type Row = NowNextProps['next'][number];
-type Entry<P> = { date: number; props: P };
+type Row = NowNextProps['rows'][number];
+type Seg = NowNextProps['strip'][number];
+type Mark = SessionProps['week'][number];
+export type Entry<P> = { date: number; props: P };
 
-const DAY_MS = 86400000;
+export const DAY_MS = 86400000;
 const MAX_ENTRIES = 100;
-const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const QUARTER = 15;
+export const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
+const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 export const clock = (min: number) => `${Math.floor(min / 60) % 24}:${pad2(Math.round(min % 60))}`;
+export const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+
+const REGIONS: Record<string, number> = {
+  chest: 1,
+  shoulders: 1,
+  triceps: 1,
+  back: 2,
+  lats: 2,
+  biceps: 2,
+  forearms: 2,
+  traps: 2,
+  quads: 3,
+  glutes: 3,
+  hamstrings: 3,
+  calves: 3,
+  adductors: 3,
+  abductors: 3,
+  abs: 4,
+  core: 4,
+  obliques: 4,
+};
+export const regionOf = (group: string | undefined) => REGIONS[(group ?? '').toLowerCase()] ?? 0;
 
 function endOf<T extends { midnight: number }>(list: T[], i: number) {
   return list[i + 1]?.midnight ?? list[i].midnight + DAY_MS;
 }
-function at<T extends { midnight: number }>(list: T[], t: number): number {
+export function at<T extends { midnight: number }>(list: T[], t: number): number {
   return list.findIndex((d, i) => t >= d.midnight && t < endOf(list, i));
 }
 
-function timeline<P>(now: number, instants: number[], props: (t: number) => P): Entry<P>[] {
+export function timeline<P>(now: number, instants: number[], props: (t: number) => P): Entry<P>[] {
   const dates = [...new Set(instants.filter((t) => t > now))].sort((a, b) => a - b).slice(0, MAX_ENTRIES - 1);
   return [now, ...dates].map((date) => ({ date, props: props(date) }));
 }
-function midnights<T extends { midnight: number }>(list: T[]) {
+export function midnights<T extends { midnight: number }>(list: T[]) {
   return list.flatMap((d, i) => [d.midnight, endOf(list, i)]);
+}
+function dateLabel(date: string) {
+  const [y, m, d] = date.split('-').map(Number);
+  return `${WEEKDAY_SHORT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${d} ${MONTHS[m - 1]}`;
 }
 
 const blockLink = (b: SnapBlock) => `/today/block/${b.key}`;
+const todos = (b: SnapBlock) => (b.todosTotal ? `${b.todosDone}/${b.todosTotal}` : '');
 const row = (b: SnapBlock, status: string, day: string): Row => ({
   key: `${day}${b.key}`,
   at: clock(b.start),
+  end: clock(b.end),
   title: b.title,
   intent: b.intent,
   area: b.area,
   status,
   day,
+  todos: todos(b),
   link: day ? '/plan' : blockLink(b),
 });
-const todos = (b: SnapBlock) => (b.todosTotal ? `${b.todosDone}/${b.todosTotal}` : '');
+
+function span(blocks: SnapBlock[]) {
+  if (!blocks.length) return { from: 0, to: 0 };
+  return {
+    from: Math.floor(Math.min(...blocks.map((b) => b.start)) / 60) * 60,
+    to: Math.min(1440, Math.ceil(Math.max(...blocks.map((b) => b.end)) / 60) * 60),
+  };
+}
+
+const markOf = (b: SnapBlock, current: boolean, min: number) =>
+  current ? 'now' : b.status === 'done' ? 'done' : b.status === 'skipped' ? 'skipped' : b.end <= min ? 'past' : 'plan';
+
+function strip(blocks: SnapBlock[], current: number, min: number): Seg[] {
+  const { from, to } = span(blocks);
+  const segs: Seg[] = [];
+  let cursor = from;
+  blocks.forEach((b, i) => {
+    const start = Math.max(b.start, cursor);
+    const end = Math.min(b.end, to);
+    if (end <= start) return;
+    if (start > cursor) segs.push({ k: segs.length, w: start - cursor, area: 0, mark: 'gap' });
+    segs.push({ k: segs.length, w: end - start, area: b.area, mark: markOf(b, i === current, min) });
+    cursor = end;
+  });
+  if (cursor < to) segs.push({ k: segs.length, w: to - cursor, area: 0, mark: 'gap' });
+  return segs.slice(0, 40);
+}
 
 function nowNextAt(s: Snapshot, t: number): NowNextProps {
   const base: NowNextProps = {
@@ -135,7 +215,12 @@ function nowNextAt(s: Snapshot, t: number): NowNextProps {
     rows: [],
     done: 0,
     total: 0,
-    segs: [],
+    strip: [],
+    nowAt: -1,
+    from: '',
+    to: '',
+    label: '',
+    elapsed: 0,
     inline: 'Open Lift',
   };
   if (!s.signedIn) return base;
@@ -146,13 +231,23 @@ function nowNextAt(s: Snapshot, t: number): NowNextProps {
   const blocks = day.blocks;
   const tomorrow = s.days[i + 1]?.blocks.filter((b) => b.status !== 'skipped').slice(0, 1) ?? [];
   const done = blocks.filter((b) => b.status === 'done').length;
-  const segs = blocks.slice(0, 12).map((b, k) => ({ k, on: b.status === 'done' }));
-  const counts = { done, total: blocks.length, segs };
   const later = tomorrow.map((b) => row(b, 'planned', 'Tomorrow'));
+  const current = blocks.findIndex((b) => b.start <= min && min < b.end && b.status === 'planned');
+  const { from, to } = span(blocks);
+  const dayParts = {
+    done,
+    total: blocks.length,
+    strip: strip(blocks, current, min),
+    nowAt: to > from && min >= from && min <= to ? Math.round(((min - from) / (to - from)) * 1000) / 10 : -1,
+    from: blocks.length ? clock(from) : '',
+    to: blocks.length ? clock(to) : '',
+    label: dateLabel(day.date),
+    rows: blocks.slice(0, 12).map((b, k) => row(b, markOf(b, k === current, min), '')),
+  };
   if (day.mode === 'off') {
     return {
       ...base,
-      ...counts,
+      ...dayParts,
       state: 'off',
       title: 'Day off',
       intent: tomorrow[0] ? `Tomorrow ${clock(tomorrow[0].start)} · ${tomorrow[0].title}` : 'Nothing planned',
@@ -163,6 +258,7 @@ function nowNextAt(s: Snapshot, t: number): NowNextProps {
   if (!blocks.length) {
     return {
       ...base,
+      ...dayParts,
       state: 'empty',
       title: 'Nothing planned',
       intent: 'Plan the day in Lift',
@@ -170,16 +266,9 @@ function nowNextAt(s: Snapshot, t: number): NowNextProps {
       inline: 'Nothing planned',
     };
   }
-  const current = blocks.findIndex((b) => b.start <= min && min < b.end && b.status === 'planned');
   const upcoming = blocks.filter((b) => b.start > min && b.status === 'planned');
-  const next = [...upcoming.map((b) => row(b, 'planned', '')), ...later].slice(0, 3);
-  const pivot = current >= 0 ? current : blocks.findIndex((b) => b.start > min);
-  const from = Math.max(0, (pivot < 0 ? blocks.length : pivot) - 2);
-  const rows = blocks.slice(from, from + 8).map((b, k) => {
-    const status = from + k === current ? 'now' : b.status === 'planned' && b.end <= min ? 'past' : b.status;
-    return row(b, status, '');
-  });
-  const shared = { ...counts, next, rows };
+  const next = [...upcoming.map((b) => row(b, 'plan', '')), ...later].slice(0, 3);
+  const shared = { ...dayParts, next };
   if (current >= 0) {
     const b = blocks[current];
     return {
@@ -192,6 +281,7 @@ function nowNextAt(s: Snapshot, t: number): NowNextProps {
       todos: todos(b),
       area: b.area,
       link: blockLink(b),
+      elapsed: Math.round(((min - b.start) / (b.end - b.start)) * 100) / 100,
       inline: `${b.title} till ${clock(b.end)}`,
     };
   }
@@ -221,27 +311,55 @@ function nowNextAt(s: Snapshot, t: number): NowNextProps {
 }
 
 export function nowNextTimeline(s: Snapshot, now: number): Entry<NowNextProps>[] {
-  const instants = s.days.flatMap((d) => d.blocks.flatMap((b) => [b.start, b.end].map((m) => d.midnight + m * 60000)));
+  const instants = s.days.flatMap((d) => {
+    const { from, to } = span(d.blocks);
+    const quarters = Array.from({ length: Math.max(0, (to - from) / QUARTER) }, (_, k) => from + k * QUARTER);
+    return [...d.blocks.flatMap((b) => [b.start, b.end]), ...quarters].map((m) => d.midnight + m * 60000);
+  });
   return timeline(now, [...instants, ...midnights(s.days)], (t) => nowNextAt(s, t));
 }
 
-const dot = (x: SnapSession, k: number, today: number, activeToday: boolean) => {
-  const mark =
-    k === today && activeToday
-      ? 'active'
-      : x.status === 'done'
-        ? 'done'
-        : x.rest
-          ? 'rest'
-          : k === today
-            ? 'today'
-            : x.status === 'missed'
-              ? 'missed'
-              : k < today
-                ? 'rest'
-                : 'plan';
-  return { key: x.date, letter: WEEKDAY_LETTERS[x.weekday], mark };
-};
+const sessionLink = (x: SnapSession) =>
+  x.workoutId ? `/history/${x.workoutId}` : x.dayId ? `/day/${x.dayId}` : '/train';
+
+function markOfDay(x: SnapSession, k: number, today: number, activeToday: boolean) {
+  return k === today && activeToday
+    ? 'active'
+    : x.status === 'done'
+      ? 'done'
+      : x.rest
+        ? 'rest'
+        : k === today
+          ? 'today'
+          : x.status === 'missed'
+            ? 'missed'
+            : k < today
+              ? 'rest'
+              : 'plan';
+}
+
+function weekMarks(s: Snapshot, i: number): Mark[] {
+  const first = i < 0 ? -1 : i - (i % 7);
+  if (first < 0) return [];
+  const week = s.sessions.slice(first, first + 7);
+  const top = Math.max(12, ...week.map((x) => x.sets));
+  return week.map((x, k) => ({
+    key: x.date,
+    letter: WEEKDAY_LETTERS[x.weekday],
+    mark: markOfDay(x, k, i - first, !!s.active),
+    sets: x.sets,
+    h: Math.round((x.sets / top) * 100) / 100,
+    title: x.rest ? 'Rest' : x.title,
+    link: sessionLink(x),
+  }));
+}
+
+function splitOf(split: number[]) {
+  return split
+    .map((w, r) => ({ k: r, region: r + 1, w }))
+    .filter((x) => x.w > 0)
+    .sort((a, b) => b.w - a.w);
+}
 
 function sessionAt(s: Snapshot, t: number): SessionProps {
   const base: SessionProps = {
@@ -252,20 +370,22 @@ function sessionAt(s: Snapshot, t: number): SessionProps {
     exercises: [],
     more: '',
     week: [],
+    split: [],
     startedAt: 0,
+    restEndsAt: 0,
     current: '',
+    currentLoad: '',
+    setLabel: '',
     doneSets: 0,
     totalSets: 0,
     prs: 0,
     link: '/train',
+    dayLink: '/train',
     inline: 'Open Lift',
   };
   if (!s.signedIn) return base;
   const i = at(s.sessions, t);
-  const first = i < 0 ? -1 : i - (i % 7);
-  const week = first < 0 ? [] : s.sessions.slice(first, first + 7);
-  const today = i - first;
-  const strip = week.map((x, k) => dot(x, k, today, !!s.active));
+  const week = weekMarks(s, i);
   if (s.active) {
     const a = s.active;
     return {
@@ -275,22 +395,35 @@ function sessionAt(s: Snapshot, t: number): SessionProps {
       label: 'In progress',
       summary: a.exercise ? `${a.exercise} · set ${a.set} of ${a.sets}` : `${a.doneSets} of ${a.totalSets} sets`,
       current: a.exercise,
-      week: strip,
+      currentLoad: a.load,
+      setLabel: a.exercise ? `Set ${a.set} of ${a.sets}` : '',
+      week,
       startedAt: a.startedAt,
+      restEndsAt: a.restEndsAt > t ? a.restEndsAt : 0,
       doneSets: a.doneSets,
       totalSets: a.totalSets,
       link: '/workout',
+      dayLink: '/workout',
       inline: `${a.title} · ${a.doneSets}/${a.totalSets} sets`,
     };
   }
   if (i < 0) return { ...base, state: 'empty', summary: 'to load your program', inline: 'Lift' };
   const day = s.sessions[i];
   const list = (x: SnapSession) => ({
-    exercises: x.exercises.slice(0, 4).map((e, k) => ({ key: `${x.date}-${k}`, ...e })),
-    more: x.count > 4 ? `+${x.count - 4} more` : '',
+    exercises: x.exercises.map((e, k) => ({
+      key: `${x.date}-${k}`,
+      name: e.name,
+      scheme: e.scheme,
+      last: e.last,
+      load: e.load,
+      region: e.region,
+      link: e.slug ? `/library/${e.slug}` : `/day/${x.dayId}`,
+    })),
+    more: x.count > x.exercises.length ? `+${x.count - x.exercises.length} more` : '',
+    split: splitOf(x.split),
   });
   const plan = (x: SnapSession) =>
-    `${x.count} ${x.count === 1 ? 'exercise' : 'exercises'}${x.minutes ? ` · ${x.minutes} min` : ''}`;
+    `${plural(x.count, 'exercise', 'exercises')}${x.minutes ? ` · ${x.minutes} min` : ''}`;
   if (day.status === 'done') {
     return {
       ...base,
@@ -298,9 +431,11 @@ function sessionAt(s: Snapshot, t: number): SessionProps {
       title: day.title,
       label: 'Done today',
       summary: day.done,
-      week: strip,
+      week,
+      split: splitOf(day.split),
       prs: day.prs,
-      link: '/history',
+      link: sessionLink(day),
+      dayLink: sessionLink(day),
       inline: `${day.title} done`,
     };
   }
@@ -313,8 +448,9 @@ function sessionAt(s: Snapshot, t: number): SessionProps {
       title: day.title,
       label: when,
       summary: plan(day),
-      week: strip,
+      week,
       link: `/day/${day.dayId}`,
+      dayLink: `/day/${day.dayId}`,
       inline: `${day.title} ${when.toLowerCase()}`,
     };
   }
@@ -324,100 +460,29 @@ function sessionAt(s: Snapshot, t: number): SessionProps {
       ...base,
       state: 'rest',
       title: 'Rest day',
-      label: '',
       summary: 'Recovery is training too',
-      week: strip,
+      week,
       inline: 'Rest day',
     };
   }
-  const label = next.date === s.sessions[i + 1]?.date ? 'Tomorrow' : WEEKDAY_NAMES[next.weekday];
+  const when = next.date === s.sessions[i + 1]?.date ? 'Tomorrow' : WEEKDAY_NAMES[next.weekday];
   return {
     ...base,
     ...list(next),
     state: 'rest',
     title: 'Rest day',
-    label: `${next.title} · ${label}`,
-    summary: `Next: ${next.title} ${label === 'Tomorrow' ? 'tomorrow' : `on ${label}`}`,
-    week: strip,
+    label: `${next.title} · ${when}`,
+    summary: `Next: ${next.title} ${when === 'Tomorrow' ? 'tomorrow' : `on ${when}`} · ${plan(next)}`,
+    week,
     link: `/day/${next.dayId}`,
-    inline: `Rest · ${next.title} ${label}`,
+    dayLink: `/day/${next.dayId}`,
+    inline: `Rest · ${next.title} ${when}`,
   };
 }
 
 export function sessionTimeline(s: Snapshot, now: number): Entry<SessionProps>[] {
-  return timeline(now, midnights(s.sessions), (t) => sessionAt(s, t));
-}
-
-const band = (r: number) => (r < 0 ? 0 : r <= 33 ? 1 : r < 67 ? 2 : 3);
-const sleepText = (h: number) => (h < 0 ? '—' : `${Math.floor(h)}h ${pad2(Math.round((h % 1) * 60))}m`);
-const num = (n: number, digits = 0) => (n < 0 ? '—' : n.toFixed(digits));
-
-function readinessAt(s: Snapshot, t: number): ReadinessProps {
-  const base: ReadinessProps = {
-    state: 'out',
-    recovery: -1,
-    band: 0,
-    value: '—',
-    delta: '',
-    hrv: '—',
-    rhr: '—',
-    sleep: '—',
-    strain: '—',
-    segs: [],
-    ring: s.apple,
-    caption: 'Open Lift',
-    link: '/',
-    inline: 'Open Lift',
-  };
-  if (!s.signedIn) return base;
-  if (!s.whoop.connected) {
-    return {
-      ...base,
-      state: 'off',
-      caption: 'Connect WHOOP in Lift',
-      link: '/settings/whoop',
-      inline: 'WHOOP not linked',
-    };
-  }
-  const day = s.days.find((d, i) => t >= d.midnight && t < endOf(s.days, i));
-  const sessions = s.sessions.find((d, i) => t >= d.midnight && t < endOf(s.sessions, i));
-  const date = day?.date ?? sessions?.date ?? '';
-  const k = s.whoop.days.findIndex((d) => d.date === date);
-  const w = s.whoop.days[k];
-  const sleep = w ? sleepText(w.sleepHours) : '—';
-  const vitals = { hrv: w ? num(w.hrv) : '—', rhr: w ? num(w.rhr) : '—', sleep, strain: w ? num(w.strain, 1) : '—' };
-  if (!w || w.recovery < 0) {
-    const slept = w && w.sleepHours >= 0 ? `slept ${sleep}` : 'waiting for WHOOP';
-    return {
-      ...base,
-      ...vitals,
-      state: 'pending',
-      caption: slept,
-      segs: Array.from({ length: 10 }, (_, k) => ({ k, on: false })),
-      inline: `Recovery pending · ${slept}`,
-    };
-  }
-  const r = Math.round(w.recovery);
-  const before = k > 0 ? s.whoop.days[k - 1] : undefined;
-  const change = before && before.recovery >= 0 ? r - Math.round(before.recovery) : null;
-  const delta = change === null || change === 0 ? '' : change > 0 ? `+${change}` : `−${-change}`;
-  const words = ['', 'Low', 'Moderate', 'Ready'];
-  return {
-    ...base,
-    ...vitals,
-    state: 'scored',
-    recovery: r,
-    band: band(r),
-    value: `${r}%`,
-    delta,
-    segs: Array.from({ length: 10 }, (_, k) => ({ k, on: k < Math.round(r / 10) })),
-    caption: words[band(r)],
-    inline: `Rec ${r}% · HRV ${vitals.hrv} · ${sleep.replace(' ', '')}`,
-  };
-}
-
-export function readinessTimeline(s: Snapshot, now: number): Entry<ReadinessProps>[] {
-  return timeline(now, midnights(s.days), (t) => readinessAt(s, t));
+  const rest = s.active && s.active.restEndsAt > now ? [s.active.restEndsAt] : [];
+  return timeline(now, [...midnights(s.sessions), ...rest], (t) => sessionAt(s, t));
 }
 
 function weekAt(s: Snapshot, t: number): WeekProps {
@@ -427,11 +492,14 @@ function weekAt(s: Snapshot, t: number): WeekProps {
     done: 0,
     planned: 0,
     sessions: '—',
-    dots: [],
+    days: [],
     sets: '',
     volume: '',
+    last: '',
     prs: 0,
+    prList: [],
     muscles: [],
+    split: [],
     link: '/progress',
   };
   const w = s.week;
@@ -439,14 +507,19 @@ function weekAt(s: Snapshot, t: number): WeekProps {
   const fresh = t >= w.end;
   const done = fresh ? 0 : w.done;
   const planned = fresh ? w.nextPlanned : w.planned;
+  const i = at(s.sessions, t);
+  const days = weekMarks(s, i);
   const muscles = fresh
     ? []
-    : w.muscles.slice(0, 3).map((m) => ({
+    : w.muscles.slice(0, 6).map((m) => ({
         key: m.name,
         name: m.name,
         count: `${Math.round(m.done)}/${Math.round(m.target)}`,
-        frac: m.target > 0 ? Math.min(1, m.done / m.target) : 0,
+        frac: m.target > 0 ? Math.round(Math.min(1, m.done / m.target) * 100) / 100 : 0,
+        region: m.region,
+        link: '/progress',
       }));
+  const regions = [1, 2, 3, 4].map((r) => w.muscles.filter((m) => m.region === r).reduce((n, m) => n + m.done, 0));
   const total = Math.max(planned, done);
   return {
     ...base,
@@ -455,14 +528,21 @@ function weekAt(s: Snapshot, t: number): WeekProps {
     done,
     planned,
     sessions: total ? `${done}/${total}` : '0',
-    dots: Array.from({ length: Math.min(total, 7) }, (_, k) => ({ k, on: k < done })),
+    days,
     sets: `${fresh ? 0 : w.sets} sets`,
     volume: fresh ? '' : w.volume,
+    last: fresh ? w.volume : w.lastVolume,
     prs: fresh ? 0 : w.prs,
+    prList: fresh
+      ? []
+      : w.prList
+          .slice(0, 3)
+          .map((p) => ({ key: `${p.slug}${p.at}`, name: p.name, set: p.set, link: `/library/${p.slug}` })),
     muscles,
+    split: fresh ? [] : splitOf(regions),
   };
 }
 
 export function weekTimeline(s: Snapshot, now: number): Entry<WeekProps>[] {
-  return timeline(now, s.week ? [s.week.end] : [], (t) => weekAt(s, t));
+  return timeline(now, [...(s.week ? [s.week.end] : []), ...midnights(s.sessions)], (t) => weekAt(s, t));
 }

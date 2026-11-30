@@ -7,15 +7,17 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Storage, Store } from '../../mobile/app.contract.d.ts';
 import {
   nowNextTimeline,
-  readinessTimeline,
   sessionTimeline,
   SIGNED_OUT,
   weekTimeline,
   type Snapshot,
   type SnapSession,
+  type SnapWhoopDay,
 } from '../../mobile/data/widget-timeline.ts';
+import { readinessTimeline, sleepTimeline, weightTimeline } from '../../mobile/data/widget-health.ts';
 
 const answers = vi.hoisted(() => new Map<string, (args: Record<string, unknown>) => unknown>());
+const writes = vi.hoisted(() => [] as { path: string; args: Record<string, unknown> }[]);
 
 vi.mock('../../mobile/data/core.ts', async (load) => {
   const core = await load<typeof import('../../mobile/data/core.ts')>();
@@ -30,6 +32,10 @@ vi.mock('../../mobile/data/core.ts', async (load) => {
       const answer = answers.get(getFunctionName(ref));
       if (!answer) throw new core.LiftError('refused', `no fixture for ${getFunctionName(ref)}`);
       return shape(answer(args));
+    },
+    write: async (ref: FunctionReference<'mutation'>, args: Record<string, unknown>) => {
+      writes.push({ path: getFunctionName(ref), args });
+      return core.ok;
     },
   };
 });
@@ -60,19 +66,40 @@ const session = (i: number, extra: Partial<SnapSession> = {}): SnapSession => ({
   title: `Day ${i}`,
   dayId: `d${i}`,
   at: -1,
-  exercises: [{ name: 'Bench press', scheme: '4×8', load: '80 kg' }],
+  workoutId: '',
+  exercises: [{ name: 'Bench press', slug: 'bench-press', scheme: '4×8', last: '80 × 8', load: '80 kg', region: 1 }],
   count: 5,
   minutes: 50,
   done: '',
   prs: 0,
+  sets: 0,
+  split: [12, 0, 4, 0],
+  ...extra,
+});
+
+const night = (date: string, extra: Partial<SnapWhoopDay> = {}): SnapWhoopDay => ({
+  date,
+  recovery: 55,
+  hrv: 50,
+  rhr: 52,
+  sleepHours: 6.5,
+  strain: 10,
+  sleepPerf: 80,
+  light: 3,
+  deep: 1.5,
+  rem: 1.5,
+  awake: 0.5,
+  bed: 1410,
+  wake: 400,
   ...extra,
 });
 
 function snapshot(extra: Partial<Snapshot> = {}): Snapshot {
   return {
-    v: 1,
+    v: 2,
     signedIn: true,
     apple: true,
+    unit: 'kg',
     days: [
       {
         date: '2026-11-30',
@@ -92,8 +119,10 @@ function snapshot(extra: Partial<Snapshot> = {}): Snapshot {
     whoop: {
       connected: true,
       days: [
-        { date: '2026-11-29', recovery: 55, hrv: 50, rhr: 52, sleepHours: 6.5, strain: 10 },
-        { date: '2026-11-30', recovery: 67, hrv: 54, rhr: 49, sleepHours: 7.2, strain: 8.4 },
+        night('2026-11-27'),
+        night('2026-11-28'),
+        night('2026-11-29'),
+        night('2026-11-30', { recovery: 67, hrv: 54, rhr: 49, sleepHours: 7.2, strain: 8.4, sleepPerf: 91 }),
       ],
     },
     week: {
@@ -105,9 +134,16 @@ function snapshot(extra: Partial<Snapshot> = {}): Snapshot {
       nextPlanned: 5,
       sets: 71,
       volume: '18.2k kg',
+      lastVolume: '20.1k kg',
       prs: 2,
-      muscles: [{ name: 'Chest', done: 9, target: 12 }],
+      prList: [{ name: 'Bench press', slug: 'bench-press', set: '82.5 × 8', at: MIDNIGHT + 60 * MIN }],
+      muscles: [{ name: 'Chest', done: 9, target: 12, region: 1 }],
     },
+    weights: [
+      { at: MIDNIGHT - 20 * DAY, value: 82.4 },
+      { at: MIDNIGHT - 10 * DAY, value: 81.9 },
+      { at: MIDNIGHT + 400 * MIN, value: 81.2 },
+    ],
     ...extra,
   };
 }
@@ -116,7 +152,9 @@ describe('Now & Next', () => {
   test('an entry at now, at every block boundary still ahead, and at the midnights', () => {
     const now = MIDNIGHT + 600 * MIN;
     const dates = nowNextTimeline(snapshot(), now).map((e) => (e.date - MIDNIGHT) / MIN);
-    expect(dates).toEqual([600, 750, 810, 1050, 1140, 1440, 1440 + 420, 1440 + 450, 2880]);
+    expect(dates[0]).toBe(600);
+    expect(dates).toEqual(expect.arrayContaining([750, 810, 1050, 1140, 1440, 1440 + 420, 1440 + 450, 2880]));
+    expect(dates.filter((m) => m < 1440 && m % 15 === 0 && m > 600 && m < 1140)).toHaveLength((1140 - 600) / 15 - 1);
   });
 
   test('inside a block: its title, till its end, its todos and its tap; then what comes next', () => {
@@ -207,14 +245,31 @@ describe('Next Session, Readiness, Training Week', () => {
 
   test('a workout in progress is shown above all, with its sets and a tap back into it', () => {
     const s = snapshot({
-      active: { title: 'Push A', startedAt: 5, exercise: 'Bench press', set: 3, sets: 5, doneSets: 7, totalSets: 18 },
+      active: {
+        title: 'Push A',
+        startedAt: 5,
+        exercise: 'Bench press',
+        slug: 'bench-press',
+        set: 3,
+        sets: 5,
+        load: '80 × 8',
+        doneSets: 7,
+        totalSets: 18,
+        restEndsAt: MIDNIGHT + 90_000,
+      },
     });
-    expect(sessionTimeline(s, MIDNIGHT)[0].props).toMatchObject({
+    const [now, rested] = sessionTimeline(s, MIDNIGHT);
+    expect(now.props).toMatchObject({
       state: 'active',
       summary: 'Bench press · set 3 of 5',
+      setLabel: 'Set 3 of 5',
+      currentLoad: '80 × 8',
       startedAt: 5,
+      restEndsAt: MIDNIGHT + 90_000,
       link: '/workout',
     });
+    expect(rested.date).toBe(MIDNIGHT + 90_000);
+    expect(rested.props.restEndsAt).toBe(0);
   });
 
   test('recovery with its band and change since yesterday; pending after midnight, never blank', () => {
@@ -223,20 +278,78 @@ describe('Next Session, Readiness, Training Week', () => {
       state: 'scored',
       value: '67%',
       band: 3,
-      delta: '+12',
+      delta: '+12 vs yesterday',
+      word: 'Recovered',
       hrv: '54',
       sleep: '7h 12m',
     });
+    expect(today.props.vitals.map((v) => [v.label, v.vs, v.good])).toEqual([
+      ['HRV', '▲ 4', 1],
+      ['Resting HR', '▼ 3', 1],
+      ['Sleep', '▲ 0:42', 1],
+    ]);
+    expect(today.props.days.map((d) => d.band)).toEqual([2, 2, 2, 3]);
     expect(tomorrow.props).toMatchObject({ state: 'pending', value: '—' });
     expect(readinessTimeline(snapshot({ whoop: { connected: false, days: [] } }), MIDNIGHT)[0].props.state).toBe('off');
   });
 
   test('the week counts sessions and sets, and starts again on its last midnight', () => {
-    const [now, monday] = weekTimeline(snapshot(), MIDNIGHT + 600 * MIN);
+    const entries = weekTimeline(snapshot(), MIDNIGHT + 600 * MIN);
+    const [now] = entries;
+    const monday = entries.find((e) => e.date === MIDNIGHT + 7 * DAY)!;
     expect(now.props).toMatchObject({ sessions: '3/4', sets: '71 sets', prs: 2, label: 'Week 49' });
-    expect(now.props.muscles[0]).toMatchObject({ name: 'Chest', count: '9/12', frac: 0.75 });
-    expect(monday.date).toBe(MIDNIGHT + 7 * DAY);
+    expect(now.props.muscles[0]).toMatchObject({ name: 'Chest', count: '9/12', frac: 0.75, region: 1 });
+    expect(now.props.prList).toEqual([
+      { key: `bench-press${MIDNIGHT + 60 * MIN}`, name: 'Bench press', set: '82.5 × 8', link: '/library/bench-press' },
+    ]);
     expect(monday.props).toMatchObject({ sessions: '0/5', prs: 0, label: 'Week 50', muscles: [] });
+  });
+});
+
+describe('the day as a strip, sleep and body weight', () => {
+  test('the strip spans the first block to the last, gaps between, now as a share of it', () => {
+    const props = nowNextTimeline(snapshot(), MIDNIGHT + 600 * MIN)[0].props;
+    expect(props.strip.map((g) => [g.w, g.mark])).toEqual([
+      [60, 'done'],
+      [60, 'gap'],
+      [210, 'now'],
+      [60, 'plan'],
+      [240, 'gap'],
+      [90, 'plan'],
+    ]);
+    expect(props).toMatchObject({ from: '7:00', to: '19:00', nowAt: 25, elapsed: 0.29, label: 'Mon 30 Nov' });
+  });
+
+  test('last night: its length, its stages in order, and against the usual', () => {
+    const [entry] = sleepTimeline(snapshot(), MIDNIGHT + 600 * MIN);
+    expect(entry.props).toMatchObject({
+      state: 'scored',
+      hours: '7h 12m',
+      perf: '91%',
+      perfBand: 3,
+      window: '23:30 – 6:40',
+    });
+    expect(entry.props.stages.map((x) => [x.stage, x.w])).toEqual([
+      ['awake', 30],
+      ['light', 180],
+      ['deep', 90],
+      ['rem', 90],
+    ]);
+    expect(entry.props.nights.map((n) => n.today)).toEqual([false, false, false, true]);
+    expect(sleepTimeline(snapshot({ whoop: { connected: false, days: [] } }), MIDNIGHT)[0].props.state).toBe('off');
+  });
+
+  test("the latest weigh-in, the month's change, and a tap to its screen", () => {
+    const [entry] = weightTimeline(snapshot(), MIDNIGHT + 600 * MIN);
+    expect(entry.props).toMatchObject({
+      state: 'weighed',
+      value: '81.2',
+      ago: 'Today',
+      change: '−1.2 kg',
+      link: '/progress',
+    });
+    expect(entry.props.bars.map((b) => b.latest)).toEqual([false, false, true]);
+    expect(weightTimeline(snapshot({ weights: [] }), MIDNIGHT)[0].props.state).toBe('empty');
   });
 });
 

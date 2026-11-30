@@ -44,6 +44,22 @@ theme
   area.c9 = light-dark(#3f51b5, #7c8cf0)
   area.c10 = light-dark(#0b8043, #3fae6e)
   area.c11 = light-dark(#d50000, #ff5a5a)
+  // WHOOP's metrics, one hue each wherever they show: strain's blue (the web's), sleep's indigo and its stages.
+  strain = light-dark(#315eaf, #93baff)
+  sleep = light-dark(#3f51b5, #9aa5e0)
+  sleep.awake = light-dark(#d7d7d2, #5a5a60)
+  sleep.light = light-dark(#9fa8da, #5c6bc0)
+  sleep.deep = light-dark(#283593, #9aa5e0)
+  sleep.rem = light-dark(#8e24aa, #b65fd0)
+  // Recovery's bands as a panel's tint: green, yellow and red under ink.
+  recovery.high.tint = light-dark(#e3f4e9, #0e2418)
+  recovery.mid.tint = light-dark(#fbf0e0, #2a1f10)
+  recovery.low.tint = light-dark(#fbe6e7, #2c1214)
+  // Muscles by the movement they belong to: push, pull, legs, core.
+  muscle.push = light-dark(#f4511e, #ff7a4a)
+  muscle.pull = light-dark(#039be5, #35b4f0)
+  muscle.legs = light-dark(#8e24aa, #b65fd0)
+  muscle.core = light-dark(#7986cb, #9aa5e0)
   // What a sheet dims behind it (Train's sheets).
   scrim = light-dark(#00000052, #00000099)
   // Over a photo or a video's poster: dark in both schemes, with white on it, as the web's.

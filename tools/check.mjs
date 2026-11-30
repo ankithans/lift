@@ -244,10 +244,10 @@ ratchet(
 
 // Design tokens: colours and type come from the theme, in light and dark, and type scales.
 // Widgets are drawn by the system, which takes literal colours only: each must be one of app.forma's.
-const WIDGETS = 'mobile/widgets.contract';
+const isWidgets = (f) => /^mobile\/widgets(-[a-z]+)?\.contract$/.test(f);
 rule(
   'colour-token',
-  contracts.filter((f) => f !== WIDGETS),
+  contracts.filter((f) => !isWidgets(f)),
   (l) => /#[0-9a-fA-F]{3,8}\b|\brgba?\(/.test(l) && !comment(l),
   'name a colour token from mobile/app.forma (add one there, with its light and dark sides)',
 );
@@ -258,7 +258,7 @@ const formaColours = new Set(
 );
 rule(
   'widget-colour',
-  [WIDGETS],
+  contracts.filter(isWidgets),
   (l) =>
     !comment(l) &&
     ((l.toLowerCase().match(/#[0-9a-f]{3,8}\b/g) ?? []).some((c) => !formaColours.has(c)) || /\brgba?\(/.test(l)),

@@ -1,0 +1,217 @@
+// Platform: the system draws widgets in its own process, without app.forma or Inter: colours are app.forma's values written out (check.mjs widget-colour), type is the system's.
+use WidgetViewport, SessionExerciseRow, SessionMarkDay, SplitSeg, WeekMuscle, WeekPr, widgetInline, widgetCircular, widgetRect, widgetAccessory, widgetSmall, widgetPlural, WidgetMeter, WeekBars, SplitBar, SplitLegend from "./widgets.contract"
+
+component SessionActive
+  props
+    title: string
+    startedAt: number
+    restEndsAt: number
+    current: string
+    currentLoad: string
+    setLabel: string
+    doneSets: number
+    totalSets: number
+  view
+    column flex=1 gap=2
+      row align-items="baseline" gap=8
+        text title flex=1 min-width=0 font="-exact-headline" line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+        time datetime=startedAt format="timer" font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums" color="light-dark(#0f7a45, #b8f4d0)"
+      if restEndsAt > 0
+        row align-items="baseline" gap=6 margin-top=4
+          text "Rest" font="-exact-footnote" color="light-dark(#5c5c60, #a3a3a3)"
+          time datetime=restEndsAt format="countdown" font="-exact-title2" font-weight=700 font-variant-numeric="tabular-nums" color="light-dark(#315eaf, #93baff)"
+      text current margin-top=4 font="-exact-subheadline" font-weight=600 line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+      text (currentLoad != "" ? `${setLabel} · ${currentLoad}` : setLabel) font="-exact-footnote" font-variant-numeric="tabular-nums" line-clamp=1 color="light-dark(#5c5c60, #a3a3a3)"
+      view flex=1
+      row align-items="center" gap=8
+        column flex=1
+          WidgetMeter(frac=(totalSets > 0 ? doneSets / totalSets : 0), tone=0, height=5)
+        text `${doneSets}/${totalSets} sets` font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+
+component SessionExercise
+  props
+    e: SessionExerciseRow
+    dim: bool
+  view
+    row gap=7 align-items="center" height=20
+      view width=3 height=14 border-radius=2 flex-shrink=0 background-color=(e.region == 1 ? "light-dark(#f4511e, #ff7a4a)" : (e.region == 2 ? "light-dark(#039be5, #35b4f0)" : (e.region == 3 ? "light-dark(#8e24aa, #b65fd0)" : (e.region == 4 ? "light-dark(#7986cb, #9aa5e0)" : "light-dark(#c4c4c0, #4a4a4e)"))))
+      text e.name flex=1 min-width=0 font="-exact-footnote" font-weight=500 line-clamp=1
+        color=(dim ? "light-dark(#5c5c60, #a3a3a3)" : "light-dark(#111111, #f5f5f5)")
+      text e.scheme font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+      if e.last != ""
+        text e.last font="-exact-caption1" font-weight=600 font-variant-numeric="tabular-nums" line-clamp=1 color="light-dark(#5c5c60, #a3a3a3)"
+
+component SessionWidget
+  props
+    state: string
+    title: string
+    label: string
+    summary: string
+    exercises: SessionExerciseRow[]
+    more: string
+    week: SessionMarkDay[]
+    split: SplitSeg[]
+    startedAt: number
+    restEndsAt: number
+    current: string
+    currentLoad: string
+    setLabel: string
+    doneSets: number
+    totalSets: number
+    prs: number
+    link: string
+    dayLink: string
+    inline: string
+  inject
+    snapshot_viewport: WidgetViewport
+  derive v = snapshot_viewport
+  view
+    link href=link display="flex" flex-direction="column" width=v.width height=v.height background-color=(widgetAccessory(v) ? "transparent" : "light-dark(#ffffff, #101010)")
+      if widgetInline(v)
+        text inline
+      else if widgetRect(v) or widgetCircular(v)
+        column gap=0 width=v.width height=v.height
+          row gap=6 align-items="baseline"
+            text title flex=1 min-width=0 font="-exact-headline" line-clamp=1
+            if state == "active"
+              time datetime=startedAt format="timer" font="-exact-subheadline" font-variant-numeric="tabular-nums"
+          text (state == "active" ? summary : label) font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+          text (state == "active" ? `${doneSets} of ${totalSets} sets` : summary) font="-exact-subheadline" line-clamp=1
+      else if state == "active"
+        column width=v.width height=v.height
+          SessionActive(title=title, startedAt=startedAt, restEndsAt=restEndsAt, current=current, currentLoad=currentLoad, setLabel=setLabel, doneSets=doneSets, totalSets=totalSets)
+      else if widgetSmall(v)
+        column width=v.width height=v.height
+          text label font="-exact-caption1" font-weight=600 line-clamp=1 font-variant-numeric="tabular-nums"
+            color=(state == "today" ? "light-dark(#0f7a45, #b8f4d0)" : "light-dark(#6e6e73, #8a8a90)")
+          text (state == "rest" and exercises.length > 0 ? label : title) margin-top=2 font="-exact-title3" font-weight=700 line-clamp=2 color="light-dark(#111111, #f5f5f5)"
+          if state == "rest" and exercises.length > 0
+            text "after a rest day" font="-exact-caption1" color="light-dark(#6e6e73, #8a8a90)"
+          else
+            text summary margin-top=1 font="-exact-caption1" line-clamp=2 color="light-dark(#5c5c60, #a3a3a3)"
+          if split.length > 0
+            view height=6
+            SplitBar(split=split, height=5)
+          if state == "done" and prs > 0
+            text widgetPlural(prs, "PR", "PRs") margin-top=4 font="-exact-footnote" font-weight=600 color="light-dark(#a16207, #e9c778)"
+          view flex=1
+          WeekBars(week=week, height=14)
+      else
+        column width=v.width height=v.height gap=6
+          row align-items="baseline" gap=8
+            text title flex=1 min-width=0 font="-exact-headline" line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+            text label font="-exact-footnote" font-weight=600 font-variant-numeric="tabular-nums" line-clamp=1
+              color=(state == "today" ? "light-dark(#0f7a45, #b8f4d0)" : "light-dark(#6e6e73, #8a8a90)")
+          row gap=14 flex=1 min-height=0
+            column flex=1 min-width=0 gap=1
+              if exercises.length > 0
+                for e in exercises.slice(0, max(1, floor((v.height - 40) / 21) - (more != "" ? 1 : 0))) key=e.key
+                  SessionExercise(e=e, dim=(state == "rest"))
+                if more != ""
+                  text more font="-exact-caption1" color="light-dark(#6e6e73, #8a8a90)"
+              else
+                text summary font="-exact-subheadline" line-clamp=2 color="light-dark(#5c5c60, #a3a3a3)"
+                if prs > 0
+                  text widgetPlural(prs, "personal record", "personal records") margin-top=2 font="-exact-footnote" font-weight=600 color="light-dark(#a16207, #e9c778)"
+            column width=112 gap=6 flex-shrink=0
+              if split.length > 0
+                SplitBar(split=split, height=5)
+                SplitLegend(split=split.slice(0, 2))
+              view flex=1
+              WeekBars(week=week, height=22)
+
+
+component WorkoutPlanWidget
+  props
+    state: string
+    title: string
+    label: string
+    summary: string
+    exercises: SessionExerciseRow[]
+    more: string
+    week: SessionMarkDay[]
+    split: SplitSeg[]
+    startedAt: number
+    restEndsAt: number
+    current: string
+    currentLoad: string
+    setLabel: string
+    doneSets: number
+    totalSets: number
+    prs: number
+    link: string
+    dayLink: string
+    inline: string
+  inject
+    snapshot_viewport: WidgetViewport
+  derive v = snapshot_viewport
+  view
+    column width=v.width height=v.height gap=8 background-color="light-dark(#ffffff, #101010)"
+      link href=dayLink display="flex" flex-direction="column" gap=5
+        row align-items="baseline" gap=8
+          text title flex=1 min-width=0 font="-exact-headline" line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+          if state == "active"
+            time datetime=startedAt format="timer" font="-exact-footnote" font-weight=600 font-variant-numeric="tabular-nums" color="light-dark(#0f7a45, #b8f4d0)"
+          else
+            text label font="-exact-footnote" font-weight=600 line-clamp=1 color=(state == "today" ? "light-dark(#0f7a45, #b8f4d0)" : "light-dark(#6e6e73, #8a8a90)")
+        if split.length > 0
+          SplitBar(split=split, height=5)
+      if exercises.length == 0
+        text summary font="-exact-subheadline" line-clamp=3 color="light-dark(#5c5c60, #a3a3a3)"
+      column gap=2
+        for e in exercises.slice(0, max(1, floor((v.height - 44) / 24))) key=e.key
+          link href=e.link display="flex" flex-direction="column"
+            SessionExercise(e=e, dim=(state == "rest"))
+      view flex=1
+      if split.length > 0
+        SplitLegend(split=split)
+
+
+component WeekWidget
+  props
+    state: string
+    label: string
+    done: number
+    planned: number
+    sessions: string
+    days: SessionMarkDay[]
+    sets: string
+    volume: string
+    last: string
+    prs: number
+    prList: WeekPr[]
+    muscles: WeekMuscle[]
+    split: SplitSeg[]
+    link: string
+  inject
+    snapshot_viewport: WidgetViewport
+  derive v = snapshot_viewport
+  view
+    link href=link display="flex" flex-direction="row" gap=16 width=v.width height=v.height background-color="light-dark(#ffffff, #101010)"
+      column width=(widgetSmall(v) ? v.width : 124) height=v.height flex-shrink=0
+        text label font="-exact-footnote" font-weight=600 color="light-dark(#5c5c60, #a3a3a3)"
+        row align-items="baseline" gap=5
+          text sessions font-size="2.25rem" font-weight=750 font-variant-numeric="tabular-nums" color=(done > 0 ? "light-dark(#0f7a45, #b8f4d0)" : "light-dark(#111111, #f5f5f5)")
+          text (planned == 1 and done <= 1 ? "session" : "sessions") font="-exact-footnote" color="light-dark(#5c5c60, #a3a3a3)"
+        view flex=1
+        WeekBars(week=days, height=(widgetSmall(v) ? 18 : 26))
+        view height=6
+        text (volume != "" ? `${sets} · ${volume}` : sets) font="-exact-caption1" font-variant-numeric="tabular-nums" line-clamp=1 color="light-dark(#5c5c60, #a3a3a3)"
+        if prs > 0
+          text widgetPlural(prs, "PR", "PRs") font="-exact-caption1" font-weight=650 color="light-dark(#a16207, #e9c778)"
+        else if last != ""
+          text `Last week ${last}` font="-exact-caption1" font-variant-numeric="tabular-nums" line-clamp=1 color="light-dark(#6e6e73, #8a8a90)"
+      if not widgetSmall(v)
+        column flex=1 min-width=0 gap=7 justify-content="center"
+          if muscles.length == 0
+            text "No sets logged yet this week" font="-exact-subheadline" color="light-dark(#5c5c60, #a3a3a3)"
+          for m in muscles.slice(0, max(1, floor((v.height - (prList.length > 0 ? 24 : 0)) / 26))) key=m.key
+            column gap=3
+              row align-items="baseline" gap=6
+                text m.name flex=1 min-width=0 font="-exact-caption1" font-weight=600 line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+                text m.count font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+              WidgetMeter(frac=m.frac, tone=m.region, height=5)
+          for p in prList.slice(0, 1) key=p.key
+            row gap=6 align-items="baseline"
+              text p.name flex=1 min-width=0 font="-exact-caption1" font-weight=600 line-clamp=1 color="light-dark(#a16207, #e9c778)"
+              text p.set font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#a16207, #e9c778)"
