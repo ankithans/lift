@@ -1,0 +1,22 @@
+# The checks that need no Exact checkout: the backend's tests and types, the web's types, and the
+# native app's rules (mobile/tools/check.mjs, which also fails when mobile/data/api.gen.ts is stale).
+# The app's own build and tests need Exact: mobile/tools/gate.mjs runs everything, locally.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bun install --frozen-lockfile
+      - run: npx vitest run
+      - run: npx tsc --noEmit -p convex
+      - run: npx tsc --noEmit -p .
+      - run: node mobile/tools/check.mjs
