@@ -13,6 +13,7 @@ import { sources as history } from './data/history.ts';
 import { sources as library } from './data/library.ts';
 import { sources as settings } from './data/settings.ts';
 import { sources as music } from './data/music.ts';
+import { sources as notify } from './data/notify.ts';
 
 export const grants = [
   `net.websocket ${CONVEX}`,
@@ -36,6 +37,7 @@ const sources: Sources = {
   ...library,
   ...settings,
   ...music,
+  ...notify,
 };
 
 export const answer: Answer = (source, args, store, storage, native) => sources[source](args, store, storage, native);

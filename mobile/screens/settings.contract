@@ -6,6 +6,7 @@ use Account, ActiveBrief, Reply from "../shapes.contract"
 use dur, PageTitle, TopBar, PrimaryButton, SecondaryButton, Empty, Loading, ErrorLine from "../parts.contract"
 use MusicConnections from "./music.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
+use notificationStatus, requestNotificationPermission, NotificationStatus from "@exact/notifications"
 
 shape SettingsProfile
   name: string
@@ -98,6 +99,8 @@ component SettingsScreens
     // phone alone, when Lift can't be reached. `signOutError` is why the last one did not happen.
     signOut: action
     signOutError: string
+    notify: string[]
+    setNotify: action
   view
     column flex=1 min-height=0 testId=`route-${route}`
       if route == "settingsTokens"
@@ -112,7 +115,7 @@ component SettingsScreens
         SettingsClock(me=me, rev=rev, back=back)
       else
         SettingsHome(me=me, now=now, rev=rev, appearance=appearance, open=open, back=back,
-          setAppearance=setAppearance, signOut=signOut, signOutError=signOutError)
+          setAppearance=setAppearance, signOut=signOut, signOutError=signOutError, notify=notify, setNotify=setNotify)
 
 // --- Settings ---------------------------------------------------------------------------------
 
@@ -127,6 +130,8 @@ component SettingsHome
     setAppearance: action
     signOut: action
     signOutError: string
+    notify: string[]
+    setNotify: action
   // What was just picked, shown until the live profile has it.
   state unit = ""
   state week = -1
@@ -144,6 +149,8 @@ component SettingsHome
   mutation saved as shape Reply queue then afterSave
   mutation named as shape Reply then afterName
   mutation browsed as shape BrowserResult
+  resource alerts = notificationStatus() as shape NotificationStatus
+  mutation allowed as shape NotificationStatus
   derive shownUnit = unit != "" ? unit : profile.unit
   derive shownWeek = week >= 0 ? week : profile.weekStartsOn
   derive shownRest = rest > 0 ? rest : profile.restSec
@@ -170,6 +177,16 @@ component SettingsHome
       unit = ""
       week = -1
       rest = 0
+  action toggleNotify(key: string)
+    let on = notify.indexOf(key) < 0
+    setNotify(key, on)
+    if on and alerts.state == "prompt"
+      send allowed = requestNotificationPermission()
+  action allowNotify
+    if alerts.state == "prompt"
+      send allowed = requestNotificationPermission()
+    else
+      openURL("app-settings:")
   action pickAppearance(a: string)
     haptic("selection")
     setAppearance(a)
@@ -265,6 +282,23 @@ component SettingsHome
                 sub="", press=go("/settings/clock"), tid="settings-clock", last=false)
               SettingsRow(label="Display screen", value=(not current(screen) ? "…" : (not screen.has ? "Off" : (settingsLive(screen.seenAt, now) ? "Live" : "On"))),
                 sub="Your day on a monitor, TV or tablet", press=go("/settings/screen"), tid="settings-screen", last=true)
+
+            SettingsLabel(label="Notifications")
+            SettingsGroup()
+              if alerts.state == "denied" or alerts.state == "prompt"
+                SettingsRow(label=(alerts.state == "denied" ? "Notifications are off for Lift" : "Allow notifications"),
+                  value="", sub=(alerts.state == "denied" ? "Turn them on in the phone’s Settings" : "For the reminders below"),
+                  press=allowNotify, tid="settings-notify-allow", last=false)
+              SettingsSwitch(label="Gym reminders", hint="Before your training block, with the session", on=(notify.indexOf("gym") >= 0),
+                press=toggleNotify("gym"), tid="settings-notify-gym", last=false)
+              SettingsSwitch(label="Block reminders", hint="At each block’s own reminder time", on=(notify.indexOf("blocks") >= 0),
+                press=toggleNotify("blocks"), tid="settings-notify-blocks", last=false)
+              SettingsSwitch(label="Workout left open", hint="45 minutes after your last set", on=(notify.indexOf("open") >= 0),
+                press=toggleNotify("open"), tid="settings-notify-open", last=false)
+              SettingsSwitch(label="Missed workout", hint="In the evening, at most twice a week", on=(notify.indexOf("missed") >= 0),
+                press=toggleNotify("missed"), tid="settings-notify-missed", last=false)
+              SettingsSwitch(label="Live workout on lock screen", hint="Your set or rest countdown while you train", on=(notify.indexOf("live") >= 0),
+                press=toggleNotify("live"), tid="settings-notify-live", last=true)
 
             SettingsLabel(label="Connections")
             SettingsGroup()
@@ -1072,6 +1106,25 @@ component SettingsField
         if sub != ""
           text sub font="-exact-footnote" color="muted" testId=tid
       children
+
+component SettingsSwitch
+  props
+    label: string
+    hint: string
+    on: bool
+    press: action
+    tid: string
+    last: bool
+  view
+    button appearance="none" role="switch" aria-checked=on press=press testId=tid min-height=60 padding="10px 14px 10px 16px"
+      display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" -exact-press-haptic="selection"
+      border-bottom-width=(last ? 0 : 1) border-bottom-style="solid" border-bottom-color="line"
+      column flex=1 min-width=0 gap=2
+        text label font="-exact-callout" color="ink"
+        text hint font="-exact-footnote" color="muted"
+      row width=50 height=30 border-radius=15 flex-shrink=0 background-color=(on ? "accent.fill" : "pressed") padding=3 box-sizing="border-box"
+        justify-content=(on ? "flex-end" : "flex-start")
+        column width=24 height=24 border-radius=12 background-color=(on ? "accent.ink" : "muted")
 
 // One segment of Lift's segmented control: ink-filled when chosen.
 component SettingsSeg

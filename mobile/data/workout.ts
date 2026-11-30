@@ -82,7 +82,7 @@ type RawWorkout = {
 
 const LB_PER_KG = 2.20462262185;
 const isLb = (unit: string) => unit === 'lb';
-function toDisplay(kg: number | null | undefined, unit: string): number | null {
+export function toDisplay(kg: number | null | undefined, unit: string): number | null {
   if (kg === null || kg === undefined) return null;
   return isLb(unit) ? Math.round(kg * LB_PER_KG * 2) / 2 : Math.round(kg * 100) / 100;
 }
@@ -230,6 +230,8 @@ function present(w: RawWorkout | null, unit: string, sending: Sending): View {
       notes: '',
       restEndsAt: 0,
       restTotal: 0,
+      lastAt: 0,
+      lastSetId: '',
       ...sending,
       unit,
       volume: '',
@@ -376,6 +378,9 @@ function present(w: RawWorkout | null, unit: string, sending: Sending): View {
       };
     }),
   }));
+  const lastDone = exercises
+    .flatMap((x) => x.sets)
+    .reduce<RawSet | null>((a, s) => (s.done && (s.doneAt ?? 0) > (a?.doneAt ?? 0) ? s : a), null);
   return {
     has: true,
     id: w._id,
@@ -384,6 +389,8 @@ function present(w: RawWorkout | null, unit: string, sending: Sending): View {
     notes: w.notes ?? '',
     restEndsAt: w.restEndsAt ?? 0,
     restTotal: w.restTotalSec ?? 0,
+    lastAt: lastDone?.doneAt ?? w.startedAt,
+    lastSetId: lastDone?._id ?? '',
     ...sending,
     unit,
     volume: volume > 0 ? fmtVolume(volume, unit) : '',

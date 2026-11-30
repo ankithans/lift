@@ -1,0 +1,297 @@
+use Account from "../shapes.contract"
+use showNotification, closeNotification, notificationStatus, requestNotificationPermission, NotificationStatus, NotificationAction from "@exact/notifications"
+
+shape LiveState
+  phase: string
+  title: string
+  text: option<string>
+  chip: option<string>
+  at: option<number>
+  done: option<number>
+  name: string
+  big: string
+  line: string
+  last: string
+  next: string
+  count: string
+  short: string
+  restEnds: number
+  restLabel: string
+  startedAt: number
+  bar: bool[]
+
+shape LiveWorkout
+  has: bool
+  id: string
+  title: string
+  startedAt: number
+  restEndsAt: number
+  digest: string
+  set: LiveState
+  rest: LiveState
+  restBody: string
+  openAt: number
+  openBody: string
+
+shape LiveEnded
+  finished: bool
+  title: string
+  summary: string
+  minutes: number
+
+shape LiveFact
+  id: string
+  kind: string
+  activityState: string
+
+shape LiveActivities
+  linked: bool
+  activities: LiveFact[]
+
+shape LiveHandle
+  id: string
+
+shape RemindItem
+  tag: string
+  kind: string
+  title: string
+  body: string
+  at: number
+  navigate: string
+  data: string
+
+shape RemindPlan
+  items: RemindItem[]
+  tags: string[]
+  digest: string
+
+component WorkoutActivity
+  props
+    phase: string
+    title: string
+    text: option<string>
+    chip: option<string>
+    at: option<number>
+    done: option<number>
+    name: string
+    big: string
+    line: string
+    last: string
+    next: string
+    count: string
+    short: string
+    restEnds: number
+    restLabel: string
+    startedAt: number
+    bar: bool[]
+  view
+    view slot="lockScreen" data-privacy="public"
+      column gap=10
+        if phase == "rest"
+          row align-items="center" gap=12
+            column flex=1 min-width=0 gap=2
+              time datetime=restEnds format="countdown" font="-exact-large-title" font-weight=700 font-variant-numeric="tabular-nums" color="-exact-label"
+              text restLabel font="-exact-footnote" font-weight=500 color="-exact-secondary-label"
+            column gap=2 padding="8px 12px" border-radius=12 background-color="-exact-tertiary-fill" max-width="55%"
+              text name font="-exact-footnote" font-weight=600 color="-exact-label" line-clamp=1
+              text big font="-exact-footnote" color="-exact-label" line-clamp=1 font-variant-numeric="tabular-nums"
+              text line font="-exact-caption1" color="-exact-secondary-label"
+        else if phase == "done"
+          row align-items="center" gap=12
+            image "symbol:sf/checkmark.circle.fill" aria-label="Saved" color="-exact-system-mint" font="-exact-title1"
+            column flex=1 min-width=0 gap=2
+              text `${name} saved` font="-exact-headline" color="-exact-label" line-clamp=1
+              text line font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1 font-variant-numeric="tabular-nums"
+        else
+          row align-items="flex-start" gap=12
+            column flex=1 min-width=0 gap=2
+              text big font="-exact-title1" font-weight=700 color="-exact-label" line-clamp=1 font-variant-numeric="tabular-nums"
+              text `${name} · ${line.toLowerCase()}` font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
+            time datetime=startedAt format="timer" font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label"
+        if phase != "done" and bar.length > 0
+          link href="/workout" aria-label="Open the workout"
+            row gap=4
+              for b, i in bar key=i
+                view flex=1 height=4 border-radius=2 background-color=(b ? "-exact-system-mint" : "-exact-tertiary-fill")
+        if phase == "set" and last != ""
+          text last font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 font-variant-numeric="tabular-nums"
+    view slot="compactLeading" data-privacy="public"
+      row align-items="center" gap=4
+        image (phase == "rest" ? "symbol:sf/timer" : (phase == "done" ? "symbol:sf/checkmark" : "symbol:sf/dumbbell.fill")) aria-label=(phase == "rest" ? "Resting" : "Workout") color="-exact-system-mint"
+        if phase != "done"
+          text (phase == "rest" ? "Rest" : count) font-variant-numeric="tabular-nums"
+    view slot="compactTrailing" data-privacy="public"
+      if phase == "rest"
+        time datetime=restEnds format="countdown" font-variant-numeric="tabular-nums" color="-exact-system-mint"
+      else
+        text short font-variant-numeric="tabular-nums"
+    view slot="minimal" data-privacy="public"
+      if phase == "rest"
+        time datetime=restEnds format="countdown" font-variant-numeric="tabular-nums" color="-exact-system-mint"
+      else if phase == "done"
+        image "symbol:sf/checkmark" aria-label="Saved" color="-exact-system-mint"
+      else
+        text count font-variant-numeric="tabular-nums"
+    view slot="expanded"
+      view slot="leading" data-privacy="public"
+        text (phase == "rest" ? "Rest" : name) font-weight=600 line-clamp=1
+      view slot="trailing" data-privacy="public"
+        if phase == "rest"
+          time datetime=restEnds format="countdown" font-variant-numeric="tabular-nums" color="-exact-system-mint"
+        else
+          time datetime=startedAt format="timer" font-variant-numeric="tabular-nums"
+      view slot="center" data-privacy="public"
+        text ""
+      view slot="bottom" data-privacy="public"
+        column gap=8
+          text (phase == "rest" ? next : (last != "" ? `${line} · ${big} · ${last}` : `${line} · ${big}`)) font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+          if bar.length > 0
+            link href="/workout" aria-label="Open the workout"
+              row gap=4
+                for b, i in bar key=i
+                  view flex=1 height=4 border-radius=2 background-color=(b ? "-exact-system-mint" : "-exact-tertiary-fill")
+
+fn liveDone(w: LiveWorkout, e: LiveEnded, now: number): LiveState = LiveState(phase="done", title=`${e.title} saved`, text=some(e.summary), chip=none, at=none, done=some(1),
+  name=e.title, big=e.title, line=e.summary, last="", next="", count="", short=`${e.minutes}m`, restEnds=now, restLabel="", startedAt=w.startedAt, bar=[])
+
+component WorkoutLive
+  props
+    me: Account
+    now: number
+    rev: number
+    platform: string
+    prefs: string[]
+  state startedFor = ""
+  state shownKey = ""
+  state lastId = ""
+  state endingId = ""
+  state restFor = 0
+  state asked = false
+  resource acts = exactActivities() as shape LiveActivities
+  resource status = notificationStatus() as shape NotificationStatus
+  resource wk = notifyWorkout(me.unit, me.userId, floor(now / 3600000), rev) as shape LiveWorkout
+  resource ended = notifyEnded(endingId, rev) when endingId != "" as shape LiveEnded
+  mutation sent as shape LiveHandle
+  mutation permitted as shape NotificationStatus
+  derive on = prefs.indexOf("live") >= 0
+  derive granted = status.state == "granted"
+  derive mine = acts.activities.filter(a => a.kind == "workout" and (a.activityState == "active" or a.activityState == "stale" or a.activityState == "pending"))
+  derive actId = match first(mine) { case some(a) => a.id, case none => "" }
+  derive resting = wk.restEndsAt > now
+  derive shown = resting ? wk.rest : wk.set
+  derive key = `${wk.digest}|${resting}`
+  derive live = current(wk) and wk.has
+  derive startKey = `${wk.id}|${status.state}`
+
+  task ask when live and on and not asked and status.state == "prompt" and platform == "android"
+    after(1, askOnce)
+  task begin when live and on and acts.linked and actId == "" and startedFor != startKey and not pending(sent)
+    after(1, begin)
+  task follow when live and on and actId != "" and key != shownKey and not pending(sent) key=key
+    after(1, follow)
+  task track when live and wk.id != lastId
+    after(1, track)
+  task gone when current(wk) and not wk.has and lastId != "" and endingId == ""
+    after(1, gone)
+  task orphan when current(wk) and not wk.has and lastId == "" and endingId == "" and actId != "" and not pending(sent)
+    after(1, dropActivity)
+  task off when not on and actId != "" and not pending(sent)
+    after(1, dropActivity)
+  task wrap when endingId != "" and current(ended) and not pending(sent)
+    after(1, wrapUp)
+  task restSync when live and granted key=wk.restEndsAt
+    after(1, syncRest)
+  task openSync when live and granted and prefs.indexOf("open") >= 0 key=`${wk.id}-${wk.openAt}`
+    after(1, syncOpen)
+
+  action askOnce
+    asked = true
+    send permitted = requestNotificationPermission()
+  action begin
+    startedFor = startKey
+    shownKey = key
+    send sent = startActivity("workout", shown)
+  action follow
+    shownKey = key
+    send sent = updateActivity(actId, shown, none, resting ? some(wk.restEndsAt + 600000) : none)
+  action track
+    lastId = wk.id
+  action gone
+    endingId = lastId
+    lastId = ""
+  action dropActivity
+    send sent = endActivity(actId, wk.set, "immediate")
+  action wrapUp
+    if ended.finished and platform == "ios" and actId != ""
+      send sent = endActivity(actId, liveDone(wk, ended, now), now + 900000)
+    else if actId != ""
+      send sent = endActivity(actId, liveDone(wk, ended, now), "immediate")
+    if ended.finished and platform == "android" and granted
+      showNotification(title=`${ended.title} saved`, body=ended.summary, tag="lift-saved", silent=true, navigate=`/history/${endingId}`, android.channelId="plan")
+    closeNotification(tag="lift-rest")
+    closeNotification(tag="lift-open")
+    endingId = ""
+    shownKey = ""
+  action syncRest
+    if wk.restEndsAt > now
+      showNotification(title="Rest over", body=wk.restBody, tag="lift-rest", showTrigger=wk.restEndsAt, navigate="/workout", data=wk.id,
+        actions=[NotificationAction(action="rest30", title="+30 s", foreground=false, destructive=false, authenticationRequired=false, placeholder=none)], android.channelId="rest")
+    else if restFor > now
+      closeNotification(tag="lift-rest")
+    restFor = wk.restEndsAt
+  action syncOpen
+    if wk.openAt > now
+      showNotification(title=`${wk.title} still running`, body=wk.openBody, tag="lift-open", showTrigger=wk.openAt, navigate="/workout", android.channelId="plan")
+    else
+      closeNotification(tag="lift-open")
+  view
+    column display="none" testId="workout-live"
+      text (actId != "" ? `activity ${actId}` : "no activity") testId="live-activity"
+
+component LiftReminders
+  props
+    me: Account
+    now: number
+    today: string
+    rev: number
+    prefs: string[]
+    tags: string[]
+    keep: action
+  state cursor = 0
+  state closing = 0
+  state doneFor = ""
+  state runFor = ""
+  resource status = notificationStatus() as shape NotificationStatus
+  resource plan = notifyPlan(today, me.unit, prefs, rev) when today != "" as shape RemindPlan
+  derive granted = status.state == "granted"
+  derive stale = tags.filter(t => plan.tags.indexOf(t) < 0)
+  task run when granted and current(plan) and doneFor != plan.digest key=`${plan.digest}-${runFor}-${cursor}-${closing}`
+    after(1, step)
+  action step
+    if runFor != plan.digest
+      runFor = plan.digest
+      cursor = 0
+      closing = 0
+    else if cursor < plan.items.length
+      match plan.items.at(cursor)
+        case some(it)
+          if it.at > now
+            if it.kind == "gym" and it.data != ""
+              showNotification(title=it.title, body=it.body, tag=it.tag, showTrigger=it.at, navigate=it.navigate, data=it.data,
+                actions=[NotificationAction(action="start", title="Start workout", foreground=true, destructive=false, authenticationRequired=false, placeholder=none)], android.channelId="plan")
+            else
+              showNotification(title=it.title, body=it.body, tag=it.tag, showTrigger=it.at, navigate=it.navigate, android.channelId="plan")
+          cursor = cursor + 1
+        case none
+          cursor = plan.items.length
+    else
+      match stale.at(closing)
+        case some(t)
+          closeNotification(tag=t)
+          closing = closing + 1
+        case none
+          doneFor = plan.digest
+          keep(plan.tags)
+  view
+    column display="none" testId="reminders"
+      text `${plan.items.length}` testId="reminders-count"

@@ -16,7 +16,7 @@ use wHas, wVal, wDone, wGone, wPr, wKind, wLabel, wText, wSug, wTabs, wMain, wCo
 use WorkoutKeypad from "./workout-keypad.contract"
 use WorkoutSheet from "./workout-sheet.contract"
 use MusicControl from "./music.contract"
-use showNotification, closeNotification from "@exact/notifications"
+use showNotification, closeNotification, NotificationAction from "@exact/notifications"
 
 component WorkoutScreen
   props
@@ -167,7 +167,9 @@ component WorkoutScreen
     if resting
       restLocal = max(now + 1000, restEnds + sec * 1000)
       restLocalTotal = max(1, restTotal + sec)
-      showNotification(title="Rest over", body="Time for your next set.", tag="lift-rest", showTrigger=max(now + 1000, restEnds + sec * 1000))
+      showNotification(title="Rest over", body=(match upNext.at(0) { case some(t) => t, case none => "Time for your next set." }), tag="lift-rest",
+        showTrigger=max(now + 1000, restEnds + sec * 1000), navigate="/workout", data=wk.id,
+        actions=[NotificationAction(action="rest30", title="+30 s", foreground=false, destructive=false, authenticationRequired=false, placeholder=none)], android.channelId="rest")
       send rested = workoutRest(wk.id, sec, false)
   action skipRest
     restLocal = -1
@@ -390,8 +392,9 @@ component WorkoutScreen
       if x.restAfter > 0
         restLocal = now + x.restAfter * 1000
         restLocalTotal = x.restAfter
-        // The alert when the rest ends, for when Lift is in the background (the first asks to allow it).
-        showNotification(title="Rest over", body="Time for your next set.", tag="lift-rest", showTrigger=now + x.restAfter * 1000)
+        showNotification(title="Rest over", body=(match allSets.filter(n => n.id == s.nextId).at(0) { case some(n) => n.upNext, case none => "Time for your next set." }),
+          tag="lift-rest", showTrigger=now + x.restAfter * 1000, navigate="/workout", data=wk.id,
+          actions=[NotificationAction(action="rest30", title="+30 s", foreground=false, destructive=false, authenticationRequired=false, placeholder=none)], android.channelId="rest")
       // The keypad moves on to the next set (a superset's partner first), filled in.
       if own
         match allSets.filter(n => n.id == s.nextId and not wGone(logged, n) and not wDone(logged, n)).at(0)

@@ -6,7 +6,12 @@
       "deviceFamily": ["iphone", "ipad"]
     },
     "android": {
-      "permissions": ["android.permission.ACCESS_NETWORK_STATE"]
+      "permissions": ["android.permission.ACCESS_NETWORK_STATE"],
+      "notificationChannels": [
+        { "id": "live", "name": "channel.live", "description": "channel.live.about", "importance": "low" },
+        { "id": "rest", "name": "channel.rest", "description": "channel.rest.about", "importance": "high" },
+        { "id": "plan", "name": "channel.plan", "description": "channel.plan.about", "importance": "default" }
+      ]
     }
   },
   "deploy": {
@@ -37,5 +42,42 @@
   "description": "Your training and your day: the Lift app, on every platform.",
   "server": {
     "database": false
-  }
+  },
+  "data": ["privacy"],
+  "live_activities": [
+    {
+      "kind": "workout",
+      "component": "WorkoutActivity",
+      "state": "LiveState",
+      "title": "Workout",
+      "description": "Your set or rest countdown while you train.",
+      "preview": {
+        "phase": "rest",
+        "title": "Rest · next Bench Press 80×8",
+        "text": "Set 4 of 5 · 2:00 rest",
+        "chip": null,
+        "at": 1796031000000,
+        "done": 0.6,
+        "name": "Bench Press",
+        "big": "80 kg × 8",
+        "line": "Set 4 of 5",
+        "last": "last 77.5 × 8",
+        "next": "Next: set 4 · 80 kg × 8",
+        "count": "4/5",
+        "short": "80×8",
+        "restEnds": 1796031000000,
+        "restLabel": "Rest 2:00",
+        "startedAt": 1796028720000,
+        "bar": [true, true, true, false, false]
+      },
+      "android": {
+        "channel": "live",
+        "title": "title",
+        "text": "text",
+        "chip": "chip",
+        "when": "at",
+        "progress": "done"
+      }
+    }
+  ]
 }

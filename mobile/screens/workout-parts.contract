@@ -72,6 +72,8 @@ shape WorkoutView
   notes: string
   restEndsAt: number
   restTotal: number
+  lastAt: number
+  lastSetId: string
   // Set writes waiting to be sent; whether the last try reached no server, or met a server error.
   queued: number
   offline: bool
