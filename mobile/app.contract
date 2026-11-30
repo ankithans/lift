@@ -238,7 +238,7 @@ component Mobile
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app" width="100%" height="100%"
       font-family="Inter" background-color="canvas" color="ink" display="flex" flex-direction="column" position="relative"
       if not stored.has
-        SignIn(pairing=pairing, code=pairCode, busy=(pending(paired) or pending(finished)), connected=connected,
+        SignIn(pairing=pairing, code=pairCode, busy=(pending(paired) or pending(finished)), connected=connected, web=(page.platform == "web"),
           error=signinError, startPair=startPair, reopen=reopen, cancelPair=cancelPair)
       else if not ready
         Connecting(connected=connected, error=(authed ? "" : resumeError), signOut=signOut(true))
@@ -314,6 +314,8 @@ component SignIn
     code: string
     busy: bool
     connected: bool
+    // In a browser the session is kept for this page only (data/account.ts).
+    web: bool
     error: string
     startPair: action
     reopen: action
@@ -341,7 +343,7 @@ component SignIn
                 text "Cancel" font="-exact-subheadline" font-weight=600 color="muted"
         else
           PrimaryButton(label=(busy ? "Starting…" : "Sign in"), icon="symbol:icon.smartphone", press=startPair, disabled=(busy or not connected), tid="sign-in")
-          text (connected ? "You approve this phone on the web, signed in with Google. It stays signed in until you sign out here." : "Connecting to Lift…")
+          text (not connected ? "Connecting to Lift…" : (web ? "You approve this browser at lift.ankithans.com, signed in with Google. It stays signed in until you close or reload this page." : "You approve this phone on the web, signed in with Google. It stays signed in until you sign out here."))
             font="-exact-footnote" color="muted" line-height=1.45 testId="signin-note"
         if error != ""
           text error color="danger" font="-exact-subheadline" role="alert" testId="signin-error"
