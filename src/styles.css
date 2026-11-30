@@ -90,6 +90,16 @@
   color-scheme: dark;
 }
 .screen-light {
+  --color-ink: #121416;
+  --color-muted: #545a60;
+  --color-subtle: #6b7177;
+  --color-faint: #c9c5bc;
+  --color-line: #dedad2;
+  --color-line-strong: #cfcac0;
+  --color-surface: #e9e6df;
+  --color-raised: #e2ded6;
+  --color-edge: #a8a49c;
+  --color-accent: #0e8a4f;
   --scr-bg: #f3f1ec;
   --scr-ink: #121416;
   --scr-ink-2: #545a60;

@@ -1,10 +1,11 @@
 // The app's web build (bun exact.mjs web-build --out dist) at app.lift.ankithans.com: static files
 // only. A navigation to a path with no file gets index.html (Exact's shell.html), whose client draws
 // the route, as Exact's recipes/website-hosting.md asks of a host with one fallback page. Deploy:
-// `LIFT_CONVEX=wss://ardent-butterfly-982.convex.cloud bun exact.mjs web-build --out dist && ../node_modules/.bin/wrangler deploy --profile personal -c wrangler.jsonc`.
+// `LIFT_CONVEX=wss://ardent-butterfly-982.convex.cloud bun exact.mjs web-build --out dist && ../node_modules/.bin/wrangler deploy -c wrangler.jsonc`.
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "lift-app",
+  "account_id": "d5b6c3961e09f5db080e9e796d45a2f3",
   "compatibility_date": "2025-09-02",
   "assets": { "directory": "./dist", "not_found_handling": "single-page-application" },
   "routes": [{ "pattern": "app.lift.ankithans.com", "custom_domain": true }],

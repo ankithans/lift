@@ -122,7 +122,6 @@ export const mean = (xs: (number | null | undefined)[]) => {
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null
 }
 
-/** Today against the prior days' mean: ▲/▼ coloured by whether that's good, · when it's within the usual range. */
 export function Delta({
   now,
   prior,

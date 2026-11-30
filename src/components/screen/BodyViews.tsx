@@ -468,7 +468,7 @@ export function TrainingView({ tr, data, t, box }: { tr: TrainingData; data: Vie
                   {r.weightKg !== null ? `${r.weightKg} kg` : ''}
                   {r.reps !== null ? ` × ${r.reps}` : ''}
                 </span>
-                <span className="num w-[130px] text-right text-scr-label text-scr-ink-2">
+                <span className="num w-[160px] whitespace-nowrap text-right text-scr-label text-scr-ink-2">
                   {fmtDate(new Date(r.at).toISOString().slice(0, 10), { day: 'numeric', month: 'short' })}
                 </span>
               </div>

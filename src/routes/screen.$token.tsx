@@ -3,7 +3,8 @@ import { useMutation, useQuery } from 'convex/react'
 import { Maximize, Minimize } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../convex/_generated/api'
-import { NOTE_TONES, noteActive } from '#/components/plan/screenNotes'
+import { isFace } from '#/components/plan/ClockFaces'
+import { NOTE_TONES, NoteBand, noteActive } from '#/components/plan/screenNotes'
 import {
   HealthView,
   RecoveryView,
@@ -24,7 +25,8 @@ import {
   type ViewData,
   type Zoned,
 } from '#/components/screen/parts'
-import { DayView, FocusView, NightView, NowView, WeekView, isNight } from '#/components/screen/PlanViews'
+import { ClockView, DayView, WeekView } from '#/components/screen/ClassicViews'
+import { FocusView, NightView, isNight } from '#/components/screen/PlanViews'
 import {
   toggleFullscreen,
   useEvery,
@@ -133,33 +135,56 @@ function Screen() {
   const drift = { x: ((minute * 7) % 9) - 4, y: ((minute * 5) % 7) - 3 }
   const hosted = control?.hostSeenAt != null && now - control.hostSeenAt < HOST_FRESH_MS
   const shade = !hosted && control?.brightness != null ? (1 - control.brightness / 100) * 0.9 : 0
+  const classic = !night && (mode === 'clock' || mode === 'day' || mode === 'week')
+  const bandH = Math.round(Math.max(84, Math.min(150, vp.h * 0.12)))
+  const area = { w: vp.w, h: vp.h - (note ? bandH : 0) }
+  const face = isFace(meta?.face) ? meta.face : 'classic'
 
   return (
     <main
-      className={`${night ? 'screen-night' : light ? 'screen-light' : 'screen-dark'} relative h-dvh overflow-hidden bg-scr-bg text-scr-ink transition-colors duration-1000 ${pointer ? '' : 'cursor-none'}`}
+      className={`${night ? 'screen-night' : light ? 'screen-light' : 'screen-dark'} relative h-dvh overflow-hidden ${classic && !light ? 'bg-black' : 'bg-scr-bg'} text-scr-ink transition-colors duration-1000 ${pointer ? '' : 'cursor-none'}`}
     >
-      <div
-        className="absolute left-1/2 top-1/2 flex flex-col"
-        style={{
-          width: W,
-          height: H,
-          padding: land ? '72px 96px' : '96px 72px',
-          transform: `translate(-50%, -50%) scale(${scale}) translate(${drift.x}px, ${drift.y}px)`,
-        }}
-      >
-        {note && !night && <NoteLine note={note} tz={tz} />}
-        <div key={night ? 'night' : mode} className="scr-in min-h-0 flex-1">
-          {!data ? (
-            <div className="grid h-full place-items-center">
-              <div className="num text-scr-dial font-[600] tracking-[-0.045em]">{hm(t.minutes)}</div>
-            </div>
-          ) : night ? (
-            <NightView data={data} t={t} />
-          ) : (
-            <View mode={mode} data={data} health={health} training={training} t={t} box={box} />
-          )}
+      {classic && data ? (
+        <div className="flex h-full flex-col text-ink">
+          {note && <NoteBand note={note} now={now} timeZone={tz} height={bandH} />}
+          <div
+            key={mode}
+            className="scr-in min-h-0 w-full flex-1 transition-transform duration-[2000ms]"
+            style={{ transform: `translate(${drift.x}px, ${drift.y}px)` }}
+          >
+            {mode === 'clock' ? (
+              <ClockView data={data} t={t} vp={area} name={meta?.name ?? null} face={face} />
+            ) : mode === 'day' ? (
+              <DayView data={data} t={t} vp={area} face={face} />
+            ) : (
+              <WeekView data={data} t={t} vp={area} />
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div
+          className="absolute left-1/2 top-1/2 flex flex-col"
+          style={{
+            width: W,
+            height: H,
+            padding: land ? '72px 96px' : '96px 72px',
+            transform: `translate(-50%, -50%) scale(${scale}) translate(${drift.x}px, ${drift.y}px)`,
+          }}
+        >
+          {note && !night && <NoteLine note={note} tz={tz} />}
+          <div key={night ? 'night' : mode} className="scr-in min-h-0 flex-1">
+            {!data ? (
+              <div className="grid h-full place-items-center">
+                <div className="num text-scr-dial font-[600] tracking-[-0.045em]">{hm(t.minutes)}</div>
+              </div>
+            ) : night ? (
+              <NightView data={data} t={t} />
+            ) : (
+              <View mode={mode} data={data} health={health} training={training} t={t} box={box} />
+            )}
+          </div>
+        </div>
+      )}
       {shade > 0 && <div className="pointer-events-none absolute inset-0 bg-black" style={{ opacity: shade }} />}
       {control?.fullscreen && !full && (
         <div className="pointer-events-none absolute inset-x-0 bottom-[10vh] flex justify-center">
@@ -207,10 +232,7 @@ function View({
   t: Zoned
   box: Box
 }) {
-  if (mode === 'day') return <DayView data={data} t={t} box={box} />
-  if (mode === 'week') return <WeekView data={data} t={t} box={box} />
   if (mode === 'focus') return <FocusView data={data} t={t} box={box} />
-  if (mode === 'clock') return <NowView data={data} t={t} box={box} />
   if (mode === 'training') return training ? <TrainingView tr={training} data={data} t={t} box={box} /> : null
   if (!health) return null
   if (mode === 'recovery') return <RecoveryView h={health} t={t} box={box} />
