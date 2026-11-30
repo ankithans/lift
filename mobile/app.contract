@@ -1,10 +1,14 @@
 // Lift, native: the same account and the same app as lift.ankithans.com, on iOS, Android and the
-// web, in one source. This root owns signing in, the clock, the shared refresh counter, the
-// routes, the tab bar (Today, Plan, Train, Progress, History, as the web's AppShell) and the dock
-// of a workout in progress. Each screen is a component in screens/<area>.contract that owns its
-// data; app.ts merges the data modules in data/<area>.ts, which call Lift's MCP tools.
-use Reply, Account, ActiveBrief, Pairing, PairPoll, Time, Page from "./shapes.contract"
+// web, in one source. This root owns the Convex socket (`live`), this device's session, the clock,
+// the routes, the tab bar (Today, Plan, Train, Progress, History, as the web's AppShell) and the
+// button of a workout in progress. Each screen is a component in screens/<area>.contract that owns
+// its data; app.ts merges the data modules in data/<area>.ts, which ask Lift's Convex functions.
+//
+// Every query is live: a screen's resources take `rev` (this root's `live.rev`) and show a change
+// from anywhere (this phone, the web, an agent) as it lands. Nothing polls, and a write needs no refresh.
+use Reply, Account, ActiveBrief, DeviceZone, Pairing, PairStatus, Session, Stored, Time, Page from "./shapes.contract"
 use elapsed, PrimaryButton from "./parts.contract"
+use ConvexLive from "@exact/convex"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 use TodayScreens from "./screens/today.contract"
 use PlanScreens from "./screens/plan.contract"
@@ -60,52 +64,97 @@ fn tabLabel(name: string): string = name == "today" ? "Today" : (name == "plan" 
 
 component Mobile
   state now = 0
-  // Bumped on sign-in and sign-out, so every source asks again.
-  state signin = 0 persist
-  // Bumped after any write and by the poll: every screen's resources take it.
-  state rev = 0
+  // Bumped on sign-in and sign-out, so `stored` reads the secret store again.
+  state signin = 0
+  // This launch's session is open: Convex has the JWT. Until then nothing personal is asked.
+  state authed = false
   // "system", "dark" or "light" (Settings → Appearance).
   state appearance = "system" persist
-  state tokenDraft = ""
   state pairing = false
   state signinError = ""
+  // The socket's reconnect backoff (the convex recipe's), in seconds.
+  state waited = 0
+  state wait = 1
 
   resource time = exactTime() as shape Time
   resource page = exactPage() as shape Page
-  resource me = account(signin, floor(now / 3600000), rev) as shape Account else empty(signedIn=false, offset=330, unit="kg", restSec=120, weekStartsOn=1, onboarded=true)
-  resource active = activeBrief(signin, rev) when me.signedIn as shape ActiveBrief else empty(has=false)
-  derive ready = me.signedIn
+  resource live = live() as shape ConvexLive else empty(status="connecting")
+  resource stored = accountStored(signin) as shape Stored else empty(has=false)
+  resource pairStatus = accountPairStatus(live.rev) when pairing as shape PairStatus else empty(status="pending")
+  resource me = account(live.rev, floor(now / 3600000)) when authed as shape Account else empty(signedIn=false, offset=330, unit="kg", restSec=120, weekStartsOn=1, onboarded=true)
+  resource active = activeBrief(live.rev) when authed as shape ActiveBrief else empty(has=false)
+  resource deviceZone = accountDeviceZone() as shape DeviceZone else empty(zone="")
+  derive connected = live.status == "open" or live.status == "ready"
+  // Signed in: on the shell once the session is open and who it is has arrived.
+  derive ready = authed and me.signedIn and current(me)
   derive today = now > 0 ? formatDate(now, me.offset, "iso") : ""
   derive shownRoute = top(nav).name
+  // A clock that shows seconds is on screen: the workout's, or the bar's running workout.
+  derive seconds = shownRoute.startsWith("workout") or (active.has and isRoot(shownRoute))
   derive device = page.platform == "ios" ? "iPhone" : (page.platform == "android" ? "Android phone" : (page.platform == "macos" ? "Mac" : "browser"))
 
+  mutation resumed as shape Session queue then afterResume
   mutation paired as shape Pairing then afterPair
-  mutation polled as shape PairPoll then afterPoll
+  mutation finished as shape Session then afterFinish
   mutation browsed as shape BrowserResult
-  mutation tokened as shape Reply then afterToken
   mutation signedOut as shape Reply then afterSignOut
+  mutation zoned as shape Reply
   derive pairCode = match paired { case some(p) => p.code, case none => "" }
   derive pairUrl = match paired { case some(p) => p.url, case none => "" }
   derive pairError = match paired { case some(p) => p.error, case none => "" }
+  derive resumeError = match resumed { case some(r) => r.error, case none => "" }
+  derive signOutError = match signedOut { case some(r) => r.error, case none => "" }
 
+  // The clock: every 15 s, and every second while a clock with seconds shows.
   task tick mount
+    every(15000, step)
+  task tickSeconds when seconds
     every(1000, step)
-  task poll when ready
-    every(30000, changed)
-  task waitPair when pairing
-    every(2000, checkPair)
   task scheme when now > 0 key=appearance
     after(1, applyScheme)
+  // The socket: open it again when it ends, waiting 1, 2, 4 … 16 s.
+  task reconnect when live.status == "closed"
+    every(1000, retry)
+  task recovered when connected and wait > 1
+    after(1000, calm)
+  // The session: open it once the socket is, renew it every ten minutes (the JWT lives an hour),
+  // and at once when Convex refuses the JWT (it expired while the phone slept).
+  task restore when stored.has and not authed and connected
+    after(1, resume)
+  task restoreAgain when stored.has and not authed and connected
+    every(5000, resume)
+  task renew when authed
+    every(600000, resume)
+  task reauth when authed and live.authError != "" key=live.authError
+    after(1, resume)
+  // The profile follows this device's time zone, as the web keeps it current.
+  task followZone when ready and deviceZone.zone != "" and deviceZone.zone != me.profileZone key=deviceZone.zone
+    after(1, setZone)
+  task pairDone when pairing and pairStatus.status == "approved"
+    after(1, finishPair)
+  task pairExpired when pairing and pairStatus.status == "expired"
+    after(1, expirePair)
 
   action step
     now = time.epochAtZero + performanceNow()
-  action changed
-    rev = rev + 1
   action applyScheme
     setScheme(appearance)
   action setAppearance(a: string)
     appearance = a
     setScheme(a)
+  action retry
+    if waited + 1 >= wait
+      waited = 0
+      wait = min(wait * 2, 16)
+      refresh live
+    else
+      waited = waited + 1
+  action calm
+    wait = 1
+    waited = 0
+  // Migration bridge: queries are live, so a write needs no refresh. Deleted with its last caller.
+  action changed
+    waited = waited
 
   // Navigation, for every screen: a link's href arrives at `follow`; `open` pushes a location.
   action follow(url: string)
@@ -128,10 +177,29 @@ component Mobile
     let nowMin = floor((now / 60000 + me.offset) % 1440)
     nav = open(select(nav, "today"), path("todayAdd", `${min(ceil(nowMin / 15) * 15, 1425)}`))
 
-  // Signing in: a code the person approves on the web, or a pasted token.
+  // The session.
+  action resume
+    if not pending(resumed)
+      send resumed = accountResume()
+  action afterResume
+    match resumed
+      case some(r)
+        if not r.signedIn
+          authed = false
+          signinError = r.error
+          signin = signin + 1
+        else if r.error == ""
+          authed = true
+      case none
+        authed = authed
+
+  action setZone
+    send zoned = accountSetZone(deviceZone.zone)
+
+  // Signing in: a code the person approves on the web.
   action startPair
     signinError = ""
-    send paired = startPairing(device)
+    send paired = accountPairStart(device)
   action afterPair
     if pairError == "" and pairUrl != ""
       pairing = true
@@ -141,52 +209,42 @@ component Mobile
   action reopen
     if pairUrl != ""
       send browsed = openBrowser(url=pairUrl)
-  action checkPair
-    if not pending(polled)
-      send polled = pollPairing()
-  action afterPoll
-    match polled
-      case some(p)
-        if p.status == "approved"
-          pairing = false
-          signin = signin + 1
-        else if p.status == "expired"
-          pairing = false
-          signinError = "That code expired. Tap Sign in for a new one."
-      case none
-        pairing = pairing
-  action cancelPair
+  action finishPair
     pairing = false
-  action editToken(v: string)
-    tokenDraft = v
-  action useToken
-    if tokenDraft.trim() != ""
-      signinError = ""
-      send tokened = signInWithToken(tokenDraft.trim())
-  action afterToken
-    match tokened
+    send finished = accountPairFinish()
+  action afterFinish
+    match finished
       case some(r)
-        if r.ok
-          tokenDraft = ""
+        if r.signedIn
+          authed = true
           signin = signin + 1
         else
           signinError = r.error
       case none
-        tokenDraft = tokenDraft
-  action signOut
-    send signedOut = signOutDevice()
+        authed = authed
+  action expirePair
+    pairing = false
+    signinError = "That code expired. Tap Sign in for a new one."
+  action cancelPair
+    pairing = false
+  action signOut(localOnly: bool)
+    send signedOut = accountSignOut(localOnly)
   action afterSignOut
-    signin = signin + 1
-    nav = select(nav, "today")
+    if signOutError == ""
+      authed = false
+      signin = signin + 1
+      nav = select(nav, "today")
 
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app" width="100%" height="100%"
       font-family="Inter" background-color="canvas" color="ink" display="flex" flex-direction="column" position="relative"
-      if not ready
-        SignIn(checking=(pending(me) and not current(me)), pairing=pairing, code=pairCode, busy=(pending(paired) or pending(tokened)),
-          error=signinError, tokenDraft=tokenDraft, startPair=startPair, reopen=reopen, cancelPair=cancelPair, editToken=editToken, useToken=useToken)
+      if not stored.has
+        SignIn(pairing=pairing, code=pairCode, busy=(pending(paired) or pending(finished)), connected=connected,
+          error=signinError, startPair=startPair, reopen=reopen, cancelPair=cancelPair)
+      else if not ready
+        Connecting(connected=connected, error=(authed ? "" : resumeError), signOut=signOut(true))
       else if not me.onboarded
-        Welcome(me=me, rev=rev, changed=changed)
+        Welcome(me=me, rev=live.rev, changed=changed)
       // Mounted only once signed in: UIKit presents a route's screen even under display="none".
       if ready and me.onboarded
         column flex=1 min-height=0 position="relative"
@@ -203,32 +261,32 @@ component Mobile
                       position="absolute" top=0 left=0 width=1 height=1 opacity=0
                   if ready and (e.name == "today" or e.name.startsWith("today"))
                     TodayScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
-                      me=me, now=now, today=today, rev=rev, active=active, shown=(nav.tab == "today"), changed=changed, open=open, back=back)
+                      me=me, now=now, today=today, rev=live.rev, active=active, shown=(nav.tab == "today"), changed=changed, open=open, back=back)
                   if ready and e.name.startsWith("settings")
-                    SettingsScreens(route=e.name, entry=e.id, me=me, now=now, rev=rev, appearance=appearance,
+                    SettingsScreens(route=e.name, entry=e.id, me=me, now=now, rev=live.rev, appearance=appearance,
                       changed=changed, open=open, back=back, setAppearance=setAppearance, signOut=signOut)
                   if ready and (e.name.startsWith("plan") or e.name.startsWith("rhythm"))
                     PlanScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
-                      me=me, now=now, today=today, rev=rev, active=active, shown=(nav.tab == "plan"), changed=changed, open=open, back=back)
+                      me=me, now=now, today=today, rev=live.rev, active=active, shown=(nav.tab == "plan"), changed=changed, open=open, back=back)
                   if ready and (e.name == "train" or e.name.startsWith("train") or e.name == "day" or e.name.startsWith("day") or e.name.startsWith("program"))
                     TrainScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
-                      me=me, now=now, today=today, rev=rev, active=active, shown=(nav.tab == "train"), changed=changed, open=open, back=back)
+                      me=me, now=now, today=today, rev=live.rev, active=active, shown=(nav.tab == "train"), changed=changed, open=open, back=back)
                   if ready and e.name.startsWith("workout")
-                    WorkoutScreen(entry=e.id, me=me, now=now, today=today, rev=rev, changed=changed, open=open, back=back)
+                    WorkoutScreen(entry=e.id, me=me, now=now, today=today, rev=live.rev, changed=changed, open=open, back=back)
                   if ready and (e.name.startsWith("library") or e.name.startsWith("exercise"))
-                    LibraryScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, rev=rev, changed=changed, open=open, back=back)
+                    LibraryScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, rev=live.rev, changed=changed, open=open, back=back)
                   if ready and e.name.startsWith("progress")
-                    ProgressScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, today=today, rev=rev,
+                    ProgressScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, today=today, rev=live.rev,
                       shown=(nav.tab == "progress"), changed=changed, open=open, back=back)
                   if ready and (e.name.startsWith("history") or e.name.startsWith("session"))
-                    HistoryScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=rev,
+                    HistoryScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=live.rev,
                       shown=(nav.tab == "history"), done=(searchParam(e, "done") == "1"), changed=changed, open=open, back=back)
       // The bottom bar, floating: the tabs as icons in a pill (the shown one on a lighter capsule), and
       // the action button beside it: a running workout's clock (Resume), or a new block from now.
       row testId="bottombar" position="absolute" left=16 right=16 bottom="calc(12px + var(--exact-safe-area-inset-bottom))"
         display=(ready and me.onboarded and isRoot(shownRoute) ? "flex" : "none") flex-direction="row" align-items="center" gap=12
         row role="tablist" appearance="none" testId="tabs" flex=1 min-width=0 height=64 border-radius=32 padding=6 gap=2
-          box-sizing="border-box" background-color="bar" box-shadow="0 10px 30px rgba(0, 0, 0, 0.18)"
+          box-sizing="border-box" background-color="bar" box-shadow="0 10px 30px var(--shadow)"
           display="flex" flex-direction="row" align-items="center"
           for t in nav.tabs key=t.name
             button role="tab" appearance="none" aria-controls=`panel-${t.name}` aria-selected=(nav.tab == t.name) press=pick(t.name)
@@ -239,63 +297,66 @@ component Mobile
         if active.has
           button appearance="none" press=openWorkout testId="fab" aria-label=`Resume ${active.title}`
             height=64 min-width=64 border-radius=22 padding="0 18px" background-color="accent.fill"
-            box-shadow="0 10px 30px rgba(0, 0, 0, 0.18)" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
+            box-shadow="0 10px 30px var(--shadow)" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
             image "symbol:icon.play" color="accent.ink" font-size=20
             text elapsed(now - active.startedAt) font-size=16 font-weight=650 color="accent.ink" font-variant-numeric="tabular-nums"
         else
           button appearance="none" press=newBlock testId="fab" aria-label="New block"
             width=64 height=64 border-radius=22 background-color="accent.fill"
-            box-shadow="0 10px 30px rgba(0, 0, 0, 0.18)" display="flex" align-items="center" justify-content="center"
+            box-shadow="0 10px 30px var(--shadow)" display="flex" align-items="center" justify-content="center"
             image "symbol:icon.plus" color="accent.ink" font-size=26
 
-// Signed out: pair this device with the account on the web, or paste an access token.
+// Signed out: pair this device with the account on the web.
 component SignIn
   props
-    checking: bool
     pairing: bool
     code: string
     busy: bool
+    connected: bool
     error: string
-    tokenDraft: string
     startPair: action
     reopen: action
     cancelPair: action
-    editToken: action
-    useToken: action
   view
     scroll flex=1 min-height=0 testId="signin" background-color="canvas"
       column max-width="26rem" margin="0 auto" padding="0 24px" gap=16
         column gap=16 padding-top=96 padding-bottom=24
           image "assets/icon-1024.png" alt="" width=64 height=64 border-radius=16
-          text "Lift" role="heading" aria-level=1 font-size=40 font-weight=750 letter-spacing="-0.03em" color="ink"
-          text "Your training and your day, wherever you are." font-size=17 color="muted"
-        if checking
-          column align-items="center" padding=24
-            progress aria-label="Checking sign-in"
-        else if pairing
+          text "Lift" role="heading" aria-level=1 font="-exact-large-title" font-weight=750 letter-spacing="-0.03em" color="ink"
+          text "Your training and your day, wherever you are." font="-exact-body" color="muted"
+        if pairing
           column gap=16 background-color="surface" border-radius=20 padding=20 testId="pairing"
-            text "Approve this code at lift.ankithans.com" font-size=15 color="muted"
-            text code font-size=40 font-weight=700 letter-spacing="0.12em" font-variant-numeric="tabular-nums" color="ink" testId="pair-code"
+            text "Approve this code at lift.ankithans.com/pair" font="-exact-subheadline" color="muted"
+            text code font-size="2.5rem" font-weight=700 letter-spacing="0.12em" font-variant-numeric="tabular-nums" color="ink" testId="pair-code"
             row gap=10 align-items="center"
               progress aria-label="Waiting for approval"
-              text "Waiting for approval…" font-size=15 color="muted"
-            row gap=12
-              button appearance="none" press=reopen testId="pair-reopen" height=44 padding="0 16px" border-radius=22 background-color="raised"
-                text "Open the page again" font-size=15 font-weight=600 color="ink"
-              button appearance="none" press=cancelPair testId="pair-cancel" height=44 padding="0 12px"
-                text "Cancel" font-size=15 font-weight=600 color="muted"
+              text "Waiting for approval…" font="-exact-subheadline" color="muted"
+            text "Signed in on a computer instead? Open lift.ankithans.com/pair there and type the code."
+              font="-exact-footnote" color="muted" line-height=1.45
+            row gap=12 flex-wrap="wrap"
+              button appearance="none" press=reopen testId="pair-reopen" min-height=44 padding="0 16px" border-radius=22 background-color="raised"
+                text "Open the page again" font="-exact-subheadline" font-weight=600 color="ink"
+              button appearance="none" press=cancelPair testId="pair-cancel" min-height=44 padding="0 12px"
+                text "Cancel" font="-exact-subheadline" font-weight=600 color="muted"
         else
-          PrimaryButton(label=(busy ? "Starting…" : "Sign in"), icon="symbol:icon.smartphone", press=startPair, disabled=busy, tid="sign-in")
-          text "You approve this device on the web, signed in with Google. It gets its own token, which you can revoke in Settings → AI access."
-            font-size=13 color="muted" line-height=1.45
-          column gap=8 padding-top=16
-            text "Or paste an access token" font-size=13 font-weight=600 letter-spacing="0.06em" color="muted"
-            row gap=8
-              input appearance="none" value=tokenDraft input=editToken submit=useToken placeholder="lift_…" autocapitalize="none" autocorrect="off"
-                spellcheck=false aria-label="Access token" testId="token" flex=1 min-width=0 height=48 padding="0 14px"
-                border-radius=12 background-color="raised" color="ink" font-size=15
-              button appearance="none" press=useToken disabled=(tokenDraft.trim() == "" or busy) testId="token-go"
-                height=48 padding="0 18px" border-radius=12 background-color="raised" opacity=(tokenDraft.trim() == "" ? 0.5 : 1)
-                text "Use" font-size=15 font-weight=600 color="ink"
+          PrimaryButton(label=(busy ? "Starting…" : "Sign in"), icon="symbol:icon.smartphone", press=startPair, disabled=(busy or not connected), tid="sign-in")
+          text (connected ? "You approve this phone on the web, signed in with Google. It stays signed in until you sign out here." : "Connecting to Lift…")
+            font="-exact-footnote" color="muted" line-height=1.45 testId="signin-note"
         if error != ""
-          text error color="danger" font-size=14 role="alert" testId="signin-error"
+          text error color="danger" font="-exact-subheadline" role="alert" testId="signin-error"
+
+// Signed in, before the session is open: offline at launch, or Lift is slow. Nothing is lost;
+// it opens by itself once the socket is back.
+component Connecting
+  props
+    connected: bool
+    error: string
+    signOut: action
+  view
+    column flex=1 min-height=0 align-items="center" justify-content="center" gap=16 padding=24 testId="connecting"
+      progress aria-label="Connecting to Lift"
+      text (connected ? "Opening your account…" : "Waiting for a connection…") font="-exact-headline" color="ink" text-align="center"
+      text (error != "" ? error : "Lift opens as soon as this phone is back online.") font="-exact-subheadline" color="muted" text-align="center"
+        max-width="20rem" testId="connecting-note"
+      button appearance="none" press=signOut testId="connecting-signout" min-height=44 padding="0 16px"
+        text "Sign out on this phone" font="-exact-subheadline" font-weight=600 color="muted"

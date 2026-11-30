@@ -1,69 +1,87 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
-import { expect, test } from 'vitest';
+import { exportJWK, exportPKCS8, generateKeyPair } from 'jose';
+import { beforeAll, expect, test } from 'vitest';
 import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
-import { api } from './_generated/api';
-import { sha256Hex } from './tokens';
+import { api, internal } from './_generated/api';
 
 const modules = import.meta.glob('./**/*.ts');
 
-const post = (t: ReturnType<typeof convexTest>, path: string, body: unknown) =>
-  t.fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+// Convex Auth signs sessions with the deployment's key; a test deployment gets its own.
+beforeAll(async () => {
+  const keys = await generateKeyPair('RS256', { extractable: true });
+  process.env.JWT_PRIVATE_KEY = (await exportPKCS8(keys.privateKey)).trimEnd().replace(/\n/g, ' ');
+  process.env.JWKS = JSON.stringify({ keys: [{ use: 'sig', ...(await exportJWK(keys.publicKey)) }] });
+  process.env.CONVEX_SITE_URL = 'https://test.convex.site';
+});
 
-test('a device pairs: start, approve on the web, claim the token once', async () => {
+async function setup() {
   const t = convexTest(schema, modules);
   rateLimiter.register(t);
   const userId = await t.run((ctx) => ctx.db.insert('users', { name: 'Ankit' }));
-  const user = t.withIdentity({ subject: `${userId}|session` });
+  return { t, userId, user: t.withIdentity({ subject: `${userId}|session` }) };
+}
 
-  const started = (await (await post(t, '/app/pair/start', { device: '  iPhone   18 Pro ' })).json()) as {
-    code: string; secret: string; url: string; expiresAt: number;
-  };
+type Tokens = { token: string; refreshToken: string };
+const signIn = (t: ReturnType<typeof convexTest>, secret: string) =>
+  t.action(api.auth.signIn, { provider: 'device', params: { secret } }) as Promise<{ tokens?: Tokens | null }>;
+
+test('a device pairs: start, approve on the web, sign in once as that person', async () => {
+  const { t, userId, user } = await setup();
+  const started = await t.action(api.pairing.start, { device: '  iPhone   18 Pro ' });
   expect(started.code).toMatch(/^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/);
   expect(started.url).toBe(`https://lift.ankithans.com/pair/${started.code}`);
 
-  // Not approved yet.
-  expect(await (await post(t, '/app/pair/poll', { secret: started.secret })).json()).toEqual({ status: 'pending', code: started.code });
+  // Not approved yet: the device waits, and signing in is refused.
+  expect(await t.query(api.pairing.status, { secret: started.secret })).toBe('pending');
+  expect((await signIn(t, started.secret)).tokens).toBeNull();
   // Signed out, the page learns nothing; signed in, it sees the device (and lowercase codes work).
   expect(await t.query(api.pairing.lookup, { code: started.code })).toBeNull();
   expect(await user.query(api.pairing.lookup, { code: started.code.toLowerCase().replace('-', ' ') })).toMatchObject({
     deviceName: 'iPhone 18 Pro', approved: false,
   });
 
-  expect(await user.action(api.pairing.approve, { code: started.code })).toEqual({ deviceName: 'iPhone 18 Pro' });
+  expect(await user.mutation(api.pairing.approve, { code: started.code })).toEqual({ deviceName: 'iPhone 18 Pro' });
   // Approving twice is harmless.
-  expect(await user.action(api.pairing.approve, { code: started.code })).toEqual({ deviceName: 'iPhone 18 Pro' });
+  expect(await user.mutation(api.pairing.approve, { code: started.code })).toEqual({ deviceName: 'iPhone 18 Pro' });
+  expect(await t.query(api.pairing.status, { secret: started.secret })).toBe('approved');
 
-  const claimed = (await (await post(t, '/app/pair/poll', { secret: started.secret })).json()) as { status: string; token: string };
-  expect(claimed.status).toBe('approved');
-  expect(claimed.token).toMatch(/^lift_/);
-  // The token is an ordinary API token of this user, listed in Settings.
-  const tokens = await t.run((ctx) => ctx.db.query('apiTokens').collect());
-  expect(tokens).toHaveLength(1);
-  expect(tokens[0]).toMatchObject({ userId, name: 'Lift app · iPhone 18 Pro', tokenHash: await sha256Hex(claimed.token) });
-  // Claimed once: the row and its plaintext are gone.
-  expect(await (await post(t, '/app/pair/poll', { secret: started.secret })).json()).toEqual({ status: 'expired' });
+  // The device signs in: an ordinary Convex Auth session of this person, not an API token.
+  const { tokens } = await signIn(t, started.secret);
+  expect(tokens?.token.split('.')).toHaveLength(3);
+  expect(tokens?.refreshToken).toBeTruthy();
+  const sessions = await t.run((ctx) => ctx.db.query('authSessions').collect());
+  expect(sessions.map((s) => s.userId)).toEqual([userId]);
+  expect(await t.run((ctx) => ctx.db.query('apiTokens').collect())).toHaveLength(0);
+
+  // Redeemed once: the row is gone, and the secret signs in no one else.
+  expect(await t.query(api.pairing.status, { secret: started.secret })).toBe('expired');
   expect(await t.run((ctx) => ctx.db.query('devicePairings').collect())).toHaveLength(0);
+  expect((await signIn(t, started.secret)).tokens).toBeNull();
 });
 
-test('a wrong secret claims nothing, a bad code is refused, and pairings expire', async () => {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
-  const userId = await t.run((ctx) => ctx.db.insert('users', { name: 'Ankit' }));
-  const user = t.withIdentity({ subject: `${userId}|session` });
-  const { code, secret } = (await (await post(t, '/app/pair/start', {})).json()) as { code: string; secret: string };
-  await user.action(api.pairing.approve, { code });
+test('a wrong secret redeems nothing, a bad code is refused, another person cannot take it, and pairings expire', async () => {
+  const { t, user } = await setup();
+  const { code, secret } = await t.action(api.pairing.start, { device: '' });
+  expect(await t.run((ctx) => ctx.db.query('devicePairings').first())).toMatchObject({ deviceName: 'a device' });
+  await user.mutation(api.pairing.approve, { code });
 
-  expect(await (await post(t, '/app/pair/poll', { secret: `${secret.slice(0, -2)}xx` })).json()).toEqual({ status: 'expired' });
-  expect((await post(t, '/app/pair/poll', { secret: 'short' })).status).toBe(400);
-  await expect(user.action(api.pairing.approve, { code: 'nope' })).rejects.toThrow(/8-character code/);
-  await expect(t.action(api.pairing.approve, { code })).rejects.toThrow(/Sign in/);
+  expect(await t.mutation(internal.pairing.redeem, { secret: `${secret.slice(0, -2)}xx` })).toBeNull();
+  expect(await t.query(api.pairing.status, { secret: 'short' })).toBe('expired');
+  await expect(user.mutation(api.pairing.approve, { code: 'nope' })).rejects.toThrow(/8-character code/);
+  await expect(t.mutation(api.pairing.approve, { code })).rejects.toThrow(/Sign in/);
+
+  const otherId = await t.run((ctx) => ctx.db.insert('users', { name: 'Someone else' }));
+  const other = t.withIdentity({ subject: `${otherId}|other` });
+  expect(await other.query(api.pairing.lookup, { code })).toBeNull();
+  await expect(other.mutation(api.pairing.approve, { code })).rejects.toThrow(/expired/);
 
   // Ten minutes on, the code is dead even though it was approved.
   await t.run(async (ctx) => {
     const row = (await ctx.db.query('devicePairings').collect())[0];
     await ctx.db.patch(row._id, { createdAt: Date.now() - 11 * 60 * 1000 });
   });
-  expect(await (await post(t, '/app/pair/poll', { secret })).json()).toEqual({ status: 'expired' });
+  expect(await t.query(api.pairing.status, { secret })).toBe('expired');
+  expect(await t.mutation(internal.pairing.redeem, { secret })).toBeNull();
 });

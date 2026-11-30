@@ -7,11 +7,14 @@ shape Reply
 
 shape Account
   signedIn: bool
+  userId: string
   name: string
   firstName: string
   email: string
   image: string
   timezone: string
+  // The zone the profile names, "" before one is set (`timezone` falls back to India's).
+  profileZone: string
   // Minutes east of UTC in the person's zone (their Lift profile's), now.
   offset: number
   unit: string
@@ -35,9 +38,21 @@ shape Pairing
   code: string
   url: string
 
-shape PairPoll
+// A pairing's progress, live: pending, approved or expired (convex/pairing.ts).
+shape PairStatus
   status: string
+
+// What renewing or opening a session said: still signed in (perhaps offline: `error` says so), or not.
+shape Session
+  signedIn: bool
   error: string
+
+shape DeviceZone
+  zone: string
+
+// Whether this device holds a session at all, before Lift is asked.
+shape Stored
+  has: bool
 
 shape Time
   epochAtZero: number

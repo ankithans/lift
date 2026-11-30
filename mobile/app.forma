@@ -29,6 +29,8 @@ theme
   // The floating tab bar and its selected capsule.
   bar = light-dark(#ffffff, #2a2a2c)
   bar.selected = light-dark(#e9e9e4, #4a4a4d)
+  // What floats casts this (the tab bar, the action button, a sheet's card).
+  shadow = light-dark(#0000002e, #00000066)
   danger.dim = light-dark(#c42b321f, #ff8e8e26)
   // Planner areas: Google Calendar's eleven colours, as the web's plan/colors.ts draws them.
   area.c1 = light-dark(#7986cb, #9aa5e0)

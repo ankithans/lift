@@ -9,7 +9,7 @@
  * Adding a feature = defining one command. Agents get it for free.
  */
 import { getAuthUserId } from "@convex-dev/auth/server";
-import type { RegisteredMutation, RegisteredQuery } from "convex/server";
+import type { RegisteredAction, RegisteredMutation, RegisteredQuery } from "convex/server";
 import type {
   GenericValidator,
   ObjectType,
@@ -17,6 +17,7 @@ import type {
 } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import {
+  action,
   mutation,
   query,
   type ActionCtx,
@@ -51,8 +52,8 @@ export type MutationCommand<A extends PropertyValidators, R> = Base<A> & {
 
 /**
  * A command that talks to the outside world (Spotify, YouTube, WHOOP OAuth).
- * Only agents call these through the command layer (the app calls the
- * underlying Convex actions directly); every agent call is audited.
+ * Agents call these through MCP, where every call is audited; the native app
+ * through `userAction`. The web calls the underlying Convex actions directly.
  */
 export type ActionCommand<A extends PropertyValidators, R> = Base<A> & {
   kind: "action";
@@ -113,6 +114,21 @@ export function userMutation<A extends PropertyValidators, R>(cmd: MutationComma
       return runMutationCommand(ctx, cmd, { userId, actor: "user" }, args);
     },
   } as never) as RegisteredMutation<"public", ObjectType<A>, Promise<R>>;
+}
+
+/**
+ * Public action for the signed-in user: a command that reaches another service (Spotify,
+ * YouTube, WHOOP), for the native app, which has only Convex's client (mobile/).
+ */
+export function userAction<A extends PropertyValidators, R>(cmd: ActionCommand<A, R>) {
+  return action({
+    args: cmd.args as PropertyValidators,
+    handler: async (ctx: ActionCtx, args: ObjectType<A>): Promise<R> => {
+      const userId = await getAuthUserId(ctx);
+      if (!userId) fail("Not signed in");
+      return cmd.run(ctx, { userId, actor: "user" }, args);
+    },
+  } as never) as RegisteredAction<"public", ObjectType<A>, Promise<R>>;
 }
 
 export async function runMutationCommand<A extends PropertyValidators, R>(

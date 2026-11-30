@@ -3,7 +3,7 @@
 // get_rhythm; every write that bends a date first keeps the date's snapshot, so the screen's
 // toast can offer Undo (restore_day), as the web's useUndoable does.
 import type { Result, Sources, Store } from '../app.contract.d.ts';
-import { addDays, areaTint, currentZone, clock, duration, hm, isBake, localDay, MONTHS, tool, WEEKDAYS, WEEKDAYS_LONG, whenLabel, ymd } from './core.ts';
+import { addDays, areaTint, currentZone, clock, duration, hm, isBake, localDay, MONTHS, legacyTool, WEEKDAYS, WEEKDAYS_LONG, whenLabel, ymd } from './core.ts';
 
 // --- What the tools answer (convex/core/planner.ts) -------------------------------------------
 
@@ -147,8 +147,8 @@ const failed = (e: unknown) => {
 /** A write that bends one date: its snapshot first, then the write, then a toast with Undo. */
 async function bend(store: Store, date: string, message: string, name: string, args: Record<string, unknown>) {
   try {
-    const before = await tool<DayT>(store, 'get_day_plan', { date });
-    const res = await tool<{ skipped?: string[] } | null>(store, name, args);
+    const before = await legacyTool<DayT>(store, 'get_day_plan', { date });
+    const res = await legacyTool<{ skipped?: string[] } | null>(store, name, args);
     const sk = res && Array.isArray(res.skipped) && res.skipped.length
       ? (res.skipped.length === 1 ? ` “${res.skipped[0]}” didn't fit and was skipped.` : ` ${res.skipped.length} blocks didn't fit and were skipped.`)
       : '';
@@ -161,7 +161,7 @@ async function bend(store: Store, date: string, message: string, name: string, a
 
 async function plain(store: Store, message: string, name: string, args: Record<string, unknown>) {
   try {
-    await tool(store, name, args);
+    await legacyTool(store, name, args);
     if (message) say(message);
     return ok;
   } catch (e) {
@@ -181,7 +181,7 @@ export const sources: Pick<Sources, PlanSources> = {
   // Google's sign-in link for the calendar (connect_google_calendar), opened in the in-app browser.
   planConnectCalendar: async (_args, store) => {
     try {
-      const r = await tool<{ url: string }>(store, 'connect_google_calendar', { timezone: currentZone() });
+      const r = await legacyTool<{ url: string }>(store, 'connect_google_calendar', { timezone: currentZone() });
       return { ok: true, url: r.url, error: '' };
     } catch (e) {
       if (isBake(e)) throw e;
@@ -190,7 +190,7 @@ export const sources: Pick<Sources, PlanSources> = {
   },
   planDay: async ([date, today], store) => {
     if (!date) return EMPTY_DAY(today || '2026-01-01', today || '2026-01-01');
-    const d = await tool<DayT>(store, 'get_day_plan', { date });
+    const d = await legacyTool<DayT>(store, 'get_day_plan', { date });
     const live = d.blocks.filter((b) => b.status !== 'skipped');
     const spans = [...live, ...d.busy];
     const first = spans.length ? Math.min(...spans.map((b) => b.start)) : 9 * 60;
@@ -228,7 +228,7 @@ export const sources: Pick<Sources, PlanSources> = {
   planWeek: async ([date, today, nowMin, startsOn], store) => {
     if (!date) return { start: '', days: [], pulse: [], total: '' };
     const start = weekStart(date, startsOn);
-    const w = await tool<WeekT>(store, 'get_week_plan', { start, today, nowMin });
+    const w = await legacyTool<WeekT>(store, 'get_week_plan', { start, today, nowMin });
     const rows = w.scoreboard.filter((r) => r.plannedMin > 0);
     const done = rows.reduce((n, r) => n + r.doneMin, 0);
     const planned = rows.reduce((n, r) => n + r.plannedMin, 0);
@@ -256,7 +256,7 @@ export const sources: Pick<Sources, PlanSources> = {
   },
 
   planRhythm: async (_args, store) => {
-    const r = await tool<RhythmT>(store, 'get_rhythm');
+    const r = await legacyTool<RhythmT>(store, 'get_rhythm');
     const sumFor = (areaId: string, variant: string) =>
       r.blocks.filter((b) => b.variant === variant && b.areaId === areaId).reduce((n, b) => n + (b.end - b.start) * b.weekdays.length, 0);
     const h = (min: number) => `${(min / 60).toFixed(1).replace('.0', '')}h`;
@@ -277,7 +277,7 @@ export const sources: Pick<Sources, PlanSources> = {
   },
 
   planRhythmGrid: async ([variant, weekday], store) => {
-    const r = await tool<RhythmT>(store, 'get_rhythm');
+    const r = await legacyTool<RhythmT>(store, 'get_rhythm');
     const colorOf = new Map(r.areas.map((a) => [a._id, a.colorId]));
     const shown = r.blocks.filter((b) => b.variant === variant && b.weekdays.includes(weekday));
     return {
@@ -296,7 +296,7 @@ export const sources: Pick<Sources, PlanSources> = {
   },
 
   planSync: async (_args, store) => {
-    const s = await tool<SyncT>(store, 'get_calendar_sync');
+    const s = await legacyTool<SyncT>(store, 'get_calendar_sync');
     return {
       loaded: true,
       connected: s.connected,
@@ -327,11 +327,11 @@ export const sources: Pick<Sources, PlanSources> = {
     const clean = todos.filter((t) => t.text.trim()).map((t) => ({ text: t.text.trim(), done: t.done }));
     if (!key) {
       try {
-        const made = await tool<string>(store, 'add_block', {
+        const made = await legacyTool<string>(store, 'add_block', {
           date, areaId, title: title.trim(), start, end, fixed, ...(intent.trim() ? { intent: intent.trim() } : {}), ...(remind === null ? {} : { remindMin: remind }),
         });
         // add_block takes no steps: the new block's steps follow by its key.
-        if (clean.length && typeof made === 'string') await tool(store, 'update_block', { date, key: made, todos: clean });
+        if (clean.length && typeof made === 'string') await legacyTool(store, 'update_block', { date, key: made, todos: clean });
         say(`Added ${title.trim()}`);
         return ok;
       } catch (e) {
@@ -339,7 +339,7 @@ export const sources: Pick<Sources, PlanSources> = {
       }
     }
     try {
-      const day = await tool<DayT>(store, 'get_day_plan', { date });
+      const day = await legacyTool<DayT>(store, 'get_day_plan', { date });
       const b = day.blocks.find((x) => x.key === key);
       if (!b) return failed(new Error('That block is gone. Pull to refresh.'));
       const workout = b.kind === 'workout';
@@ -352,7 +352,7 @@ export const sources: Pick<Sources, PlanSources> = {
       if (fixed !== b.fixed) patch.fixed = fixed;
       if (remind !== (b.remindMin ?? null)) patch.remindMin = remind;
       if (alsoRhythm) patch.alsoRhythm = true;
-      if (Object.keys(patch).length > 2) await tool(store, 'update_block', patch);
+      if (Object.keys(patch).length > 2) await legacyTool(store, 'update_block', patch);
       return ok;
     } catch (e) {
       return failed(e);
@@ -364,7 +364,7 @@ export const sources: Pick<Sources, PlanSources> = {
     const u = undoTo;
     undoTo = null;
     try {
-      await tool(store, 'restore_day', { date: u.date, snapshot: u.snapshot });
+      await legacyTool(store, 'restore_day', { date: u.date, snapshot: u.snapshot });
       say('Undone');
       return ok;
     } catch (e) {
@@ -385,10 +385,10 @@ export const sources: Pick<Sources, PlanSources> = {
     }),
   planMoveRhythm: async ([id, start, end], store) => {
     try {
-      const r = await tool<RhythmT>(store, 'get_rhythm');
+      const r = await legacyTool<RhythmT>(store, 'get_rhythm');
       const b = r.blocks.find((x) => x._id === id);
       if (!b) return failed(new Error('That block is gone.'));
-      await tool(store, 'set_rhythm_block', {
+      await legacyTool(store, 'set_rhythm_block', {
         id, variant: b.variant, weekdays: b.weekdays, start, end, areaId: b.areaId, title: b.title, kind: b.kind, fixed: b.fixed,
         intent: b.intent ?? null, remindMin: b.remindMin ?? null,
       });

@@ -257,8 +257,6 @@ export default defineSchema({
     createdAt: v.number(),
     approvedBy: v.optional(v.id("users")),
     approvedAt: v.optional(v.number()),
-    /** The new token's plaintext, held only until the device claims it. */
-    token: v.optional(v.string()),
   })
     .index("by_code", ["code"])
     .index("by_secretHash", ["secretHash"]),

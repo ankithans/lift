@@ -2,7 +2,7 @@
 // exercise's detail with the person's history and PRs, and creating a custom exercise. Each
 // answers screens/library.contract from Lift's MCP tools (convex/core/library.ts).
 import type { Result, Sources } from '../app.contract.d.ts';
-import { isBake, localDay, MONTHS, tool, writeWith } from './core.ts';
+import { isBake, localDay, MONTHS, legacyTool, legacyWriteWith } from './core.ts';
 
 type Summary = {
   _id: string; slug: string; name: string; thumbnailUrl?: string | null;
@@ -94,11 +94,11 @@ export const sources: Pick<Sources, 'librarySearch' | 'libraryExercise' | 'libra
     const picker = layout === 'picker';
     let rows: Summary[];
     if (scope === 'recent') {
-      const recent = await tool<Summary[]>(store, 'list_recent_exercises', { limit: 60 });
+      const recent = await legacyTool<Summary[]>(store, 'list_recent_exercises', { limit: 60 });
       const t = q.toLowerCase();
       rows = recent.filter((e) => (!t || e.name.toLowerCase().includes(t)) && (!group || e.primaryGroups.includes(group) || e.categories.includes(group)));
     } else {
-      rows = await tool<Summary[]>(store, 'search_exercises', { query: q || undefined, group: group || undefined, limit: picker && !equip ? 120 : 400 });
+      rows = await legacyTool<Summary[]>(store, 'search_exercises', { query: q || undefined, group: group || undefined, limit: picker && !equip ? 120 : 400 });
     }
     rows = rows.filter((e) => equipmentMatches(e, equip));
     if (q || scope === 'recent' || picker) return rows.map((e) => item(e, '', picker));
@@ -117,7 +117,7 @@ export const sources: Pick<Sources, 'librarySearch' | 'libraryExercise' | 'libra
 
   libraryExercise: async ([slug, unit], store) => {
     const byId = /^[a-z0-9]{32}$/.test(slug) && !slug.includes('-');
-    const e = await tool<ExerciseT>(store, 'get_exercise', { ...(byId ? { id: slug } : { slug }), historyLimit: 30 });
+    const e = await legacyTool<ExerciseT>(store, 'get_exercise', { ...(byId ? { id: slug } : { slug }), historyLimit: 30 });
     // "All Glutes" next to "Glutes" is noise; keep the specific labels.
     const muscles = e.muscles.filter((m, i, all) => !(m.name.startsWith('All ') && all.some((o, j) => j !== i && o.group === m.group)));
     const primary = muscles.filter((m) => m.role === 'primary');
@@ -201,14 +201,14 @@ export const sources: Pick<Sources, 'librarySearch' | 'libraryExercise' | 'libra
 
   // `groups` is comma-separated. Answers the new exercise's id and slug.
   libraryCreate: async ([name, groups, tracking], store) => {
-    const made = await writeWith<string>(store, 'create_custom_exercise', {
+    const made = await legacyWriteWith<string>(store, 'create_custom_exercise', {
       name: name.trim(),
       primaryGroups: groups ? groups.split(',').filter(Boolean) : [],
       tracking,
     });
     if (!made.ok) return { ok: false, error: made.error, id: '', slug: '' };
     try {
-      const e = await tool<{ slug: string }>(store, 'get_exercise', { id: made.value, historyLimit: 1 });
+      const e = await legacyTool<{ slug: string }>(store, 'get_exercise', { id: made.value, historyLimit: 1 });
       return { ok: true, error: '', id: made.value, slug: e.slug };
     } catch (e) {
       if (isBake(e)) throw e;

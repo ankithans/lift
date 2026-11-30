@@ -6,7 +6,7 @@
 // screen that is showing when a write lands (often Today, after a block screen goes back) shows
 // "Skipped DSA · Undo", and `todayUndo` puts the day back from that snapshot.
 import type { Result, Sources, Store } from '../app.contract.d.ts';
-import { addDays, areaTint, dayLabel, isBake, refusal, tool, WEEKDAYS_LONG, ymd } from './core.ts';
+import { addDays, areaTint, dayLabel, isBake, refusal, legacyTool, WEEKDAYS_LONG, ymd } from './core.ts';
 
 type Status = 'planned' | 'done' | 'skipped';
 type RawTodo = { text: string; done: boolean };
@@ -85,7 +85,7 @@ function day(d: RawDay | null, date: string): Day {
 }
 
 async function readDay(store: Store, date: string): Promise<RawDay> {
-  const d = await tool<RawDay>(store, 'get_day_plan', { date });
+  const d = await legacyTool<RawDay>(store, 'get_day_plan', { date });
   seen.set(date, d);
   return d;
 }
@@ -138,10 +138,10 @@ export const sources: Pick<Sources,
     type Rhythm = { areas: RawArea[] };
     type Profile = { profile?: { clockFace?: string | null } | null };
     const [rhythm, today, next, me] = await Promise.all([
-      tool<Rhythm>(store, 'get_rhythm'),
+      legacyTool<Rhythm>(store, 'get_rhythm'),
       readDay(store, date),
       readDay(store, tomorrow).catch((e) => { if (isBake(e)) throw e; return null; }),
-      tool<Profile>(store, 'get_profile').catch((e) => { if (isBake(e)) throw e; return null; }),
+      legacyTool<Profile>(store, 'get_profile').catch((e) => { if (isBake(e)) throw e; return null; }),
     ]);
     return {
       ready: true,
@@ -154,7 +154,7 @@ export const sources: Pick<Sources,
 
   todayWeek: async ([start, today, nowMin], store) => {
     type W = { scoreboard: { areaId: string; name: string; colorId: string; doneMin: number; plannedMin: number }[] };
-    const w = await tool<W>(store, 'get_week_plan', { start, today, nowMin });
+    const w = await legacyTool<W>(store, 'get_week_plan', { start, today, nowMin });
     return w.scoreboard
       .filter((r) => r.plannedMin > 0)
       .map((r) => ({ areaId: r.areaId, name: r.name, tint: areaTint(r.colorId), doneMin: r.doneMin, plannedMin: r.plannedMin }));
@@ -164,7 +164,7 @@ export const sources: Pick<Sources,
   todayWhoop: async ([date], store) => {
     type D = { date: string; recovery?: number | null; sleepHours?: number | null; sleepPerformance?: number | null; strain?: number | null; hrvMs?: number | null; restingHr?: number | null };
     type W = { status?: string; days?: D[] };
-    const w = await tool<W>(store, 'get_whoop', { from: addDays(date, -1), to: date });
+    const w = await legacyTool<W>(store, 'get_whoop', { from: addDays(date, -1), to: date });
     const d = (w.days ?? []).find((x) => x.date === date) ?? null;
     const n = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : -1);
     return {
@@ -181,7 +181,7 @@ export const sources: Pick<Sources,
 
   todayCalendar: async (_args, store) => {
     type C = { connected?: boolean; error?: string | null; status?: string; syncing?: boolean };
-    const c = await tool<C>(store, 'get_calendar_sync');
+    const c = await legacyTool<C>(store, 'get_calendar_sync');
     return { connected: !!c.connected, attention: !!c.error || c.status === 'reconnect', syncing: !!c.syncing };
   },
 
@@ -190,13 +190,13 @@ export const sources: Pick<Sources,
   // done / skip / back on, +15, push the day, minimum / off / normal, reset, swap, delete.
   todayAct: async ([kind, date, key, other, n, message, now], store) => {
     switch (kind) {
-      case 'status': return bend(store, date, now, message, () => tool(store, 'update_block', { date, key, status: other }));
-      case 'extend': return bend(store, date, now, message, () => tool(store, 'extend_block', { date, key, minutes: n }));
-      case 'shift': return bend(store, date, now, message, () => tool(store, 'shift_day', { date, minutes: n, fromMin: Number(other) }));
-      case 'mode': return bend(store, date, now, message, () => tool(store, 'set_day_mode', { date, mode: other, ...(n >= 0 ? { nowMin: n } : {}) }));
-      case 'reset': return bend(store, date, now, message, () => tool(store, 'reset_day', { date }));
-      case 'swap': return bend(store, date, now, message, () => tool(store, 'swap_blocks', { date, a: key, b: other }));
-      case 'remove': return bend(store, date, now, message, () => tool(store, 'remove_block', { date, key }));
+      case 'status': return bend(store, date, now, message, () => legacyTool(store, 'update_block', { date, key, status: other }));
+      case 'extend': return bend(store, date, now, message, () => legacyTool(store, 'extend_block', { date, key, minutes: n }));
+      case 'shift': return bend(store, date, now, message, () => legacyTool(store, 'shift_day', { date, minutes: n, fromMin: Number(other) }));
+      case 'mode': return bend(store, date, now, message, () => legacyTool(store, 'set_day_mode', { date, mode: other, ...(n >= 0 ? { nowMin: n } : {}) }));
+      case 'reset': return bend(store, date, now, message, () => legacyTool(store, 'reset_day', { date }));
+      case 'swap': return bend(store, date, now, message, () => legacyTool(store, 'swap_blocks', { date, a: key, b: other }));
+      case 'remove': return bend(store, date, now, message, () => legacyTool(store, 'remove_block', { date, key }));
       default: return refusal(`Unknown change ${kind}`);
     }
   },
@@ -205,10 +205,10 @@ export const sources: Pick<Sources,
     const u = undos.get(id);
     if (!u) return refusal('Nothing to undo.');
     undos.delete(id);
-    return say(store, now, 'Undone', () => tool(store, 'restore_day', { date: u.date, snapshot: u.snapshot }));
+    return say(store, now, 'Undone', () => legacyTool(store, 'restore_day', { date: u.date, snapshot: u.snapshot }));
   },
 
-  todayCheckIn: async ([date, energy, now], store) => say(store, now, '', () => tool(store, 'check_in', { date, energy })),
+  todayCheckIn: async ([date, energy, now], store) => say(store, now, '', () => legacyTool(store, 'check_in', { date, energy })),
 
   // Save the block screen: only what changed is sent, as the web does.
   todaySaveBlock: async ([date, key, title, areaId, start, end, intent, todos, fixed, remindMin, alsoRhythm, now], store) => {
@@ -225,18 +225,18 @@ export const sources: Pick<Sources,
     if (remindMin !== (was.remindMin ?? -1)) patch.remindMin = remindMin < 0 ? null : remindMin;
     if (alsoRhythm) patch.alsoRhythm = true;
     if (Object.keys(patch).length <= 2) return { ok: true, error: '' };
-    return say(store, now, alsoRhythm ? 'Saved, and your usual week too' : 'Saved', () => tool(store, 'update_block', patch));
+    return say(store, now, alsoRhythm ? 'Saved, and your usual week too' : 'Saved', () => legacyTool(store, 'update_block', patch));
   },
 
   todayAddBlock: async ([date, areaId, title, start, end, intent, todos, fixed, remindMin, now], store) =>
     say(store, now, `Added ${title.trim()}`, async () => {
-      const key = await tool<string>(store, 'add_block', {
+      const key = await legacyTool<string>(store, 'add_block', {
         date, areaId, title: title.trim(), start, end, fixed,
         ...(intent.trim() ? { intent: intent.trim() } : {}),
         ...(remindMin >= 0 ? { remindMin } : {}),
       });
       if (todos.length && typeof key === 'string') {
-        await tool(store, 'update_block', { date, key, todos: todos.map((t) => ({ text: t.text, done: t.done })) });
+        await legacyTool(store, 'update_block', { date, key, todos: todos.map((t) => ({ text: t.text, done: t.done })) });
       }
     }),
 
@@ -247,7 +247,7 @@ export const sources: Pick<Sources,
     const todos = was.todos.map((t, i) => (i === index ? { text: t.text, done: !t.done } : { text: t.text, done: t.done }));
     was.todos = todos;
     try {
-      await tool(store, 'update_block', { date, key, todos });
+      await legacyTool(store, 'update_block', { date, key, todos });
       return { ok: true, error: '' };
     } catch (e) {
       if (isBake(e)) throw e;
@@ -257,11 +257,11 @@ export const sources: Pick<Sources,
 
   todayCloseDay: async ([date, skipped, intent, note, now], store) =>
     say(store, now, 'Day closed. Tomorrow is set.', () =>
-      tool(store, 'close_day', { date, skipped, ...(intent.trim() ? { tomorrowIntent: intent.trim() } : {}), ...(note.trim() ? { note: note.trim() } : {}) })),
+      legacyTool(store, 'close_day', { date, skipped, ...(intent.trim() ? { tomorrowIntent: intent.trim() } : {}), ...(note.trim() ? { note: note.trim() } : {}) })),
 
   todayStartWorkout: async ([programDayId], store) => {
     try {
-      await tool(store, 'start_workout', { programDayId });
+      await legacyTool(store, 'start_workout', { programDayId });
       return { ok: true, error: '' };
     } catch (e) {
       if (isBake(e)) throw e;
@@ -275,7 +275,7 @@ export const sources: Pick<Sources,
       url: string; mode: string | null; cycleSec: number | null; dim: boolean; note: string | null; noteTone: string | null;
       noteSince: number | null; noteUntil: number | null; fullscreen: boolean; seenAt: number | null; seenMode: string | null; seenFullscreen: boolean;
     } | null;
-    const l = await tool<L>(store, 'get_screen_link');
+    const l = await legacyTool<L>(store, 'get_screen_link');
     return {
       has: !!l,
       url: l?.url ?? '',
@@ -297,15 +297,15 @@ export const sources: Pick<Sources,
   // tone, until epoch ms or 0), clear, create (a new link), revoke.
   todayScreenSend: async ([op, text, n, flag, tone, now], store) => {
     switch (op) {
-      case 'create': return say(store, now, 'Screen link ready', () => tool(store, 'create_screen_link'));
-      case 'revoke': return say(store, now, 'Screen link turned off', () => tool(store, 'revoke_screen_link'));
-      case 'reload': return say(store, now, 'Reloading the screen', () => tool(store, 'control_screen', { reload: true }));
-      case 'mode': return say(store, now, '', () => tool(store, 'control_screen', { mode: text }));
-      case 'cycle': return say(store, now, '', () => tool(store, 'control_screen', { cycleSec: n < 0 ? null : n }));
-      case 'dim': return say(store, now, '', () => tool(store, 'control_screen', { dim: flag }));
-      case 'fullscreen': return say(store, now, '', () => tool(store, 'control_screen', { fullscreen: flag }));
-      case 'note': return say(store, now, '', () => tool(store, 'control_screen', { note: text, noteTone: tone, noteUntil: n > 0 ? n : null }));
-      case 'clear': return say(store, now, '', () => tool(store, 'control_screen', { note: null }));
+      case 'create': return say(store, now, 'Screen link ready', () => legacyTool(store, 'create_screen_link'));
+      case 'revoke': return say(store, now, 'Screen link turned off', () => legacyTool(store, 'revoke_screen_link'));
+      case 'reload': return say(store, now, 'Reloading the screen', () => legacyTool(store, 'control_screen', { reload: true }));
+      case 'mode': return say(store, now, '', () => legacyTool(store, 'control_screen', { mode: text }));
+      case 'cycle': return say(store, now, '', () => legacyTool(store, 'control_screen', { cycleSec: n < 0 ? null : n }));
+      case 'dim': return say(store, now, '', () => legacyTool(store, 'control_screen', { dim: flag }));
+      case 'fullscreen': return say(store, now, '', () => legacyTool(store, 'control_screen', { fullscreen: flag }));
+      case 'note': return say(store, now, '', () => legacyTool(store, 'control_screen', { note: text, noteTone: tone, noteUntil: n > 0 ? n : null }));
+      case 'clear': return say(store, now, '', () => legacyTool(store, 'control_screen', { note: null }));
       default: return refusal(`Unknown command ${op}`);
     }
   },
@@ -313,7 +313,7 @@ export const sources: Pick<Sources,
   // A Google sign-in link that connects the calendar (opened in the in-app browser).
   todayConnectCalendar: async ([timezone], store) => {
     try {
-      const r = await tool<{ url: string }>(store, 'connect_google_calendar', timezone ? { timezone } : {});
+      const r = await legacyTool<{ url: string }>(store, 'connect_google_calendar', timezone ? { timezone } : {});
       return { ok: true, error: '', url: r.url };
     } catch (e) {
       if (isBake(e)) throw e;

@@ -1,90 +1,99 @@
-// The shared core of Lift's data modules: calling Lift's MCP tools with this device's token,
-// the person's time zone, and the formatting every screen uses. Each domain module
-// (data/<domain>.ts) answers its screens' sources with these; app.ts merges them.
-import type { Result, Store } from '../app.contract.d.ts';
+// The shared core of Lift's data modules: Convex's client (Exact's @exact/convex) over one socket,
+// this device's session, the person's time zone, and the formatting every screen uses. Each area's
+// module (data/<area>.ts) answers its screens' sources with these; app.ts merges them.
+//
+// Reads are live queries: `read(rev, api.x.y, args, shape)`, where `rev` is the root's `live.rev`,
+// so a change anywhere (this device, the web, an agent) shows on every screen in one commit, with
+// no polling and no refresh after a write. Writes are `write(api.x.y, args)`: a shaped reply.
+import { convex, ConvexFailure } from '@exact/convex';
+import { getFunctionName } from 'convex/server';
+import { convexToJson, jsonToConvex } from 'convex/values';
+import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server';
+import type { Result } from '../app.contract.d.ts';
+import { api } from './api.gen.ts';
 
-// The Convex deployment's HTTP origin (its `.convex.site`), where /mcp and /app/pair live.
-// Production unless a build sets LIFT_SITE (e.g. the dev deployment, to test writes safely).
-export const SITE = import.meta.env.LIFT_SITE ?? 'https://ardent-butterfly-982.convex.site';
-export const TOKEN = 'lift.token';
-export const PAIR = 'lift.pairing';
+export { api };
 
-export type Reply = Result<'signInWithToken'>;
+// The deployment's socket origin, which is also the `net.websocket` grant. Production unless a build
+// sets LIFT_CONVEX: wss://giddy-goldfish-291.convex.cloud (dev, to try writes safely) or the tests'
+// stand-in, ws://127.0.0.1:3210 (tools/standin.ts).
+export const CONVEX = import.meta.env.LIFT_CONVEX ?? 'wss://ardent-butterfly-982.convex.cloud';
+export const cx = convex(CONVEX, { getFunctionName, convexToJson, jsonToConvex });
+
+export type Reply = Result<'accountSignOut'>;
 export const ok: Reply = { ok: true, error: '' };
 export const refusal = (error: string): Reply => ({ ok: false, error });
 
-/** What a failed resource shows as `failure(x).code`: signed-out, offline, server, refused. */
+/** Why a call failed, as `failure(x).code` reads it: offline, refused (Convex said no) or server. */
 export class LiftError extends Error {
-  constructor(readonly reason: string, message: string) { super(message); }
+  constructor(readonly code: 'offline' | 'refused' | 'server', message: string) { super(message); }
 }
-/** The build bakes sources ahead of time and its fetches throw `bake`: always rethrow those. */
+/** The build bakes sources ahead of time and its calls throw `bake`: always rethrow those. */
 export const isBake = (e: unknown) => (e as { code?: string } | null)?.code === 'bake';
 
-export function tokenOf(store: Store): string | null {
-  try { return store.get(TOKEN); } catch { return null; }
-}
-
-let rpc = 0;
-/**
- * Call one of Lift's MCP tools (convex/tools/registry.ts; the web app's own commands) and
- * answer its JSON result. Throws LiftError: a resource fails (keeping its last answer), a
- * mutation should catch it and reply `{ok: false, error}` (use `write`).
- */
-export async function tool<T>(store: Store, name: string, args: Record<string, unknown> = {}, token = tokenOf(store)): Promise<T> {
-  if (!token) throw new LiftError('signed-out', 'Sign in first.');
-  let res: Response;
-  try {
-    res = await fetch(`${SITE}/mcp`, {
-      method: 'POST',
-      exactTimeout: 20000,
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: ++rpc, method: 'tools/call', params: { name, arguments: args } }),
-    });
-  } catch (e) {
-    if (isBake(e)) throw e;
-    throw new LiftError('offline', 'Can’t reach Lift. Check your connection and try again.');
+/** A failure in words a person can act on, and whether the call surely did not run. */
+export function explain(e: unknown): LiftError {
+  if (e instanceof LiftError) return e;
+  if (e instanceof ConvexFailure) {
+    const data = e.data as unknown;
+    if (typeof data === 'string') return new LiftError('refused', data);
+    if (data && typeof data === 'object' && typeof (data as { message?: unknown }).message === 'string') {
+      return new LiftError('refused', (data as { message: string }).message);
+    }
+    if (e.message.startsWith('Not connected to Convex')) return new LiftError('offline', 'Can’t reach Lift. Check your connection and try again.');
+    if (e.again !== undefined) return new LiftError('offline', 'The connection dropped before Lift answered. Try again.');
   }
-  if (res.status === 401) throw new LiftError('signed-out', 'This device was signed out. Sign in again.');
-  const body = (await res.json().catch(() => null)) as
-    | { error?: { message?: string }; result?: { isError?: boolean; content?: { text?: string }[] } }
-    | null;
-  if (!res.ok || !body) throw new LiftError('server', 'Lift had a problem. Try again.');
-  if (body.error) throw new LiftError('server', body.error.message ?? 'Lift had a problem. Try again.');
-  const text = body.result?.content?.[0]?.text ?? 'null';
-  if (body.result?.isError) throw new LiftError('refused', text);
-  return JSON.parse(text) as T;
+  return new LiftError('server', 'Lift had a problem. Try again.');
 }
 
-/** A write's reply: ok, or the reason in words (a sheet keeps what was typed). */
-export async function write(store: Store, name: string, args: Record<string, unknown>): Promise<Reply> {
+type Query = FunctionReference<'query'>;
+type Mutation = FunctionReference<'mutation'>;
+type Action = FunctionReference<'action'>;
+
+/**
+ * A live query's answer at `rev`, mapped to the resource's shape in the same turn. A failure
+ * fails the resource, which keeps showing its last answer.
+ */
+export function read<Q extends Query, T>(rev: number, ref: Q, args: FunctionArgs<Q>, shape: (value: FunctionReturnType<Q>) => T): T | Promise<T> {
   try {
-    await tool(store, name, args);
+    const answer = cx.query(rev, ref, args, shape);
+    return answer instanceof Promise ? answer.catch((e) => { throw isBake(e) ? e : explain(e); }) : answer;
+  } catch (e) {
+    throw isBake(e) ? e : explain(e);
+  }
+}
+
+/** A mutation's result, or a LiftError. */
+export async function mutate<M extends Mutation>(ref: M, args: FunctionArgs<M>): Promise<FunctionReturnType<M>> {
+  try {
+    return await cx.mutation(ref, args);
+  } catch (e) {
+    throw isBake(e) ? e : explain(e);
+  }
+}
+
+/** An action's result (a call to Spotify, WHOOP, Google), or a LiftError. */
+export async function act<A extends Action>(ref: A, args: FunctionArgs<A>): Promise<FunctionReturnType<A>> {
+  try {
+    return await cx.action(ref, args);
+  } catch (e) {
+    throw isBake(e) ? e : explain(e);
+  }
+}
+
+/** A reply from a mutation's or an action's outcome: ok, or the reason in words (a sheet keeps what was typed). */
+export async function replyOf(pending: Promise<unknown>): Promise<Reply> {
+  try {
+    await pending;
     return ok;
   } catch (e) {
     if (isBake(e)) throw e;
-    return refusal((e as Error).message || 'That didn’t save. Try again.');
+    return refusal(explain(e).message);
   }
 }
 
-/** A write that also answers the tool's result (e.g. a created id). */
-export async function writeWith<T>(store: Store, name: string, args: Record<string, unknown>): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
-  try {
-    return { ok: true, value: await tool<T>(store, name, args) };
-  } catch (e) {
-    if (isBake(e)) throw e;
-    return { ok: false, error: (e as Error).message || 'That didn’t save. Try again.' };
-  }
-}
-
-export async function post<T>(path: string, body: unknown): Promise<{ status: number; body: T | null }> {
-  const res = await fetch(`${SITE}${path}`, {
-    method: 'POST',
-    exactTimeout: 15000,
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  return { status: res.status, body: (await res.json().catch(() => null)) as T | null };
-}
+/** A mutation as a shaped reply. */
+export const write = <M extends Mutation>(ref: M, args: FunctionArgs<M>) => replyOf(mutate(ref, args));
 
 // --- Time, in the person's own time zone (their Lift profile's, as the web app uses) ----------
 // The data module may not read the clock: every source that needs "now" takes it as an argument
@@ -128,11 +137,18 @@ export function localDay(ms: number) {
   return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate(), weekday: t.getUTCDay(), minutes: t.getUTCHours() * 60 + t.getUTCMinutes() };
 }
 export const dayKeyOf = (ms: number) => { const { y, m, d } = localDay(ms); return `${y}-${pad2(m)}-${pad2(d)}`; };
-/** Epoch ms of local midnight starting `date`. */
+/** Epoch ms of local midnight starting `date`. The offset is read at the answer, not the guess, so a
+ *  day that starts or ends daylight saving gets its own midnight. */
 export function midnightOf(date: string) {
   const { y, m, d } = ymd(date);
-  const guess = Date.UTC(y, m - 1, d);
-  return guess - offsetAt(zone, guess) * 60000;
+  const utc = Date.UTC(y, m - 1, d);
+  let at = utc - offsetAt(zone, utc) * 60000;
+  for (let i = 0; i < 2; i++) {
+    const next = utc - offsetAt(zone, at) * 60000;
+    if (next === at) break;
+    at = next;
+  }
+  return at;
 }
 /** `date` moved by `days`, as a key. */
 export function addDays(date: string, days: number) {
@@ -172,4 +188,107 @@ export function parseNumber(text: string): number | null | 'bad' {
   if (t === '') return null;
   const n = Number(t);
   return Number.isFinite(n) && n >= 0 && n < 100000 ? n : 'bad';
+}
+
+// --- Migration bridge (delete with its last caller) -------------------------------------------
+// The MCP tool names the data modules called, each mapped to the same command's Convex function.
+// A module ported to `read`/`write` calls none of these.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const LEGACY: Record<string, ['q' | 'm' | 'a', any]> = {
+  add_block: ['m', api.planner.addBlock],
+  add_program_exercise: ['m', api.programs.addExercise],
+  add_set: ['m', api.workouts.addSet],
+  add_workout_exercise: ['m', api.workouts.addExercise],
+  arrange_week: ['m', api.programs.arrangeWeek],
+  browse_music: ['a', api.native.musicBrowse],
+  check_in: ['m', api.planner.checkIn],
+  clear_day_override: ['m', api.programs.clearOverride],
+  close_day: ['m', api.planner.closeout],
+  complete_set: ['m', api.workouts.completeSet],
+  connect_google_calendar: ['a', api.native.calendarConnect],
+  connect_music: ['a', api.native.musicConnect],
+  connect_whoop: ['a', api.native.whoopConnect],
+  control_screen: ['m', api.native.screenControl],
+  control_spotify: ['a', api.native.spotifyControl],
+  create_custom_exercise: ['m', api.library.create],
+  create_program: ['m', api.programs.createEmpty],
+  create_screen_link: ['a', api.native.screenLinkCreate],
+  delete_body_metric: ['m', api.progress.deleteBodyMetric],
+  delete_workout: ['m', api.workouts.remove],
+  disconnect_google_calendar: ['m', api.calendar.disconnect],
+  disconnect_music: ['m', api.native.musicDisconnect],
+  disconnect_whoop: ['m', api.native.whoopDisconnect],
+  extend_block: ['m', api.planner.extendBlock],
+  get_active_workout: ['q', api.workouts.active],
+  get_calendar_sync: ['q', api.calendar.status],
+  get_day_plan: ['q', api.planner.day],
+  get_exercise: ['q', api.library.get],
+  get_muscle_volume: ['q', api.progress.muscles],
+  get_music_connections: ['q', api.native.musicConnections],
+  get_profile: ['q', api.profile.me],
+  get_program: ['q', api.programs.active],
+  get_program_day: ['q', api.programs.day],
+  get_rhythm: ['q', api.planner.rhythm],
+  get_screen_link: ['q', api.native.screenLink],
+  get_spotify_playback: ['a', api.native.spotifyPlayback],
+  get_spotify_queue: ['a', api.native.spotifyQueue],
+  get_training_summary: ['q', api.progress.summary],
+  get_week: ['q', api.programs.week],
+  get_week_plan: ['q', api.planner.week],
+  get_whoop: ['q', api.native.whoopSummary],
+  get_whoop_for_workout: ['q', api.native.whoopForWorkout],
+  get_workout: ['q', api.workouts.get],
+  list_api_tokens: ['q', api.native.tokensList],
+  list_body_metrics: ['q', api.progress.bodyMetrics],
+  list_personal_records: ['q', api.progress.prs],
+  list_program_templates: ['q', api.programs.templates],
+  list_recent_exercises: ['q', api.library.recent],
+  list_spotify_devices: ['a', api.native.spotifyDevices],
+  list_workouts: ['q', api.workouts.list],
+  log_body_metric: ['m', api.progress.logBodyMetric],
+  move_program_exercise: ['m', api.programs.moveExercise],
+  override_day: ['m', api.programs.overrideDay],
+  remove_block: ['m', api.planner.removeBlock],
+  remove_program_exercise: ['m', api.programs.removeExercise],
+  remove_set: ['m', api.workouts.removeSet],
+  remove_workout_exercise: ['m', api.workouts.removeExercise],
+  rename_program: ['m', api.programs.rename],
+  reset_day: ['m', api.planner.resetDay],
+  restore_day: ['m', api.planner.restoreDay],
+  revoke_api_token: ['m', api.native.tokensRevoke],
+  revoke_screen_link: ['m', api.native.screenLinkRevoke],
+  search_exercises: ['q', api.library.search],
+  set_day_mode: ['m', api.planner.setDayMode],
+  set_rhythm_block: ['m', api.planner.setRhythmBlock],
+  shift_day: ['m', api.planner.shiftDay],
+  start_program_from_template: ['m', api.programs.startFromTemplate],
+  start_workout: ['m', api.workouts.start],
+  swap_blocks: ['m', api.planner.swapBlocks],
+  swap_program_exercise: ['m', api.programs.swapExercise],
+  sync_calendar: ['m', api.calendar.syncNow],
+  sync_whoop: ['m', api.native.whoopSync],
+  update_block: ['m', api.planner.updateBlock],
+  update_profile: ['m', api.profile.update],
+  update_program_day: ['m', api.programs.updateDay],
+  update_program_exercise: ['m', api.programs.updateExercise],
+  update_set: ['m', api.workouts.updateSet],
+  update_workout: ['m', api.workouts.update],
+};
+export async function legacyTool<T>(_store: unknown, name: string, args: Record<string, unknown> = {}): Promise<T> {
+  const [kind, ref] = LEGACY[name];
+  try {
+    if (kind === 'q') return (await cx.query(0, ref, args)) as T;
+    return (await (kind === 'm' ? cx.mutation(ref, args) : cx.action(ref, args))) as T;
+  } catch (e) {
+    throw isBake(e) ? e : explain(e);
+  }
+}
+export const legacyWrite = (_store: unknown, name: string, args: Record<string, unknown>) => replyOf(legacyTool(_store, name, args));
+export async function legacyWriteWith<T>(_store: unknown, name: string, args: Record<string, unknown>): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
+  try {
+    return { ok: true, value: await legacyTool<T>(_store, name, args) };
+  } catch (e) {
+    if (isBake(e)) throw e;
+    return { ok: false, error: explain(e).message };
+  }
 }

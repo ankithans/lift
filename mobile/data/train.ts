@@ -4,9 +4,7 @@
 // start_program_from_template, create_program). Every source calls Lift's MCP tools through
 // data/core.ts; the view passes today's date key, as sources may not read the clock.
 import type { Result, Sources, Store } from '../app.contract.d.ts';
-import {
-  addDays, dayKeyOf, isBake, localDay, midnightOf, MONTHS, ok, pad2, refusal, thousands, tool, WEEKDAYS, WEEKDAYS_LONG, write, writeWith, ymd,
-} from './core.ts';
+import { addDays, dayKeyOf, isBake, localDay, midnightOf, MONTHS, ok, pad2, refusal, thousands, legacyTool, WEEKDAYS, WEEKDAYS_LONG, legacyWrite, legacyWriteWith, ymd,  } from './core.ts';
 
 type Planned = { _id: string; title: string; kind: 'workout' | 'rest'; exerciseCount: number; estimatedMinutes: number; totalSets: number; date?: string };
 type WeekDayT = {
@@ -67,7 +65,7 @@ function weekStart(today: string, weekStartsOn: number, offset: number) {
 async function loadWeek(store: Store, offset: number, weekStartsOn: number, today: string) {
   const first = weekStart(today, weekStartsOn, offset);
   const boundaries = Array.from({ length: 8 }, (_, i) => midnightOf(addDays(first, i)));
-  return { first, week: await tool<WeekT>(store, 'get_week', { boundaries, now: midnightOf(today) }) };
+  return { first, week: await legacyTool<WeekT>(store, 'get_week', { boundaries, now: midnightOf(today) }) };
 }
 
 /** Done, in-progress and past days can't move: they happened. One-off days belong to their date. */
@@ -86,7 +84,7 @@ export const sources: Pick<Sources,
   trainWeek: async ([offset, weekStartsOn, today], store) => {
     const [{ first, week }, me] = await Promise.all([
       loadWeek(store, offset, weekStartsOn, today),
-      tool<ProfileT>(store, 'get_profile').catch((e) => { if (isBake(e)) throw e; return null; }),
+      legacyTool<ProfileT>(store, 'get_profile').catch((e) => { if (isBake(e)) throw e; return null; }),
     ]);
     // Days before the account existed are plain, neither "missed" nor "upcoming".
     const joinedDay = me?.profile?._creationTime ? midnightOf(dayKeyOf(me.profile._creationTime)) : 0;
@@ -163,8 +161,8 @@ export const sources: Pick<Sources,
     const first = weekStart(today, weekStartsOn, offset), last = addDays(first, 6);
     const inWeek = today >= first && today <= last;
     const [w, t] = await Promise.all([
-      tool<W>(store, 'get_whoop', { from: first, to: last }),
-      inWeek ? Promise.resolve(null) : tool<W>(store, 'get_whoop', { from: today, to: today }),
+      legacyTool<W>(store, 'get_whoop', { from: first, to: last }),
+      inWeek ? Promise.resolve(null) : legacyTool<W>(store, 'get_whoop', { from: today, to: today }),
     ]);
     const none = { connected: false, label: '', avgRecovery: '—', avgStrain: '—', avgSleep: '—', heroRecovery: -1, heroBand: 'muted', heroLine: '', days: [] };
     if (w.status === 'disconnected') return none;
@@ -209,7 +207,7 @@ export const sources: Pick<Sources,
   // The most recent finished session, one quiet row.
   trainLast: async (_args, store) => {
     type Page = { page: { _id: string; title: string; startedAt: number; stats?: { durationSec: number } }[] };
-    const r = await tool<Page>(store, 'list_workouts', { paginationOpts: { numItems: 1, cursor: null } });
+    const r = await legacyTool<Page>(store, 'list_workouts', { paginationOpts: { numItems: 1, cursor: null } });
     const w = r.page[0];
     if (!w) return { has: false, id: '', title: '', detail: '' };
     const { d, m, weekday } = localDay(w.startedAt);
@@ -218,7 +216,7 @@ export const sources: Pick<Sources,
 
   // One program day, to preview before starting it.
   trainDay: async ([id, today, unit], store) => {
-    const day = await tool<DayDetailT>(store, 'get_program_day', { dayId: id });
+    const day = await legacyTool<DayDetailT>(store, 'get_program_day', { dayId: id });
     // A one-off day belongs to its date; a weekly day to its next occurrence.
     const at = day.date ?? (day.weekday !== undefined && day.weekday !== null ? addDays(today, (day.weekday - ymd(today).weekday + 7) % 7) : '');
     const when = at ? longDate(at) : '';
@@ -262,11 +260,11 @@ export const sources: Pick<Sources,
 
   // The active program, days by weekday; `focus` adds a one-off day being edited on top.
   trainProgram: async ([focus], store) => {
-    const program = await tool<ProgramT>(store, 'get_program');
+    const program = await legacyTool<ProgramT>(store, 'get_program');
     if (!program) return { has: false, name: '', training: 0, days: [] };
     let days = [...program.days].sort((a, b) => (a.weekday ?? 9) - (b.weekday ?? 9));
     if (focus && !days.some((d) => d._id === focus)) {
-      const one = await tool<DayDetailT>(store, 'get_program_day', { dayId: focus }).catch((e) => { if (isBake(e)) throw e; return null; });
+      const one = await legacyTool<DayDetailT>(store, 'get_program_day', { dayId: focus }).catch((e) => { if (isBake(e)) throw e; return null; });
       if (one?.date) days = [one, ...days];
     }
     return {
@@ -313,7 +311,7 @@ export const sources: Pick<Sources,
 
   trainTemplates: async (_args, store) => {
     type T = { key: string; name: string; goal: string; level: string; description: string; daysPerWeek: number; days: { title: string; weekday: number | null; kind: string; exercises: number }[] };
-    const list = await tool<T[]>(store, 'list_program_templates');
+    const list = await legacyTool<T[]>(store, 'list_program_templates');
     return list.map((t) => ({
       key: t.key,
       name: t.name,
@@ -330,7 +328,7 @@ export const sources: Pick<Sources,
 
   // --- Writes ---
 
-  trainStart: ([dayId], store) => write(store, 'start_workout', dayId ? { programDayId: dayId } : {}),
+  trainStart: ([dayId], store) => legacyWrite(store, 'start_workout', dayId ? { programDayId: dayId } : {}),
 
   // Swap what is planned on two days of the shown week (arrange_week moves the weekly days).
   trainSwapDays: async ([offset, weekStartsOn, today, a, b], store) => {
@@ -341,7 +339,7 @@ export const sources: Pick<Sources,
       if (!movable(da, today) || !movable(db, today)) return refusal('That day already happened.');
       const ids = week.days.map((d) => d.planned?._id ?? null);
       [ids[a], ids[b]] = [ids[b], ids[a]];
-      await tool(store, 'arrange_week', { slots: week.days.map((d, i) => ({ weekday: d.weekday, dayId: ids[i] })) });
+      await legacyTool(store, 'arrange_week', { slots: week.days.map((d, i) => ({ weekday: d.weekday, dayId: ids[i] })) });
       return ok;
     } catch (e) {
       if (isBake(e)) throw e;
@@ -350,43 +348,43 @@ export const sources: Pick<Sources,
   },
 
   trainOverride: async ([date], store) => {
-    const r = await writeWith<string>(store, 'override_day', { date });
+    const r = await legacyWriteWith<string>(store, 'override_day', { date });
     return r.ok ? { ok: true, error: '', id: r.value } : { ok: false, error: 'Could not change that day. Check your connection.', id: '' };
   },
 
   trainClearOverride: async ([date], store) => {
-    const r = await write(store, 'clear_day_override', { date });
+    const r = await legacyWrite(store, 'clear_day_override', { date });
     return r.ok ? r : refusal(/already started/.test(r.error) ? 'A workout was already started from this day.' : 'Could not undo the change.');
   },
 
-  trainAddExercise: ([dayId, exerciseId], store) => write(store, 'add_program_exercise', { dayId, exerciseId }),
-  trainSwapExercise: ([slotId, exerciseId], store) => write(store, 'swap_program_exercise', { slotId, exerciseId }),
+  trainAddExercise: ([dayId, exerciseId], store) => legacyWrite(store, 'add_program_exercise', { dayId, exerciseId }),
+  trainSwapExercise: ([slotId, exerciseId], store) => legacyWrite(store, 'swap_program_exercise', { slotId, exerciseId }),
   trainUpdateSlot: ([slotId, sets, repLow, repHigh, restSec], store) =>
-    write(store, 'update_program_exercise', { slotId, sets, repLow, repHigh: Math.max(repLow, repHigh), restSec }),
-  trainLinkSlot: ([slotId], store) => write(store, 'update_program_exercise', { slotId, linkNext: true }),
+    legacyWrite(store, 'update_program_exercise', { slotId, sets, repLow, repHigh: Math.max(repLow, repHigh), restSec }),
+  trainLinkSlot: ([slotId], store) => legacyWrite(store, 'update_program_exercise', { slotId, linkNext: true }),
   // Out of a superset; a partner left alone leaves it too.
   trainUnlinkSlot: async ([dayId, slotId], store) => {
     try {
-      const day = await tool<DayDetailT>(store, 'get_program_day', { dayId });
+      const day = await legacyTool<DayDetailT>(store, 'get_program_day', { dayId });
       const slot = day.exercises.find((s) => s._id === slotId);
-      await tool(store, 'update_program_exercise', { slotId, group: null });
+      await legacyTool(store, 'update_program_exercise', { slotId, group: null });
       const rest = slot?.group ? day.exercises.filter((x) => x.group === slot.group && x._id !== slotId) : [];
-      if (rest.length === 1) await tool(store, 'update_program_exercise', { slotId: rest[0]._id, group: null });
+      if (rest.length === 1) await legacyTool(store, 'update_program_exercise', { slotId: rest[0]._id, group: null });
       return ok;
     } catch (e) {
       if (isBake(e)) throw e;
       return refusal((e as Error).message || 'That didn’t save. Try again.');
     }
   },
-  trainMoveSlot: ([slotId, position], store) => write(store, 'move_program_exercise', { slotId, position }),
-  trainRemoveSlot: ([slotId], store) => write(store, 'remove_program_exercise', { slotId }),
+  trainMoveSlot: ([slotId, position], store) => legacyWrite(store, 'move_program_exercise', { slotId, position }),
+  trainRemoveSlot: ([slotId], store) => legacyWrite(store, 'remove_program_exercise', { slotId }),
   trainDayKind: ([dayId, kind, title], store) =>
-    write(store, 'update_program_day', { dayId, kind, ...(kind === 'workout' && title === 'Rest' ? { title: 'Workout' } : {}) }),
-  trainRenameDay: ([dayId, title], store) => write(store, 'update_program_day', { dayId, title }),
-  trainDayWeekday: ([dayId, weekday], store) => write(store, 'update_program_day', { dayId, weekday }),
-  trainRenameProgram: ([name], store) => write(store, 'rename_program', { name }),
+    legacyWrite(store, 'update_program_day', { dayId, kind, ...(kind === 'workout' && title === 'Rest' ? { title: 'Workout' } : {}) }),
+  trainRenameDay: ([dayId, title], store) => legacyWrite(store, 'update_program_day', { dayId, title }),
+  trainDayWeekday: ([dayId, weekday], store) => legacyWrite(store, 'update_program_day', { dayId, weekday }),
+  trainRenameProgram: ([name], store) => legacyWrite(store, 'rename_program', { name }),
   trainChooseProgram: ([key], store) =>
-    key === 'empty' ? write(store, 'create_program', { name: 'My program' }) : write(store, 'start_program_from_template', { template: key }),
-  trainSetUnit: ([unit], store) => write(store, 'update_profile', { unit }),
+    key === 'empty' ? legacyWrite(store, 'create_program', { name: 'My program' }) : legacyWrite(store, 'start_program_from_template', { template: key }),
+  trainSetUnit: ([unit], store) => legacyWrite(store, 'update_profile', { unit }),
 };
 

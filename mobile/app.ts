@@ -1,10 +1,9 @@
-// Lift's data, for every host: every source calls one of Lift's MCP tools (the same ones any
-// agent uses, convex/tools/registry.ts) over HTTPS with this device's own API token. The token
-// comes from device pairing (convex/pairing.ts) or a pasted token. Each area's sources live in
-// data/<area>.ts; data/core.ts holds what they share.
+// Lift's data, for every host: every source asks Lift's Convex functions (the web app's own, and
+// convex/native.ts) over one socket, signed in with this device's session (data/account.ts).
+// Each area's sources live in data/<area>.ts; data/core.ts holds what they share.
 import type { Answer, Sources } from './app.contract.d.ts';
-import { PAIR, SITE, TOKEN } from './data/core.ts';
-import { sources as account } from './data/account.ts';
+import { CONVEX } from './data/core.ts';
+import { PAIR, SESSION, sources as account } from './data/account.ts';
 import { sources as today } from './data/today.ts';
 import { sources as plan } from './data/plan.ts';
 import { sources as train } from './data/train.ts';
@@ -16,8 +15,8 @@ import { sources as settings } from './data/settings.ts';
 import { sources as music } from './data/music.ts';
 
 export const grants = [
-  `net.fetch ${SITE}`,
-  `secret.keep ${TOKEN}`,
+  `net.websocket ${CONVEX}`,
+  `secret.keep ${SESSION}`,
   `secret.keep ${PAIR}`,
   // The workout's set outbox (data/workout.ts), so sets logged offline survive a relaunch.
   'fs.read app:/data/workout-outbox.json',

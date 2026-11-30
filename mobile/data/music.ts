@@ -4,7 +4,7 @@
 // picks and wakes (this phone first, then the last one used); YouTube plays in the screen's own
 // embedded player, so it has no source here beyond browsing.
 import type { Sources, Store } from '../app.contract.d.ts';
-import { isBake, LiftError, tool } from './core.ts';
+import { isBake, LiftError, legacyTool } from './core.ts';
 
 // The shapes, as screens/music.contract declares them. They are written out here rather than
 // named by `Result<'musicBrowse'>`: a source is in the generated SourceMap only while a screen
@@ -29,8 +29,7 @@ const noItem: Item = { id: '', title: '', subtitle: '', image: '', url: '', uri:
 function said(e: unknown): { error: string; noDevice: boolean } {
   if (isBake(e)) throw e;
   const text = (e as Error)?.message ?? '';
-  const reason = (e as LiftError)?.reason;
-  if (reason === 'signed-out') return { error: text, noDevice: false };
+  const reason = (e as LiftError)?.code;
   if (reason === 'offline') return { error: 'Could not reach your music. Check your connection and try again.', noDevice: false };
   const rules: [RegExp, string][] = [
     [/No active Spotify device/i, 'No Spotify device available. Open Spotify on this phone once, then tap Retry.'],
@@ -59,7 +58,7 @@ function preferred(devices: Device[], platform: string, last: string): Device | 
     ?? available.find((d) => d.id === last) ?? available.find((d) => d.active) ?? available[0];
 }
 const devicesOf = async (store: Store): Promise<Device[]> =>
-  (await tool<Device[]>(store, 'list_spotify_devices')).map((d) => ({ id: d.id, name: d.name, type: d.type, active: d.active, restricted: d.restricted }));
+  (await legacyTool<Device[]>(store, 'list_spotify_devices')).map((d) => ({ id: d.id, name: d.name, type: d.type, active: d.active, restricted: d.restricted }));
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // --- Library pages, kept so Load more asks only for the next one ------------------------------
@@ -75,7 +74,7 @@ const music = {
       const c = list.find((x) => x.provider === provider);
       return { provider, status: c ? c.status : 'none', premium: c?.premium !== false };
     };
-    const list = await tool<C[]>(store, 'get_music_connections');
+    const list = await legacyTool<C[]>(store, 'get_music_connections');
     return { loaded: true, spotify: link(list, 'spotify'), youtube: link(list, 'youtube') };
   },
 
@@ -84,7 +83,7 @@ const music = {
     const out = (items: Item[], next: boolean, notice: string, error: string) => ({ loaded: true, items, next, notice, error });
     try {
       if (collection === 'queue') {
-        const queue = provider === 'spotify' ? await tool<RawItem[]>(store, 'get_spotify_queue') : [];
+        const queue = provider === 'spotify' ? await legacyTool<RawItem[]>(store, 'get_spotify_queue') : [];
         return out(queue.map(item), false, '', '');
       }
       const items: Item[] = [];
@@ -94,7 +93,7 @@ const music = {
         // The first page is asked again on every visit (the backend caches it); later ones are kept.
         let page = i > 0 ? pages.get(key) : undefined;
         if (!page) {
-          page = await tool<RawPage>(store, 'browse_music', {
+          page = await legacyTool<RawPage>(store, 'browse_music', {
             provider, collection, ...(playlistId ? { playlistId } : {}), ...(cursor ? { cursor } : {}),
           });
           pages.set(key, page);
@@ -114,7 +113,7 @@ const music = {
   // What Spotify plays now. `at` is when the view asked (its clock), so it can run the progress on.
   musicPlayback: async ([at]: [number, number], store: Store) => {
     try {
-      const p = await tool<RawPlayback>(store, 'get_spotify_playback');
+      const p = await legacyTool<RawPlayback>(store, 'get_spotify_playback');
       if (p.deviceId) { lastDevice = p.deviceId; lastDeviceName = p.device ?? ''; }
       return {
         ok: true, at, playing: p.playing, has: !!p.item, item: p.item ? item(p.item) : noItem, device: p.device ?? '',
@@ -151,12 +150,12 @@ const music = {
         if (!pick) return { ok: false, error: 'No Spotify device available. Open Spotify on this phone once, then tap Retry.', noDevice: true, deviceId: '', device: '' };
         name = pick.name;
         if (pick.id !== playingOn) {
-          await tool(store, 'control_spotify', { command: 'transfer', deviceId: pick.id });
+          await legacyTool(store, 'control_spotify', { command: 'transfer', deviceId: pick.id });
           await wait(400);
         }
         id = pick.id;
       } else if (!id) {
-        const p = await tool<RawPlayback>(store, 'get_spotify_playback');
+        const p = await legacyTool<RawPlayback>(store, 'get_spotify_playback');
         id = p.deviceId ?? '';
         name = p.device ?? '';
         if (!id) {
@@ -166,7 +165,7 @@ const music = {
           name = pick.name;
         }
       }
-      await tool(store, 'control_spotify', {
+      await legacyTool(store, 'control_spotify', {
         command, deviceId: id,
         ...(command === 'play' && uris.length ? { uris: uris.slice(0, 50) } : {}),
         ...(command === 'play' && !uris.length && contextUri ? { contextUri } : {}),
@@ -182,7 +181,7 @@ const music = {
   // Move playback to a device the person picked in the sheet.
   musicChoose: async ([deviceId, name]: [string, string], store: Store): Promise<Act> => {
     try {
-      await tool(store, 'control_spotify', { command: 'transfer', deviceId });
+      await legacyTool(store, 'control_spotify', { command: 'transfer', deviceId });
       lastDevice = deviceId;
       lastDeviceName = name;
       return { ok: true, error: '', noDevice: false, deviceId, device: name };
@@ -194,7 +193,7 @@ const music = {
   // A link the person opens to approve access; it expires in ten minutes.
   musicConnect: async ([provider]: [string], store: Store) => {
     try {
-      const r = await tool<{ url: string }>(store, 'connect_music', { provider });
+      const r = await legacyTool<{ url: string }>(store, 'connect_music', { provider });
       return { ok: true, error: '', url: r.url };
     } catch (e) {
       return { ok: false, error: said(e).error, url: '' };
@@ -203,7 +202,7 @@ const music = {
 
   musicDisconnect: async ([provider]: [string], store: Store) => {
     try {
-      await tool(store, 'disconnect_music', { provider });
+      await legacyTool(store, 'disconnect_music', { provider });
       for (const key of [...pages.keys()]) if (key.startsWith(`${provider}:`)) pages.delete(key);
       return { ok: true, error: '' };
     } catch (e) {

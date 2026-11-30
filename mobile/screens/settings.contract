@@ -189,7 +189,7 @@ component SettingsHome
     close("settings-signout")
   action confirmSignOut
     close("settings-signout")
-    signOut()
+    signOut(false)
   action web(path: string)
     send browsed = openBrowser(url=`${profile.web}${path}`)
   action go(path: string)
@@ -344,7 +344,7 @@ component SettingsAi
   action confirmRevoke
     if aimedMine
       close("settings-revoke")
-      signOut()
+      signOut(false)
     else if not pending(revoked)
       send revoked = settingsRevoke(aimed)
   action afterRevoke

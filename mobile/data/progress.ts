@@ -2,7 +2,7 @@
 // tools (get_training_summary, get_muscle_volume, list_personal_records, list_body_metrics,
 // log_body_metric, delete_body_metric, get_exercise). Formatting and the chart are History's.
 import type { Result, Sources } from '../app.contract.d.ts';
-import { addDays, isBake, LiftError, localDay, midnightOf, MONTHS, parseNumber, refusal, tool, WEEKDAYS, write, ymd } from './core.ts';
+import { addDays, isBake, LiftError, localDay, midnightOf, MONTHS, parseNumber, refusal, legacyTool, WEEKDAYS, legacyWrite, ymd } from './core.ts';
 import { buildChart, fmtNum, fmtSet, fmtVolume, fmtWeight, fromDisplayWeight, relativeDay, showsUnit, toDisplayWeight, unitOf, type Unit } from './history.ts';
 
 /** The local day that starts the week holding `today`, moved by `offset` weeks. */
@@ -34,7 +34,7 @@ export const sources: Pick<Sources,
     const unit = unitOf(unitName);
     const weekEnd = midnightOf(weekStart(today, weekStartsOn, 1));
     type S = { totalWorkouts: number; streakWeeks: number; weeks: { start: number; workouts: number; volumeKg: number; sets: number }[] };
-    const s = await tool<S>(store, 'get_training_summary', { weekEnd, weeks: 12 });
+    const s = await legacyTool<S>(store, 'get_training_summary', { weekEnd, weeks: 12 });
     const weeks = [...s.weeks].sort((a, b) => a.start - b.start);
     const most = Math.max(1, ...weeks.map((w) => w.workouts));
     const recent = weeks.slice(-4);
@@ -60,7 +60,7 @@ export const sources: Pick<Sources,
   progressWeek: async ([today, weekStartsOn, offset], store) => {
     const start = weekStart(today, weekStartsOn, offset);
     type M = { groups: { group: string; sets: number }[]; sets: number; workouts: number };
-    const m = await tool<M>(store, 'get_muscle_volume', { from: midnightOf(start), to: midnightOf(addDays(start, 7)) });
+    const m = await legacyTool<M>(store, 'get_muscle_volume', { from: midnightOf(start), to: midnightOf(addDays(start, 7)) });
     const groups = m.groups.filter((g) => g.sets > 0).sort((a, b) => b.sets - a.sets);
     // One scale for every bar, past the 10–20 set band many lifters aim for.
     const scale = Math.max(22, ...groups.map((g) => g.sets));
@@ -79,7 +79,7 @@ export const sources: Pick<Sources,
   progressRecords: async ([unitName, today], store) => {
     const unit = unitOf(unitName);
     type P = { at: number; bestE1rmKg?: number | null; exerciseId: string; name: string; slug: string; thumbnailUrl?: string | null; tracking: string; weightKg?: number | null; reps?: number | null; durationSec?: number | null };
-    const prs = await tool<P[]>(store, 'list_personal_records', { limit: 50 });
+    const prs = await legacyTool<P[]>(store, 'list_personal_records', { limit: 50 });
     return prs.map((p) => ({
       id: p.exerciseId,
       slug: p.slug,
@@ -95,7 +95,7 @@ export const sources: Pick<Sources,
   progressWeights: async ([unitName, today], store) => {
     const unit = unitOf(unitName);
     type B = { _id: string; value: number; measuredAt: number };
-    const rows = await tool<B[]>(store, 'list_body_metrics', { kind: 'weight', limit: 200 });
+    const rows = await legacyTool<B[]>(store, 'list_body_metrics', { kind: 'weight', limit: 200 });
     const latest = rows[0];
     const points = [...rows].reverse().map((r) => ({ x: r.measuredAt, y: toDisplayWeight(r.value, unit) ?? 0 }));
     return {
@@ -116,9 +116,9 @@ export const sources: Pick<Sources,
     const n = parseNumber(text);
     if (n === null || n === 'bad' || n <= 0) return refusal('Enter your weight, like 72.5.');
     const measuredAt = Math.min(midnightOf(date) + 12 * 3600000, now);
-    return write(store, 'log_body_metric', { kind: 'weight', value: fromDisplayWeight(n, unitOf(unitName)), measuredAt });
+    return legacyWrite(store, 'log_body_metric', { kind: 'weight', value: fromDisplayWeight(n, unitOf(unitName)), measuredAt });
   },
-  progressDeleteWeight: async ([id], store) => write(store, 'delete_body_metric', { metricId: id }),
+  progressDeleteWeight: async ([id], store) => legacyWrite(store, 'delete_body_metric', { metricId: id }),
 
   // One exercise's trend: the heaviest set (or most reps, or longest hold) per session,
   // its estimated 1RM or its volume, the best, and each session's sets.
@@ -126,10 +126,10 @@ export const sources: Pick<Sources,
     const unit: Unit = unitOf(unitName);
     let x: ExerciseT | null;
     try {
-      x = await tool<ExerciseT | null>(store, 'get_exercise', { slug, historyLimit: 60 });
+      x = await legacyTool<ExerciseT | null>(store, 'get_exercise', { slug, historyLimit: 60 });
     } catch (e) {
       if (isBake(e)) throw e;
-      if ((e as LiftError).reason !== 'refused') throw e;
+      if ((e as LiftError).code !== 'refused') throw e;
       x = null;
     }
     const none: Result<'progressExercise'> = {

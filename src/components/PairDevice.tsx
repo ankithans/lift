@@ -1,18 +1,18 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useAction, useQuery } from 'convex/react'
+import { useMutation, useQuery } from 'convex/react'
 import { Check, Smartphone } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../convex/_generated/api'
 import { PageHeader } from '#/components/PageHeader'
 import { useNow } from '#/lib/useNow'
 
-/** Approve the native Lift app (mobile/) on a phone: it shows a code, this page turns it into an API token. */
+/** Approve the native Lift app (mobile/) on a phone: it shows a code, approving it signs that device in (convex/pairing.ts). */
 export function PairDevice({ code: given }: { code?: string }) {
   const navigate = useNavigate()
   const [draft, setDraft] = useState(given ?? '')
   const code = given ?? ''
   const pairing = useQuery(api.pairing.lookup, code ? { code } : 'skip')
-  const approve = useAction(api.pairing.approve)
+  const approve = useMutation(api.pairing.approve)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
@@ -71,7 +71,10 @@ export function PairDevice({ code: given }: { code?: string }) {
               Let the Lift app on <span className="font-[600]">{pairing.deviceName}</span> use your account?
             </p>
             <p className="mt-2 text-[14px] leading-5 text-muted">
-              It gets its own access token, which you can revoke any time in Settings → AI access. Only approve a code your own device is showing.
+              Started {agoText(now - pairing.createdAt)}. It signs in as you, the way this browser did, until you sign out on it.
+            </p>
+            <p className="mt-3 rounded-xl bg-raised px-4 py-3 text-left text-[14px] leading-5">
+              Only approve a code your own phone is showing right now. Never approve a code or link someone sent you: it would give them your account.
             </p>
             <button
               className="btn btn-primary mt-6 w-full"
@@ -97,4 +100,11 @@ export function PairDevice({ code: given }: { code?: string }) {
       </div>
     </main>
   )
+}
+
+function agoText(ms: number) {
+  const sec = Math.max(0, Math.round(ms / 1000))
+  if (sec < 60) return sec < 5 ? 'just now' : `${sec} seconds ago`
+  const min = Math.round(sec / 60)
+  return `${min} ${min === 1 ? 'minute' : 'minutes'} ago`
 }

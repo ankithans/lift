@@ -9,7 +9,7 @@
 // file when the app grants it (`fs.read`/`fs.write app:/data/workout-outbox.json`), so a relaunch
 // replays it; without the grant it lives as long as the app does.
 import type { Result, Sources, Storage, Store } from '../app.contract.d.ts';
-import { isBake, LiftError, MONTHS, localDay, pad2, tool } from './core.ts';
+import { isBake, LiftError, MONTHS, localDay, pad2, legacyTool } from './core.ts';
 
 type View = Result<'workoutActive'>;
 type Ex = View['blocks'][number]['items'][number];
@@ -317,18 +317,27 @@ async function saveOutbox(storage: Storage) {
   }
 }
 
+/** Signing out: nothing this person queued is kept for the next one. */
+export async function forgetOutbox(storage: Storage) {
+  outbox = [];
+  last = null;
+  outcomes.clear();
+  loaded = true;
+  await saveOutbox(storage);
+}
+
 /** Send what waits, oldest first, one at a time. Stops at the first op the network refuses. */
 function drain(store: Store, storage: Storage): Promise<void> {
   const run = async () => {
     while (outbox.length) {
       const op = outbox[0];
       try {
-        const value = await tool(store, op.name, op.args);
+        const value = await legacyTool(store, op.name, op.args);
         outcomes.set(op.id, { state: 'sent', value });
       } catch (e) {
         if (isBake(e)) throw e;
-        const reason = (e as LiftError).reason;
-        if (reason === 'offline' || reason === 'signed-out') break; // wait for the connection
+        const reason = (e as LiftError).code;
+        if (reason === 'offline') break; // wait for the connection
         // Refused (a deleted set, a finished workout): don't retry it.
         outcomes.set(op.id, { state: 'refused', error: (e as Error).message || 'That didn’t save.' });
       }
@@ -402,7 +411,7 @@ function reply(out: Outcome, setId: string, name: string): Reply {
 
 async function edit(store: Store, name: string, args: Record<string, unknown>, message: string): Promise<Done> {
   try {
-    const v = await tool<unknown>(store, name, args);
+    const v = await legacyTool<unknown>(store, name, args);
     return { ok: true, error: '', message, id: typeof v === 'string' ? v : '' };
   } catch (e) {
     if (isBake(e)) throw e;
@@ -486,13 +495,13 @@ export const sources: Pick<Sources,
       try { await drain(store, storage); } catch (e) { if (isBake(e)) throw e; }
     }
     try {
-      const w = await tool<RawWorkout | null>(store, 'get_active_workout');
+      const w = await legacyTool<RawWorkout | null>(store, 'get_active_workout');
       last = w;
       return present(w ? applyOutbox(w) : null, unit, outbox.length, false);
     } catch (e) {
       if (isBake(e)) throw e;
       // No connection: the last answer, with what waits to be sent, marked offline.
-      if ((e as LiftError).reason === 'offline' && last) return present(applyOutbox(last), unit, outbox.length, true);
+      if ((e as LiftError).code === 'offline' && last) return present(applyOutbox(last), unit, outbox.length, true);
       throw e;
     }
   },
@@ -553,5 +562,5 @@ export const sources: Pick<Sources,
     return r;
   },
 
-  workoutInfo: async ([id, unit], store) => presentInfo(await tool<RawInfo>(store, 'get_exercise', { id, historyLimit: 40 }), unit),
+  workoutInfo: async ([id, unit], store) => presentInfo(await legacyTool<RawInfo>(store, 'get_exercise', { id, historyLimit: 40 }), unit),
 };

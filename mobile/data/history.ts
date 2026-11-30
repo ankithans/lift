@@ -3,10 +3,7 @@
 // The formatting is the web's (src/lib/format.ts, src/lib/workout.ts); the line chart's geometry
 // (src/components/LineChart.tsx) lives here too, for Progress as well.
 import type { Result, Sources } from '../app.contract.d.ts';
-import {
-  addDays, dayKeyOf, isBake, localDay, LiftError, midnightOf, MONTHS, MONTHS_LONG, ok, pad2, parseNumber, refusal,
-  thousands, tool, WEEKDAYS, WEEKDAYS_LONG, write, ymd,
-} from './core.ts';
+import { addDays, dayKeyOf, isBake, localDay, LiftError, midnightOf, MONTHS, MONTHS_LONG, ok, pad2, parseNumber, refusal, thousands, legacyTool, WEEKDAYS, WEEKDAYS_LONG, legacyWrite, ymd,  } from './core.ts';
 
 // --- Formatting, as the web's src/lib/format.ts ----------------------------------------------
 
@@ -152,19 +149,19 @@ function minutesOf(text: string): number | null {
   return h < 24 && min < 60 ? h * 60 + min : null;
 }
 
-async function workoutOf(store: Parameters<typeof tool>[0], id: string): Promise<WorkoutT | null> {
+async function workoutOf(store: unknown, id: string): Promise<WorkoutT | null> {
   try {
-    return await tool<WorkoutT>(store, 'get_workout', { workoutId: id });
+    return await legacyTool<WorkoutT>(store, 'get_workout', { workoutId: id });
   } catch (e) {
     if (isBake(e)) throw e;
     // A deleted (or someone else's) workout is refused: the screen says it is gone.
-    if ((e as LiftError).reason === 'refused') return null;
+    if ((e as LiftError).code === 'refused') return null;
     throw e;
   }
 }
 
 /** WHOOP's days from `from` to `to` (YYYY-MM-DD), in windows of at most 31 days, newest first. */
-async function whoopDays(store: Parameters<typeof tool>[0], from: string, to: string, windows = 6): Promise<WhoopDayT[]> {
+async function whoopDays(store: unknown, from: string, to: string, windows = 6): Promise<WhoopDayT[]> {
   const spans: [string, string][] = [];
   let end = to;
   while (spans.length < windows && end >= from) {
@@ -173,7 +170,7 @@ async function whoopDays(store: Parameters<typeof tool>[0], from: string, to: st
     end = addDays(start, -1);
   }
   const answers = await Promise.all(spans.map(([a, b]) =>
-    tool<{ days?: WhoopDayT[]; status?: string }>(store, 'get_whoop', { from: a, to: b }).catch((e) => { if (isBake(e)) throw e; return { days: [] as WhoopDayT[] }; })));
+    legacyTool<{ days?: WhoopDayT[]; status?: string }>(store, 'get_whoop', { from: a, to: b }).catch((e) => { if (isBake(e)) throw e; return { days: [] as WhoopDayT[] }; })));
   return answers.flatMap((r) => r.days ?? []);
 }
 
@@ -203,7 +200,7 @@ export const sources: Pick<Sources,
     let cursor: string | null = null;
     let done = false;
     while (items.length < count && !done) {
-      const page: { page: ListedT[]; isDone: boolean; continueCursor: string } = await tool(store, 'list_workouts', {
+      const page: { page: ListedT[]; isDone: boolean; continueCursor: string } = await legacyTool(store, 'list_workouts', {
         paginationOpts: { numItems: Math.min(50, count - items.length), cursor },
       });
       items.push(...page.page);
@@ -318,11 +315,11 @@ export const sources: Pick<Sources,
 
   historyWhoop: async ([id], store) => {
     try {
-      const list = await tool<ActivityT[] | null>(store, 'get_whoop_for_workout', { workoutId: id });
+      const list = await legacyTool<ActivityT[] | null>(store, 'get_whoop_for_workout', { workoutId: id });
       return (list ?? []).map(activityOf);
     } catch (e) {
       if (isBake(e)) throw e;
-      if ((e as LiftError).reason === 'refused') return [];
+      if ((e as LiftError).code === 'refused') return [];
       throw e;
     }
   },
@@ -339,10 +336,10 @@ export const sources: Pick<Sources,
     else if (field === 'dur') args.durationSec = whole;
     else if (field === 'rir') args.rir = whole;
     else return refusal('That field can’t be changed.');
-    return write(store, 'update_set', args);
+    return legacyWrite(store, 'update_set', args);
   },
-  historySetKind: async ([setId, kind], store) => write(store, 'update_set', { setId, kind }),
-  historyRemoveSet: async ([setId], store) => write(store, 'remove_set', { setId }),
+  historySetKind: async ([setId, kind], store) => legacyWrite(store, 'update_set', { setId, kind }),
+  historyRemoveSet: async ([setId], store) => legacyWrite(store, 'remove_set', { setId }),
 
   // A new set copies the one before it (or the rep target), done, as the web's Add set does.
   historyAddSet: async ([workoutId, weId], store) => {
@@ -352,8 +349,8 @@ export const sources: Pick<Sources,
       if (!we) return refusal('That exercise is no longer in this workout.');
       const last = [...we.sets].sort((a, b) => a.order - b.order).pop();
       const timed = we.exercise?.tracking === 'duration';
-      const id = await tool<string>(store, 'add_set', { workoutExerciseId: weId });
-      await tool(store, 'complete_set', {
+      const id = await legacyTool<string>(store, 'add_set', { workoutExerciseId: weId });
+      await legacyTool(store, 'complete_set', {
         setId: id,
         weightKg: last?.weightKg ?? null,
         reps: last?.reps ?? (timed ? null : we.repLow || 8),
@@ -370,12 +367,12 @@ export const sources: Pick<Sources,
   // An exercise added to a finished workout gets one done set to fill in.
   historyAddExercise: async ([workoutId, exerciseId], store) => {
     try {
-      const weId = await tool<string>(store, 'add_workout_exercise', { workoutId, exerciseId, sets: 1 });
+      const weId = await legacyTool<string>(store, 'add_workout_exercise', { workoutId, exerciseId, sets: 1 });
       const w = await workoutOf(store, workoutId);
       const we = w?.exercises.find((x) => x._id === weId);
       const timed = we?.exercise?.tracking === 'duration';
       for (const t of we?.sets ?? []) {
-        await tool(store, 'complete_set', { setId: t._id, reps: timed ? null : we?.repLow || 8, durationSec: timed ? 30 : null });
+        await legacyTool(store, 'complete_set', { setId: t._id, reps: timed ? null : we?.repLow || 8, durationSec: timed ? 30 : null });
       }
       return ok;
     } catch (e) {
@@ -383,8 +380,8 @@ export const sources: Pick<Sources,
       return refusal((e as Error).message || 'That didn’t save. Try again.');
     }
   },
-  historyRemoveExercise: async ([weId], store) => write(store, 'remove_workout_exercise', { workoutExerciseId: weId }),
-  historyRename: async ([workoutId, title, notes], store) => write(store, 'update_workout', { workoutId, title, notes }),
+  historyRemoveExercise: async ([weId], store) => legacyWrite(store, 'remove_workout_exercise', { workoutExerciseId: weId }),
+  historyRename: async ([workoutId, title, notes], store) => legacyWrite(store, 'update_workout', { workoutId, title, notes }),
 
   // New start and finish clock times on the workout's own day; a finish before the start is the next day.
   historyRetime: async ([workoutId, date, start, end], store) => {
@@ -395,7 +392,7 @@ export const sources: Pick<Sources,
     const startedAt = midnight + a * 60000;
     const args: Record<string, unknown> = { workoutId, startedAt };
     if (b !== null) args.finishedAt = midnight + b * 60000 + (b <= a ? 86400000 : 0);
-    return write(store, 'update_workout', args);
+    return legacyWrite(store, 'update_workout', args);
   },
-  historyDelete: async ([workoutId], store) => write(store, 'delete_workout', { workoutId }),
+  historyDelete: async ([workoutId], store) => legacyWrite(store, 'delete_workout', { workoutId }),
 };

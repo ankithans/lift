@@ -31,7 +31,7 @@
     "name": "Lift"
   },
   "env": [
-    "LIFT_SITE"
+    "LIFT_CONVEX"
   ],
   "icons": [
     {
@@ -41,5 +41,8 @@
   ],
   "background_color": "#000000",
   "theme_color": "#000000",
-  "description": "Your training and your day: the Lift app, on every platform."
+  "description": "Your training and your day: the Lift app, on every platform.",
+  "server": {
+    "database": false
+  }
 }
