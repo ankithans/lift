@@ -96,6 +96,7 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 | Nothing polls Lift or bumps a refresh counter | check.mjs no-refresh-counter |
 | Colours are app.forma tokens (light and dark) | check.mjs colour-token |
 | Type is a text style or rem, so it follows the person's text size | check.mjs type-px (a ratchet: may fall, never rise) |
+| Inside an svg, text is sized in the drawing's numbers and filled with a colour | check.mjs svg-type, svg-text-fill |
 | A form closes only on an ok reply | the area's tests |
 | Tests and drives never reach production | `LIFT_CONVEX` must be a loopback socket; tools/gate.mjs sets it |
 | Android builds apply `patches/` | `tools/android.mjs` |
@@ -116,6 +117,8 @@ A rule that is only prose here is a candidate for a check; add one when a mistak
 - **Lucide's stroke icons do not draw on Android.** Icons in `assets/icons/` are filled outlines.
 - **Back left the app on some Android phones** (vivo's OriginOS ignores the back callback):
   `patches/exact-android-legacy-back.patch`, applied by `tools/android.mjs`; it belongs upstream.
+- **Android draws nothing for svg text in rem or a text style, or filled with a gradient** (a
+  clock face vanished): check.mjs's svg-type and svg-text-fill.
 - **Grants are literal**: `app.ts`'s `grants` may join constants, not call code.
 - **Two copies of `convex`** fail the build: `mobile/` uses the repository's.
 - **`CLAUDE.md` is a symlink to this file**: write here, never through it.

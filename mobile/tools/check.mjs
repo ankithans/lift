@@ -32,10 +32,24 @@ function rule(id, list, test, fix) {
     });
   }
 }
+/** The lines inside an `svg`, whose sizes are the drawing's own units, not the page's type. */
+function inSvg(lines) {
+  let svg = -1;
+  return lines.map((line) => {
+    const indent = line.length - line.trimStart().length;
+    if (svg >= 0 && line.trim() && indent <= svg) svg = -1;
+    const inside = svg >= 0;
+    if (/^\s*svg\b/.test(line)) svg = indent;
+    return inside;
+  });
+}
 /** A rule old code still breaks: the count may not rise past the baseline. */
 function ratchet(id, list, test, fix) {
   const hits = [];
-  for (const file of list) read(file).split('\n').forEach((line, i) => { if (test(line, file)) hits.push(`${file}:${i + 1}`); });
+  for (const file of list) {
+    const lines = read(file).split('\n'), svg = inSvg(lines);
+    lines.forEach((line, i) => { if (!svg[i] && test(line, file)) hits.push(`${file}:${i + 1}`); });
+  }
   counts[id] = hits.length;
   const allowed = baseline[id] ?? 0;
   if (hits.length > allowed) failures.push(`${id}: ${hits.length} now, ${allowed} allowed: ${fix}\n    ${hits.slice(-Math.min(5, hits.length - allowed)).join('\n    ')}`);
@@ -78,8 +92,22 @@ rule('colour-token', contracts, (l) => /#[0-9a-fA-F]{3,8}\b|\brgba?\(/.test(l) &
   'name a colour token from app.forma (add one there, with its light and dark sides)');
 
 // 6. Type follows the person's text size (Dynamic Type, Android's font scale): a style or rem, not px.
+//    Text inside an `svg` is the exception: its size is in the drawing's units, and must be a number
+//    (Android's SVG drawing drops a picture whose text says rem).
 ratchet('type-px', contracts, (l) => /\bfont-size=\d/.test(l) && !/^\s*\/\//.test(l),
   'say a text style (font="-exact-subheadline") or a size in rem (font-size="1.25rem")');
+
+for (const file of contracts) {
+  const lines = read(file).split('\n'), svg = inSvg(lines);
+  lines.forEach((line, i) => {
+    if (svg[i] && /^\s*text\b.*fill="url\(/.test(line)) {
+      failures.push(`${file}:${i + 1}: svg-text-fill: Android draws nothing for svg text filled with a gradient: fill it with a colour token`);
+    }
+    if (svg[i] && /font-size="[\d.]+rem"|font="-exact-/.test(line)) {
+      failures.push(`${file}:${i + 1}: svg-type: a size inside an svg is a number in the drawing's units (font-size=11); Android draws nothing for rem or a text style there`);
+    }
+  });
+}
 
 // 7. The typed API is current with convex/.
 try {

@@ -110,7 +110,7 @@ component TodayClassic
             stroke=(h % 3 == 0 ? "edge" : "line.strong") stroke-width=(h % 3 == 0 ? 1.5 : 1) stroke-linecap="round"
         for h in [0, 3, 6, 9, 12, 15, 18, 21] key=h
           text `${h}` x=dx(170, 171.7, h * 60) y=dy(170, 171.7, h * 60) text-anchor="middle" dominant-baseline="central"
-            fill="subtle" font-size="0.6875rem" font-weight=600
+            fill="subtle" font-size=11 font-weight=600
         for x in busy key=x.key
           path d=arc(170, 112.2, x.start + 1, max(x.start + 2, x.end - 1)) fill="none" stroke="subtle" stroke-opacity=0.55
             stroke-width=5 stroke-linecap="round"
@@ -222,11 +222,7 @@ component TodayIsland
       column flex=1 padding="0 8px" testId="face-island"
         text dateLabel margin-top=12 text-align="center" font-size="0.875rem" font-weight=600 color="ink" opacity=0.8
         svg width=304 height=112 viewBox="0 0 304 112" aria-hidden=true
-          defs
-            linearGradient id="today-island" x1=0 y1=0 x2=0 y2=1
-              stop offset=0 stop-color="ink"
-              stop offset=1 stop-color="muted"
-          text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` x=152 y=100 text-anchor="middle" fill="url(#today-island)"
+          text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` x=152 y=100 text-anchor="middle" fill="ink"
             font-size=112 font-weight=700 letter-spacing=-6
         column flex=1
         button appearance="none" press=openBlock(match first(focus) { case some(b) => b.key, case none => "" }) disabled=(focus.length == 0)
@@ -278,11 +274,7 @@ component TodayOrigin
       row flex=1 gap=20 padding="8px 12px" testId="face-origin"
         column flex=1 min-width=0 justify-content="center"
           svg width=220 height=216 viewBox="0 0 220 216" aria-label=`${floor(n / 60) % 24}:${pad2(floor(n % 60))}`
-            defs
-              linearGradient id="today-origin" x1=0 y1=0 x2=1 y2=1
-                stop offset=0 stop-color=col
-                stop offset=1 stop-color=col stop-opacity=0.55
-            text pad2(floor(n / 60) % 24) x=-4 y=100 fill="url(#today-origin)" font-size=132 font-weight=800 letter-spacing=-8.5
+            text pad2(floor(n / 60) % 24) x=-4 y=100 fill=col font-size=132 font-weight=800 letter-spacing=-8.5
             text pad2(floor(n % 60)) x=-4 y=208 fill="none" stroke="ink" stroke-width=2 font-size=132 font-weight=800 letter-spacing=-8.5
           column margin-top=12
             TodayStatus(cur=cur, next=next, n=n, after=after, size=15)
@@ -327,8 +319,8 @@ component TodayHorizon
           line x1=10 y1=172 x2=310 y2=172 stroke="line.strong" stroke-dasharray="2 5"
           circle cx=hzX(sun, s0, s1) cy=hzY(sun, s0, s1) r=22 fill="url(#today-sun)"
           circle cx=hzX(sun, s0, s1) cy=hzY(sun, s0, s1) r=7 fill="pr"
-          text tc(s0) x=14 y=189 fill="subtle" font-size="0.625rem" font-weight=600
-          text tc(s1) x=306 y=189 text-anchor="end" fill="subtle" font-size="0.625rem" font-weight=600
+          text tc(s0) x=14 y=189 fill="subtle" font-size=10 font-weight=600
+          text tc(s1) x=306 y=189 text-anchor="end" fill="subtle" font-size=10 font-weight=600
         text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` margin-top=-4 text-align="center" font-size=66 font-weight=620 line-height=1.1
           letter-spacing="-0.045em" color="ink" font-variant-numeric="tabular-nums"
         column margin-top=8 padding="0 16px" align-items="center"
