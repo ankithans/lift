@@ -151,6 +151,9 @@ component WorkoutActivity
                 for b, i in bar key=i
                   view flex=1 height=4 border-radius=2 background-color=(b ? "-exact-system-mint" : "-exact-tertiary-fill")
 
+fn remindKey(it: RemindItem): string = `${it.tag}@${it.at}`
+fn tagOf(k: string): string = k.indexOf("@") < 0 ? k : k.slice(0, k.indexOf("@"))
+
 fn liveDone(w: LiveWorkout, e: LiveEnded, now: number): LiveState = LiveState(phase="done", title=`${e.title} saved`, text=some(e.summary), chip=none, at=none, done=some(1),
   name=e.title, big=e.title, line=e.summary, last="", next="", count="", short=`${e.minutes}m`, restEnds=now, restLabel="", startedAt=w.startedAt, bar=[])
 
@@ -264,7 +267,7 @@ component LiftReminders
   resource status = notificationStatus() as shape NotificationStatus
   resource plan = notifyPlan(today, me.unit, prefs, rev) when today != "" as shape RemindPlan
   derive granted = status.state == "granted"
-  derive stale = tags.filter(t => plan.tags.indexOf(t) < 0)
+  derive stale = tags.filter(k => plan.tags.indexOf(tagOf(k)) < 0).map(k => tagOf(k))
   task run when granted and current(plan) and doneFor != plan.digest key=`${plan.digest}-${runFor}-${cursor}-${closing}`
     after(1, step)
   action step
@@ -281,6 +284,8 @@ component LiftReminders
                 actions=[NotificationAction(action="start", title="Start workout", foreground=true, destructive=false, authenticationRequired=false, placeholder=none)], android.channelId="plan")
             else
               showNotification(title=it.title, body=it.body, tag=it.tag, showTrigger=it.at, navigate=it.navigate, android.channelId="plan")
+          else if tags.indexOf(remindKey(it)) < 0
+            closeNotification(tag=it.tag)
           cursor = cursor + 1
         case none
           cursor = plan.items.length
@@ -291,7 +296,7 @@ component LiftReminders
           closing = closing + 1
         case none
           doneFor = plan.digest
-          keep(plan.tags)
+          keep(plan.items.map(i => remindKey(i)))
   view
     column display="none" testId="reminders"
       text `${plan.items.length}` testId="reminders-count"

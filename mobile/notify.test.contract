@@ -190,3 +190,37 @@ test "a missed-workout check pushed into quiet hours after it was scheduled is t
   clock until state notifications.length == 1 within 2000
   clock until state notifications.0.tag == "gym-2026-01-05" within 100
   clock until state notifications.0.title == "Gym at 21:30 · Upper" within 100
+
+test "a block moved to a time already past takes back its reminder"
+  stored notifyPrefs ["gym", "open", "missed", "live", "blocks"]
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-01", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-02", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2025-12-31", "mode": "off"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-save"
+  clock data
+  clock settle
+  clock until state notifications.length == 3 within 2000
+  clock until state notifications.0.title == "Deep focus at 09:00" within 100
+  tap "tab-plan"
+  clock data
+  tap "Deep focus, 9:00–10:00"
+  clock data
+  tap "start-minus"
+  tap "start-minus"
+  tap "block-save"
+  clock data
+  clock settle
+  clock until state notifications.length == 2 within 2000
+  clock until state notifications.0.tag == "gym-2026-01-05" within 100
