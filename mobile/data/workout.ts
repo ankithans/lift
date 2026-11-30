@@ -35,20 +35,47 @@ type Sending = { queued: number; offline: boolean; waiting: boolean };
 
 type Tracking = 'weight_reps' | 'weighted_bodyweight' | 'reps' | 'duration' | string;
 type RawSet = {
-  _id: string; done: boolean; kind?: string; isPr?: boolean; doneAt?: number; order: number;
-  weightKg?: number | null; reps?: number | null; rir?: number | null; durationSec?: number | null;
+  _id: string;
+  done: boolean;
+  kind?: string;
+  isPr?: boolean;
+  doneAt?: number;
+  order: number;
+  weightKg?: number | null;
+  reps?: number | null;
+  rir?: number | null;
+  durationSec?: number | null;
 };
 type Prev = { weightKg?: number | null; reps?: number | null; rir?: number | null; durationSec?: number | null };
 type RawEx = {
-  _id: string; exerciseId: string; order: number; group?: string | null; notes?: string | null;
-  restSec: number; repLow?: number | null; repHigh?: number | null;
-  exercise: { _id: string; name: string; slug?: string; thumbnailUrl?: string | null; tracking: Tracking; equipment?: string[] };
-  sets: RawSet[]; previous: Prev[];
+  _id: string;
+  exerciseId: string;
+  order: number;
+  group?: string | null;
+  notes?: string | null;
+  restSec: number;
+  repLow?: number | null;
+  repHigh?: number | null;
+  exercise: {
+    _id: string;
+    name: string;
+    slug?: string;
+    thumbnailUrl?: string | null;
+    tracking: Tracking;
+    equipment?: string[];
+  };
+  sets: RawSet[];
+  previous: Prev[];
   best: { e1rmKg: number | null; weightKg: number | null; reps: number | null } | null;
 };
 type RawWorkout = {
-  _id: string; title: string; startedAt: number; notes?: string | null;
-  restEndsAt?: number | null; restTotalSec?: number | null; exercises: RawEx[];
+  _id: string;
+  title: string;
+  startedAt: number;
+  notes?: string | null;
+  restEndsAt?: number | null;
+  restTotalSec?: number | null;
+  exercises: RawEx[];
 };
 
 // --- Units and formatting (the web's src/lib/format.ts) -----------------------------------------
@@ -61,10 +88,20 @@ function toDisplay(kg: number | null | undefined, unit: string): number | null {
 }
 const fromDisplay = (v: number, unit: string) => (isLb(unit) ? Math.round((v / LB_PER_KG) * 1000) / 1000 : v);
 const fmtNum = (n: number | null | undefined) =>
-  n === null || n === undefined || Number.isNaN(n) ? '—' : Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
-const fmtWeight = (kg: number | null | undefined, unit: string) => { const v = toDisplay(kg, unit); return v === null ? '—' : fmtNum(v); };
+  n === null || n === undefined || Number.isNaN(n)
+    ? '—'
+    : Number.isInteger(n)
+      ? String(n)
+      : String(Math.round(n * 100) / 100);
+const fmtWeight = (kg: number | null | undefined, unit: string) => {
+  const v = toDisplay(kg, unit);
+  return v === null ? '—' : fmtNum(v);
+};
 function fmtClock(sec: number) {
-  const s = Math.max(0, Math.ceil(sec)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  const s = Math.max(0, Math.ceil(sec)),
+    h = Math.floor(s / 3600),
+    m = Math.floor((s % 3600) / 60),
+    r = s % 60;
   return h > 0 ? `${h}:${pad2(m)}:${pad2(r)}` : `${m}:${pad2(r)}`;
 }
 function fmtReps(low?: number | null, high?: number | null) {
@@ -75,7 +112,9 @@ function fmtReps(low?: number | null, high?: number | null) {
 function fmtVolume(kg: number, unit: string) {
   const v = toDisplay(kg, unit) ?? 0;
   if (v >= 10000) return `${(v / 1000).toFixed(1).replace(/\.0$/, '')}k`;
-  return Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return Math.round(v)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 /** "+10 × 8" for added load on bodyweight moves, "BW × 8" without load, "60 × 8" otherwise. */
 function fmtSet(set: Prev, tracking: Tracking, unit: string, sep = ' × ') {
@@ -156,15 +195,22 @@ function nextTarget(w: RawWorkout, we: RawEx, setIndex: number): { we: RawEx; in
     const members = w.exercises.slice(start, end + 1);
     if (members.length > 1) {
       const k = workingIndex(we, setIndex);
-      for (const m of members.slice(idx - start + 1)) { const hit = undoneAt(m, k); if (hit) return hit; }
-      for (const m of members) { const hit = undoneAt(m, k + 1); if (hit) return hit; }
+      for (const m of members.slice(idx - start + 1)) {
+        const hit = undoneAt(m, k);
+        if (hit) return hit;
+      }
+      for (const m of members) {
+        const hit = undoneAt(m, k + 1);
+        if (hit) return hit;
+      }
       return null;
     }
   }
   const j = we.sets.findIndex((s, i) => i > setIndex && !s.done);
   return j >= 0 ? { we, index: j } : null;
 }
-const tabsFor = (t: Tracking) => (t === 'reps' ? ['reps', 'rir'] : t === 'duration' ? ['duration'] : ['weight', 'reps', 'rir']);
+const tabsFor = (t: Tracking) =>
+  t === 'reps' ? ['reps', 'rir'] : t === 'duration' ? ['duration'] : ['weight', 'reps', 'rir'];
 /** Plate-sized steps: bigger jumps for barbells and machines in lb. */
 function stepFor(we: RawEx, unit: string) {
   if (!isLb(unit)) return 2.5;
@@ -176,11 +222,26 @@ function stepFor(we: RawEx, unit: string) {
 
 function present(w: RawWorkout | null, unit: string, sending: Sending): View {
   if (!w) {
-    return { has: false, id: '', title: '', startedAt: 0, notes: '', restEndsAt: 0, restTotal: 0, ...sending, unit, volume: '', prCount: 0, count: 0, blocks: [] };
+    return {
+      has: false,
+      id: '',
+      title: '',
+      startedAt: 0,
+      notes: '',
+      restEndsAt: 0,
+      restTotal: 0,
+      ...sending,
+      unit,
+      volume: '',
+      prCount: 0,
+      count: 0,
+      blocks: [],
+    };
   }
   const exercises = w.exercises.map((x) => ({ ...x, sets: [...x.sets].sort((a, b) => a.order - b.order) }));
   const work: RawWorkout = { ...w, exercises };
-  let volume = 0, prCount = 0;
+  let volume = 0,
+    prCount = 0;
   const blocks = toBlocks(exercises).map((b) => ({
     key: b.items[0].we._id,
     superset: b.group !== null,
@@ -189,7 +250,8 @@ function present(w: RawWorkout | null, unit: string, sending: Sending): View {
     items: b.items.map(({ we, letter }): Ex => {
       const t = we.exercise.tracking;
       const position = exercises.indexOf(we);
-      const prev = exercises[position - 1], next = exercises[position + 1];
+      const prev = exercises[position - 1],
+        next = exercises[position + 1];
       const grouped = Boolean(we.group && (prev?.group === we.group || next?.group === we.group));
       const ref = Math.max(we.best?.weightKg ?? 0, ...we.previous.map((p) => p.weightKg ?? 0));
       const softKg = ref > 0 ? Math.max(ref * 2.5, ref + 40) : 300;
@@ -202,10 +264,16 @@ function present(w: RawWorkout | null, unit: string, sending: Sending): View {
           if (s.done || sv === null) return { text: '', sug: false };
           return { text: weight ? fmtNum(toDisplay(sv, unit)) : String(sv), sug: true };
         };
-        const wv = value(s.weightKg, sug.weightKg, true), rv = value(s.reps, sug.reps, false), dv = value(s.durationSec, sug.durationSec, false);
+        const wv = value(s.weightKg, sug.weightKg, true),
+          rv = value(s.reps, sug.reps, false),
+          dv = value(s.durationSec, sug.durationSec, false);
         const p = previousFor(we, i);
         let before = '';
-        for (let j = i - 1; j >= 0; j--) if (we.sets[j].kind !== 'warmup') { before = we.sets[j]._id; break; }
+        for (let j = i - 1; j >= 0; j--)
+          if (we.sets[j].kind !== 'warmup') {
+            before = we.sets[j]._id;
+            break;
+          }
         // Where the keypad goes once this set is logged (computed as if it were done).
         const patched = { ...we, sets: we.sets.map((x) => (x._id === s._id ? { ...x, done: true } : x)) };
         const w2 = { ...work, exercises: exercises.map((x) => (x._id === we._id ? patched : x)) };
@@ -214,11 +282,21 @@ function present(w: RawWorkout | null, unit: string, sending: Sending): View {
         if (nt) {
           const nset = nt.we.sets[nt.index];
           const loadSuggested = suggestFor(nt.we, nt.index).weightKg;
-          nextField = nt.we.exercise.tracking === 'weighted_bodyweight' && !loadSuggested && nset.weightKg == null ? 'reps' : tabsFor(nt.we.exercise.tracking)[0];
+          nextField =
+            nt.we.exercise.tracking === 'weighted_bodyweight' && !loadSuggested && nset.weightKg == null
+              ? 'reps'
+              : tabsFor(nt.we.exercise.tracking)[0];
         }
-        const what = t === 'duration'
-          ? (sug.durationSec ? `${sug.durationSec}s` : '')
-          : sug.weightKg ? `${fmtWeight(sug.weightKg, unit)} × ${sug.reps ?? '?'}` : sug.reps ? `${sug.reps} reps` : '';
+        const what =
+          t === 'duration'
+            ? sug.durationSec
+              ? `${sug.durationSec}s`
+              : ''
+            : sug.weightKg
+              ? `${fmtWeight(sug.weightKg, unit)} × ${sug.reps ?? '?'}`
+              : sug.reps
+                ? `${sug.reps} reps`
+                : '';
         const loaded = Boolean(s.weightKg && s.reps);
         return {
           id: s._id,
@@ -226,10 +304,13 @@ function present(w: RawWorkout | null, unit: string, sending: Sending): View {
           kind: s.kind ?? 'working',
           done: s.done,
           pr: Boolean(s.isPr),
-          weight: wv.text, weightSug: wv.sug,
-          reps: rv.text, repsSug: rv.sug,
+          weight: wv.text,
+          weightSug: wv.sug,
+          reps: rv.text,
+          repsSug: rv.sug,
           rir: s.rir != null ? String(s.rir) : '',
-          dur: dv.text, durSug: dv.sug,
+          dur: dv.text,
+          durSug: dv.sug,
           prevW: p?.weightKg != null ? fmtNum(toDisplay(p.weightKg, unit)) : '',
           prev: p ? fmtSet(p, t, unit) : '—',
           before,
@@ -237,7 +318,12 @@ function present(w: RawWorkout | null, unit: string, sending: Sending): View {
           nextWe: nt ? nt.we._id : '',
           nextField,
           upNext: `${we.exercise.name}${what ? ` · ${what}` : ''}`,
-          fold: t === 'duration' ? `${fmtNum(s.durationSec)}s` : s.weightKg ? `${fmtWeight(s.weightKg, unit)}×${s.reps ?? '—'}` : `${s.reps ?? '—'}`,
+          fold:
+            t === 'duration'
+              ? `${fmtNum(s.durationSec)}s`
+              : s.weightKg
+                ? `${fmtWeight(s.weightKg, unit)}×${s.reps ?? '—'}`
+                : `${s.reps ?? '—'}`,
           setText: fmtSet(s, t, unit),
           prLoaded: loaded,
           e1rm: loaded ? `≈ ${fmtWeight(e1rm(s.weightKg, s.reps), unit)} ${unit}` : '',
@@ -261,7 +347,12 @@ function present(w: RawWorkout | null, unit: string, sending: Sending): View {
         repsTarget: fmtReps(we.repLow, we.repHigh),
         repLow: we.repLow ?? 0,
         repHigh: we.repHigh ?? we.repLow ?? 0,
-        best: best && (best.weightKg || best.reps) ? (t === 'reps' || !best.weightKg ? `${best.reps} reps` : `${t === 'weighted_bodyweight' ? '+' : ''}${fmtWeight(best.weightKg, unit)}×${best.reps ?? '—'}`) : '',
+        best:
+          best && (best.weightKg || best.reps)
+            ? t === 'reps' || !best.weightKg
+              ? `${best.reps} reps`
+              : `${t === 'weighted_bodyweight' ? '+' : ''}${fmtWeight(best.weightKg, unit)}×${best.reps ?? '—'}`
+            : '',
         bestSet: best ? fmtSet({ weightKg: best.weightKg, reps: best.reps }, t, unit) : '',
         bestE1rm: best?.e1rmKg ? `≈ ${fmtWeight(best.e1rmKg, unit)} ${unit}` : '',
         weightLabel: t === 'weighted_bodyweight' ? `+${unit}` : unit,
@@ -270,7 +361,16 @@ function present(w: RawWorkout | null, unit: string, sending: Sending): View {
         hardLimit: toDisplay(1000, unit) ?? 1000,
         grouped,
         nextName: next ? next.exercise.name : '',
-        fold: we.sets.filter((s) => s.kind !== 'warmup').map((s) => (t === 'duration' ? `${fmtNum(s.durationSec)}s` : s.weightKg ? `${fmtWeight(s.weightKg, unit)}×${s.reps ?? '—'}` : `${s.reps ?? '—'}`)).join(' · '),
+        fold: we.sets
+          .filter((s) => s.kind !== 'warmup')
+          .map((s) =>
+            t === 'duration'
+              ? `${fmtNum(s.durationSec)}s`
+              : s.weightKg
+                ? `${fmtWeight(s.weightKg, unit)}×${s.reps ?? '—'}`
+                : `${s.reps ?? '—'}`,
+          )
+          .join(' · '),
         prs: we.sets.filter((s) => s.isPr).length,
         sets,
       };
@@ -326,8 +426,14 @@ let shownId = '';
 
 const isOp = (o: unknown): o is Op => {
   const op = o as Partial<Op> | null;
-  return !!op && typeof op.id === 'number' && typeof op.user === 'string' && typeof op.at === 'number' &&
-    (op.name === 'updateSet' || op.name === 'completeSet' || op.name === 'uncompleteSet') && typeof op.args?.setId === 'string';
+  return (
+    !!op &&
+    typeof op.id === 'number' &&
+    typeof op.user === 'string' &&
+    typeof op.at === 'number' &&
+    (op.name === 'updateSet' || op.name === 'completeSet' || op.name === 'uncompleteSet') &&
+    typeof op.args?.setId === 'string'
+  );
 };
 
 /** This person's outbox, read from the file the first time it is asked for. */
@@ -343,7 +449,11 @@ function loadOutbox(storage: Storage, user: string): Promise<void> {
     try {
       const kept: unknown = JSON.parse(new TextDecoder().decode(await storage.fs.readFile(OUTBOX)));
       // Another person's ops (or an older app's) are not this person's to send.
-      if (owner === user && Array.isArray(kept)) outbox = kept.filter(isOp).filter((o) => o.user === user).concat(outbox);
+      if (owner === user && Array.isArray(kept))
+        outbox = kept
+          .filter(isOp)
+          .filter((o) => o.user === user)
+          .concat(outbox);
       opSeq = Math.max(opSeq, ...outbox.map((o) => o.id));
     } catch (e) {
       if (isBake(e)) throw e; // no file yet, or no grant: the outbox is this run's only
@@ -374,20 +484,27 @@ export async function forgetOutbox(storage: Storage) {
 
 function sendOp(op: Op): Promise<unknown> {
   switch (op.name) {
-    case 'updateSet': return mutate(api.workouts.updateSet, op.args);
-    case 'completeSet': return mutate(api.workouts.completeSet, op.args);
-    case 'uncompleteSet': return mutate(api.workouts.uncompleteSet, op.args);
+    case 'updateSet':
+      return mutate(api.workouts.updateSet, op.args);
+    case 'completeSet':
+      return mutate(api.workouts.completeSet, op.args);
+    case 'uncompleteSet':
+      return mutate(api.workouts.uncompleteSet, op.args);
   }
 }
 const refusedWords = (message: string) =>
-  /not found/i.test(message) ? 'That set was deleted, so the change to it wasn’t saved.' : message || 'That set didn’t save.';
+  /not found/i.test(message)
+    ? 'That set was deleted, so the change to it wasn’t saved.'
+    : message || 'That set didn’t save.';
 
 /** Send what waits, oldest first, one at a time, until one cannot be sent now. Drains take turns, each
  *  in its own source's async turn: a send from a plain `.then` callback is refused. */
 async function drain(storage: Storage): Promise<void> {
   const before = chain;
   let release = () => {};
-  chain = new Promise<void>((resolve) => { release = resolve; });
+  chain = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   try {
     await before;
     const who = owner;
@@ -395,7 +512,8 @@ async function drain(storage: Storage): Promise<void> {
       const op = outbox[0];
       try {
         const value = await sendOp(op);
-        if (awaited.has(op.id)) outcomes.set(op.id, { state: 'sent', isPr: Boolean((value as { isPr?: boolean } | null)?.isPr) });
+        if (awaited.has(op.id))
+          outcomes.set(op.id, { state: 'sent', isPr: Boolean((value as { isPr?: boolean } | null)?.isPr) });
         stuck = '';
       } catch (e) {
         if (isBake(e)) throw e;
@@ -417,7 +535,11 @@ async function drain(storage: Storage): Promise<void> {
   }
 }
 async function drainQuietly(storage: Storage) {
-  try { await drain(storage); } catch (e) { if (isBake(e)) throw e; }
+  try {
+    await drain(storage);
+  } catch (e) {
+    if (isBake(e)) throw e;
+  }
 }
 
 async function send(storage: Storage, user: string, at: number, call: Call): Promise<Outcome> {
@@ -457,7 +579,8 @@ function applyOutbox(w: RawWorkout): RawWorkout {
     for (const op of outbox) {
       if (op.args.setId !== s._id) continue;
       const v: Partial<RawSet> = {};
-      for (const [k, val] of Object.entries(op.args)) if (k !== 'setId' && val !== undefined) (v as Record<string, unknown>)[k] = val;
+      for (const [k, val] of Object.entries(op.args))
+        if (k !== 'setId' && val !== undefined) (v as Record<string, unknown>)[k] = val;
       if (op.name === 'completeSet') out = { ...out, ...v, done: true };
       else if (op.name === 'uncompleteSet') out = { ...out, done: false, isPr: false };
       else out = { ...out, ...v };
@@ -467,7 +590,11 @@ function applyOutbox(w: RawWorkout): RawWorkout {
   return { ...w, exercises: w.exercises.map((x) => ({ ...x, sets: x.sets.map(patch) })) };
 }
 
-const sending = (): Sending => ({ queued: outbox.length, offline: outbox.length > 0 && stuck === 'offline', waiting: outbox.length > 0 && stuck === 'server' });
+const sending = (): Sending => ({
+  queued: outbox.length,
+  offline: outbox.length > 0 && stuck === 'offline',
+  waiting: outbox.length > 0 && stuck === 'server',
+});
 
 // --- Values typed on the keypad ------------------------------------------------------------------
 
@@ -483,17 +610,43 @@ function toServer(field: string, text: string, tracking: string, unit: string): 
   }
   return n;
 }
-const argKey = (f: string) => (f === 'weight' ? 'weightKg' : f === 'reps' ? 'reps' : f === 'rir' ? 'rir' : 'durationSec');
+const argKey = (f: string) =>
+  f === 'weight' ? 'weightKg' : f === 'reps' ? 'reps' : f === 'rir' ? 'rir' : 'durationSec';
 const KINDS = ['working', 'warmup', 'drop', 'failure'] as const;
 const setId = (id: string) => id as Id<'sets'>;
 
 function reply(out: Outcome, id: string, name: string): Reply {
   const seq = ++replySeq;
   const told = takeUntold();
-  if (out.state === 'refused') return { ok: false, error: told ? `${out.error} ${told}` : out.error, isPr: false, setId: id, seq, queued: false, name };
-  return { ok: true, error: told, isPr: out.state === 'sent' && out.isPr, setId: id, seq, queued: out.state === 'waiting', name };
+  if (out.state === 'refused')
+    return {
+      ok: false,
+      error: told ? `${out.error} ${told}` : out.error,
+      isPr: false,
+      setId: id,
+      seq,
+      queued: false,
+      name,
+    };
+  return {
+    ok: true,
+    error: told,
+    isPr: out.state === 'sent' && out.isPr,
+    setId: id,
+    seq,
+    queued: out.state === 'waiting',
+    name,
+  };
 }
-const failed = (id: string, error: string): Reply => ({ ok: false, error, isPr: false, setId: id, seq: ++replySeq, queued: false, name: '' });
+const failed = (id: string, error: string): Reply => ({
+  ok: false,
+  error,
+  isPr: false,
+  setId: id,
+  seq: ++replySeq,
+  queued: false,
+  name: '',
+});
 const done = (message: string, id = ''): Done => ({ ok: true, error: '', message, id });
 const notDone = (error: string): Done => ({ ok: false, error, message: '', id: '' });
 
@@ -511,29 +664,59 @@ async function edit(pending: Promise<unknown>, message: string): Promise<Done> {
 // --- The exercise's sheet (the web's ExerciseDetail, as the workout opens it) ---------------------
 
 type RawInfo = FunctionReturnType<typeof api.library.get>;
-const youtubeId = (url: string | null | undefined) => url?.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/)?.[1] ?? null;
-const dayMonth = (ms: number) => { const { d, m } = localDay(ms); return `${d} ${MONTHS[m - 1]}`; };
+const youtubeId = (url: string | null | undefined) =>
+  url?.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/)?.[1] ?? null;
+const dayMonth = (ms: number) => {
+  const { d, m } = localDay(ms);
+  return `${d} ${MONTHS[m - 1]}`;
+};
 
 function presentInfo(data: RawInfo, unit: string): Info {
-  const muscles = data.muscles.filter((m, i, all) => !(m.name.startsWith('All ') && all.some((o, j) => j !== i && o.group === m.group)));
+  const muscles = data.muscles.filter(
+    (m, i, all) => !(m.name.startsWith('All ') && all.some((o, j) => j !== i && o.group === m.group)),
+  );
   const primary = muscles.filter((m) => m.role === 'primary');
   const secondary = muscles.filter((m) => m.role === 'secondary' && !primary.some((p) => p.name === m.name));
   const steps = data.steps.map((s) => s.trim()).filter(Boolean);
   const anyLoad = data.sessions.some((s) => s.sets.some((x) => (x.weightKg ?? 0) > 0));
   const loadedM = data.tracking === 'weight_reps' || (data.tracking === 'weighted_bodyweight' && anyLoad);
   type S = RawInfo['sessions'][number]['sets'][number];
-  const score = (x: S | null) => (!x ? -1 : data.tracking === 'duration' ? (x.durationSec ?? 0) : loadedM ? (x.weightKg ?? 0) * 1000 + (x.reps ?? 0) : (x.reps ?? 0));
-  const value = (x: S | null) => (!x ? 0 : data.tracking === 'duration' ? (x.durationSec ?? 0) : loadedM ? (toDisplay(x.weightKg, unit) ?? 0) : (x.reps ?? 0));
-  const perSession = [...data.sessions].reverse().map((s) => ({ at: s.at, top: s.sets.reduce<S | null>((b, x) => (score(x) > score(b) ? x : b), null) }));
+  const score = (x: S | null) =>
+    !x
+      ? -1
+      : data.tracking === 'duration'
+        ? (x.durationSec ?? 0)
+        : loadedM
+          ? (x.weightKg ?? 0) * 1000 + (x.reps ?? 0)
+          : (x.reps ?? 0);
+  const value = (x: S | null) =>
+    !x
+      ? 0
+      : data.tracking === 'duration'
+        ? (x.durationSec ?? 0)
+        : loadedM
+          ? (toDisplay(x.weightKg, unit) ?? 0)
+          : (x.reps ?? 0);
+  const perSession = [...data.sessions]
+    .reverse()
+    .map((s) => ({ at: s.at, top: s.sets.reduce<S | null>((b, x) => (score(x) > score(b) ? x : b), null) }));
   const points = perSession.filter((p) => p.top).map((p) => ({ x: p.at, y: value(p.top) }));
   const bestIdx = perSession.reduce((bi, p, i) => (value(p.top) > value(perSession[bi]?.top ?? null) ? i : bi), 0);
   const best = perSession[bestIdx];
   // The chart: a 320 × 120 box, the line and the area under it.
-  let line = '', area = '', dots: { x: number; y: number }[] = [];
+  let line = '',
+    area = '',
+    dots: { x: number; y: number }[] = [];
   if (points.length >= 2) {
-    const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    const W = 320, H = 120, pad = 8;
+    const xs = points.map((p) => p.x),
+      ys = points.map((p) => p.y);
+    const x0 = Math.min(...xs),
+      x1 = Math.max(...xs),
+      y0 = Math.min(...ys),
+      y1 = Math.max(...ys);
+    const W = 320,
+      H = 120,
+      pad = 8;
     dots = points.map((p) => ({
       x: Math.round((pad + ((p.x - x0) / (x1 - x0 || 1)) * (W - 2 * pad)) * 10) / 10,
       y: Math.round((H - pad - ((p.y - y0) / (y1 - y0 || 1)) * (H - 2 * pad)) * 10) / 10,
@@ -579,17 +762,31 @@ const EDITS = {
 };
 const isEdit = (name: string): name is keyof typeof EDITS => Object.hasOwn(EDITS, name);
 
-export const sources: Pick<Sources,
-  | 'workoutActive' | 'workoutLogSet' | 'workoutEditSet' | 'workoutUnlogSet' | 'workoutSetKind' | 'workoutAddSet' | 'workoutRemoveSet'
-  | 'workoutFlush' | 'workoutEdit' | 'workoutRest' | 'workoutFinish' | 'workoutDiscard' | 'workoutInfo'> = {
+export const sources: Pick<
+  Sources,
+  | 'workoutActive'
+  | 'workoutLogSet'
+  | 'workoutEditSet'
+  | 'workoutUnlogSet'
+  | 'workoutSetKind'
+  | 'workoutAddSet'
+  | 'workoutRemoveSet'
+  | 'workoutFlush'
+  | 'workoutEdit'
+  | 'workoutRest'
+  | 'workoutFinish'
+  | 'workoutDiscard'
+  | 'workoutInfo'
+> = {
   // The workout in progress, live, with what waits to be sent applied. `hour` (the view's clock in
   // hours) dates stale ops. Only the first ask waits, for the outbox's file.
   workoutActive: ([unit, user, hour, rev], _store, storage) => {
-    const ask = () => read(rev, api.workouts.active, {}, (w) => {
-      shownId = w?._id ?? '';
-      expire(w, hour);
-      return present(w ? applyOutbox(w) : null, unit, sending());
-    });
+    const ask = () =>
+      read(rev, api.workouts.active, {}, (w) => {
+        shownId = w?._id ?? '';
+        expire(w, hour);
+        return present(w ? applyOutbox(w) : null, unit, sending());
+      });
     return owner === user && loaded ? ask() : loadOutbox(storage, user).then(ask);
   },
 
@@ -655,7 +852,11 @@ export const sources: Pick<Sources,
     await loadOutbox(storage, user);
     await drainQuietly(storage);
     if (outbox.some((o) => o.workoutId === workoutId)) {
-      return notDone(stuck === 'server' ? 'Lift hasn’t saved every set yet. Try again in a moment.' : 'Still saving sets. Finish once you’re back online.');
+      return notDone(
+        stuck === 'server'
+          ? 'Lift hasn’t saved every set yet. Try again in a moment.'
+          : 'Still saving sets. Finish once you’re back online.',
+      );
     }
     const id = workoutId as Id<'workouts'>;
     const r = await edit(mutate(api.workouts.finish, notes ? { workoutId: id, notes } : { workoutId: id }), '');
@@ -673,5 +874,6 @@ export const sources: Pick<Sources,
     return r;
   },
 
-  workoutInfo: ([id, unit, rev]) => read(rev, api.library.get, { id, historyLimit: 40 }, (data) => presentInfo(data, unit)),
+  workoutInfo: ([id, unit, rev]) =>
+    read(rev, api.library.get, { id, historyLimit: 40 }, (data) => presentInfo(data, unit)),
 };

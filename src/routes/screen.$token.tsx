@@ -22,7 +22,12 @@ export const Route = createFileRoute('/screen/$token')({
   head: () => ({ meta: [{ title: 'Lift · Screen' }, { name: 'robots', content: 'noindex' }] }),
   validateSearch: (s: Record<string, unknown>): { mode?: Mode; cycle?: number } => ({
     mode: s.mode === 'clock' || s.mode === 'day' || s.mode === 'week' ? s.mode : undefined,
-    cycle: typeof s.cycle === 'number' && s.cycle >= 10 ? s.cycle : typeof s.cycle === 'string' && Number(s.cycle) >= 10 ? Number(s.cycle) : undefined,
+    cycle:
+      typeof s.cycle === 'number' && s.cycle >= 10
+        ? s.cycle
+        : typeof s.cycle === 'string' && Number(s.cycle) >= 10
+          ? Number(s.cycle)
+          : undefined,
   }),
   component: Screen,
 })
@@ -34,7 +39,16 @@ const formatters = new Map<string, Intl.DateTimeFormat>()
 function zoned(at: number, timeZone: string) {
   let f = formatters.get(timeZone)
   if (!f) {
-    f = new Intl.DateTimeFormat('en-CA', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    f = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
     formatters.set(timeZone, f)
   }
   const p = Object.fromEntries(f.formatToParts(at).map((x) => [x.type, x.value]))
@@ -43,9 +57,11 @@ function zoned(at: number, timeZone: string) {
   const s = Number(p.second)
   return { date: `${p.year}-${p.month}-${p.day}`, h, m, s, minutes: h * 60 + m + s / 60 }
 }
-const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
+const addDays = (date: string, n: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
 const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay()
-const fmtDate = (date: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(undefined, { ...o, timeZone: 'UTC' }).format(Date.parse(`${date}T12:00:00Z`))
+const fmtDate = (date: string, o: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(undefined, { ...o, timeZone: 'UTC' }).format(Date.parse(`${date}T12:00:00Z`))
 
 function useViewport() {
   const [vp, setVp] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
@@ -61,9 +77,15 @@ function useViewport() {
 function useWakeLock() {
   useEffect(() => {
     let lock: { release: () => Promise<void> } | null = null
-    const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> }
+    }
     const grab = () => {
-      if (document.visibilityState === 'visible' && nav.wakeLock) nav.wakeLock.request('screen').then((l) => (lock = l), () => {})
+      if (document.visibilityState === 'visible' && nav.wakeLock)
+        nav.wakeLock.request('screen').then(
+          (l) => (lock = l),
+          () => {},
+        )
     }
     grab()
     document.addEventListener('visibilitychange', grab)
@@ -87,12 +109,18 @@ function Screen() {
     try {
       const m = localStorage.getItem('lift:screen:mode')
       if (m === 'clock' || m === 'day' || m === 'week') return m
-    } catch { /* optional */ }
+    } catch {
+      /* optional */
+    }
     return 'clock'
   })
   const setMode = useCallback((m: Mode) => {
     setModeState(m)
-    try { localStorage.setItem('lift:screen:mode', m) } catch { /* optional */ }
+    try {
+      localStorage.setItem('lift:screen:mode', m)
+    } catch {
+      /* optional */
+    }
   }, [])
 
   // Controls show on pointer movement and fade after a few seconds; the cursor hides with them.
@@ -119,7 +147,10 @@ function Screen() {
     document.addEventListener('fullscreenchange', on)
     return () => document.removeEventListener('fullscreenchange', on)
   }, [])
-  const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})
+  const toggleFull = () =>
+    (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(
+      () => {},
+    )
 
   // Keys: 1/2/3 or c/d/w pick a view, ←/→ cycle, f fullscreen.
   useEffect(() => {
@@ -129,7 +160,8 @@ function Screen() {
       if (k === '1' || k === 'c') setMode('clock')
       else if (k === '2' || k === 'd') setMode('day')
       else if (k === '3' || k === 'w') setMode('week')
-      else if (k === 'arrowright' || k === 'arrowleft') setMode(order[(order.indexOf(mode) + (k === 'arrowright' ? 1 : 2)) % 3])
+      else if (k === 'arrowright' || k === 'arrowleft')
+        setMode(order[(order.indexOf(mode) + (k === 'arrowright' ? 1 : 2)) % 3])
       else if (k === 'f') void toggleFull()
       else return
       poke()
@@ -220,7 +252,15 @@ function Screen() {
   const weekStart = addDays(t.date, -((weekdayOf(t.date) - (meta?.weekStartsOn ?? 1) + 7) % 7))
   const data = useQuery(
     api.screen.view,
-    meta ? { token, date: t.date, weekStart, nowMin: Math.floor(t.minutes / 15) * 15, at: Math.floor(now / 900_000) * 900_000 } : 'skip',
+    meta
+      ? {
+          token,
+          date: t.date,
+          weekStart,
+          nowMin: Math.floor(t.minutes / 15) * 15,
+          at: Math.floor(now / 900_000) * 900_000,
+        }
+      : 'skip',
   )
 
   // A note from the remote sits in a band across the top; the views get the rest of the height.
@@ -252,15 +292,29 @@ function Screen() {
           </div>
         </div>
       )}
-      <div className="flex h-full flex-col transition-opacity duration-[2000ms]" style={{ opacity: control?.dim ? 0.32 : 1 }}>
+      <div
+        className="flex h-full flex-col transition-opacity duration-[2000ms]"
+        style={{ opacity: control?.dim ? 0.32 : 1 }}
+      >
         {noteOn && <NoteBand note={control!} now={now} timeZone={tz} height={bandH} />}
-        <div className="min-h-0 w-full flex-1 transition-transform duration-[2000ms]" style={{ transform: `translate(${drift.x}px, ${drift.y}px)` }}>
+        <div
+          className="min-h-0 w-full flex-1 transition-transform duration-[2000ms]"
+          style={{ transform: `translate(${drift.x}px, ${drift.y}px)` }}
+        >
           {!data ? (
             <div className="grid h-full place-items-center">
-              <div className="num text-[12vh] font-[640] tracking-[-0.04em]">{t.h}:{String(t.m).padStart(2, '0')}</div>
+              <div className="num text-[12vh] font-[640] tracking-[-0.04em]">
+                {t.h}:{String(t.m).padStart(2, '0')}
+              </div>
             </div>
           ) : mode === 'clock' ? (
-            <ClockView data={data} t={t} vp={area} name={meta?.name ?? null} face={isFace(meta?.face) ? meta.face : 'classic'} />
+            <ClockView
+              data={data}
+              t={t}
+              vp={area}
+              name={meta?.name ?? null}
+              face={isFace(meta?.face) ? meta.face : 'classic'}
+            />
           ) : mode === 'day' ? (
             <DayView data={data} t={t} vp={area} face={isFace(meta?.face) ? meta.face : 'classic'} />
           ) : (
@@ -284,7 +338,11 @@ function Screen() {
           </button>
         ))}
         <span className="mx-1 h-6 w-px bg-line" />
-        <button onClick={() => void toggleFull()} className="grid size-11 place-items-center rounded-full text-muted hover:text-ink" aria-label={full ? 'Exit full screen' : 'Full screen'}>
+        <button
+          onClick={() => void toggleFull()}
+          className="grid size-11 place-items-center rounded-full text-muted hover:text-ink"
+          aria-label={full ? 'Exit full screen' : 'Full screen'}
+        >
           {full ? <Minimize className="size-4" /> : <Maximize className="size-4" />}
         </button>
       </nav>
@@ -299,7 +357,16 @@ type Zoned = ReturnType<typeof zoned>
 type VP = { w: number; h: number }
 
 const toFace = (blocks: AgendaBlock[]): FaceBlock[] =>
-  blocks.map((b) => ({ key: b.key, start: b.start, end: b.end, title: b.title, intent: b.intent ?? null, color: areaColor(b.area?.colorId), area: b.area?.name ?? null, status: b.status }))
+  blocks.map((b) => ({
+    key: b.key,
+    start: b.start,
+    end: b.end,
+    title: b.title,
+    intent: b.intent ?? null,
+    color: areaColor(b.area?.colorId),
+    area: b.area?.name ?? null,
+    status: b.status,
+  }))
 /** Tomorrow's first block for the "day done" state, when this week has it. */
 function afterText(data: ScreenData) {
   const i = data.week.days.findIndex((d) => d.date === data.day.date)
@@ -326,18 +393,34 @@ function Recovery({ value, size = 18 }: { value: number | null; size?: number })
   )
 }
 
-function ClockView({ data, t, vp, name, face }: { data: ScreenData; t: Zoned; vp: VP; name: string | null; face: FaceId }) {
+function ClockView({
+  data,
+  t,
+  vp,
+  name,
+  face,
+}: {
+  data: ScreenData
+  t: Zoned
+  vp: VP
+  name: string | null
+  face: FaceId
+}) {
   const side = vp.w > vp.h * 1.25
   const size = Math.floor(side ? Math.min(vp.h * 0.88, vp.w * 0.54) : Math.min(vp.w * 0.9, vp.h * 0.58))
   const { now, upcoming } = nowNext(data.day.blocks, t.minutes)
   const color = areaColor(now?.area?.colorId)
   const live = data.day.blocks.filter((b) => b.status !== 'skipped')
-  const doneMin = live.filter((b) => b.end <= t.minutes || b.status === 'done').reduce((n, b) => n + (b.end - b.start), 0)
+  const doneMin = live
+    .filter((b) => b.end <= t.minutes || b.status === 'done')
+    .reduce((n, b) => n + (b.end - b.start), 0)
   const planMin = live.reduce((n, b) => n + (b.end - b.start), 0)
   const u = Math.max(14, Math.min(vp.w, vp.h * 1.6) / 70) // base type unit
 
   return (
-    <div className={`flex h-full items-center justify-center ${side ? 'flex-row gap-[5vw] px-[4vw]' : 'flex-col gap-8 px-6 py-8'}`}>
+    <div
+      className={`flex h-full items-center justify-center ${side ? 'flex-row gap-[5vw] px-[4vw]' : 'flex-col gap-8 px-6 py-8'}`}
+    >
       <ClockFace
         face={face}
         blocks={toFace(data.day.blocks)}
@@ -348,46 +431,85 @@ function ClockView({ data, t, vp, name, face }: { data: ScreenData; t: Zoned; vp
         after={afterText(data)}
       />
       <div className="flex min-w-0 flex-col gap-[3.2vh]" style={{ width: side ? Math.min(vp.w * 0.34, 720) : '100%' }}>
-        {name && <div className="text-muted" style={{ fontSize: u * 1.1 }}>{greeting(t.h)}, {name}</div>}
+        {name && (
+          <div className="text-muted" style={{ fontSize: u * 1.1 }}>
+            {greeting(t.h)}, {name}
+          </div>
+        )}
         {now ? (
-          <section className="rounded-[28px] p-[2.4vh]" style={{ background: `linear-gradient(160deg, ${alpha(color, 0.24)}, ${alpha(color, 0.06)} 75%)` }}>
-            <div className="font-[650] uppercase tracking-[0.1em]" style={{ color, fontSize: u * 0.85 }}>Now · {now.area?.name}</div>
-            <div className="mt-2 font-[660] leading-[1.05] tracking-[-0.03em]" style={{ fontSize: u * 2.7 }}>{now.title}</div>
-            {now.intent && <div className="mt-3 leading-snug text-ink/85" style={{ fontSize: u * 1.25 }}>→ {now.intent}</div>}
+          <section
+            className="rounded-[28px] p-[2.4vh]"
+            style={{ background: `linear-gradient(160deg, ${alpha(color, 0.24)}, ${alpha(color, 0.06)} 75%)` }}
+          >
+            <div className="font-[650] uppercase tracking-[0.1em]" style={{ color, fontSize: u * 0.85 }}>
+              Now · {now.area?.name}
+            </div>
+            <div className="mt-2 font-[660] leading-[1.05] tracking-[-0.03em]" style={{ fontSize: u * 2.7 }}>
+              {now.title}
+            </div>
+            {now.intent && (
+              <div className="mt-3 leading-snug text-ink/85" style={{ fontSize: u * 1.25 }}>
+                → {now.intent}
+              </div>
+            )}
             {now.todos && now.todos.length > 0 && (
               <ul className="mt-3 space-y-1.5" style={{ fontSize: u * 1.1 }}>
                 {now.todos.map((td, i) => (
-                  <li key={i} className={td.done ? 'text-subtle line-through' : ''}>{td.done ? '☑' : '☐'} {td.text}</li>
+                  <li key={i} className={td.done ? 'text-subtle line-through' : ''}>
+                    {td.done ? '☑' : '☐'} {td.text}
+                  </li>
                 ))}
               </ul>
             )}
             <div className="mt-4 h-2 overflow-hidden rounded-full bg-black/40">
-              <div className="h-full rounded-full" style={{ width: `${((t.minutes - now.start) / (now.end - now.start)) * 100}%`, background: color }} />
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${((t.minutes - now.start) / (now.end - now.start)) * 100}%`, background: color }}
+              />
             </div>
             <div className="num mt-2 flex justify-between text-muted" style={{ fontSize: u * 0.95 }}>
-              <span>{clock(now.start)}–{clock(now.end)}</span>
+              <span>
+                {clock(now.start)}–{clock(now.end)}
+              </span>
               <span className="text-ink">{duration(Math.ceil(now.end - t.minutes))} left</span>
             </div>
           </section>
         ) : (
           <section className="rounded-[28px] bg-surface p-[2.4vh]">
-            <div className="font-[650] uppercase tracking-[0.1em] text-subtle" style={{ fontSize: u * 0.85 }}>Now</div>
+            <div className="font-[650] uppercase tracking-[0.1em] text-subtle" style={{ fontSize: u * 0.85 }}>
+              Now
+            </div>
             <div className="mt-2 font-[660] tracking-[-0.03em]" style={{ fontSize: u * 2.4 }}>
               {upcoming.length ? 'Free time' : t.h >= 20 ? 'Wind down' : 'Nothing planned'}
             </div>
-            {upcoming[0] && <div className="mt-2 text-muted" style={{ fontSize: u * 1.15 }}>{upcoming[0].title} starts in {duration(Math.ceil(upcoming[0].start - t.minutes))}</div>}
+            {upcoming[0] && (
+              <div className="mt-2 text-muted" style={{ fontSize: u * 1.15 }}>
+                {upcoming[0].title} starts in {duration(Math.ceil(upcoming[0].start - t.minutes))}
+              </div>
+            )}
           </section>
         )}
         {upcoming.length > 0 && (
           <section>
-            <div className="mb-2 font-[650] uppercase tracking-[0.1em] text-subtle" style={{ fontSize: u * 0.8 }}>Up next</div>
+            <div className="mb-2 font-[650] uppercase tracking-[0.1em] text-subtle" style={{ fontSize: u * 0.8 }}>
+              Up next
+            </div>
             <div className="divide-y divide-line">
               {upcoming.slice(0, 4).map((b) => (
                 <div key={b.key} className="flex items-center gap-4 py-[1.1vh]">
-                  <span className="num w-[4.2em] text-right text-muted" style={{ fontSize: u * 1.05 }}>{clock(b.start)}</span>
-                  <span className="w-1.5 self-stretch rounded-full" style={{ background: areaColor(b.area?.colorId) }} />
-                  <span className="min-w-0 flex-1 truncate font-[600]" style={{ fontSize: u * 1.3 }}>{b.title}</span>
-                  <span className="num text-subtle" style={{ fontSize: u * 0.95 }}>in {duration(Math.ceil(b.start - t.minutes))}</span>
+                  <span className="num w-[4.2em] text-right text-muted" style={{ fontSize: u * 1.05 }}>
+                    {clock(b.start)}
+                  </span>
+                  <span
+                    className="w-1.5 self-stretch rounded-full"
+                    style={{ background: areaColor(b.area?.colorId) }}
+                  />
+                  <span className="min-w-0 flex-1 truncate font-[600]" style={{ fontSize: u * 1.3 }}>
+                    {b.title}
+                  </span>
+                  <span className="num text-subtle" style={{ fontSize: u * 0.95 }}>
+                    in {duration(Math.ceil(b.start - t.minutes))}
+                  </span>
                 </div>
               ))}
             </div>
@@ -424,8 +546,12 @@ function DayView({ data, t, vp, face }: { data: ScreenData; t: Zoned; vp: VP; fa
           after={afterText(data)}
         />
         <div className="mt-6 text-center">
-          <div className="text-[3.4vh] font-[650] tracking-[-0.02em]">{fmtDate(t.date, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-          <div className="mt-2"><Recovery value={data.recovery} size={Math.max(14, vp.h / 50)} /></div>
+          <div className="text-[3.4vh] font-[650] tracking-[-0.02em]">
+            {fmtDate(t.date, { weekday: 'long', day: 'numeric', month: 'long' })}
+          </div>
+          <div className="mt-2">
+            <Recovery value={data.recovery} size={Math.max(14, vp.h / 50)} />
+          </div>
         </div>
       </div>
       <div className="no-scrollbar min-w-0 flex-1 overflow-y-auto py-[6vh]" style={{ maxHeight: '100%' }}>
@@ -455,7 +581,9 @@ function WeekView({ data, t, vp }: { data: ScreenData; t: Zoned; vp: VP }) {
         <h1 className="font-[660] tracking-[-0.03em]" style={{ fontSize: u * 2.2 }}>
           Week of {fmtDate(data.week.start, { day: 'numeric', month: 'long' })}
         </h1>
-        <span className="num text-muted" style={{ fontSize: u * 1.3 }}>{t.h}:{String(t.m).padStart(2, '0')}</span>
+        <span className="num text-muted" style={{ fontSize: u * 1.3 }}>
+          {t.h}:{String(t.m).padStart(2, '0')}
+        </span>
       </div>
       <div className="mt-[2vh] flex" style={{ paddingLeft: u * 3.2 }}>
         {days.map((d) => {
@@ -463,9 +591,21 @@ function WeekView({ data, t, vp }: { data: ScreenData; t: Zoned; vp: VP }) {
           const planned = d.blocks.filter((b) => b.status !== 'skipped').reduce((n, b) => n + (b.end - b.start), 0)
           return (
             <div key={d.date} className="min-w-0 flex-1 text-center">
-              <div className={`font-[650] uppercase tracking-[0.08em] ${isToday ? 'text-accent' : 'text-subtle'}`} style={{ fontSize: u * 0.85 }}>{fmtDate(d.date, { weekday: 'short' })}</div>
-              <div className={`num font-[640] ${isToday ? 'text-accent' : d.date < t.date ? 'text-subtle' : ''}`} style={{ fontSize: u * 1.8, lineHeight: 1.1 }}>{Number(d.date.slice(8))}</div>
-              <div className="num text-subtle" style={{ fontSize: u * 0.75 }}>{d.mode === 'off' ? 'day off' : duration(planned)}</div>
+              <div
+                className={`font-[650] uppercase tracking-[0.08em] ${isToday ? 'text-accent' : 'text-subtle'}`}
+                style={{ fontSize: u * 0.85 }}
+              >
+                {fmtDate(d.date, { weekday: 'short' })}
+              </div>
+              <div
+                className={`num font-[640] ${isToday ? 'text-accent' : d.date < t.date ? 'text-subtle' : ''}`}
+                style={{ fontSize: u * 1.8, lineHeight: 1.1 }}
+              >
+                {Number(d.date.slice(8))}
+              </div>
+              <div className="num text-subtle" style={{ fontSize: u * 0.75 }}>
+                {d.mode === 'off' ? 'day off' : duration(planned)}
+              </div>
             </div>
           )
         })}
@@ -473,19 +613,41 @@ function WeekView({ data, t, vp }: { data: ScreenData; t: Zoned; vp: VP }) {
       <div className="relative mt-[1.5vh] flex" style={{ height: gridH }}>
         <div className="relative shrink-0" style={{ width: u * 3.2 }}>
           {hours.map((m) => (
-            <div key={m} className="num absolute right-3 -translate-y-1/2 text-subtle" style={{ top: y(m), fontSize: u * 0.75 }}>{m > from && m < to ? clock(m).replace(':00', '') : ''}</div>
+            <div
+              key={m}
+              className="num absolute right-3 -translate-y-1/2 text-subtle"
+              style={{ top: y(m), fontSize: u * 0.75 }}
+            >
+              {m > from && m < to ? clock(m).replace(':00', '') : ''}
+            </div>
           ))}
         </div>
         <div className="relative flex flex-1">
           {hours.map((m) => (
-            <div key={m} className="pointer-events-none absolute inset-x-0 border-t border-line/60" style={{ top: y(m) }} />
+            <div
+              key={m}
+              className="pointer-events-none absolute inset-x-0 border-t border-line/60"
+              style={{ top: y(m) }}
+            />
           ))}
           {days.map((d, i) => {
             const isToday = d.date === t.date
             return (
-              <div key={d.date} className={`relative min-w-0 flex-1 ${i ? 'border-l border-line/60' : ''} ${isToday ? 'bg-white/[0.035]' : ''} ${d.date < t.date ? 'opacity-50' : ''}`}>
+              <div
+                key={d.date}
+                className={`relative min-w-0 flex-1 ${i ? 'border-l border-line/60' : ''} ${isToday ? 'bg-white/[0.035]' : ''} ${d.date < t.date ? 'opacity-50' : ''}`}
+              >
                 {d.busy.map((x, j) => (
-                  <div key={`x${j}`} className="absolute right-1 overflow-hidden rounded-lg border border-dashed border-edge px-1.5 text-subtle" style={{ top: y(x.start) + 1, height: Math.max(10, (x.end - x.start) * ppm - 2), width: '38%', fontSize: u * 0.7 }}>
+                  <div
+                    key={`x${j}`}
+                    className="absolute right-1 overflow-hidden rounded-lg border border-dashed border-edge px-1.5 text-subtle"
+                    style={{
+                      top: y(x.start) + 1,
+                      height: Math.max(10, (x.end - x.start) * ppm - 2),
+                      width: '38%',
+                      fontSize: u * 0.7,
+                    }}
+                  >
                     <div className="truncate">{x.title}</div>
                   </div>
                 ))}
@@ -508,12 +670,32 @@ function WeekView({ data, t, vp }: { data: ScreenData; t: Zoned; vp: VP }) {
                         }}
                       >
                         <div className="absolute inset-y-0 left-0 w-[4px]" style={{ background: color }} />
-                        <div className="pl-3 pr-1.5" style={{ paddingTop: h > u * 2.4 ? u * 0.3 : 0, display: h > u * 2.4 ? 'block' : 'flex', alignItems: 'center', height: h > u * 2.4 ? undefined : '100%' }}>
-                          <div className={`truncate font-[620] leading-tight ${b.status === 'done' ? 'text-ink/70' : ''}`} style={{ fontSize: u * (h > u * 1.4 ? 0.95 : 0.75) }}>
-                            {b.status === 'done' ? '✓ ' : ''}{b.title}
+                        <div
+                          className="pl-3 pr-1.5"
+                          style={{
+                            paddingTop: h > u * 2.4 ? u * 0.3 : 0,
+                            display: h > u * 2.4 ? 'block' : 'flex',
+                            alignItems: 'center',
+                            height: h > u * 2.4 ? undefined : '100%',
+                          }}
+                        >
+                          <div
+                            className={`truncate font-[620] leading-tight ${b.status === 'done' ? 'text-ink/70' : ''}`}
+                            style={{ fontSize: u * (h > u * 1.4 ? 0.95 : 0.75) }}
+                          >
+                            {b.status === 'done' ? '✓ ' : ''}
+                            {b.title}
                           </div>
-                          {h > u * 2.4 && <div className="num truncate text-ink/60" style={{ fontSize: u * 0.72 }}>{clock(b.start)}–{clock(b.end)}</div>}
-                          {h > u * 4.2 && b.intent && <div className="mt-0.5 line-clamp-2 text-ink/75" style={{ fontSize: u * 0.72 }}>{b.intent}</div>}
+                          {h > u * 2.4 && (
+                            <div className="num truncate text-ink/60" style={{ fontSize: u * 0.72 }}>
+                              {clock(b.start)}–{clock(b.end)}
+                            </div>
+                          )}
+                          {h > u * 4.2 && b.intent && (
+                            <div className="mt-0.5 line-clamp-2 text-ink/75" style={{ fontSize: u * 0.72 }}>
+                              {b.intent}
+                            </div>
+                          )}
                         </div>
                       </div>
                     )
@@ -530,15 +712,26 @@ function WeekView({ data, t, vp }: { data: ScreenData; t: Zoned; vp: VP }) {
         </div>
       </div>
       {rows.length > 0 && (
-        <div className="mt-auto grid gap-x-10 gap-y-4 pt-[2.5vh]" style={{ gridTemplateColumns: `repeat(${Math.min(rows.length, narrow ? 2 : 6)}, minmax(0, 1fr))` }}>
+        <div
+          className="mt-auto grid gap-x-10 gap-y-4 pt-[2.5vh]"
+          style={{ gridTemplateColumns: `repeat(${Math.min(rows.length, narrow ? 2 : 6)}, minmax(0, 1fr))` }}
+        >
           {rows.map((r) => (
             <div key={r.areaId}>
               <div className="flex items-baseline justify-between" style={{ fontSize: u }}>
                 <span className="font-[600]">{r.name}</span>
-                <span className="num text-muted">{(r.doneMin / 60).toFixed(1)} / {(r.plannedMin / 60).toFixed(1)} h</span>
+                <span className="num text-muted">
+                  {(r.doneMin / 60).toFixed(1)} / {(r.plannedMin / 60).toFixed(1)} h
+                </span>
               </div>
-              <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-raised" style={{ width: `${Math.max(25, (r.plannedMin / max) * 100)}%` }}>
-                <div className="h-full rounded-full" style={{ width: `${(r.doneMin / r.plannedMin) * 100}%`, background: areaColor(r.colorId) }} />
+              <div
+                className="mt-2 h-2.5 overflow-hidden rounded-full bg-raised"
+                style={{ width: `${Math.max(25, (r.plannedMin / max) * 100)}%` }}
+              >
+                <div
+                  className="h-full rounded-full"
+                  style={{ width: `${(r.doneMin / r.plannedMin) * 100}%`, background: areaColor(r.colorId) }}
+                />
               </div>
             </div>
           ))}

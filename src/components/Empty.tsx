@@ -1,7 +1,17 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-export function Empty({ icon: Icon, title, body, action }: { icon: LucideIcon; title: string; body?: ReactNode; action?: ReactNode }) {
+export function Empty({
+  icon: Icon,
+  title,
+  body,
+  action,
+}: {
+  icon: LucideIcon
+  title: string
+  body?: ReactNode
+  action?: ReactNode
+}) {
   return (
     <div className="flex flex-col items-center px-6 py-16 text-center animate-fade">
       <span className="grid size-14 place-items-center rounded-full bg-surface text-subtle">

@@ -7,10 +7,13 @@ export const areaColor = (colorId: string | undefined | null) => APP_COLORS[colo
 
 /** `#rrggbb` + alpha (0..1) → `#rrggbbaa`. */
 export function alpha(hex: string, a: number) {
-  return `${hex}${Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0')}`
+  return `${hex}${Math.round(Math.max(0, Math.min(1, a)) * 255)
+    .toString(16)
+    .padStart(2, '0')}`
 }
 
-export const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`
+export const hhmm = (m: number) =>
+  `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`
 
 /** 7:30, 10:00, 17:30 → "7:30", "10", "5:30pm"-style compact label (24h kept for clarity). */
 export function clock(m: number) {

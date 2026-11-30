@@ -26,7 +26,8 @@ export const EQUIPMENT: Record<string, RegExp> = {
 };
 function equipmentMatches(e: Summary, equip: string) {
   if (!equip) return true;
-  if (equip === 'Bodyweight') return e.equipment.length === 0 || e.equipment.some((x) => /bodyweight|pull-up bar|dip/i.test(x));
+  if (equip === 'Bodyweight')
+    return e.equipment.length === 0 || e.equipment.some((x) => /bodyweight|pull-up bar|dip/i.test(x));
   if (equip === 'Machine') return e.equipment.some((x) => EQUIPMENT.Machine.test(x) && !/cable/i.test(x));
   const re = EQUIPMENT[equip];
   return re ? e.equipment.some((x) => re.test(x)) : true;
@@ -34,13 +35,19 @@ function equipmentMatches(e: Summary, equip: string) {
 
 /** The implement that defines an exercise (dumbbell over the bench it's done on), as format.ts. */
 function mainEquipment(list: string[]) {
-  const main = list.find((e) => /dumbbell|barbell|cable|machine|band|kettlebell|smith|ez|trap bar|plate/i.test(e)) ?? list[0] ?? '';
+  const main =
+    list.find((e) => /dumbbell|barbell|cable|machine|band|kettlebell|smith|ez|trap bar|plate/i.test(e)) ??
+    list[0] ??
+    '';
   return main.charAt(0).toUpperCase() + main.slice(1);
 }
 // Drop the leading "(Bodyweight)" / "3 Point" style prefixes when sorting and grouping.
 const sortKey = (n: string) => n.replace(/^\([^)]*\)\s*/, '').replace(/^\d+\s*/, '');
 
-const dayMonth = (ms: number) => { const { d, m } = localDay(ms); return `${d} ${MONTHS[m - 1]}`; };
+const dayMonth = (ms: number) => {
+  const { d, m } = localDay(ms);
+  return `${d} ${MONTHS[m - 1]}`;
+};
 const num = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
 function weight(kg: number | null | undefined, unit: string): number | null {
   if (kg === null || kg === undefined) return null;
@@ -76,7 +83,10 @@ function item(e: Summary, letter: string, picker: boolean): Item {
 }
 
 const TRACKING_LABEL: Record<string, string> = {
-  weight_reps: 'Weight × reps', reps: 'Bodyweight reps', weighted_bodyweight: 'Bodyweight + load', duration: 'Time',
+  weight_reps: 'Weight × reps',
+  reps: 'Bodyweight reps',
+  weighted_bodyweight: 'Bodyweight + load',
+  duration: 'Time',
 };
 
 /** The rows as the view lists them: as searched, or A–Z with each letter's first row carrying it. */
@@ -103,9 +113,18 @@ export const sources: Pick<Sources, 'librarySearch' | 'libraryExercise' | 'libra
     const flat = !!q || scope === 'recent' || picker;
     if (scope === 'recent') {
       const t = q.toLowerCase();
-      return read(rev, api.library.recent, { limit: 60 }, (recent) => rowsOf(
-        recent.filter((e) => (!t || e.name.toLowerCase().includes(t)) && (!group || e.primaryGroups.includes(group) || e.categories.includes(group))),
-        equip, flat, picker));
+      return read(rev, api.library.recent, { limit: 60 }, (recent) =>
+        rowsOf(
+          recent.filter(
+            (e) =>
+              (!t || e.name.toLowerCase().includes(t)) &&
+              (!group || e.primaryGroups.includes(group) || e.categories.includes(group)),
+          ),
+          equip,
+          flat,
+          picker,
+        ),
+      );
     }
     const args = { ...(q ? { query: q } : {}), ...(group ? { group } : {}), limit: picker && !equip ? 120 : 400 };
     return read(rev, api.library.search, args, (rows) => rowsOf(rows, equip, flat, picker));
@@ -113,7 +132,9 @@ export const sources: Pick<Sources, 'librarySearch' | 'libraryExercise' | 'libra
 
   libraryExercise: ([slug, unit, rev]) => {
     const byId = /^[a-z0-9]{32}$/.test(slug) && !slug.includes('-');
-    return read(rev, api.library.get, { ...(byId ? { id: slug } : { slug }), historyLimit: 30 }, (e) => detailOf(e, unit));
+    return read(rev, api.library.get, { ...(byId ? { id: slug } : { slug }), historyLimit: 30 }, (e) =>
+      detailOf(e, unit),
+    );
   },
 
   // `groups` is comma-separated. Answers the new exercise's id and slug.
@@ -141,7 +162,9 @@ export const sources: Pick<Sources, 'librarySearch' | 'libraryExercise' | 'libra
 
 function detailOf(e: Exercise, unit: string): Detail {
   // "All Glutes" next to "Glutes" is noise; keep the specific labels.
-  const muscles = e.muscles.filter((m, i, all) => !(m.name.startsWith('All ') && all.some((o, j) => j !== i && o.group === m.group)));
+  const muscles = e.muscles.filter(
+    (m, i, all) => !(m.name.startsWith('All ') && all.some((o, j) => j !== i && o.group === m.group)),
+  );
   const primary = muscles.filter((m) => m.role === 'primary');
   const secondary = muscles.filter((m) => m.role === 'secondary' && !primary.some((p) => p.name === m.name));
   const steps = e.steps.map((s) => s.trim()).filter(Boolean);
@@ -151,8 +174,20 @@ function detailOf(e: Exercise, unit: string): Detail {
   // time for holds), as the web's ExerciseBody.
   const anyLoad = e.sessions.some((s) => s.sets.some((x) => (x.weightKg ?? 0) > 0));
   const loaded = e.tracking === 'weight_reps' || (e.tracking === 'weighted_bodyweight' && anyLoad);
-  const rank = (x: SetT) => (e.tracking === 'duration' ? x.durationSec ?? 0 : loaded ? (x.weightKg ?? 0) * 1000 + (x.reps ?? 0) : x.reps ?? 0);
-  const value = (x: SetT | null) => (!x ? 0 : e.tracking === 'duration' ? x.durationSec ?? 0 : loaded ? weight(x.weightKg, unit) ?? 0 : x.reps ?? 0);
+  const rank = (x: SetT) =>
+    e.tracking === 'duration'
+      ? (x.durationSec ?? 0)
+      : loaded
+        ? (x.weightKg ?? 0) * 1000 + (x.reps ?? 0)
+        : (x.reps ?? 0);
+  const value = (x: SetT | null) =>
+    !x
+      ? 0
+      : e.tracking === 'duration'
+        ? (x.durationSec ?? 0)
+        : loaded
+          ? (weight(x.weightKg, unit) ?? 0)
+          : (x.reps ?? 0);
   const perSession = [...e.sessions].reverse().map((s) => ({
     at: s.at,
     top: s.sets.reduce<SetT | null>((best, x) => (rank(x) > (best ? rank(best) : -1) ? x : best), null),
@@ -163,17 +198,28 @@ function detailOf(e: Exercise, unit: string): Detail {
 
   // The chart, drawn in a 358×150 box (the phone's content width), as the web's LineChart.
   const pts = perSession.filter((p) => p.top).map((p) => ({ x: p.at, y: value(p.top) }));
-  const W = 358, H = 150, pad = { t: 12, r: 8, b: 12, l: 8 };
-  let line = '', area = '';
+  const W = 358,
+    H = 150,
+    pad = { t: 12, r: 8, b: 12, l: 8 };
+  let line = '',
+    area = '';
   let dots: { key: string; x: number; y: number }[] = [];
   if (pts.length >= 2) {
-    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-    const minX = Math.min(...xs), maxX = Math.max(...xs);
-    let minY = Math.min(...ys), maxY = Math.max(...ys);
-    if (minY === maxY) { minY -= 1; maxY += 1; }
+    const xs = pts.map((p) => p.x),
+      ys = pts.map((p) => p.y);
+    const minX = Math.min(...xs),
+      maxX = Math.max(...xs);
+    let minY = Math.min(...ys),
+      maxY = Math.max(...ys);
+    if (minY === maxY) {
+      minY -= 1;
+      maxY += 1;
+    }
     const span = maxY - minY;
-    minY -= span * 0.15; maxY += span * 0.15;
-    const sx = (x: number) => pad.l + (maxX === minX ? (W - pad.l - pad.r) / 2 : ((x - minX) / (maxX - minX)) * (W - pad.l - pad.r));
+    minY -= span * 0.15;
+    maxY += span * 0.15;
+    const sx = (x: number) =>
+      pad.l + (maxX === minX ? (W - pad.l - pad.r) / 2 : ((x - minX) / (maxX - minX)) * (W - pad.l - pad.r));
     const sy = (y: number) => pad.t + (1 - (y - minY) / (maxY - minY)) * (H - pad.t - pad.b);
     dots = pts.map((p, i) => ({ key: `${i}`, x: Math.round(sx(p.x) * 10) / 10, y: Math.round(sy(p.y) * 10) / 10 }));
     line = dots.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');

@@ -11,7 +11,16 @@ import { defineMutation, defineQuery } from '../lib/commands';
 import { localDate } from '../lib/time';
 import { exerciseLoader, fail, type Ctx } from '../lib/util';
 import {
-  addDays, doneDescription, fmtMinutes, liveDescription, localToEpoch, paceFromHistory, plannedDescription, topSet, trainingMinutes, type DoneExercise,
+  addDays,
+  doneDescription,
+  fmtMinutes,
+  liveDescription,
+  localToEpoch,
+  paceFromHistory,
+  plannedDescription,
+  topSet,
+  trainingMinutes,
+  type DoneExercise,
 } from '../calendar/render';
 import { hhmm } from '../planner/engine';
 import type { Block } from '../planner/model';
@@ -23,12 +32,19 @@ const HOUR = 3600_000;
 const appUrl = () => (process.env.SITE_URL ?? 'https://lift.ankithans.com').replace(/\/$/, '');
 
 export async function getConnection(ctx: Ctx, userId: Id<'users'>) {
-  return await ctx.db.query('calendarConnections').withIndex('by_userId', (q) => q.eq('userId', userId)).unique();
+  return await ctx.db
+    .query('calendarConnections')
+    .withIndex('by_userId', (q) => q.eq('userId', userId))
+    .unique();
 }
 
 /** Recent completed sessions, newest first (for pace). */
 async function recentSessions(ctx: Ctx, userId: Id<'users'>) {
-  const rows = await ctx.db.query('workouts').withIndex('by_userId_and_startedAt', (q) => q.eq('userId', userId)).order('desc').take(30);
+  const rows = await ctx.db
+    .query('workouts')
+    .withIndex('by_userId_and_startedAt', (q) => q.eq('userId', userId))
+    .order('desc')
+    .take(30);
   return rows.filter((w) => w.status === 'completed' && w.stats);
 }
 
@@ -38,7 +54,9 @@ export async function latestRecovery(ctx: Ctx, userId: Id<'users'>, now: number)
     .query('whoopRecords')
     .withIndex('by_userId_and_startAt', (q) => q.eq('userId', userId).gte('startAt', now - 30 * HOUR))
     .take(40);
-  const scored = rows.filter((r) => r.kind === 'recovery' && r.scoreState === 'SCORED' && r.metrics.recovery !== undefined);
+  const scored = rows.filter(
+    (r) => r.kind === 'recovery' && r.scoreState === 'SCORED' && r.metrics.recovery !== undefined,
+  );
   return scored.length ? scored[scored.length - 1].metrics.recovery! : null;
 }
 
@@ -57,12 +75,22 @@ export type PlanItem = {
 
 async function doneExercises(ctx: Ctx, workout: Doc<'workouts'>) {
   const load = exerciseLoader(ctx);
-  const rows = await ctx.db.query('workoutExercises').withIndex('by_workoutId_and_order', (q) => q.eq('workoutId', workout._id)).take(80);
+  const rows = await ctx.db
+    .query('workoutExercises')
+    .withIndex('by_workoutId_and_order', (q) => q.eq('workoutId', workout._id))
+    .take(80);
   const out: DoneExercise[] = [];
   for (const we of rows) {
     const e = await load(we.exerciseId);
-    const sets = await ctx.db.query('sets').withIndex('by_workoutExerciseId_and_order', (q) => q.eq('workoutExerciseId', we._id)).take(40);
-    out.push({ name: e?.name ?? 'Exercise', tracking: e?.tracking ?? 'weight_reps', sets: sets.filter((s) => s.done && s.kind !== 'warmup') });
+    const sets = await ctx.db
+      .query('sets')
+      .withIndex('by_workoutExerciseId_and_order', (q) => q.eq('workoutExerciseId', we._id))
+      .take(40);
+    out.push({
+      name: e?.name ?? 'Exercise',
+      tracking: e?.tracking ?? 'weight_reps',
+      sets: sets.filter((s) => s.done && s.kind !== 'warmup'),
+    });
   }
   return out;
 }
@@ -77,39 +105,71 @@ export async function buildPlan(ctx: Ctx, userId: Id<'users'>, now: number, purg
   const today = localDate(now, tz);
   const from = addDays(today, -1);
   const to = addDays(today, 7);
-  const existing = await ctx.db.query('calendarEvents').withIndex('by_userId_and_date', (q) => q.eq('userId', userId).gte('date', from)).take(400);
+  const existing = await ctx.db
+    .query('calendarEvents')
+    .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).gte('date', from))
+    .take(400);
   const items: PlanItem[] = [];
   if (purge) return { timezone: tz, today, from, to, items, existing, deleteFrom: today };
 
   const days = await resolveRange(ctx, userId, from, to);
   const areas = new Map((await loadAreas(ctx, userId)).map((a) => [a._id as string, a]));
   const training = await trainingByDate(ctx, userId, from, to, tz);
-  const pace = paceFromHistory((await recentSessions(ctx, userId)).map((w) => ({ durationSec: w.stats!.durationSec, sets: w.stats!.sets })));
+  const pace = paceFromHistory(
+    (await recentSessions(ctx, userId)).map((w) => ({ durationSec: w.stats!.durationSec, sets: w.stats!.sets })),
+  );
   const recovery = await latestRecovery(ctx, userId, now);
 
-  const workoutItem = async (date: string, key: string, w: Doc<'workouts'>, block: Block | null, colorId?: string): Promise<PlanItem> => {
+  const workoutItem = async (
+    date: string,
+    key: string,
+    w: Doc<'workouts'>,
+    block: Block | null,
+    colorId?: string,
+  ): Promise<PlanItem> => {
     if (w.status === 'completed') {
-      const stats = w.stats ?? { durationSec: Math.round(((w.finishedAt ?? w.startedAt) - w.startedAt) / 1000), sets: 0, reps: 0, volumeKg: 0, prs: 0 };
+      const stats = w.stats ?? {
+        durationSec: Math.round(((w.finishedAt ?? w.startedAt) - w.startedAt) / 1000),
+        sets: 0,
+        reps: 0,
+        volumeKg: 0,
+        prs: 0,
+      };
       const link = `${appUrl()}/history/${w._id}`;
       return {
-        key, date, kind: 'done',
+        key,
+        date,
+        kind: 'done',
         summary: `✅ ${w.title}${stats.prs ? ` · ${stats.prs} PR${stats.prs > 1 ? 's' : ''}` : ''}`,
         description: doneDescription({ ...stats, unit, exercises: await doneExercises(ctx, w), notes: w.notes, link }),
         startAt: w.startedAt,
         endAt: Math.max(w.finishedAt ?? w.startedAt + stats.durationSec * 1000, w.startedAt + 15 * 60_000),
-        reminderMin: null, colorId: '10', link,
+        reminderMin: null,
+        colorId: '10',
+        link,
       };
     }
     const link = `${appUrl()}/workout`;
     const names = (await doneExercises(ctx, w)).map((e) => e.name);
     const minutes = block ? block.end - block.start : 60;
     return {
-      key, date, kind: 'live',
+      key,
+      date,
+      kind: 'live',
       summary: `🏋️ ${w.title} · in progress`,
-      description: liveDescription({ title: w.title, startedLocal: new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(w.startedAt), exercises: names, link }),
+      description: liveDescription({
+        title: w.title,
+        startedLocal: new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(
+          w.startedAt,
+        ),
+        exercises: names,
+        link,
+      }),
       startAt: w.startedAt,
       endAt: w.startedAt + minutes * 60_000,
-      reminderMin: null, colorId, link,
+      reminderMin: null,
+      colorId,
+      link,
     };
   };
 
@@ -140,23 +200,46 @@ export async function buildPlan(ctx: Ctx, userId: Id<'users'>, now: number, purg
         if (programDay) {
           const detail = await loadDayDetail(ctx, programDay);
           const slots = detail.exercises.map((s) => ({
-            name: s.exercise.name, sets: s.sets, repLow: s.repLow, repHigh: s.repHigh, restSec: s.restSec, targetRir: s.targetRir, notes: s.notes, group: s.group,
-            tracking: s.exercise.tracking, last: s.last ? topSet(s.last.sets) : null,
+            name: s.exercise.name,
+            sets: s.sets,
+            repLow: s.repLow,
+            repHigh: s.repHigh,
+            restSec: s.restSec,
+            targetRir: s.targetRir,
+            notes: s.notes,
+            group: s.group,
+            tracking: s.exercise.tracking,
+            last: s.last ? topSet(s.last.sets) : null,
           }));
           const sets = slots.reduce((n, s) => n + s.sets, 0);
           const need = trainingMinutes(sets || 15, detail.estimatedMinutes, pace);
           const blockMin = block.end - block.start;
           const dayLink = `${appUrl()}/day/${programDay._id}`;
           items.push({
-            key, date: day.date, kind: 'planned',
+            key,
+            date: day.date,
+            kind: 'planned',
             summary: `🏋️ ${programDay.title}`,
             description: plannedDescription({
-              title: programDay.title, slots, trainingMin: Math.min(need, blockMin), bufferMin: Math.max(0, blockMin - need), paceSec: pace, unit,
+              title: programDay.title,
+              slots,
+              trainingMin: Math.min(need, blockMin),
+              bufferMin: Math.max(0, blockMin - need),
+              paceSec: pace,
+              unit,
               notes: [programDay.notes, raw.intent].filter(Boolean).join('\n') || undefined,
-              recovery: day.date === today ? recovery : null, link: dayLink,
-              extra: need > blockMin ? [`Your usual pace needs about ${fmtMinutes(need)}; this block is ${fmtMinutes(blockMin)}.`] : [],
+              recovery: day.date === today ? recovery : null,
+              link: dayLink,
+              extra:
+                need > blockMin
+                  ? [`Your usual pace needs about ${fmtMinutes(need)}; this block is ${fmtMinutes(blockMin)}.`]
+                  : [],
             }),
-            startAt, endAt, reminderMin, colorId: area?.colorId, link: dayLink,
+            startAt,
+            endAt,
+            reminderMin,
+            colorId: area?.colorId,
+            link: dayLink,
           });
           continue;
         }
@@ -166,23 +249,34 @@ export async function buildPlan(ctx: Ctx, userId: Id<'users'>, now: number, purg
       if (block.intent) lines.push(`→ ${block.intent}`);
       for (const todo of block.todos ?? []) lines.push(`${todo.done ? '☑' : '☐'} ${todo.text}`);
       if (lines.length) lines.push('');
-      lines.push(`${area?.name ?? 'Plan'} · ${hhmm(block.start)}–${hhmm(block.end)}${day.mode === 'minimum' ? ' · minimum day' : ''}`);
+      lines.push(
+        `${area?.name ?? 'Plan'} · ${hhmm(block.start)}–${hhmm(block.end)}${day.mode === 'minimum' ? ' · minimum day' : ''}`,
+      );
       lines.push(`Open in Lift: ${link}`, 'Managed by Lift: change it in the app and this event follows.');
       items.push({
-        key, date: day.date, kind: block.status === 'done' ? 'done' : 'planned',
+        key,
+        date: day.date,
+        kind: block.status === 'done' ? 'done' : 'planned',
         summary: block.status === 'done' ? `✓ ${block.title}` : block.title,
-        description: lines.join('\n'), startAt, endAt, reminderMin, colorId: area?.colorId, link,
+        description: lines.join('\n'),
+        startAt,
+        endAt,
+        reminderMin,
+        colorId: area?.colorId,
+        link,
       });
     }
     // Workouts nobody planned a block for ("Train anyway"): still on the calendar.
-    for (const w of t?.workouts ?? []) if (!used.has(w._id)) items.push(await workoutItem(day.date, `${day.date}:w:${w._id}`, w, null, '10'));
+    for (const w of t?.workouts ?? [])
+      if (!used.has(w._id)) items.push(await workoutItem(day.date, `${day.date}:w:${w._id}`, w, null, '10'));
   }
   return { timezone: tz, today, from, to, items, existing, deleteFrom: from };
 }
 
 export const getCalendarSync = defineQuery({
   name: 'get_calendar_sync',
-  description: 'Google Calendar sync status: connected or not, the Google account, last sync and any error. The planner and workouts are mirrored to the primary calendar, one event per block, coloured by area.',
+  description:
+    'Google Calendar sync status: connected or not, the Google account, last sync and any error. The planner and workouts are mirrored to the primary calendar, one event per block, coloured by area.',
   args: {},
   run: async (ctx, { userId }) => {
     const c = await getConnection(ctx, userId);
@@ -206,7 +300,8 @@ export const syncCalendar = defineMutation({
     if (!c) fail('Google Calendar is not connected. The user can connect it in Lift → Settings.');
     if (c.status === 'reconnect') fail('Google Calendar access expired. Reconnect it in Settings.');
     // A queued sync that never started (e.g. crashed) shouldn't block a manual one.
-    if (c.queuedAt && !(c.lease && (c.leaseUntil ?? 0) > Date.now())) await ctx.db.patch(c._id, { queuedAt: undefined });
+    if (c.queuedAt && !(c.lease && (c.leaseUntil ?? 0) > Date.now()))
+      await ctx.db.patch(c._id, { queuedAt: undefined });
     await requestCalendarSync(ctx, userId, 0);
     return null;
   },
@@ -214,7 +309,8 @@ export const syncCalendar = defineMutation({
 
 export const disconnectCalendar = defineMutation({
   name: 'disconnect_google_calendar',
-  description: 'Stop syncing to Google Calendar: removes upcoming Lift events from the calendar, then forgets the Google connection. Past events stay. Confirm with the user first.',
+  description:
+    'Stop syncing to Google Calendar: removes upcoming Lift events from the calendar, then forgets the Google connection. Past events stay. Confirm with the user first.',
   args: {},
   audit: true,
   run: async (ctx, { userId }) => {

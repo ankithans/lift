@@ -25,6 +25,17 @@ export const grants = [
   'device.notifications notificationsPurpose',
 ].join('\n');
 
-const sources: Sources = { ...account, ...today, ...plan, ...train, ...workout, ...progress, ...history, ...library, ...settings, ...music };
+const sources: Sources = {
+  ...account,
+  ...today,
+  ...plan,
+  ...train,
+  ...workout,
+  ...progress,
+  ...history,
+  ...library,
+  ...settings,
+  ...music,
+};
 
 export const answer: Answer = (source, args, store, storage, native) => sources[source](args, store, storage, native);

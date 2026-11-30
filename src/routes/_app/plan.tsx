@@ -9,14 +9,37 @@ import { useCalendarReturnNotice } from '#/components/calendar/CalendarConnectio
 import { alpha, areaColor, span } from '#/components/plan/colors'
 import { WEEKDAY_SHORT, type Area } from '#/components/plan/fields'
 import {
-  AdjustSheet, AreaSheet, BlockSheet, CloseoutSheet, RhythmBlockSheet, useUndoable, type DayBlock, type DayData, type RhythmBlock,
+  AdjustSheet,
+  AreaSheet,
+  BlockSheet,
+  CloseoutSheet,
+  RhythmBlockSheet,
+  useUndoable,
+  type DayBlock,
+  type DayData,
+  type RhythmBlock,
 } from '#/components/plan/sheets'
 import { Timeline, type TLBlock, type TLColumn } from '#/components/plan/Timeline'
 import { useMe } from '#/lib/me'
 import { dateKey, fromDateKey } from '#/lib/time'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
-import { shiftDate, weekdayOf, weekStart, minutesNow, useIsDesktop, dayTitle, findInWeek, weekLabel, SyncPill, WeekStrip, toTL, Scoreboard, WeekPulse, type Week } from '#/components/plan/parts'
+import {
+  shiftDate,
+  weekdayOf,
+  weekStart,
+  minutesNow,
+  useIsDesktop,
+  dayTitle,
+  findInWeek,
+  weekLabel,
+  SyncPill,
+  WeekStrip,
+  toTL,
+  Scoreboard,
+  WeekPulse,
+  type Week,
+} from '#/components/plan/parts'
 
 type View = 'day' | 'week' | 'rhythm'
 
@@ -57,13 +80,20 @@ function Plan() {
     | { t: 'closeout' }
   >(null)
 
-  const go = (patch: { date?: string; view?: View }) => navigate({ search: (s: { date?: string; view?: View }) => ({ ...s, ...patch }), replace: true })
+  const go = (patch: { date?: string; view?: View }) =>
+    navigate({ search: (s: { date?: string; view?: View }) => ({ ...s, ...patch }), replace: true })
 
   // Keyboard (desktop): t today, ←/→ move, n new, a adjust.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      if (e.metaKey || e.ctrlKey || e.altKey || el.closest('input, textarea, [contenteditable="true"], [role="dialog"]')) return
+      if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        el.closest('input, textarea, [contenteditable="true"], [role="dialog"]')
+      )
+        return
       const step = view === 'week' ? 7 : 1
       if (e.key === 't') go({ date: today })
       else if (e.key === 'ArrowRight' || e.key === 'k') go({ date: shiftDate(date, step) })
@@ -83,19 +113,30 @@ function Plan() {
     return (
       <main className="page">
         <PageHeader title="Plan" />
-        <div className="space-y-3"><BlockSkeleton h={140} /><BlockSkeleton h={480} /></div>
+        <div className="space-y-3">
+          <BlockSkeleton h={140} />
+          <BlockSkeleton h={480} />
+        </div>
       </main>
     )
   }
   if (areas.length === 0) return <EmptyPlanner />
 
-  const editing = sheet?.t === 'block' ? (sheet.date === date ? day : undefined)?.blocks.find((b) => b.key === sheet.key) ?? findInWeek(week, sheet.date, sheet.key) : null
+  const editing =
+    sheet?.t === 'block'
+      ? ((sheet.date === date ? day : undefined)?.blocks.find((b) => b.key === sheet.key) ??
+        findInWeek(week, sheet.date, sheet.key))
+      : null
   const sheetDay = sheet && 'date' in sheet ? (sheet.date === date ? day : undefined) : day
 
   return (
     <main className={`page ${desktop && view !== 'day' ? 'page-full' : desktop ? 'page-wide' : ''}`}>
       <PageHeader
-        eyebrow={view === 'rhythm' ? 'The rhythm every day starts from' : `Plan · ${new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(fromDateKey(date))}`}
+        eyebrow={
+          view === 'rhythm'
+            ? 'The rhythm every day starts from'
+            : `Plan · ${new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(fromDateKey(date))}`
+        }
         title={view === 'rhythm' ? 'Usual week' : view === 'week' ? weekLabel(wStart) : dayTitle(date, today)}
         compactTitle={view === 'rhythm' ? 'Usual week' : view === 'week' ? 'Week' : dayTitle(date, today)}
         action={
@@ -123,13 +164,23 @@ function Plan() {
         </div>
         {view !== 'rhythm' && (
           <div className="flex items-center">
-            <button className="icon-btn size-10" aria-label={view === 'week' ? 'Previous week' : 'Previous day'} onClick={() => go({ date: shiftDate(date, view === 'week' ? -7 : -1) })}>
+            <button
+              className="icon-btn size-10"
+              aria-label={view === 'week' ? 'Previous week' : 'Previous day'}
+              onClick={() => go({ date: shiftDate(date, view === 'week' ? -7 : -1) })}
+            >
               <ChevronLeft className="size-5" />
             </button>
             {date !== today && (
-              <button className="chip h-9" onClick={() => go({ date: today })}>Today</button>
+              <button className="chip h-9" onClick={() => go({ date: today })}>
+                Today
+              </button>
             )}
-            <button className="icon-btn size-10" aria-label={view === 'week' ? 'Next week' : 'Next day'} onClick={() => go({ date: shiftDate(date, view === 'week' ? 7 : 1) })}>
+            <button
+              className="icon-btn size-10"
+              aria-label={view === 'week' ? 'Next week' : 'Next day'}
+              onClick={() => go({ date: shiftDate(date, view === 'week' ? 7 : 1) })}
+            >
               <ChevronRight className="size-5" />
             </button>
           </div>
@@ -146,8 +197,15 @@ function Plan() {
             week={week}
             today={today}
             nowMin={nowMin}
-            onTap={(d, key) => (d === date ? setSheet({ t: 'block', date: d, key }) : (go({ date: d }), setSheet({ t: 'block', date: d, key })))}
-            onEmpty={(d, m) => { go({ date: d }); setSheet({ t: 'new', date: d, start: m, end: m + 60 }) }}
+            onTap={(d, key) =>
+              d === date
+                ? setSheet({ t: 'block', date: d, key })
+                : (go({ date: d }), setSheet({ t: 'block', date: d, key }))
+            }
+            onEmpty={(d, m) => {
+              go({ date: d })
+              setSheet({ t: 'new', date: d, start: m, end: m + 60 })
+            }}
           />
         </div>
       ) : (
@@ -171,7 +229,7 @@ function Plan() {
         open={sheet?.t === 'block' || sheet?.t === 'new'}
         onClose={() => setSheet(null)}
         date={sheet && 'date' in sheet ? sheet.date : date}
-        block={sheet?.t === 'block' ? editing ?? null : null}
+        block={sheet?.t === 'block' ? (editing ?? null) : null}
         draft={sheet?.t === 'new' ? { start: sheet.start, end: sheet.end } : undefined}
         areas={areas}
         day={sheetDay}
@@ -186,7 +244,13 @@ function Plan() {
         onCloseout={() => setSheet({ t: 'closeout' })}
         onEditRhythm={() => go({ view: 'rhythm' })}
       />
-      <CloseoutSheet open={sheet?.t === 'closeout'} onClose={() => setSheet(null)} date={date} day={day} tomorrow={tomorrow} />
+      <CloseoutSheet
+        open={sheet?.t === 'closeout'}
+        onClose={() => setSheet(null)}
+        date={date}
+        day={day}
+        tomorrow={tomorrow}
+      />
     </main>
   )
 }
@@ -229,8 +293,12 @@ function DayView({
       {day.mode !== 'normal' && (
         <div className="mb-4 flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-[14px]">
           <Sparkles className="size-4 text-accent" />
-          <span className="flex-1">{day.mode === 'minimum' ? 'Minimum day: small wins keep the streak.' : 'Day off. Rest is part of the plan.'}</span>
-          <button className="text-[13px] font-[600] text-accent" onClick={onAdjust}>Change</button>
+          <span className="flex-1">
+            {day.mode === 'minimum' ? 'Minimum day: small wins keep the streak.' : 'Day off. Rest is part of the plan.'}
+          </span>
+          <button className="text-[13px] font-[600] text-accent" onClick={onAdjust}>
+            Change
+          </button>
         </div>
       )}
       {live.length === 0 && (
@@ -254,7 +322,12 @@ function DayView({
         onChange={(id, start, end) => {
           const key = id.split('|')[1]
           const b = day.blocks.find((x) => x.key === key)
-          void undoable(date, day.snapshot, () => update({ date, key, start, end }), `${b?.title ?? 'Block'} moved to ${span(start, end)}`)
+          void undoable(
+            date,
+            day.snapshot,
+            () => update({ date, key, start, end }),
+            `${b?.title ?? 'Block'} moved to ${span(start, end)}`,
+          )
         }}
       />
       {skipped.length > 0 && (
@@ -262,7 +335,18 @@ function DayView({
           <h3 className="mb-2 text-[13px] font-[550] text-muted">Skipped</h3>
           <div className="flex flex-wrap gap-2">
             {skipped.map((b) => (
-              <button key={b.key} className="chip h-9" onClick={() => void undoable(date, day.snapshot, () => update({ date, key: b.key, status: 'planned' }), `${b.title} is back on`)}>
+              <button
+                key={b.key}
+                className="chip h-9"
+                onClick={() =>
+                  void undoable(
+                    date,
+                    day.snapshot,
+                    () => update({ date, key: b.key, status: 'planned' }),
+                    `${b.title} is back on`,
+                  )
+                }
+              >
                 <RotateCcw className="size-3.5" /> {b.title}
               </button>
             ))}
@@ -275,7 +359,9 @@ function DayView({
     return (
       <div className="grid grid-cols-[minmax(0,1fr)_320px] gap-10">
         <div>{calendar}</div>
-        <aside className="sticky top-20 self-start"><WeekPulse week={week} /></aside>
+        <aside className="sticky top-20 self-start">
+          <WeekPulse week={week} />
+        </aside>
       </div>
     )
   }
@@ -287,7 +373,19 @@ function DayView({
   )
 }
 
-function WeekGrid({ week, today, nowMin, onTap, onEmpty }: { week: Week | undefined; today: string; nowMin: number; onTap: (date: string, key: string) => void; onEmpty: (date: string, m: number) => void }) {
+function WeekGrid({
+  week,
+  today,
+  nowMin,
+  onTap,
+  onEmpty,
+}: {
+  week: Week | undefined
+  today: string
+  nowMin: number
+  onTap: (date: string, key: string) => void
+  onEmpty: (date: string, m: number) => void
+}) {
   const update = useMutation(api.planner.updateBlock)
   if (!week) return <BlockSkeleton h={600} />
   const columns: TLColumn[] = week.days.map((d) => ({
@@ -295,8 +393,12 @@ function WeekGrid({ week, today, nowMin, onTap, onEmpty }: { week: Week | undefi
     isToday: d.date === today,
     label: (
       <div className={d.date === today ? 'text-accent' : ''}>
-        <div className="text-[11px] font-[650] uppercase tracking-[0.06em] text-subtle">{WEEKDAY_SHORT[weekdayOf(d.date)]}</div>
-        <div className={`num text-[20px] font-[640] ${d.date === today ? 'text-accent' : ''}`}>{Number(d.date.slice(8))}</div>
+        <div className="text-[11px] font-[650] uppercase tracking-[0.06em] text-subtle">
+          {WEEKDAY_SHORT[weekdayOf(d.date)]}
+        </div>
+        <div className={`num text-[20px] font-[640] ${d.date === today ? 'text-accent' : ''}`}>
+          {Number(d.date.slice(8))}
+        </div>
       </div>
     ),
   }))
@@ -318,11 +420,17 @@ function WeekGrid({ week, today, nowMin, onTap, onEmpty }: { week: Week | undefi
       pxPerMin={ppm}
       from={from}
       to={to}
-      onTapBlock={(id) => { const [d, k] = id.split('|'); onTap(d, k) }}
+      onTapBlock={(id) => {
+        const [d, k] = id.split('|')
+        onTap(d, k)
+      }}
       onTapEmpty={(col, m) => onEmpty(week.days[col].date, m)}
       onChange={(id, start, end) => {
         const [d, key] = id.split('|')
-        void update({ date: d, key, start, end }).then(() => toast(`Moved to ${span(start, end)}`), () => toast('Could not move it.', { tone: 'error' }))
+        void update({ date: d, key, start, end }).then(
+          () => toast(`Moved to ${span(start, end)}`),
+          () => toast('Could not move it.', { tone: 'error' }),
+        )
       }}
     />
   )
@@ -331,11 +439,24 @@ function WeekGrid({ week, today, nowMin, onTap, onEmpty }: { week: Week | undefi
 // ---------------------------------------------------------------------------
 // The usual week (Rhythm) editor
 
-function RhythmEditor({ areas, blocks, desktop, startsOn }: { areas: Area[]; blocks: RhythmBlock[]; desktop: boolean; startsOn: number }) {
+function RhythmEditor({
+  areas,
+  blocks,
+  desktop,
+  startsOn,
+}: {
+  areas: Area[]
+  blocks: RhythmBlock[]
+  desktop: boolean
+  startsOn: number
+}) {
   const save = useMutation(api.planner.setRhythmBlock)
   const [variant, setVariant] = useState<'standard' | 'minimum'>('standard')
   const [weekday, setWeekday] = useState(() => new Date().getDay())
-  const [editing, setEditing] = useState<{ block: RhythmBlock | null; draft?: { start: number; end: number; weekday: number } } | null>(null)
+  const [editing, setEditing] = useState<{
+    block: RhythmBlock | null
+    draft?: { start: number; end: number; weekday: number }
+  } | null>(null)
   const [areaSheet, setAreaSheet] = useState<{ area: Area | null } | null>(null)
   const order = Array.from({ length: 7 }, (_, i) => (startsOn + i) % 7)
   const days = desktop ? order : [weekday]
@@ -351,7 +472,8 @@ function RhythmEditor({ areas, blocks, desktop, startsOn }: { areas: Area[]; blo
         start: b.start,
         end: b.end,
         title: b.title,
-        detail: b.intent ?? (b.weekdays.length > 1 ? b.weekdays.map((d) => WEEKDAY_SHORT[d].slice(0, 2)).join(' ') : null),
+        detail:
+          b.intent ?? (b.weekdays.length > 1 ? b.weekdays.map((d) => WEEKDAY_SHORT[d].slice(0, 2)).join(' ') : null),
         colorId: areaById.get(b.areaId)?.colorId,
         fixed: b.fixed,
         workout: b.kind === 'workout',
@@ -359,20 +481,27 @@ function RhythmEditor({ areas, blocks, desktop, startsOn }: { areas: Area[]; blo
       })),
   )
   const minutesByArea = new Map<string, number>()
-  for (const b of shown) minutesByArea.set(b.areaId, (minutesByArea.get(b.areaId) ?? 0) + (b.end - b.start) * b.weekdays.length)
+  for (const b of shown)
+    minutesByArea.set(b.areaId, (minutesByArea.get(b.areaId) ?? 0) + (b.end - b.start) * b.weekdays.length)
 
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="flex rounded-full bg-surface p-1">
           {(['standard', 'minimum'] as const).map((v) => (
-            <button key={v} onClick={() => setVariant(v)} className={`press h-9 rounded-full px-4 text-[13.5px] font-[580] ${variant === v ? 'bg-raised text-ink' : 'text-muted'}`}>
+            <button
+              key={v}
+              onClick={() => setVariant(v)}
+              className={`press h-9 rounded-full px-4 text-[13.5px] font-[580] ${variant === v ? 'bg-raised text-ink' : 'text-muted'}`}
+            >
               {v === 'standard' ? 'Normal day' : 'Minimum day'}
             </button>
           ))}
         </div>
         <span className="text-[12.5px] leading-4 text-subtle">
-          {variant === 'standard' ? 'Every untouched day follows this. Changing a single day never edits it.' : 'The smallest version of your day, one tap away when energy is low.'}
+          {variant === 'standard'
+            ? 'Every untouched day follows this. Changing a single day never edits it.'
+            : 'The smallest version of your day, one tap away when energy is low.'}
         </span>
       </div>
 
@@ -380,20 +509,32 @@ function RhythmEditor({ areas, blocks, desktop, startsOn }: { areas: Area[]; blo
         <h3 className="mb-2 text-[13px] font-[550] text-muted">Areas · hours per week</h3>
         <div className="flex flex-wrap gap-2">
           {areas.map((a) => (
-            <button key={a._id} onClick={() => setAreaSheet({ area: a })} className={`chip h-10 ${a.archived ? 'opacity-50' : ''}`}>
+            <button
+              key={a._id}
+              onClick={() => setAreaSheet({ area: a })}
+              className={`chip h-10 ${a.archived ? 'opacity-50' : ''}`}
+            >
               <span className="size-2.5 rounded-full" style={{ background: areaColor(a.colorId) }} />
               {a.name}
-              <span className="num text-subtle">{((minutesByArea.get(a._id) ?? 0) / 60).toFixed(1).replace('.0', '')}h</span>
+              <span className="num text-subtle">
+                {((minutesByArea.get(a._id) ?? 0) / 60).toFixed(1).replace('.0', '')}h
+              </span>
             </button>
           ))}
-          <button onClick={() => setAreaSheet({ area: null })} className="chip h-10"><Plus className="size-4" /> Area</button>
+          <button onClick={() => setAreaSheet({ area: null })} className="chip h-10">
+            <Plus className="size-4" /> Area
+          </button>
         </div>
       </section>
 
       {!desktop && (
         <div className="mb-3 grid grid-cols-7 gap-1">
           {order.map((d) => (
-            <button key={d} onClick={() => setWeekday(d)} className={`press h-11 rounded-xl text-[13px] font-[600] ${weekday === d ? 'bg-ink text-black' : 'bg-surface text-muted'}`}>
+            <button
+              key={d}
+              onClick={() => setWeekday(d)}
+              className={`press h-11 rounded-xl text-[13px] font-[600] ${weekday === d ? 'bg-ink text-black' : 'bg-surface text-muted'}`}
+            >
               {WEEKDAY_SHORT[d].slice(0, 2)}
             </button>
           ))}
@@ -402,12 +543,19 @@ function RhythmEditor({ areas, blocks, desktop, startsOn }: { areas: Area[]; blo
 
       {shown.length === 0 && (
         <div className="mb-4 rounded-2xl border border-dashed border-line-strong p-5 text-center text-[14px] text-muted">
-          {variant === 'minimum' ? 'Add the 3–4 things that keep a bad day from being a zero: 20 minutes of practice, work, a short workout.' : 'Tap the grid to add your first block.'}
+          {variant === 'minimum'
+            ? 'Add the 3–4 things that keep a bad day from being a zero: 20 minutes of practice, work, a short workout.'
+            : 'Tap the grid to add your first block.'}
         </div>
       )}
 
       <Timeline
-        columns={days.map((wd) => ({ key: String(wd), label: <div className="text-[12px] font-[650] uppercase tracking-[0.06em] text-muted">{WEEKDAY_SHORT[wd]}</div> }))}
+        columns={days.map((wd) => ({
+          key: String(wd),
+          label: (
+            <div className="text-[12px] font-[650] uppercase tracking-[0.06em] text-muted">{WEEKDAY_SHORT[wd]}</div>
+          ),
+        }))}
         blocks={tl}
         pxPerMin={desktop ? 0.95 : 1.1}
         maxHeight={desktop ? 'calc(100dvh - 300px)' : undefined}
@@ -417,14 +565,38 @@ function RhythmEditor({ areas, blocks, desktop, startsOn }: { areas: Area[]; blo
         onChange={(id, start, end) => {
           const b = blocks.find((x) => x._id === id.split('|')[0])
           if (!b) return
-          void save({ id: b._id, variant: b.variant, weekdays: b.weekdays, start, end, areaId: b.areaId, title: b.title, kind: b.kind, fixed: b.fixed, intent: b.intent ?? null, remindMin: b.remindMin ?? null }).then(
-            () => toast(`${b.title} now ${span(start, end)}${b.weekdays.length > 1 ? ` on ${b.weekdays.length} days` : ''}`),
+          void save({
+            id: b._id,
+            variant: b.variant,
+            weekdays: b.weekdays,
+            start,
+            end,
+            areaId: b.areaId,
+            title: b.title,
+            kind: b.kind,
+            fixed: b.fixed,
+            intent: b.intent ?? null,
+            remindMin: b.remindMin ?? null,
+          }).then(() =>
+            toast(`${b.title} now ${span(start, end)}${b.weekdays.length > 1 ? ` on ${b.weekdays.length} days` : ''}`),
           )
         }}
       />
 
-      <RhythmBlockSheet open={editing !== null} onClose={() => setEditing(null)} block={editing?.block ?? null} draft={editing?.draft} areas={areas} variant={variant} />
-      <AreaSheet open={areaSheet !== null} onClose={() => setAreaSheet(null)} area={areaSheet?.area ?? null} count={areas.length} />
+      <RhythmBlockSheet
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        block={editing?.block ?? null}
+        draft={editing?.draft}
+        areas={areas}
+        variant={variant}
+      />
+      <AreaSheet
+        open={areaSheet !== null}
+        onClose={() => setAreaSheet(null)}
+        area={areaSheet?.area ?? null}
+        count={areas.length}
+      />
     </div>
   )
 }
@@ -439,13 +611,24 @@ function EmptyPlanner() {
       <PageHeader title="Plan" />
       <section className="rounded-[24px] bg-surface p-6">
         <div className="flex gap-1.5">
-          {['3', '9', '6', '10', '5'].map((c) => <span key={c} className="h-10 flex-1 rounded-lg" style={{ background: alpha(areaColor(c), 0.5) }} />)}
+          {['3', '9', '6', '10', '5'].map((c) => (
+            <span key={c} className="h-10 flex-1 rounded-lg" style={{ background: alpha(areaColor(c), 0.5) }} />
+          ))}
         </div>
         <h2 className="mt-5 text-[22px] font-[650] tracking-[-0.02em]">Plan your days in time blocks</h2>
         <p className="mt-2 text-[15px] leading-6 text-muted">
-          Design your usual week once, as coloured blocks for each area of your life. Every day starts from it and bends in a tap when life happens: running late, low energy, a fire at work. It all mirrors to Google Calendar.
+          Design your usual week once, as coloured blocks for each area of your life. Every day starts from it and bends
+          in a tap when life happens: running late, low energy, a fire at work. It all mirrors to Google Calendar.
         </p>
-        <button className="btn btn-primary mt-6 w-full" disabled={busy} onClick={async () => { setBusy(true); await setup({}); setBusy(false) }}>
+        <button
+          className="btn btn-primary mt-6 w-full"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            await setup({})
+            setBusy(false)
+          }}
+        >
           Start with starter areas
         </button>
         <p className="mt-3 text-center text-[13px] text-subtle">Or ask Claude: “Set up my usual week in Lift.”</p>
@@ -453,4 +636,3 @@ function EmptyPlanner() {
     </main>
   )
 }
-

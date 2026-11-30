@@ -18,7 +18,6 @@ import { ScreenLinkRow } from '#/components/plan/ScreenLink'
 import { ClockFaceRow } from '#/components/plan/ClockFacePicker'
 import { clearWhoopCache } from '#/components/whoop/useWhoop'
 
-
 export const Route = createFileRoute('/_app/settings')({
   head: () => ({ meta: [{ title: 'Settings · Lift' }] }),
   component: Settings,
@@ -126,7 +125,13 @@ function Settings() {
         <span className="flex-1">Privacy</span>
         <ChevronRight aria-hidden className="size-4 text-muted" />
       </a>
-      <button onClick={() => { clearWhoopCache(); void signOut() }} className="press flex min-h-14 w-full items-center border-b border-line text-left text-[16px] text-danger">
+      <button
+        onClick={() => {
+          clearWhoopCache()
+          void signOut()
+        }}
+        className="press flex min-h-14 w-full items-center border-b border-line text-left text-[16px] text-danger"
+      >
         Sign out
       </button>
       <p className="mt-10 text-center text-[12px] text-muted">Lift 1.0</p>
@@ -177,12 +182,18 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
   const [busy, setBusy] = useState(false)
   const [revoking, setRevoking] = useState<{ _id: Id<'apiTokens'>; name: string } | null>(null)
 
-  const claudeCmd = token ? `claude mcp add --transport http lift ${MCP_URL} --header "Authorization: Bearer ${token}"` : ''
+  const claudeCmd = token
+    ? `claude mcp add --transport http lift ${MCP_URL} --header "Authorization: Bearer ${token}"`
+    : ''
   const codexToml = token
     ? `[mcp_servers.lift]\nurl = "${MCP_URL}"\nhttp_headers = { Authorization = "Bearer ${token}" }`
     : ''
   const jsonCfg = token
-    ? JSON.stringify({ mcpServers: { lift: { type: 'http', url: MCP_URL, headers: { Authorization: `Bearer ${token}` } } } }, null, 2)
+    ? JSON.stringify(
+        { mcpServers: { lift: { type: 'http', url: MCP_URL, headers: { Authorization: `Bearer ${token}` } } } },
+        null,
+        2,
+      )
     : ''
 
   return (
@@ -190,7 +201,8 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
       <Sheet open={shown && !open && revoking === null} onClose={onClose} title="AI access" size="tall">
         <div className="pb-2">
           <p className="text-[15px] leading-6 text-muted">
-            Let Claude, Codex or any MCP client read your training and log or adjust workouts. Every change they make is recorded.
+            Let Claude, Codex or any MCP client read your training and log or adjust workouts. Every change they make is
+            recorded.
           </p>
           <h3 className="mb-1 mt-6 text-[13px] font-[500] text-muted">Access tokens</h3>
           {tokens && tokens.length === 0 && <p className="py-3 text-[15px] text-muted">No tokens yet.</p>}
@@ -204,22 +216,40 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
                     {t.prefix}… · {t.lastUsedAt ? `used ${fmtRelativeDay(t.lastUsedAt).toLowerCase()}` : 'never used'}
                   </span>
                 </span>
-                <button className="h-11 px-2 text-[14px] font-[550] text-danger" aria-label={`Revoke token ${t.name}`} onClick={() => setRevoking(t)}>
+                <button
+                  className="h-11 px-2 text-[14px] font-[550] text-danger"
+                  aria-label={`Revoke token ${t.name}`}
+                  onClick={() => setRevoking(t)}
+                >
                   Revoke
                 </button>
               </li>
             ))}
           </ul>
-          <button className="btn btn-secondary mt-5 w-full" onClick={() => { setToken(null); setOpen(true) }}>
+          <button
+            className="btn btn-secondary mt-5 w-full"
+            onClick={() => {
+              setToken(null)
+              setOpen(true)
+            }}
+          >
             <Plus className="size-4" /> New token
           </button>
         </div>
       </Sheet>
 
-      <Sheet open={revoking !== null} onClose={() => setRevoking(null)} title={revoking ? `Revoke “${revoking.name}”?` : ''}>
-        <p className="text-[15px] leading-[22px] text-muted">Agents using this token stop working immediately. You can create a new one any time.</p>
+      <Sheet
+        open={revoking !== null}
+        onClose={() => setRevoking(null)}
+        title={revoking ? `Revoke “${revoking.name}”?` : ''}
+      >
+        <p className="text-[15px] leading-[22px] text-muted">
+          Agents using this token stop working immediately. You can create a new one any time.
+        </p>
         <div className="mt-5 grid grid-cols-2 gap-2 pb-2">
-          <button className="btn btn-secondary" onClick={() => setRevoking(null)}>Cancel</button>
+          <button className="btn btn-secondary" onClick={() => setRevoking(null)}>
+            Cancel
+          </button>
           <button
             className="btn bg-danger/15 text-danger"
             onClick={async () => {
@@ -231,7 +261,12 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
           </button>
         </div>
       </Sheet>
-      <Sheet open={open} onClose={() => setOpen(false)} title={token ? 'Connect your agent' : 'New access token'} size={token ? 'tall' : 'auto'}>
+      <Sheet
+        open={open}
+        onClose={() => setOpen(false)}
+        title={token ? 'Connect your agent' : 'New access token'}
+        size={token ? 'tall' : 'auto'}
+      >
         {!token ? (
           <form
             className="pb-2"
@@ -246,9 +281,19 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
               }
             }}
           >
-            <label htmlFor="token-name" className="text-[14px] text-muted">Name it after the agent that will use it</label>
-            <input id="token-name" value={name} onChange={(e) => setName(e.target.value)} className="field mt-2" placeholder="Claude" />
-            <button disabled={busy || !name.trim()} className="btn btn-primary mt-4 w-full">Create token</button>
+            <label htmlFor="token-name" className="text-[14px] text-muted">
+              Name it after the agent that will use it
+            </label>
+            <input
+              id="token-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="field mt-2"
+              placeholder="Claude"
+            />
+            <button disabled={busy || !name.trim()} className="btn btn-primary mt-4 w-full">
+              Create token
+            </button>
           </form>
         ) : (
           <div className="space-y-5 pb-4">
@@ -256,7 +301,10 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
               <div className="flex items-center gap-2 text-[13px] font-[650] text-accent">
                 <Check className="size-4" /> Copy it now — it won’t be shown again
               </div>
-              <button onClick={() => copy(token, 'Token copied')} className="num mt-2 flex w-full items-center gap-2 break-all text-left text-[13px] text-ink">
+              <button
+                onClick={() => copy(token, 'Token copied')}
+                className="num mt-2 flex w-full items-center gap-2 break-all text-left text-[13px] text-ink"
+              >
                 <span className="flex-1">{token}</span> <Copy className="size-4 shrink-0 text-muted" />
               </button>
             </div>
@@ -278,11 +326,21 @@ function Snippet({ title, code }: { title: string; code: string }) {
     <div>
       <div className="mb-1.5 flex items-center justify-between">
         <span className="text-[13px] font-[600] text-muted">{title}</span>
-        <button onClick={() => copy(code)} aria-label={`Copy ${title} configuration`} className="chip h-9 px-3 text-[12px]">
+        <button
+          onClick={() => copy(code)}
+          aria-label={`Copy ${title} configuration`}
+          className="chip h-9 px-3 text-[12px]"
+        >
           <Copy className="size-3" /> Copy
         </button>
       </div>
-      <pre tabIndex={0} aria-label={`${title} configuration`} className="num overflow-x-auto rounded-[14px] bg-raised p-3 text-[12px] leading-[18px] text-ink/85">{code}</pre>
+      <pre
+        tabIndex={0}
+        aria-label={`${title} configuration`}
+        className="num overflow-x-auto rounded-[14px] bg-raised p-3 text-[12px] leading-[18px] text-ink/85"
+      >
+        {code}
+      </pre>
     </div>
   )
 }

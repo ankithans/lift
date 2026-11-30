@@ -20,7 +20,13 @@ type Collection = 'playlist' | 'recent' | 'liked' | 'top' | 'playlists';
 type Command = 'play' | 'pause' | 'next' | 'previous';
 
 const item = (r: RawItem): Item => ({
-  id: r.id, title: r.title, subtitle: r.subtitle, image: r.image ?? '', url: r.url, uri: r.uri ?? '', kind: r.kind,
+  id: r.id,
+  title: r.title,
+  subtitle: r.subtitle,
+  image: r.image ?? '',
+  url: r.url,
+  uri: r.uri ?? '',
+  kind: r.kind,
 });
 const noItem: Item = { id: '', title: '', subtitle: '', image: '', url: '', uri: '', kind: 'track' };
 const providerOf = (p: string): Provider => (p === 'youtube' ? 'youtube' : 'spotify');
@@ -35,7 +41,8 @@ const NO_DEVICE = 'No Spotify device available. Open Spotify on this phone once,
 function said(e: unknown): { error: string; noDevice: boolean } {
   if (isBake(e)) throw e;
   const text = e instanceof Error ? e.message : '';
-  if (e instanceof LiftError && e.code === 'offline') return { error: 'Could not reach your music. Check your connection and try again.', noDevice: false };
+  if (e instanceof LiftError && e.code === 'offline')
+    return { error: 'Could not reach your music. Check your connection and try again.', noDevice: false };
   const rules: [RegExp, string][] = [
     [/No active Spotify device/i, NO_DEVICE],
     [/isn't connected|access expired/i, 'Your music access expired or was revoked. Reconnect in Settings.'],
@@ -43,10 +50,14 @@ function said(e: unknown): { error: string; noDevice: boolean } {
     [/Too many music requests/i, 'Music is taking a short break. Try again in a minute.'],
     [/refreshing access/i, 'Your music connection is refreshing. Try again shortly.'],
     [/isn't set up on the server/i, 'This music connection is not configured yet.'],
-    [/Spotify refused that/i, 'The provider cannot play this here. Check your device, subscription or open it in the music app.'],
+    [
+      /Spotify refused that/i,
+      'The provider cannot play this here. Check your device, subscription or open it in the music app.',
+    ],
     [/Invalid return address/i, 'This Lift address is not registered for music connections.'],
   ];
-  for (const [rule, message] of rules) if (rule.test(text)) return { error: message, noDevice: /No active Spotify device/i.test(text) };
+  for (const [rule, message] of rules)
+    if (rule.test(text)) return { error: message, noDevice: /No active Spotify device/i.test(text) };
   return { error: 'Could not reach your music. Check your connection and try again.', noDevice: false };
 }
 
@@ -59,20 +70,42 @@ let lastDeviceName = '';
 function preferred(devices: Device[], platform: string, last: string): Device | undefined {
   const available = devices.filter((d) => !d.restricted);
   const phone = platform === 'ios' ? /iphone|ipad/i : platform === 'android' ? /android|pixel|galaxy|phone/i : null;
-  return (phone ? available.find((d) => phone.test(d.name)) ?? available.find((d) => d.type === 'Smartphone') : undefined)
-    ?? available.find((d) => d.id === last) ?? available.find((d) => d.active) ?? available[0];
+  return (
+    (phone
+      ? (available.find((d) => phone.test(d.name)) ?? available.find((d) => d.type === 'Smartphone'))
+      : undefined) ??
+    available.find((d) => d.id === last) ??
+    available.find((d) => d.active) ??
+    available[0]
+  );
 }
 const devicesOf = async (): Promise<Device[]> =>
-  (await act(api.native.spotifyDevices, {})).map((d) => ({ id: d.id, name: d.name, type: d.type, active: d.active, restricted: d.restricted }));
+  (await act(api.native.spotifyDevices, {})).map((d) => ({
+    id: d.id,
+    name: d.name,
+    type: d.type,
+    active: d.active,
+    restricted: d.restricted,
+  }));
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // --- Library pages, kept so Load more asks only for the next one ------------------------------
 
 const pages = new Map<string, RawPage>();
-const cacheKey = (provider: string, collection: string, playlistId: string, cursor: string) => `${provider}:${collection}:${playlistId}:${cursor}`;
+const cacheKey = (provider: string, collection: string, playlistId: string, cursor: string) =>
+  `${provider}:${collection}:${playlistId}:${cursor}`;
 
-export const sources: Pick<Sources,
-  'musicLinks' | 'musicBrowse' | 'musicPlayback' | 'musicDevices' | 'musicAct' | 'musicChoose' | 'musicConnect' | 'musicDisconnect'> = {
+export const sources: Pick<
+  Sources,
+  | 'musicLinks'
+  | 'musicBrowse'
+  | 'musicPlayback'
+  | 'musicDevices'
+  | 'musicAct'
+  | 'musicChoose'
+  | 'musicConnect'
+  | 'musicDisconnect'
+> = {
   // Which services are linked, whether each needs reconnecting, and Spotify Premium. Live.
   musicLinks: ([rev]) =>
     read(rev, api.native.musicConnections, {}, (list) => {
@@ -86,7 +119,13 @@ export const sources: Pick<Sources,
   // A collection's first `count` pages. `queue` is Spotify's up-next list (YouTube's is the screen's
   // own). `asked` re-asks it (the view's clock when it polls the queue, else 0).
   musicBrowse: async ([providerName, collection, playlistId, count]) => {
-    const out = (items: Item[], next: boolean, notice: string, error: string) => ({ loaded: true, items, next, notice, error });
+    const out = (items: Item[], next: boolean, notice: string, error: string) => ({
+      loaded: true,
+      items,
+      next,
+      notice,
+      error,
+    });
     const provider = providerOf(providerName);
     try {
       if (collection === 'queue') {
@@ -95,14 +134,19 @@ export const sources: Pick<Sources,
       }
       const kind = COLLECTIONS.find((c) => c === collection) ?? 'liked';
       const items: Item[] = [];
-      let cursor = '', notice = '', more = false;
+      let cursor = '',
+        notice = '',
+        more = false;
       for (let i = 0; i < Math.max(1, count); i++) {
         const key = cacheKey(provider, kind, playlistId, cursor);
         // The first page is asked again on every visit (the backend caches it); later ones are kept.
         let page = i > 0 ? pages.get(key) : undefined;
         if (!page) {
           page = await act(api.native.musicBrowse, {
-            provider, collection: kind, ...(playlistId ? { playlistId } : {}), ...(cursor ? { cursor } : {}),
+            provider,
+            collection: kind,
+            ...(playlistId ? { playlistId } : {}),
+            ...(cursor ? { cursor } : {}),
           });
           pages.set(key, page);
         }
@@ -122,14 +166,39 @@ export const sources: Pick<Sources,
   musicPlayback: async ([at]) => {
     try {
       const p = await act(api.native.spotifyPlayback, {});
-      if (p.deviceId) { lastDevice = p.deviceId; lastDeviceName = p.device ?? ''; }
+      if (p.deviceId) {
+        lastDevice = p.deviceId;
+        lastDeviceName = p.device ?? '';
+      }
       return {
-        ok: true, at, playing: p.playing, has: !!p.item, item: p.item ? item(p.item) : noItem, device: p.device ?? '',
-        deviceId: p.deviceId ?? '', progressMs: p.progressMs, durationMs: p.durationMs, restricted: p.restricted, error: '', noDevice: false,
+        ok: true,
+        at,
+        playing: p.playing,
+        has: !!p.item,
+        item: p.item ? item(p.item) : noItem,
+        device: p.device ?? '',
+        deviceId: p.deviceId ?? '',
+        progressMs: p.progressMs,
+        durationMs: p.durationMs,
+        restricted: p.restricted,
+        error: '',
+        noDevice: false,
       };
     } catch (e) {
       const why = said(e);
-      return { ok: false, at, playing: false, has: false, item: noItem, device: '', deviceId: '', progressMs: 0, durationMs: 0, restricted: false, ...why };
+      return {
+        ok: false,
+        at,
+        playing: false,
+        has: false,
+        item: noItem,
+        device: '',
+        deviceId: '',
+        progressMs: 0,
+        durationMs: 0,
+        restricted: false,
+        ...why,
+      };
     }
   },
 
@@ -149,13 +218,16 @@ export const sources: Pick<Sources,
    */
   musicAct: async ([commandName, uris, contextUri, platform, chosen, playingOn]): Promise<Act> => {
     const command = COMMANDS.find((c) => c === commandName);
-    if (!command) return { ok: false, error: 'Lift can’t do that with Spotify.', noDevice: false, deviceId: '', device: '' };
+    if (!command)
+      return { ok: false, error: 'Lift can’t do that with Spotify.', noDevice: false, deviceId: '', device: '' };
     try {
       let id = playingOn;
       let name = playingOn === lastDevice ? lastDeviceName : '';
       if (command === 'play') {
         const devices = await devicesOf();
-        const pick = devices.find((d) => d.id === chosen && !d.restricted) ?? preferred(devices, platform, playingOn || lastDevice);
+        const pick =
+          devices.find((d) => d.id === chosen && !d.restricted) ??
+          preferred(devices, platform, playingOn || lastDevice);
         if (!pick) return { ok: false, error: NO_DEVICE, noDevice: true, deviceId: '', device: '' };
         name = pick.name;
         if (pick.id !== playingOn) {
@@ -175,7 +247,8 @@ export const sources: Pick<Sources,
         }
       }
       await act(api.native.spotifyControl, {
-        command, deviceId: id,
+        command,
+        deviceId: id,
         ...(command === 'play' && uris.length ? { uris: uris.slice(0, 50) } : {}),
         ...(command === 'play' && !uris.length && contextUri ? { contextUri } : {}),
       });

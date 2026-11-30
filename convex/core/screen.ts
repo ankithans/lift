@@ -23,11 +23,15 @@ export const getScreenLink = defineQuery({
 
 export const createScreenLink = defineAction({
   name: 'create_screen_link',
-  description: 'Make a new display-screen link (any old link stops working) and return its url. Open the url on a monitor or TV.',
+  description:
+    'Make a new display-screen link (any old link stops working) and return its url. Open the url on a monitor or TV.',
   args: {},
   run: async (ctx, { userId }) => {
     const bytes = crypto.getRandomValues(new Uint8Array(24));
-    const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const token = btoa(String.fromCharCode(...bytes))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
     await ctx.runMutation(internal.screen.store, { userId, token });
     return { url: `${appUrl()}/screen/${token}` };
   },
@@ -40,7 +44,11 @@ export const revokeScreenLink = defineMutation({
   args: {},
   audit: true,
   run: async (ctx, { userId }) => {
-    for (const old of await ctx.db.query('screenLinks').withIndex('by_userId', (q) => q.eq('userId', userId)).take(10)) await ctx.db.delete(old._id);
+    for (const old of await ctx.db
+      .query('screenLinks')
+      .withIndex('by_userId', (q) => q.eq('userId', userId))
+      .take(10))
+      await ctx.db.delete(old._id);
     return null;
   },
   summarize: () => 'Turned off the display-screen link',
@@ -55,7 +63,12 @@ export const controlScreenTool = defineMutation({
     await controlScreen(ctx, userId, args);
     return null;
   },
-  summarize: (a) => (a.note ? `Set the screen's status to “${a.note}”` : a.mode ? `Showed ${a.mode} on the screen` : 'Changed the display screen'),
+  summarize: (a) =>
+    a.note
+      ? `Set the screen's status to “${a.note}”`
+      : a.mode
+        ? `Showed ${a.mode} on the screen`
+        : 'Changed the display screen',
 });
 
 export const connectCalendar = defineAction({

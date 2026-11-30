@@ -57,14 +57,16 @@ export const run = internalAction({
     try {
       const token = await accessToken(ctx, c, lease);
       const plan = await ctx.runQuery(internal.calendarSync.plan, { userId, now: Date.now(), purge });
-      if (!purge) busy = { from: plan.today, to: plan.to, rows: await busyBetween(token, plan.timezone, plan.today, plan.to) };
+      if (!purge)
+        busy = { from: plan.today, to: plan.to, rows: await busyBetween(token, plan.timezone, plan.today, plan.to) };
       more = await apply(token, userId, plan, writes);
     } catch (e) {
       error = describeError(e);
       reconnect = e instanceof GoogleError && (e.status === 401 || e.reason === 'invalid_grant');
       retry = !reconnect && (!(e instanceof GoogleError) || e.status === 429 || e.status >= 500);
     }
-    if (writes.length || busy) await ctx.runMutation(internal.calendarSync.record, { userId, lease, writes, busy: busy ?? undefined });
+    if (writes.length || busy)
+      await ctx.runMutation(internal.calendarSync.record, { userId, lease, writes, busy: busy ?? undefined });
     await ctx.runMutation(internal.calendarSync.release, { userId, lease, error, reconnect, retry, more });
     return null;
   },
@@ -73,7 +75,12 @@ export const run = internalAction({
 async function accessToken(ctx: ActionCtx, c: Doc<'calendarConnections'>, lease: string) {
   if (c.expiresAt > Date.now() + MIN) return c.accessToken;
   const t = await refreshAccess(c.refreshToken);
-  await ctx.runMutation(internal.calendarSync.storeAccess, { userId: c.userId, lease, accessToken: t.accessToken, expiresAt: t.expiresAt });
+  await ctx.runMutation(internal.calendarSync.storeAccess, {
+    userId: c.userId,
+    lease,
+    accessToken: t.accessToken,
+    expiresAt: t.expiresAt,
+  });
   return t.accessToken;
 }
 
@@ -87,12 +94,20 @@ async function busyBetween(token: string, tz: string, from: string, to: string):
     singleEvents: 'true',
     orderBy: 'startTime',
     maxResults: '250',
-    fields: 'items(id,summary,start,end,transparency,status,eventType,attendees(self,responseStatus),extendedProperties/private/lift)',
+    fields:
+      'items(id,summary,start,end,transparency,status,eventType,attendees(self,responseStatus),extendedProperties/private/lift)',
   });
-  const r = (await googleFetch(`${API}/calendars/primary/events?${q}`, { headers: { Authorization: `Bearer ${token}` } })) as {
+  const r = (await googleFetch(`${API}/calendars/primary/events?${q}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })) as {
     items?: {
-      id?: string; summary?: string; status?: string; transparency?: string; eventType?: string;
-      start?: { dateTime?: string }; end?: { dateTime?: string };
+      id?: string;
+      summary?: string;
+      status?: string;
+      transparency?: string;
+      eventType?: string;
+      start?: { dateTime?: string };
+      end?: { dateTime?: string };
       attendees?: { self?: boolean; responseStatus?: string }[];
       extendedProperties?: { private?: { lift?: string } };
     }[];
@@ -104,7 +119,12 @@ async function busyBetween(token: string, tz: string, from: string, to: string):
     if (e.id?.startsWith('lift') || e.extendedProperties?.private?.lift) continue;
     if (e.attendees?.some((a) => a.self && a.responseStatus === 'declined')) continue;
     const startAt = Date.parse(e.start.dateTime);
-    out.push({ date: epochToLocal(startAt, tz).date, title: (e.summary?.trim() || 'Busy').slice(0, 120), startAt, endAt: Date.parse(e.end.dateTime) });
+    out.push({
+      date: epochToLocal(startAt, tz).date,
+      title: (e.summary?.trim() || 'Busy').slice(0, 120),
+      startAt,
+      endAt: Date.parse(e.end.dateTime),
+    });
   }
   return out.slice(0, 200);
 }
@@ -138,7 +158,10 @@ async function apply(token: string, userId: Id<'users'>, plan: Plan, writes: Wri
       end: { dateTime: new Date(item.endAt).toISOString(), timeZone: tz },
       status: 'confirmed',
       transparency: 'opaque',
-      reminders: { useDefault: false, overrides: item.reminderMin === null ? [] : [{ method: 'popup', minutes: item.reminderMin }] },
+      reminders: {
+        useDefault: false,
+        overrides: item.reminderMin === null ? [] : [{ method: 'popup', minutes: item.reminderMin }],
+      },
       source: { title: 'Lift', url: item.link },
       extendedProperties: { private: { lift: '1', liftKey: item.key } },
     };
@@ -147,18 +170,40 @@ async function apply(token: string, userId: Id<'users'>, plan: Plan, writes: Wri
     if (prev && prev.hash === hash) continue;
     if (budget-- <= 0) return true;
     const eventId = prev?.eventId ?? `lift${(await sha256Hex(`${userId}:${item.key}`)).slice(0, 28)}`;
-    const put = () => googleFetch(`${API}/calendars/primary/events/${eventId}`, { method: 'PUT', headers: auth, body: JSON.stringify(body) }) as Promise<{ htmlLink?: string }>;
-    const insert = () => googleFetch(`${API}/calendars/primary/events`, { method: 'POST', headers: auth, body: JSON.stringify({ id: eventId, ...body }) }) as Promise<{ htmlLink?: string }>;
+    const put = () =>
+      googleFetch(`${API}/calendars/primary/events/${eventId}`, {
+        method: 'PUT',
+        headers: auth,
+        body: JSON.stringify(body),
+      }) as Promise<{ htmlLink?: string }>;
+    const insert = () =>
+      googleFetch(`${API}/calendars/primary/events`, {
+        method: 'POST',
+        headers: auth,
+        body: JSON.stringify({ id: eventId, ...body }),
+      }) as Promise<{ htmlLink?: string }>;
     let saved: { htmlLink?: string };
     try {
       saved = prev ? await put() : await insert();
     } catch (e) {
       if (!(e instanceof GoogleError)) throw e;
       if (prev && (e.status === 404 || e.status === 410)) saved = await insert();
-      else if (!prev && e.status === 409) saved = await put(); // already there (or deleted in Google): take it over
+      else if (!prev && e.status === 409)
+        saved = await put(); // already there (or deleted in Google): take it over
       else throw e;
     }
-    writes.push({ key: item.key, date: item.date, removed: false, eventId, hash, kind: item.kind, summary: item.summary, startAt: item.startAt, endAt: item.endAt, htmlLink: saved?.htmlLink });
+    writes.push({
+      key: item.key,
+      date: item.date,
+      removed: false,
+      eventId,
+      hash,
+      kind: item.kind,
+      summary: item.summary,
+      startAt: item.startAt,
+      endAt: item.endAt,
+      htmlLink: saved?.htmlLink,
+    });
   }
   return false;
 }
@@ -201,37 +246,68 @@ export const storeAccess = internalMutation({
 });
 
 export const record = internalMutation({
-  args: { ...userArg, lease: v.string(), writes: v.array(write), busy: v.optional(v.object({ from: v.string(), to: v.string(), rows: v.array(busyRow) })) },
+  args: {
+    ...userArg,
+    lease: v.string(),
+    writes: v.array(write),
+    busy: v.optional(v.object({ from: v.string(), to: v.string(), rows: v.array(busyRow) })),
+  },
   returns: v.null(),
   handler: async (ctx, { userId, lease, writes, busy }) => {
     const c = await getConnection(ctx, userId);
     if (!c || c.lease !== lease) return null;
     for (const w of writes) {
-      const row = await ctx.db.query('calendarEvents').withIndex('by_userId_and_key', (q) => q.eq('userId', userId).eq('key', w.key)).unique();
+      const row = await ctx.db
+        .query('calendarEvents')
+        .withIndex('by_userId_and_key', (q) => q.eq('userId', userId).eq('key', w.key))
+        .unique();
       if (w.removed) {
         if (row) await ctx.db.delete(row._id);
         continue;
       }
       const doc = {
-        userId, key: w.key, date: w.date, eventId: w.eventId!, hash: w.hash!, kind: w.kind!, summary: w.summary!, startAt: w.startAt!, endAt: w.endAt!,
-        ...(w.htmlLink ? { htmlLink: w.htmlLink } : {}), syncedAt: Date.now(),
+        userId,
+        key: w.key,
+        date: w.date,
+        eventId: w.eventId!,
+        hash: w.hash!,
+        kind: w.kind!,
+        summary: w.summary!,
+        startAt: w.startAt!,
+        endAt: w.endAt!,
+        ...(w.htmlLink ? { htmlLink: w.htmlLink } : {}),
+        syncedAt: Date.now(),
       };
       if (row) await ctx.db.replace(row._id, doc);
       else await ctx.db.insert('calendarEvents', doc);
     }
     if (busy) {
-      const old = await ctx.db.query('calendarBusy').withIndex('by_userId_and_date', (q) => q.eq('userId', userId).gte('date', busy.from).lte('date', busy.to)).take(400);
+      const old = await ctx.db
+        .query('calendarBusy')
+        .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).gte('date', busy.from).lte('date', busy.to))
+        .take(400);
       for (const r of old) await ctx.db.delete(r._id);
       for (const r of busy.rows) await ctx.db.insert('calendarBusy', { userId, ...r });
       // Yesterday and before are history; keep the table small.
-      for (const r of await ctx.db.query('calendarBusy').withIndex('by_userId_and_date', (q) => q.eq('userId', userId).lt('date', busy.from)).take(100)) await ctx.db.delete(r._id);
+      for (const r of await ctx.db
+        .query('calendarBusy')
+        .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).lt('date', busy.from))
+        .take(100))
+        await ctx.db.delete(r._id);
     }
     return null;
   },
 });
 
 export const release = internalMutation({
-  args: { ...userArg, lease: v.string(), error: v.optional(v.string()), reconnect: v.boolean(), retry: v.boolean(), more: v.boolean() },
+  args: {
+    ...userArg,
+    lease: v.string(),
+    error: v.optional(v.string()),
+    reconnect: v.boolean(),
+    retry: v.boolean(),
+    more: v.boolean(),
+  },
   returns: v.null(),
   handler: async (ctx, { userId, lease, error, reconnect, retry, more }) => {
     const c = await getConnection(ctx, userId);
@@ -244,8 +320,16 @@ export const release = internalMutation({
         return null;
       }
       await ctx.db.delete(c._id);
-      for (const row of await ctx.db.query('calendarEvents').withIndex('by_userId_and_date', (q) => q.eq('userId', userId)).take(400)) await ctx.db.delete(row._id);
-      for (const row of await ctx.db.query('calendarBusy').withIndex('by_userId_and_date', (q) => q.eq('userId', userId)).take(400)) await ctx.db.delete(row._id);
+      for (const row of await ctx.db
+        .query('calendarEvents')
+        .withIndex('by_userId_and_date', (q) => q.eq('userId', userId))
+        .take(400))
+        await ctx.db.delete(row._id);
+      for (const row of await ctx.db
+        .query('calendarBusy')
+        .withIndex('by_userId_and_date', (q) => q.eq('userId', userId))
+        .take(400))
+        await ctx.db.delete(row._id);
       return null;
     }
     const now = Date.now();
@@ -272,9 +356,15 @@ export const sweep = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    const connected = await ctx.db.query('calendarConnections').withIndex('by_status', (q) => q.eq('status', 'connected')).take(500);
+    const connected = await ctx.db
+      .query('calendarConnections')
+      .withIndex('by_status', (q) => q.eq('status', 'connected'))
+      .take(500);
     for (const [i, c] of connected.entries()) await requestCalendarSync(ctx, c.userId, 1000 + i * 2000);
-    const expired = await ctx.db.query('calendarStates').withIndex('by_expiresAt', (q) => q.lt('expiresAt', Date.now())).take(100);
+    const expired = await ctx.db
+      .query('calendarStates')
+      .withIndex('by_expiresAt', (q) => q.lt('expiresAt', Date.now()))
+      .take(100);
     for (const s of expired) await ctx.db.delete(s._id);
     return null;
   },

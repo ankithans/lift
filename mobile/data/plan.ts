@@ -10,8 +10,27 @@ import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
 import {
-  act, addDays, api, areaTint, clock, currentZone, duration, explain, hm, isBake, localDay, MONTHS, mutate, ok, read, refusal,
-  WEEKDAYS, WEEKDAYS_LONG, whenLabel, ymd, type Reply,
+  act,
+  addDays,
+  api,
+  areaTint,
+  clock,
+  currentZone,
+  duration,
+  explain,
+  hm,
+  isBake,
+  localDay,
+  MONTHS,
+  mutate,
+  ok,
+  read,
+  refusal,
+  WEEKDAYS,
+  WEEKDAYS_LONG,
+  whenLabel,
+  ymd,
+  type Reply,
 } from './core.ts';
 
 type RawDay = FunctionReturnType<typeof api.planner.day>;
@@ -62,7 +81,9 @@ function retract(id: string) {
 const skippedText = (res: unknown) => {
   const skipped = (res as { skipped?: string[] } | null)?.skipped ?? [];
   if (!skipped.length) return '';
-  return skipped.length === 1 ? ` “${skipped[0]}” didn’t fit and was skipped.` : ` ${skipped.length} blocks didn’t fit and were skipped.`;
+  return skipped.length === 1
+    ? ` “${skipped[0]}” didn’t fit and was skipped.`
+    : ` ${skipped.length} blocks didn’t fit and were skipped.`;
 };
 
 /** A write with a notice: Undo when it bends `date` and that date's snapshot is known. */
@@ -95,7 +116,10 @@ function dayTitle(date: string, today: string) {
   if (date === addDays(today, -1)) return 'Yesterday';
   return WEEKDAYS_LONG[weekdayOf(date)];
 }
-const eyebrowOf = (date: string) => { const { m, d, weekday } = ymd(date); return `Plan · ${WEEKDAYS[weekday]}, ${MONTHS[m - 1]} ${d}`; };
+const eyebrowOf = (date: string) => {
+  const { m, d, weekday } = ymd(date);
+  return `Plan · ${WEEKDAYS[weekday]}, ${MONTHS[m - 1]} ${d}`;
+};
 
 /** Side-by-side lanes for overlapping items in one column (Timeline.tsx's `lanes`). */
 function lanes<T extends { start: number; end: number }>(items: T[]) {
@@ -110,9 +134,15 @@ function lanes<T extends { start: number; end: number }>(items: T[]) {
     laneEnds = [];
   };
   for (const it of sorted) {
-    if (it.start >= clusterEnd) { flush(); clusterEnd = -1; }
+    if (it.start >= clusterEnd) {
+      flush();
+      clusterEnd = -1;
+    }
     let lane = laneEnds.findIndex((e) => e <= it.start);
-    if (lane === -1) { lane = laneEnds.length; laneEnds.push(it.end); } else laneEnds[lane] = it.end;
+    if (lane === -1) {
+      lane = laneEnds.length;
+      laneEnds.push(it.end);
+    } else laneEnds[lane] = it.end;
     out.set(it, { lane, of: 0 });
     cluster.push(it);
     clusterEnd = Math.max(clusterEnd, it.end);
@@ -142,7 +172,7 @@ function grid(items: Omit<Item, 'lane' | 'of'>[], from: number, to: number): Gri
 }
 
 function blockOf(b: RawBlock): Result<'planDay'>['blocks'][number] {
-  const w = b.kind === 'workout' ? b.workout ?? null : null;
+  const w = b.kind === 'workout' ? (b.workout ?? null) : null;
   return {
     key: b.key,
     title: b.title,
@@ -178,13 +208,32 @@ function dayOf(d: RawDay, today: string): Result<'planDay'> {
   const last = spans.length ? Math.max(...spans.map((b) => b.end)) : 18 * 60;
   const items: Omit<Item, 'lane' | 'of'>[] = [
     ...live.map((b) => ({
-      id: b.key, busy: false, title: b.title, detail: b.intent ?? '', tint: areaTint(b.area?.colorId), start: b.start, end: b.end,
-      span: span(b.start, b.end), done: b.status === 'done', fixed: b.fixed, workout: b.kind === 'workout',
+      id: b.key,
+      busy: false,
+      title: b.title,
+      detail: b.intent ?? '',
+      tint: areaTint(b.area?.colorId),
+      start: b.start,
+      end: b.end,
+      span: span(b.start, b.end),
+      done: b.status === 'done',
+      fixed: b.fixed,
+      workout: b.kind === 'workout',
       movable: !(b.kind === 'workout' && !!b.workout?.workoutId) && date >= today,
     })),
     ...d.busy.map((x, i) => ({
-      id: `busy-${i}`, busy: true, title: x.title, detail: '', tint: 'faint', start: x.start, end: x.end, span: span(x.start, x.end),
-      done: false, fixed: true, workout: false, movable: false,
+      id: `busy-${i}`,
+      busy: true,
+      title: x.title,
+      detail: '',
+      tint: 'faint',
+      start: x.start,
+      end: x.end,
+      span: span(x.start, x.end),
+      done: false,
+      fixed: true,
+      workout: false,
+      movable: false,
     })),
   ];
   const blocks = [...d.blocks].sort((a, b) => a.start - b.start).map(blockOf);
@@ -210,14 +259,29 @@ function dayOf(d: RawDay, today: string): Result<'planDay'> {
 const ticked = new Map<string, { todos: Todo[]; n: number }>();
 
 /** A new block, with its steps, in one write: a retry never adds it twice. */
-async function addBlock(date: string, areaId: string, title: string, start: number, end: number,
-  intent: string, steps: Todo[], fixed: boolean, remind: number | null): Promise<Reply> {
+async function addBlock(
+  date: string,
+  areaId: string,
+  title: string,
+  start: number,
+  end: number,
+  intent: string,
+  steps: Todo[],
+  fixed: boolean,
+  remind: number | null,
+): Promise<Reply> {
   const name = title.trim();
   const id = announce(`Added ${name}`);
   try {
     await mutate(api.planner.addBlock, {
-      date, areaId: area(areaId), title: name, start, end, fixed,
-      ...(intent.trim() ? { intent: intent.trim() } : {}), ...(remind === null ? {} : { remindMin: remind }),
+      date,
+      areaId: area(areaId),
+      title: name,
+      start,
+      end,
+      fixed,
+      ...(intent.trim() ? { intent: intent.trim() } : {}),
+      ...(remind === null ? {} : { remindMin: remind }),
       ...(steps.length ? { todos: steps } : {}),
     });
     return ok;
@@ -231,16 +295,39 @@ async function addBlock(date: string, areaId: string, title: string, start: numb
 // --- Sources -----------------------------------------------------------------------------------------
 
 type PlanSources =
-  | 'planDay' | 'planWeek' | 'planRhythm' | 'planRhythmGrid' | 'planSync' | 'planNotice'
-  | 'planStatus' | 'planSwap' | 'planShift' | 'planExtend' | 'planMode' | 'planReset' | 'planRemove' | 'planMove' | 'planToggleStep'
-  | 'planSaveBlock' | 'planUndo' | 'planClose' | 'planSaveRhythm' | 'planMoveRhythm' | 'planRemoveRhythm' | 'planSaveArea'
-  | 'planSetup' | 'planSyncNow' | 'planStartWorkout' | 'planConnectCalendar';
+  | 'planDay'
+  | 'planWeek'
+  | 'planRhythm'
+  | 'planRhythmGrid'
+  | 'planSync'
+  | 'planNotice'
+  | 'planStatus'
+  | 'planSwap'
+  | 'planShift'
+  | 'planExtend'
+  | 'planMode'
+  | 'planReset'
+  | 'planRemove'
+  | 'planMove'
+  | 'planToggleStep'
+  | 'planSaveBlock'
+  | 'planUndo'
+  | 'planClose'
+  | 'planSaveRhythm'
+  | 'planMoveRhythm'
+  | 'planRemoveRhythm'
+  | 'planSaveArea'
+  | 'planSetup'
+  | 'planSyncNow'
+  | 'planStartWorkout'
+  | 'planConnectCalendar';
 
 export const sources: Pick<Sources, PlanSources> = {
-  planDay: ([date, today, rev]) => read(rev, api.planner.day, { date }, (d) => {
-    remember(d);
-    return dayOf(d, today);
-  }),
+  planDay: ([date, today, rev]) =>
+    read(rev, api.planner.day, { date }, (d) => {
+      remember(d);
+      return dayOf(d, today);
+    }),
 
   planWeek: ([date, today, nowMin, startsOn, rev]) => {
     const start = weekStart(date, startsOn);
@@ -259,11 +346,18 @@ export const sources: Pick<Sources, PlanSources> = {
             letters: WEEKDAYS[weekday].slice(0, 2),
             num: `${num}`,
             off: d.mode === 'off',
-            segs: d.mode === 'off' ? [] : [...live].sort((a, b) => a.start - b.start).map((b) => ({ tint: areaTint(b.area?.colorId), grow: (b.end - b.start) / total })),
+            segs:
+              d.mode === 'off'
+                ? []
+                : [...live]
+                    .sort((a, b) => a.start - b.start)
+                    .map((b) => ({ tint: areaTint(b.area?.colorId), grow: (b.end - b.start) / total })),
           };
         }),
         pulse: rows.map((r) => ({
-          areaId: r.areaId, name: r.name, tint: areaTint(r.colorId),
+          areaId: r.areaId,
+          name: r.name,
+          tint: areaTint(r.colorId),
           frac: Math.min(1, r.doneMin / Math.max(1, r.plannedMin)),
           label: `${hours(r.doneMin)} / ${hours(r.plannedMin)}h`,
         })),
@@ -272,75 +366,134 @@ export const sources: Pick<Sources, PlanSources> = {
     });
   },
 
-  planRhythm: ([rev]) => read(rev, api.planner.rhythm, {}, (r) => {
-    rhythm = r;
-    const sumFor = (areaId: string, variant: string) =>
-      r.blocks.filter((b) => b.variant === variant && b.areaId === areaId).reduce((n, b) => n + (b.end - b.start) * b.weekdays.length, 0);
-    const h = (min: number) => `${(min / 60).toFixed(1).replace('.0', '')}h`;
-    const areas = [...r.areas].sort((a, b) => a.order - b.order);
-    const colorOf = new Map<string, string>(areas.map((a) => [a._id, a.colorId]));
-    return {
-      loaded: true,
-      areas: areas.map((a) => ({
-        id: a._id, name: a.name, colorId: a.colorId, tint: areaTint(a.colorId), archived: !!a.archived,
-        stdHours: h(sumFor(a._id, 'standard')), minHours: h(sumFor(a._id, 'minimum')),
-      })),
-      blocks: r.blocks.map((b) => ({
-        id: b._id, variant: b.variant, weekdays: [...b.weekdays].sort(), start: b.start, end: b.end, areaId: b.areaId,
-        tint: areaTint(colorOf.get(b.areaId)), title: b.title, kind: b.kind, fixed: b.fixed, intent: b.intent ?? '',
-        remindMin: b.remindMin ?? -1,
-      })),
-    };
-  }),
-
-  planRhythmGrid: ([variant, weekday, rev]) => read(rev, api.planner.rhythm, {}, (r) => {
-    rhythm = r;
-    const colorOf = new Map<string, string>(r.areas.map((a) => [a._id, a.colorId]));
-    const shown = r.blocks.filter((b) => b.variant === variant && b.weekdays.includes(weekday));
-    return {
-      key: `${variant}.${weekday}`,
-      count: r.blocks.filter((b) => b.variant === variant).length,
-      grid: grid(
-        shown.map((b) => ({
-          id: b._id, busy: false, title: b.title,
-          detail: b.intent || (b.weekdays.length > 1 ? [...b.weekdays].sort().map((d) => WEEKDAYS[d].slice(0, 2)).join(' ') : ''),
-          tint: areaTint(colorOf.get(b.areaId)), start: b.start, end: b.end, span: span(b.start, b.end),
-          done: false, fixed: b.fixed, workout: b.kind === 'workout', movable: true,
+  planRhythm: ([rev]) =>
+    read(rev, api.planner.rhythm, {}, (r) => {
+      rhythm = r;
+      const sumFor = (areaId: string, variant: string) =>
+        r.blocks
+          .filter((b) => b.variant === variant && b.areaId === areaId)
+          .reduce((n, b) => n + (b.end - b.start) * b.weekdays.length, 0);
+      const h = (min: number) => `${(min / 60).toFixed(1).replace('.0', '')}h`;
+      const areas = [...r.areas].sort((a, b) => a.order - b.order);
+      const colorOf = new Map<string, string>(areas.map((a) => [a._id, a.colorId]));
+      return {
+        loaded: true,
+        areas: areas.map((a) => ({
+          id: a._id,
+          name: a.name,
+          colorId: a.colorId,
+          tint: areaTint(a.colorId),
+          archived: !!a.archived,
+          stdHours: h(sumFor(a._id, 'standard')),
+          minHours: h(sumFor(a._id, 'minimum')),
         })),
-        6 * 60, 23 * 60,
-      ),
-    };
-  }),
+        blocks: r.blocks.map((b) => ({
+          id: b._id,
+          variant: b.variant,
+          weekdays: [...b.weekdays].sort(),
+          start: b.start,
+          end: b.end,
+          areaId: b.areaId,
+          tint: areaTint(colorOf.get(b.areaId)),
+          title: b.title,
+          kind: b.kind,
+          fixed: b.fixed,
+          intent: b.intent ?? '',
+          remindMin: b.remindMin ?? -1,
+        })),
+      };
+    }),
 
-  planSync: ([rev]) => read(rev, api.calendar.status, {}, (s) => ({
-    loaded: true,
-    connected: s.connected,
-    email: s.email ?? '',
-    reconnect: s.status === 'reconnect',
-    error: s.error ?? '',
-    syncing: s.syncing,
-    last: s.lastSyncedAt ? `Last synced ${whenLabel(s.lastSyncedAt)}, ${hm(localDay(s.lastSyncedAt).minutes)}` : '',
-  })),
+  planRhythmGrid: ([variant, weekday, rev]) =>
+    read(rev, api.planner.rhythm, {}, (r) => {
+      rhythm = r;
+      const colorOf = new Map<string, string>(r.areas.map((a) => [a._id, a.colorId]));
+      const shown = r.blocks.filter((b) => b.variant === variant && b.weekdays.includes(weekday));
+      return {
+        key: `${variant}.${weekday}`,
+        count: r.blocks.filter((b) => b.variant === variant).length,
+        grid: grid(
+          shown.map((b) => ({
+            id: b._id,
+            busy: false,
+            title: b.title,
+            detail:
+              b.intent ||
+              (b.weekdays.length > 1
+                ? [...b.weekdays]
+                    .sort()
+                    .map((d) => WEEKDAYS[d].slice(0, 2))
+                    .join(' ')
+                : ''),
+            tint: areaTint(colorOf.get(b.areaId)),
+            start: b.start,
+            end: b.end,
+            span: span(b.start, b.end),
+            done: false,
+            fixed: b.fixed,
+            workout: b.kind === 'workout',
+            movable: true,
+          })),
+          6 * 60,
+          23 * 60,
+        ),
+      };
+    }),
+
+  planSync: ([rev]) =>
+    read(rev, api.calendar.status, {}, (s) => ({
+      loaded: true,
+      connected: s.connected,
+      email: s.email ?? '',
+      reconnect: s.status === 'reconnect',
+      error: s.error ?? '',
+      syncing: s.syncing,
+      last: s.lastSyncedAt ? `Last synced ${whenLabel(s.lastSyncedAt)}, ${hm(localDay(s.lastSyncedAt).minutes)}` : '',
+    })),
 
   planNotice: () => notice,
 
   // --- Bending a date ---
   planStatus: ([date, key, status, title]) =>
-    bend(date, status === 'done' ? `${title} done` : status === 'skipped' ? `Skipped ${title}` : `${title} is back on`,
-      () => mutate(api.planner.updateBlock, { date, key, status: status === 'done' ? 'done' : status === 'skipped' ? 'skipped' : 'planned' })),
-  planSwap: ([date, a, b, aTitle, bTitle]) => bend(date, `Swapped ${aTitle} and ${bTitle}`, () => mutate(api.planner.swapBlocks, { date, a, b })),
+    bend(
+      date,
+      status === 'done' ? `${title} done` : status === 'skipped' ? `Skipped ${title}` : `${title} is back on`,
+      () =>
+        mutate(api.planner.updateBlock, {
+          date,
+          key,
+          status: status === 'done' ? 'done' : status === 'skipped' ? 'skipped' : 'planned',
+        }),
+    ),
+  planSwap: ([date, a, b, aTitle, bTitle]) =>
+    bend(date, `Swapped ${aTitle} and ${bTitle}`, () => mutate(api.planner.swapBlocks, { date, a, b })),
   planShift: ([date, minutes, fromMin]) =>
-    bend(date, `Pushed the rest of the day by ${duration(minutes)}`, () => mutate(api.planner.shiftDay, { date, minutes, fromMin })),
+    bend(date, `Pushed the rest of the day by ${duration(minutes)}`, () =>
+      mutate(api.planner.shiftDay, { date, minutes, fromMin }),
+    ),
   planExtend: ([date, key, minutes, title]) =>
-    bend(date, `${title} +${minutes} min, the rest of the day moved`, () => mutate(api.planner.extendBlock, { date, key, minutes })),
+    bend(date, `${title} +${minutes} min, the rest of the day moved`, () =>
+      mutate(api.planner.extendBlock, { date, key, minutes }),
+    ),
   planMode: ([date, mode, nowMin]) => {
     const to = mode === 'minimum' ? 'minimum' : mode === 'off' ? 'off' : 'normal';
-    return bend(date, to === 'minimum' ? 'Minimum day. Small wins count.' : to === 'off' ? 'Day off. Rest well.' : 'Back to the full plan',
-      () => mutate(api.planner.setDayMode, nowMin >= 0 ? { date, mode: to, nowMin } : { date, mode: to }));
+    return bend(
+      date,
+      to === 'minimum'
+        ? 'Minimum day. Small wins count.'
+        : to === 'off'
+          ? 'Day off. Rest well.'
+          : 'Back to the full plan',
+      () => mutate(api.planner.setDayMode, nowMin >= 0 ? { date, mode: to, nowMin } : { date, mode: to }),
+    );
   },
   planReset: ([date]) => bend(date, 'Day reset to your usual week', () => mutate(api.planner.resetDay, { date })),
-  planRemove: ([date, key, title]) => bend(date, `Removed ${title}`, () => mutate(api.planner.removeBlock, { date, key })),
-  planMove: ([date, key, start, end, title]) => bend(date, `${title} moved to ${span(start, end)}`, () => mutate(api.planner.updateBlock, { date, key, start, end })),
+  planRemove: ([date, key, title]) =>
+    bend(date, `Removed ${title}`, () => mutate(api.planner.removeBlock, { date, key })),
+  planMove: ([date, key, start, end, title]) =>
+    bend(date, `${title} moved to ${span(start, end)}`, () =>
+      mutate(api.planner.updateBlock, { date, key, start, end }),
+    ),
 
   // Tick one of a block's steps (the web's NowCard checklist). A tap builds on the one before it,
   // which the live day may not show yet.
@@ -358,7 +511,20 @@ export const sources: Pick<Sources, PlanSources> = {
   },
 
   // A block's screen: a new block (no `key`), or only what changed of one, as the web does.
-  planSaveBlock: async ([_sheet, date, key, title, areaId, start, end, intent, todos, fixed, remindMin, alsoRhythm]) => {
+  planSaveBlock: async ([
+    _sheet,
+    date,
+    key,
+    title,
+    areaId,
+    start,
+    end,
+    intent,
+    todos,
+    fixed,
+    remindMin,
+    alsoRhythm,
+  ]) => {
     const remind = remindMin < 0 ? null : remindMin;
     const steps = todos.map((t) => ({ text: t.text.trim(), done: t.done })).filter((t) => t.text);
     if (!key) return addBlock(date, areaId, title, start, end, intent, steps, fixed, remind);
@@ -369,7 +535,8 @@ export const sources: Pick<Sources, PlanSources> = {
     if (areaId !== b.areaId) patch.areaId = area(areaId);
     if (start !== b.start || end !== b.end) Object.assign(patch, { start, end });
     if (intent.trim() !== (b.intent ?? '')) patch.intent = intent.trim() || null;
-    if (JSON.stringify(steps) !== JSON.stringify((b.todos ?? []).map((t) => ({ text: t.text, done: t.done })))) patch.todos = steps;
+    if (JSON.stringify(steps) !== JSON.stringify((b.todos ?? []).map((t) => ({ text: t.text, done: t.done }))))
+      patch.todos = steps;
     if (fixed !== b.fixed) patch.fixed = fixed;
     if (remind !== (b.remindMin ?? null)) patch.remindMin = remind;
     if (alsoRhythm) patch.alsoRhythm = true;
@@ -385,33 +552,67 @@ export const sources: Pick<Sources, PlanSources> = {
   },
 
   planClose: ([date, skipped, intent, note]) =>
-    plain('Day closed. Tomorrow is set.', () => mutate(api.planner.closeout, {
-      date, skipped, ...(intent.trim() ? { tomorrowIntent: intent.trim() } : {}), ...(note.trim() ? { note: note.trim() } : {}),
-    })),
+    plain('Day closed. Tomorrow is set.', () =>
+      mutate(api.planner.closeout, {
+        date,
+        skipped,
+        ...(intent.trim() ? { tomorrowIntent: intent.trim() } : {}),
+        ...(note.trim() ? { note: note.trim() } : {}),
+      }),
+    ),
 
   // --- The usual week ---
   planSaveRhythm: ([id, variant, weekdays, start, end, areaId, title, kind, fixed, intent, remindMin]) =>
-    plain('', () => mutate(api.planner.setRhythmBlock, {
-      ...(id ? { id: id as Id<'rhythmBlocks'> } : {}), variant: variant === 'minimum' ? 'minimum' : 'standard', weekdays, start, end,
-      areaId: area(areaId), title: title.trim(), kind: kind === 'workout' ? 'workout' : kind === 'ritual' ? 'ritual' : 'block', fixed,
-      intent: intent.trim() || null, remindMin: remindMin < 0 ? null : remindMin,
-    })),
+    plain('', () =>
+      mutate(api.planner.setRhythmBlock, {
+        ...(id ? { id: id as Id<'rhythmBlocks'> } : {}),
+        variant: variant === 'minimum' ? 'minimum' : 'standard',
+        weekdays,
+        start,
+        end,
+        areaId: area(areaId),
+        title: title.trim(),
+        kind: kind === 'workout' ? 'workout' : kind === 'ritual' ? 'ritual' : 'block',
+        fixed,
+        intent: intent.trim() || null,
+        remindMin: remindMin < 0 ? null : remindMin,
+      }),
+    ),
   // A drag on the usual week's grid: the block as it is, at its new time.
   planMoveRhythm: async ([id, start, end]) => {
     const b = rhythm?.blocks.find((x) => x._id === id);
     if (!b) return refusal('That block isn’t in your usual week any more.');
-    return plain(`${b.title} now ${span(start, end)}${b.weekdays.length > 1 ? ` on ${b.weekdays.length} days` : ''}`, () => mutate(api.planner.setRhythmBlock, {
-      id: b._id, variant: b.variant, weekdays: b.weekdays, start, end, areaId: b.areaId, title: b.title, kind: b.kind, fixed: b.fixed,
-      intent: b.intent ?? null, remindMin: b.remindMin ?? null,
-    }));
+    return plain(
+      `${b.title} now ${span(start, end)}${b.weekdays.length > 1 ? ` on ${b.weekdays.length} days` : ''}`,
+      () =>
+        mutate(api.planner.setRhythmBlock, {
+          id: b._id,
+          variant: b.variant,
+          weekdays: b.weekdays,
+          start,
+          end,
+          areaId: b.areaId,
+          title: b.title,
+          kind: b.kind,
+          fixed: b.fixed,
+          intent: b.intent ?? null,
+          remindMin: b.remindMin ?? null,
+        }),
+    );
   },
-  planRemoveRhythm: ([id, title]) => plain(`Removed ${title} from your usual week`, () => mutate(api.planner.removeRhythmBlock, { id: id as Id<'rhythmBlocks'> })),
+  planRemoveRhythm: ([id, title]) =>
+    plain(`Removed ${title} from your usual week`, () =>
+      mutate(api.planner.removeRhythmBlock, { id: id as Id<'rhythmBlocks'> }),
+    ),
   planSaveArea: ([id, name, colorId, archived]) =>
-    plain('', () => mutate(api.planner.setArea, { ...(id ? { id: area(id), archived } : {}), name: name.trim(), colorId })),
+    plain('', () =>
+      mutate(api.planner.setArea, { ...(id ? { id: area(id), archived } : {}), name: name.trim(), colorId }),
+    ),
 
   planSetup: () => plain('', () => mutate(api.planner.setup, {})),
   planSyncNow: () => plain('Syncing with Google Calendar.', () => mutate(api.calendar.syncNow, {})),
-  planStartWorkout: ([programDayId]) => plain('', () => mutate(api.workouts.start, { programDayId: programDayId as Id<'programDays'> })),
+  planStartWorkout: ([programDayId]) =>
+    plain('', () => mutate(api.workouts.start, { programDayId: programDayId as Id<'programDays'> })),
 
   // Google's sign-in link for the calendar, opened in the in-app browser.
   planConnectCalendar: async () => {

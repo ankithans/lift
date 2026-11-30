@@ -37,7 +37,18 @@ import { BlockSkeleton } from '#/components/Skeletons'
 import { announce } from '#/lib/announce'
 import { useOnline } from '#/lib/convex'
 import { askNotifyPermission, chime, notify, tap, unlockAudio } from '#/lib/haptics'
-import { fmtClock, fmtDuration, fmtNum, fmtReps, fmtSet, fmtVolume, fmtWeight, fromDisplayWeight, toDisplayWeight, type Unit } from '#/lib/format'
+import {
+  fmtClock,
+  fmtDuration,
+  fmtNum,
+  fmtReps,
+  fmtSet,
+  fmtVolume,
+  fmtWeight,
+  fromDisplayWeight,
+  toDisplayWeight,
+  type Unit,
+} from '#/lib/format'
 import { useUnit } from '#/lib/me'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
@@ -61,7 +72,8 @@ export const Route = createFileRoute('/_app/workout')({
   component: LiveWorkout,
 })
 
-const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const reducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 type Editing = {
   setId: Id<'sets'>
@@ -162,7 +174,9 @@ function useRest(workout: ActiveWorkout | null | undefined, quietUntil: { curren
       if (Date.now() >= quietUntil.current) {
         const m = Math.floor(total / 60)
         const s = total % 60
-        announce(`Rest started, ${m ? `${m} minute${m > 1 ? 's' : ''}` : ''}${m && s ? ' ' : ''}${s ? `${s} seconds` : ''}.`)
+        announce(
+          `Rest started, ${m ? `${m} minute${m > 1 ? 's' : ''}` : ''}${m && s ? ' ' : ''}${s ? `${s} seconds` : ''}.`,
+        )
       }
     }
     const t = setTimeout(fire, endsAt - Date.now())
@@ -182,7 +196,12 @@ function useRest(workout: ActiveWorkout | null | undefined, quietUntil: { curren
     return () => clearTimeout(t)
   }, [endedAt])
 
-  return { endsAt: endsAt && endsAt > Date.now() - 500 ? endsAt : null, total, endedAt, dismiss: () => setEndedAt(null) }
+  return {
+    endsAt: endsAt && endsAt > Date.now() - 500 ? endsAt : null,
+    total,
+    endedAt,
+    dismiss: () => setEndedAt(null),
+  }
 }
 
 function tabsFor(tracking: WorkoutExercise['exercise']['tracking']): KeypadField[] {
@@ -280,7 +299,6 @@ function LiveWorkout() {
 
   // PR/info toasts sit below the workout header instead of covering Finish.
 
-
   // Mutations with optimistic updates for instant feel.
   const updateSetMut = useMutation(api.workouts.updateSet).withOptimisticUpdate((store, args) => {
     const patch: Partial<WorkoutSet> = {}
@@ -305,23 +323,30 @@ function LiveWorkout() {
     const set = cur?.exercises.flatMap((x) => x.sets).find((s) => s._id === args.setId)
     const restStart = cur?.restEndsAt ? cur.restEndsAt - (cur.restTotalSec ?? 0) * 1000 : null
     const startedRest = restStart !== null && set?.doneAt !== undefined && Math.abs(set.doneAt - restStart) < 3000
-    patchActiveSet(store, args.setId, { done: false, doneAt: undefined, isPr: false }, () => (startedRest ? { restEndsAt: undefined } : {}))
+    patchActiveSet(store, args.setId, { done: false, doneAt: undefined, isPr: false }, () =>
+      startedRest ? { restEndsAt: undefined } : {},
+    )
   })
   const restMut = useMutation(api.workouts.rest).withOptimisticUpdate((store, args) => {
     const cur = store.getQuery(api.workouts.active, {})
     if (!cur) return
     if (args.skip || !cur.restEndsAt) store.setQuery(api.workouts.active, {}, { ...cur, restEndsAt: undefined })
     else
-      store.setQuery(api.workouts.active, {}, {
-        ...cur,
-        restEndsAt: Math.max(Date.now(), cur.restEndsAt + (args.addSec ?? 0) * 1000),
-        restTotalSec: Math.max(1, (cur.restTotalSec ?? 0) + (args.addSec ?? 0)),
-      })
+      store.setQuery(
+        api.workouts.active,
+        {},
+        {
+          ...cur,
+          restEndsAt: Math.max(Date.now(), cur.restEndsAt + (args.addSec ?? 0) * 1000),
+          restTotalSec: Math.max(1, (cur.restTotalSec ?? 0) + (args.addSec ?? 0)),
+        },
+      )
   })
   // Every set change is also written to a durable outbox until the server confirms it.
   const updateSet = (args: Parameters<typeof updateSetMut>[0]) => track('updateSet', args, updateSetMut(args))
   const completeSet = (args: Parameters<typeof completeSetMut>[0]) => track('completeSet', args, completeSetMut(args))
-  const uncompleteSet = (args: Parameters<typeof uncompleteSetMut>[0]) => track('uncompleteSet', args, uncompleteSetMut(args))
+  const uncompleteSet = (args: Parameters<typeof uncompleteSetMut>[0]) =>
+    track('uncompleteSet', args, uncompleteSetMut(args))
   const addSet = useMutation(api.workouts.addSet)
   const removeSet = useMutation(api.workouts.removeSet)
   const addExercise = useMutation(api.workouts.addExercise)
@@ -359,7 +384,9 @@ function LiveWorkout() {
       <main className="page flex min-h-dvh flex-col items-center justify-center text-center">
         <h1 className="t-screen">No workout in progress</h1>
         <p className="mt-2 text-muted">Start one from your week.</p>
-        <Link to="/train" className="btn btn-primary mt-6">Go to Train</Link>
+        <Link to="/train" className="btn btn-primary mt-6">
+          Go to Train
+        </Link>
       </main>
     )
   }
@@ -368,9 +395,15 @@ function LiveWorkout() {
   const serverValue = (set: WorkoutSet, field: KeypadField): number | undefined =>
     field === 'weight' ? set.weightKg : field === 'reps' ? set.reps : field === 'rir' ? set.rir : set.durationSec
 
-  const displayValue = (we: WorkoutExercise, set: WorkoutSet, index: number, field: KeypadField): { text: string; suggested: boolean } => {
+  const displayValue = (
+    we: WorkoutExercise,
+    set: WorkoutSet,
+    index: number,
+    field: KeypadField,
+  ): { text: string; suggested: boolean } => {
     const v = serverValue(set, field)
-    if (v !== undefined) return { text: field === 'weight' ? fmtNum(toDisplayWeight(v, unit)) : String(v), suggested: false }
+    if (v !== undefined)
+      return { text: field === 'weight' ? fmtNum(toDisplayWeight(v, unit)) : String(v), suggested: false }
     if (set.done || field === 'rir') return { text: '', suggested: false }
     const s = suggestFor(we, index)
     const sv = field === 'weight' ? s.weightKg : field === 'reps' ? s.reps : s.durationSec
@@ -391,7 +424,8 @@ function LiveWorkout() {
   }
 
   const argKey = (f: KeypadField) =>
-    (f === 'weight' ? 'weightKg' : f === 'reps' ? 'reps' : f === 'rir' ? 'rir' : 'durationSec') as 'weightKg' | 'reps' | 'rir' | 'durationSec'
+    (f === 'weight' ? 'weightKg' : f === 'reps' ? 'reps' : f === 'rir' ? 'rir' : 'durationSec') as
+      'weightKg' | 'reps' | 'rir' | 'durationSec'
 
   /** A typo like 12000 kg would become a permanent PR — ask once before keeping it. */
   const implausible = (we: WorkoutExercise, field: KeypadField, text: string): string | null => {
@@ -433,7 +467,9 @@ function LiveWorkout() {
     const { text } = displayValue(we, set, index, field)
     setEditing({ setId: set._id, weId: we._id, field, draft: text, initial: text, fresh: true })
     requestAnimationFrame(() => {
-      document.getElementById(`set-${set._id}`)?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
+      document
+        .getElementById(`set-${set._id}`)
+        ?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
     })
   }
 
@@ -475,7 +511,13 @@ function LiveWorkout() {
     }
     // Require the essential value before logging.
     const missing: KeypadField | null =
-      we.exercise.tracking === 'duration' ? (values.durationSec == null ? 'duration' : null) : values.reps == null ? 'reps' : null
+      we.exercise.tracking === 'duration'
+        ? values.durationSec == null
+          ? 'duration'
+          : null
+        : values.reps == null
+          ? 'reps'
+          : null
     if (missing) {
       setEditing(null)
       openKeypad(we, set, index, missing)
@@ -485,12 +527,18 @@ function LiveWorkout() {
     rest.dismiss()
     askNotifyPermission()
     const restSec = restAfter(workout!, we)
-    const said = [`Set ${setLabel(set, workingIndex(we, index), null)} of ${we.exercise.name} logged.`, restSec ? `Rest ${fmtClock(restSec)}.` : '']
+    const said = [
+      `Set ${setLabel(set, workingIndex(we, index), null)} of ${we.exercise.name} logged.`,
+      restSec ? `Rest ${fmtClock(restSec)}.` : '',
+    ]
     quietUntil.current = Date.now() + 1500
 
     // Keep the keypad open on the next set (superset partner first), prefilled.
     if (own) {
-      const patched = { ...we, sets: we.sets.map((s) => (s._id === set._id ? { ...s, ...clean(values), done: true } : s)) }
+      const patched = {
+        ...we,
+        sets: we.sets.map((s) => (s._id === set._id ? { ...s, ...clean(values), done: true } : s)),
+      }
       const w2 = { ...workout!, exercises: workout!.exercises.map((x) => (x._id === we._id ? patched : x)) }
       const next = nextTarget(w2, patched, index)
       if (next) {
@@ -499,12 +547,18 @@ function LiveWorkout() {
         // Bodyweight-plus-load with no load suggested: start on reps, not an empty "+kg".
         const loadSuggested = suggestFor(nwe, next.index).weightKg
         const field =
-          nwe.exercise.tracking === 'weighted_bodyweight' && !loadSuggested && nset.weightKg === undefined ? 'reps' : tabsFor(nwe.exercise.tracking)[0]
+          nwe.exercise.tracking === 'weighted_bodyweight' && !loadSuggested && nset.weightKg === undefined
+            ? 'reps'
+            : tabsFor(nwe.exercise.tracking)[0]
         const { text } = displayValue(nwe, nset, next.index, field)
         setEditing({ setId: nset._id, weId: nwe._id, field, draft: text, initial: text, fresh: true, auto: true })
-        said.push(`Next: ${nwe._id === we._id ? '' : `${nwe.exercise.name}, `}set ${workingIndex(nwe, next.index) + 1}, ${fieldLabel(field, nwe.exercise.tracking, unit)} ${text || 'empty'}.`)
+        said.push(
+          `Next: ${nwe._id === we._id ? '' : `${nwe.exercise.name}, `}set ${workingIndex(nwe, next.index) + 1}, ${fieldLabel(field, nwe.exercise.tracking, unit)} ${text || 'empty'}.`,
+        )
         requestAnimationFrame(() =>
-          document.getElementById(`set-${nset._id}`)?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' }),
+          document
+            .getElementById(`set-${nset._id}`)
+            ?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' }),
         )
       } else {
         setEditing(null)
@@ -526,7 +580,10 @@ function LiveWorkout() {
             run: () => {
               void uncompleteSet({ setId: set._id })
               const field = tabsFor(we.exercise.tracking)[0]
-              const text = field === 'weight' ? fmtNum(toDisplayWeight(values.weightKg ?? null, unit)) : String(values[argKey(field)] ?? '')
+              const text =
+                field === 'weight'
+                  ? fmtNum(toDisplayWeight(values.weightKg ?? null, unit))
+                  : String(values[argKey(field)] ?? '')
               setEditing({ setId: set._id, weId: we._id, field, draft: text, initial: text, fresh: true })
             },
           },
@@ -604,8 +661,14 @@ function LiveWorkout() {
       const s = suggestFor(we, i)
       const what =
         we.exercise.tracking === 'duration'
-          ? s.durationSec ? `${s.durationSec}s` : ''
-          : s.weightKg ? `${fmtWeight(s.weightKg, unit)} × ${s.reps ?? '?'}` : s.reps ? `${s.reps} reps` : ''
+          ? s.durationSec
+            ? `${s.durationSec}s`
+            : ''
+          : s.weightKg
+            ? `${fmtWeight(s.weightKg, unit)} × ${s.reps ?? '?'}`
+            : s.reps
+              ? `${s.reps} reps`
+              : ''
       return { setId: we.sets[i]._id, text: `${we.exercise.name}${what ? ` · ${what}` : ''}` }
     }
     return null
@@ -622,7 +685,10 @@ function LiveWorkout() {
         onFinish={() => openMenu({ type: 'finish' })}
       />
 
-      <main className="mx-auto max-w-[680px] px-3 pt-3 min-[390px]:px-4" style={{ paddingBottom: editing ? 460 : `calc(var(--safe-bottom) + ${150 + musicHeight}px)` }}>
+      <main
+        className="mx-auto max-w-[680px] px-3 pt-3 min-[390px]:px-4"
+        style={{ paddingBottom: editing ? 460 : `calc(var(--safe-bottom) + ${150 + musicHeight}px)` }}
+      >
         {workout.exercises.length === 0 && (
           <div className="py-16 text-center animate-fade">
             <h2 className="t-screen">Empty workout</h2>
@@ -634,14 +700,18 @@ function LiveWorkout() {
           {blocks.map((block, bi) => (
             <section
               key={block.items[0].we._id}
-              aria-label={block.group ? `Superset: ${block.items.map((i) => i.we.exercise.name).join(' and ')}` : undefined}
+              aria-label={
+                block.group ? `Superset: ${block.items.map((i) => i.we.exercise.name).join(' and ')}` : undefined
+              }
               className={`animate-rise ${block.group ? 'rounded-[22px] bg-surface/60 py-1 pl-2.5' : ''}`}
               style={{ animationDelay: `${Math.min(bi, 6) * 30}ms` }}
             >
               {block.group && (
                 <div className="flex items-center gap-2 px-1 pb-1 pt-3 text-muted">
                   <Link2 aria-hidden className="size-3.5" />
-                  <span className="text-[13px] font-[500] text-muted">Superset · {Math.max(...block.items.map((i) => i.we.sets.length))} rounds</span>
+                  <span className="text-[13px] font-[500] text-muted">
+                    Superset · {Math.max(...block.items.map((i) => i.we.sets.length))} rounds
+                  </span>
                 </div>
               )}
               <div className={block.group ? 'border-l-2 border-accent/25' : ''}>
@@ -703,8 +773,19 @@ function LiveWorkout() {
         <button onClick={() => openMenu({ type: 'add' })} className="btn btn-secondary mt-6 w-full">
           <Plus className="size-5" /> Add exercise
         </button>
-        <WorkoutMusic open={menu?.type === 'music'} editing={Boolean(editing)} sheetOpen={Boolean(menu)} restVisible={restVisible} onHeight={setMusicHeight} onOpen={() => openMenu({ type: 'music' })} onClose={() => setMenu(null)} />
-        <button onClick={() => openMenu({ type: 'discard' })} className="mx-auto mt-6 block h-11 px-4 text-[14px] font-[560] text-danger hover:underline">
+        <WorkoutMusic
+          open={menu?.type === 'music'}
+          editing={Boolean(editing)}
+          sheetOpen={Boolean(menu)}
+          restVisible={restVisible}
+          onHeight={setMusicHeight}
+          onOpen={() => openMenu({ type: 'music' })}
+          onClose={() => setMenu(null)}
+        />
+        <button
+          onClick={() => openMenu({ type: 'discard' })}
+          className="mx-auto mt-6 block h-11 px-4 text-[14px] font-[560] text-danger hover:underline"
+        >
           Discard workout
         </button>
       </main>
@@ -721,8 +802,16 @@ function LiveWorkout() {
       {editing && editingWe && editingSet && (
         <Keypad
           context={`${editingWe.exercise.name} · Set ${setLabel(editingSet, workingIndex(editingWe, editingIndex), letter)} of ${editingWe.sets.length}`}
-          target={editingWe.repLow || editingWe.repHigh ? { low: editingWe.repLow ?? 0, high: editingWe.repHigh ?? editingWe.repLow ?? 0 } : null}
-          warning={editing.warned && editing.warned === editing.draft ? implausible(editingWe, editing.field, editing.draft) : null}
+          target={
+            editingWe.repLow || editingWe.repHigh
+              ? { low: editingWe.repLow ?? 0, high: editingWe.repHigh ?? editingWe.repLow ?? 0 }
+              : null
+          }
+          warning={
+            editing.warned && editing.warned === editing.draft
+              ? implausible(editingWe, editing.field, editing.draft)
+              : null
+          }
           tabs={keypadTabs}
           field={editing.field}
           value={editing.draft}
@@ -745,7 +834,11 @@ function LiveWorkout() {
       )}
 
       {/* ---------------- sheets ---------------- */}
-      <Sheet open={menu?.type === 'exercise'} onClose={() => setMenu(null)} title={menu?.type === 'exercise' ? menu.we.exercise.name : ''}>
+      <Sheet
+        open={menu?.type === 'exercise'}
+        onClose={() => setMenu(null)}
+        title={menu?.type === 'exercise' ? menu.we.exercise.name : ''}
+      >
         {menu?.type === 'exercise' && (
           <ExerciseMenu
             workout={workout}
@@ -763,7 +856,11 @@ function LiveWorkout() {
         )}
       </Sheet>
 
-      <Sheet open={menu?.type === 'set'} onClose={() => setMenu(null)} title={menu?.type === 'set' ? `Set ${menu.label}` : ''}>
+      <Sheet
+        open={menu?.type === 'set'}
+        onClose={() => setMenu(null)}
+        title={menu?.type === 'set' ? `Set ${menu.label}` : ''}
+      >
         {menu?.type === 'set' && (
           <div className="pb-2">
             {menu.set.isPr && (
@@ -771,7 +868,8 @@ function LiveWorkout() {
                 {(() => {
                   // PRs rank by estimated 1RM for loaded sets, reps otherwise — name it, and compare like with like.
                   const loaded = Boolean(menu.set.weightKg && menu.set.reps)
-                  const est = (w?: number | null, r?: number | null) => (w && r ? (r === 1 ? w : w * (1 + Math.min(r, 30) / 30)) : 0)
+                  const est = (w?: number | null, r?: number | null) =>
+                    w && r ? (r === 1 ? w : w * (1 + Math.min(r, 30) / 30)) : 0
                   const best = menu.we.best
                   return (
                     <>
@@ -780,11 +878,16 @@ function LiveWorkout() {
                       </div>
                       <div className="num mt-1 text-[20px] font-[550]">
                         {fmtSet(menu.set, menu.we.exercise.tracking, unit)}
-                        {loaded && <span className="ml-2 text-[14px] font-[450] text-muted">≈ {fmtWeight(est(menu.set.weightKg, menu.set.reps), unit)} {unit}</span>}
+                        {loaded && (
+                          <span className="ml-2 text-[14px] font-[450] text-muted">
+                            ≈ {fmtWeight(est(menu.set.weightKg, menu.set.reps), unit)} {unit}
+                          </span>
+                        )}
                       </div>
                       {best && (
                         <div className="num mt-0.5 text-[13px] text-muted">
-                          Previous best {fmtSet({ weightKg: best.weightKg, reps: best.reps }, menu.we.exercise.tracking, unit)}
+                          Previous best{' '}
+                          {fmtSet({ weightKg: best.weightKg, reps: best.reps }, menu.we.exercise.tracking, unit)}
                           {loaded && best.e1rmKg ? ` ≈ ${fmtWeight(best.e1rmKg, unit)} ${unit}` : ''}
                         </div>
                       )}
@@ -805,7 +908,11 @@ function LiveWorkout() {
                 key={kind}
                 icon={<Icon className="size-5" />}
                 label={label}
-                value={menu.set.kind === kind ? <Check aria-label="current" className="size-5 text-accent" strokeWidth={2.4} /> : undefined}
+                value={
+                  menu.set.kind === kind ? (
+                    <Check aria-label="current" className="size-5 text-accent" strokeWidth={2.4} />
+                  ) : undefined
+                }
                 onClick={() => {
                   void updateSet({ setId: menu.set._id, kind })
                   setMenu(null)
@@ -878,7 +985,12 @@ function LiveWorkout() {
         )}
       </Sheet>
 
-      <Sheet open={menu?.type === 'info'} onClose={() => setMenu(null)} title={menu?.type === 'info' ? menu.we.exercise.name : ''} size="tall">
+      <Sheet
+        open={menu?.type === 'info'}
+        onClose={() => setMenu(null)}
+        title={menu?.type === 'info' ? menu.we.exercise.name : ''}
+        size="tall"
+      >
         {menu?.type === 'info' && <ExerciseInfo id={menu.we.exercise._id} />}
       </Sheet>
 
@@ -891,7 +1003,9 @@ function LiveWorkout() {
           for (const p of picked) await addExercise({ workoutId: workout._id, exerciseId: p._id })
           tap('success')
           announce(`Added ${picked.map((p) => p.name).join(', ')}.`)
-          requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: reducedMotion() ? 'auto' : 'smooth' }))
+          requestAnimationFrame(() =>
+            window.scrollTo({ top: document.body.scrollHeight, behavior: reducedMotion() ? 'auto' : 'smooth' }),
+          )
         }}
       />
       <ExercisePicker
@@ -933,10 +1047,14 @@ function LiveWorkout() {
 
       <Sheet open={menu?.type === 'discard'} onClose={() => setMenu(null)} title="Discard this workout?">
         <p className="text-[15px] text-muted">
-          {doneSets === 0 ? 'Nothing is logged yet.' : `All ${doneSets} logged set${doneSets > 1 ? 's' : ''} will be deleted. This can’t be undone.`}
+          {doneSets === 0
+            ? 'Nothing is logged yet.'
+            : `All ${doneSets} logged set${doneSets > 1 ? 's' : ''} will be deleted. This can’t be undone.`}
         </p>
         <div className="mt-5 grid grid-cols-2 gap-2 pb-2">
-          <button className="btn btn-secondary" onClick={() => setMenu(null)}>Keep training</button>
+          <button className="btn btn-secondary" onClick={() => setMenu(null)}>
+            Keep training
+          </button>
           <button
             className="btn bg-danger/15 text-danger"
             onClick={async () => {
@@ -1006,11 +1124,21 @@ function Header({
             )}
           </div>
         </div>
-        <button onClick={onFinish} className="mr-1 h-11 rounded-full px-4 text-[15px] font-[600] text-accent hover:bg-accent-dim">
+        <button
+          onClick={onFinish}
+          className="mr-1 h-11 rounded-full px-4 text-[15px] font-[600] text-accent hover:bg-accent-dim"
+        >
           Finish
         </button>
       </div>
-      <div className="h-[2px] bg-line" role="progressbar" aria-label="Sets done" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+      <div
+        className="h-[2px] bg-line"
+        role="progressbar"
+        aria-label="Sets done"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={done}
+      >
         <div
           className={`h-full transition-[width,background-color] duration-500 ease-out ${gold ? 'bg-pr' : 'bg-accent'}`}
           style={{ width: `${pct * 100}%` }}
@@ -1027,12 +1155,28 @@ function prevLabel(we: WorkoutExercise, i: number, unit: Unit) {
   return fmtSet(prev, t, unit)
 }
 
-function FoldedCard({ we, letter, inSuperset, onExpand }: { we: WorkoutExercise; letter: string | null; inSuperset: boolean; onExpand: () => void }) {
+function FoldedCard({
+  we,
+  letter,
+  inSuperset,
+  onExpand,
+}: {
+  we: WorkoutExercise
+  letter: string | null
+  inSuperset: boolean
+  onExpand: () => void
+}) {
   const unit = useUnit()
   const t = we.exercise.tracking
   const summary = we.sets
     .filter((s) => s.kind !== 'warmup')
-    .map((s) => (t === 'duration' ? `${fmtNum(s.durationSec)}s` : s.weightKg ? `${fmtWeight(s.weightKg, unit)}×${s.reps ?? '—'}` : `${s.reps ?? '—'}`))
+    .map((s) =>
+      t === 'duration'
+        ? `${fmtNum(s.durationSec)}s`
+        : s.weightKg
+          ? `${fmtWeight(s.weightKg, unit)}×${s.reps ?? '—'}`
+          : `${s.reps ?? '—'}`,
+    )
     .join(' · ')
   const prs = we.sets.filter((s) => s.isPr).length
   return (
@@ -1048,7 +1192,11 @@ function FoldedCard({ we, letter, inSuperset, onExpand }: { we: WorkoutExercise;
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
-          {letter && <span className="num grid size-5 shrink-0 place-items-center rounded-md bg-accent/15 text-[11px] font-[750] text-accent">{letter}</span>}
+          {letter && (
+            <span className="num grid size-5 shrink-0 place-items-center rounded-md bg-accent/15 text-[11px] font-[750] text-accent">
+              {letter}
+            </span>
+          )}
           <span className="truncate text-[15px] font-[600] text-ink/90">{we.exercise.name}</span>
           {prs > 0 && <Medal aria-hidden className="size-3.5 shrink-0 text-pr" />}
         </span>
@@ -1079,7 +1227,12 @@ const ExerciseCard = memo(function ExerciseCard({
   letter: string | null
   inSuperset: boolean
   editing: Editing | null
-  displayValue: (we: WorkoutExercise, set: WorkoutSet, index: number, field: KeypadField) => { text: string; suggested: boolean }
+  displayValue: (
+    we: WorkoutExercise,
+    set: WorkoutSet,
+    index: number,
+    field: KeypadField,
+  ) => { text: string; suggested: boolean }
   onCell: (we: WorkoutExercise, set: WorkoutSet, index: number, field: KeypadField) => void
   onToggle: (we: WorkoutExercise, set: WorkoutSet, index: number) => void
   onSetMenu: (set: WorkoutSet, label: string) => void
@@ -1092,7 +1245,8 @@ const ExerciseCard = memo(function ExerciseCard({
 }) {
   const unit = useUnit()
   const t = we.exercise.tracking
-  const cols: KeypadField[] = t === 'reps' ? ['reps', 'rir'] : t === 'duration' ? ['duration'] : ['weight', 'reps', 'rir']
+  const cols: KeypadField[] =
+    t === 'reps' ? ['reps', 'rir'] : t === 'duration' ? ['duration'] : ['weight', 'reps', 'rir']
   const allDone = we.sets.length > 0 && we.sets.every((s) => s.done)
   // On narrow screens the "Previous" column moves under each row so inputs keep their size.
   // Superset blocks lose ~14px to their rail, so they switch a little earlier (430px).
@@ -1111,8 +1265,18 @@ const ExerciseCard = memo(function ExerciseCard({
         </button>
         <button onClick={onInfo} className="min-w-0 flex-1 pt-0.5 text-left">
           <div className="flex items-start gap-2">
-            {letter && <span className="num mt-0.5 grid size-5 shrink-0 place-items-center rounded-md bg-accent/15 text-[11px] font-[750] text-accent">{letter}</span>}
-            <h2 id={`ex-${we._id}`} tabIndex={-1} className={`line-clamp-2 text-[18px] font-[600] leading-6 tracking-[-0.015em] outline-none ${allDone ? 'text-muted' : ''}`}>{we.exercise.name}</h2>
+            {letter && (
+              <span className="num mt-0.5 grid size-5 shrink-0 place-items-center rounded-md bg-accent/15 text-[11px] font-[750] text-accent">
+                {letter}
+              </span>
+            )}
+            <h2
+              id={`ex-${we._id}`}
+              tabIndex={-1}
+              className={`line-clamp-2 text-[18px] font-[600] leading-6 tracking-[-0.015em] outline-none ${allDone ? 'text-muted' : ''}`}
+            >
+              {we.exercise.name}
+            </h2>
           </div>
           <div className="num mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted">
             {we.repLow ? <span>{fmtReps(we.repLow, we.repHigh)} reps</span> : null}
@@ -1124,7 +1288,12 @@ const ExerciseCard = memo(function ExerciseCard({
           </div>
         </button>
         {onCollapse && (
-          <button onClick={onCollapse} className="icon-btn -mt-1 shrink-0" aria-label={`Collapse ${we.exercise.name}`} aria-expanded>
+          <button
+            onClick={onCollapse}
+            className="icon-btn -mt-1 shrink-0"
+            aria-label={`Collapse ${we.exercise.name}`}
+            aria-expanded
+          >
             <ChevronDown className="size-5 rotate-180" />
           </button>
         )}
@@ -1133,14 +1302,25 @@ const ExerciseCard = memo(function ExerciseCard({
         </button>
       </div>
 
-      {we.notes && <p className={`mt-2 text-[14px] italic leading-5 text-muted ${inSuperset ? '' : 'px-4'}`}>“{we.notes}”</p>}
+      {we.notes && (
+        <p className={`mt-2 text-[14px] italic leading-5 text-muted ${inSuperset ? '' : 'px-4'}`}>“{we.notes}”</p>
+      )}
 
       <div className={`mt-3 ${inSuperset ? '' : 'px-1 min-[390px]:px-2'}`}>
-        <div className={`mx-auto grid max-w-[520px] ${grid} items-center gap-1.5 px-1 pb-1 text-[12px] font-[500] text-muted min-[390px]:px-2`}>
-          <span aria-hidden className="text-center">Set</span>
+        <div
+          className={`mx-auto grid max-w-[520px] ${grid} items-center gap-1.5 px-1 pb-1 text-[12px] font-[500] text-muted min-[390px]:px-2`}
+        >
+          <span aria-hidden className="text-center">
+            Set
+          </span>
           {cols.map((c) =>
             c === 'rir' ? (
-              <button key={c} onClick={onRirHelp} className="mx-auto h-8 rounded-full px-2 hover:text-ink" aria-label="What is RIR?">
+              <button
+                key={c}
+                onClick={onRirHelp}
+                className="mx-auto h-8 rounded-full px-2 hover:text-ink"
+                aria-label="What is RIR?"
+              >
                 RIR
               </button>
             ) : (
@@ -1157,8 +1337,10 @@ const ExerciseCard = memo(function ExerciseCard({
           const prev = previousFor(we, i)
           const differs = Boolean(
             prev &&
-              (set.done || set.weightKg !== undefined || set.reps !== undefined) &&
-              ((set.weightKg ?? null) !== (prev.weightKg ?? null) || (set.reps ?? null) !== (prev.reps ?? null) || (set.durationSec ?? null) !== (prev.durationSec ?? null)),
+            (set.done || set.weightKg !== undefined || set.reps !== undefined) &&
+            ((set.weightKg ?? null) !== (prev.weightKg ?? null) ||
+              (set.reps ?? null) !== (prev.reps ?? null) ||
+              (set.durationSec ?? null) !== (prev.durationSec ?? null)),
           )
           return (
             <div
@@ -1191,7 +1373,12 @@ const ExerciseCard = memo(function ExerciseCard({
                 )}
               </button>
               {/* A record keeps a fine gold rule at its left edge — durable, not decorative. */}
-              {set.isPr && <span aria-hidden className="pointer-events-none absolute left-0 top-1/2 h-10 w-[2px] -translate-y-1/2 rounded-full bg-pr animate-fade" />}
+              {set.isPr && (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute left-0 top-1/2 h-10 w-[2px] -translate-y-1/2 rounded-full bg-pr animate-fade"
+                />
+              )}
               {cols.map((c) => {
                 const v = displayValue(we, set, i, c)
                 const active = editing?.setId === set._id && editing.field === c
@@ -1201,16 +1388,32 @@ const ExerciseCard = memo(function ExerciseCard({
                     id={`cell-${set._id}-${c}`}
                     onClick={() => onCell(we, set, i, c)}
                     aria-label={`${
-                      c === 'weight' ? (t === 'weighted_bodyweight' ? `Added ${unit}` : unit === 'kg' ? 'Kilograms' : 'Pounds') : c === 'reps' ? 'Reps' : c === 'rir' ? 'Reps in reserve' : 'Seconds'
+                      c === 'weight'
+                        ? t === 'weighted_bodyweight'
+                          ? `Added ${unit}`
+                          : unit === 'kg'
+                            ? 'Kilograms'
+                            : 'Pounds'
+                        : c === 'reps'
+                          ? 'Reps'
+                          : c === 'rir'
+                            ? 'Reps in reserve'
+                            : 'Seconds'
                     } ${(active ? editing.draft : v.text) || 'empty'}${v.suggested && v.text && !active ? ', suggested from last time' : ''}, set ${label}`}
                     className={`press num h-11 min-w-0 rounded-[12px] text-center text-[20px] tracking-[-0.01em] transition-colors ${
-                      active ? 'bg-ink font-[500] text-black' : set.done ? 'font-[500] text-ink' : 'bg-raised font-[500] hover:bg-pressed'
+                      active
+                        ? 'bg-ink font-[500] text-black'
+                        : set.done
+                          ? 'font-[500] text-ink'
+                          : 'bg-raised font-[500] hover:bg-pressed'
                     } ${v.suggested && !active ? '!font-[400] text-muted' : ''}`}
                   >
                     {active
                       ? editing.draft || (c === 'rir' ? '–' : '0')
                       : v.text || (
-                          <span className="text-subtle">{c === 'reps' && we.repLow ? fmtReps(we.repLow, we.repHigh) : '–'}</span>
+                          <span className="text-subtle">
+                            {c === 'reps' && we.repLow ? fmtReps(we.repLow, we.repHigh) : '–'}
+                          </span>
                         )}
                   </button>
                 )
@@ -1222,8 +1425,8 @@ const ExerciseCard = memo(function ExerciseCard({
                 aria-pressed={set.done}
                 className={`press mx-auto grid size-11 place-items-center rounded-full transition-all duration-200 ${
                   set.done
-                      ? 'bg-accent text-accent-ink'
-                      : 'border-[1.5px] border-edge text-subtle hover:border-muted hover:text-muted'
+                    ? 'bg-accent text-accent-ink'
+                    : 'border-[1.5px] border-edge text-subtle hover:border-muted hover:text-muted'
                 }`}
               >
                 <Check aria-hidden className={`size-5 ${set.done ? 'animate-pop' : ''}`} strokeWidth={2.8} />
@@ -1273,7 +1476,12 @@ function ExerciseMenu({
   index: number
   close: () => void
   open: (m: Menu) => void
-  update: (args: { workoutExerciseId: Id<'workoutExercises'>; group?: string | null; position?: number; linkNext?: boolean }) => Promise<null>
+  update: (args: {
+    workoutExerciseId: Id<'workoutExercises'>
+    group?: string | null
+    position?: number
+    linkNext?: boolean
+  }) => Promise<null>
   remove: () => void
 }) {
   const prev = workout.exercises[index - 1]
@@ -1284,23 +1492,52 @@ function ExerciseMenu({
   if (more) {
     return (
       <div className="pb-2">
-        <button onClick={() => setMore(false)} className="-ml-2 mb-1 flex h-11 items-center gap-1 rounded-full px-2 text-[14px] font-[550] text-muted hover:text-ink">
+        <button
+          onClick={() => setMore(false)}
+          className="-ml-2 mb-1 flex h-11 items-center gap-1 rounded-full px-2 text-[14px] font-[550] text-muted hover:text-ink"
+        >
           <ChevronDown aria-hidden className="size-4 rotate-90" /> Back
         </button>
-        <SheetAction icon={<NotebookPen className="size-5" />} label={we.notes ? 'Edit note' : 'Add note'} onClick={() => open({ type: 'notes', we })} />
+        <SheetAction
+          icon={<NotebookPen className="size-5" />}
+          label={we.notes ? 'Edit note' : 'Add note'}
+          onClick={() => open({ type: 'notes', we })}
+        />
         {index > 0 && (
-          <SheetAction icon={<ArrowUp className="size-5" />} label="Move up" onClick={() => { close(); void update({ workoutExerciseId: we._id, position: index - 1 }) }} />
+          <SheetAction
+            icon={<ArrowUp className="size-5" />}
+            label="Move up"
+            onClick={() => {
+              close()
+              void update({ workoutExerciseId: we._id, position: index - 1 })
+            }}
+          />
         )}
         {index < workout.exercises.length - 1 && (
-          <SheetAction icon={<ArrowDown className="size-5" />} label="Move down" onClick={() => { close(); void update({ workoutExerciseId: we._id, position: index + 1 }) }} />
+          <SheetAction
+            icon={<ArrowDown className="size-5" />}
+            label="Move down"
+            onClick={() => {
+              close()
+              void update({ workoutExerciseId: we._id, position: index + 1 })
+            }}
+          />
         )}
       </div>
     )
   }
   return (
     <div className="pb-2">
-      <SheetAction icon={<Info className="size-5" />} label="Form & history" onClick={() => open({ type: 'info', we })} />
-      <SheetAction icon={<Repeat className="size-5" />} label="Replace exercise" onClick={() => open({ type: 'swap', we })} />
+      <SheetAction
+        icon={<Info className="size-5" />}
+        label="Form & history"
+        onClick={() => open({ type: 'info', we })}
+      />
+      <SheetAction
+        icon={<Repeat className="size-5" />}
+        label="Replace exercise"
+        onClick={() => open({ type: 'swap', we })}
+      />
       {grouped ? (
         <SheetAction
           icon={<Link2Off className="size-5" />}
@@ -1321,8 +1558,18 @@ function ExerciseMenu({
           }}
         />
       ) : null}
-      <SheetAction icon={<Timer className="size-5" />} label="Rest duration" value={we.restSec ? fmtClock(we.restSec) : 'Off'} onClick={() => open({ type: 'rest', we })} />
-      <SheetAction icon={<MoreHorizontal className="size-5" />} label="More" value={<ChevronRight aria-hidden className="size-4" />} onClick={() => setMore(true)} />
+      <SheetAction
+        icon={<Timer className="size-5" />}
+        label="Rest duration"
+        value={we.restSec ? fmtClock(we.restSec) : 'Off'}
+        onClick={() => open({ type: 'rest', we })}
+      />
+      <SheetAction
+        icon={<MoreHorizontal className="size-5" />}
+        label="More"
+        value={<ChevronRight aria-hidden className="size-4" />}
+        onClick={() => setMore(true)}
+      />
       <SheetDivider />
       <SheetAction icon={<Trash2 className="size-5" />} label="Remove exercise" tone="danger" onClick={remove} />
     </div>
@@ -1333,7 +1580,9 @@ function NoteEditor({ initial, onSave }: { initial: string; onSave: (s: string) 
   const [text, setText] = useState(initial)
   return (
     <div className="pb-2">
-      <label htmlFor="exercise-note" className="sr-only">Note</label>
+      <label htmlFor="exercise-note" className="sr-only">
+        Note
+      </label>
       <textarea
         id="exercise-note"
         autoFocus
@@ -1391,7 +1640,10 @@ function RestStrip({
   const R = 19
   const C = 2 * Math.PI * R
   const goNext = () =>
-    upNext && document.getElementById(`set-${upNext.setId}`)?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
+    upNext &&
+    document
+      .getElementById(`set-${upNext.setId}`)
+      ?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
 
   return (
     <aside aria-label="Rest timer" className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[calc(var(--safe-bottom)+12px)]">
@@ -1428,17 +1680,35 @@ function RestStrip({
                 />
               </svg>
               {/* Tap the time to jump to the next set (named for screen readers). */}
-              <button onClick={goNext} className="min-w-0 flex-1 text-left" aria-label={upNext ? `Next: ${upNext.text}` : 'Rest'}>
+              <button
+                onClick={goNext}
+                className="min-w-0 flex-1 text-left"
+                aria-label={upNext ? `Next: ${upNext.text}` : 'Rest'}
+              >
                 <div className="text-[12px] font-[500] text-muted">Rest</div>
-                <div aria-hidden className="num text-[22px] font-[550] leading-[26px] tracking-[-0.02em]">{fmtClock(remaining)}</div>
+                <div aria-hidden className="num text-[22px] font-[550] leading-[26px] tracking-[-0.02em]">
+                  {fmtClock(remaining)}
+                </div>
               </button>
-              <button onClick={() => onAdjust(-15)} aria-label="15 seconds less" className="press num h-11 rounded-full px-3 text-[14px] font-[650] text-muted hover:bg-pressed">
+              <button
+                onClick={() => onAdjust(-15)}
+                aria-label="15 seconds less"
+                className="press num h-11 rounded-full px-3 text-[14px] font-[650] text-muted hover:bg-pressed"
+              >
                 −15
               </button>
-              <button onClick={() => onAdjust(15)} aria-label="15 seconds more" className="press num h-11 rounded-full px-3 text-[14px] font-[650] text-muted hover:bg-pressed">
+              <button
+                onClick={() => onAdjust(15)}
+                aria-label="15 seconds more"
+                className="press num h-11 rounded-full px-3 text-[14px] font-[650] text-muted hover:bg-pressed"
+              >
                 +15
               </button>
-              <button onClick={onSkip} aria-label={`Skip rest, ${fmtClock(remaining)} left`} className="press h-11 rounded-full bg-ink px-4 text-[14px] font-[650] text-black">
+              <button
+                onClick={onSkip}
+                aria-label={`Skip rest, ${fmtClock(remaining)} left`}
+                className="press h-11 rounded-full bg-ink px-4 text-[14px] font-[650] text-black"
+              >
                 Skip
               </button>
             </>
@@ -1469,7 +1739,9 @@ function FinishPanel({
   const [busy, setBusy] = useState(false)
   const [slow, setSlow] = useState(false)
   const volume = workout.exercises.reduce(
-    (n, we) => n + we.sets.filter((s) => s.done && s.kind !== 'warmup').reduce((m, s) => m + (s.weightKg ?? 0) * (s.reps ?? 0), 0),
+    (n, we) =>
+      n +
+      we.sets.filter((s) => s.done && s.kind !== 'warmup').reduce((m, s) => m + (s.weightKg ?? 0) * (s.reps ?? 0), 0),
     0,
   )
   const prs = workout.exercises.reduce((n, we) => n + we.sets.filter((s) => s.isPr).length, 0)
@@ -1498,7 +1770,9 @@ function FinishPanel({
           {skipped} planned set{skipped > 1 ? 's' : ''} not logged — {skipped > 1 ? 'they' : 'it'}’ll be left out.
         </p>
       )}
-      <label htmlFor="finish-notes" className="sr-only">Notes</label>
+      <label htmlFor="finish-notes" className="sr-only">
+        Notes
+      </label>
       <textarea
         id="finish-notes"
         value={notes}
@@ -1508,7 +1782,9 @@ function FinishPanel({
         className="field mt-4 h-auto resize-none py-3 leading-6"
       />
       <div className="mt-4 grid grid-cols-2 gap-2">
-        <button className="btn btn-secondary" onClick={onCancel}>Keep going</button>
+        <button className="btn btn-secondary" onClick={onCancel}>
+          Keep going
+        </button>
         <button
           className="btn btn-primary"
           disabled={busy || done === 0}
@@ -1532,8 +1808,9 @@ function FinishPanel({
           Still saving… keep Lift open. It finishes as soon as you’re back online.
         </p>
       )}
-      {done === 0 && <p className="mt-3 text-center text-[13px] text-muted">Log at least one set, or discard the workout.</p>}
+      {done === 0 && (
+        <p className="mt-3 text-center text-[13px] text-muted">Log at least one set, or discard the workout.</p>
+      )}
     </div>
   )
 }
-

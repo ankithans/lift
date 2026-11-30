@@ -22,10 +22,14 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Kind = 'query' | 'mutation' | 'action';
 type Version = { querySet: number; identity: number; ts: string };
 type Session = {
-  identity: string | null; client: string; version: Version;
+  identity: string | null;
+  client: string;
+  version: Version;
   queries: Map<number, { udfPath: string; args: Json; last: string }>;
-  send: (message: object) => void; close: (code?: number, reason?: string) => void;
-  idle: ReturnType<typeof setInterval> | undefined; chain: Promise<void>;
+  send: (message: object) => void;
+  close: (code?: number, reason?: string) => void;
+  idle: ReturnType<typeof setInterval> | undefined;
+  chain: Promise<void>;
 };
 type Outcome = { ok: true; value: Json } | { ok: false; message: string; data?: Json };
 
@@ -40,12 +44,20 @@ const glob = (dir: string) => {
 const pkg = (name: string) => dirname(require.resolve(`${name}/package.json`, { paths: [root] }));
 
 const t = convexTest(schema, glob(join(root, 'convex')));
-for (const [name, dir] of [['rateLimiter', pkg('@convex-dev/rate-limiter')], ['rateLimiter/batchWorker', pkg('@convex-dev/batch-worker')]]) {
-  t.registerComponent(name, (await import(join(dir, 'src/component/schema.ts'))).default, glob(join(dir, 'src/component')));
+for (const [name, dir] of [
+  ['rateLimiter', pkg('@convex-dev/rate-limiter')],
+  ['rateLimiter/batchWorker', pkg('@convex-dev/batch-worker')],
+]) {
+  t.registerComponent(
+    name,
+    (await import(join(dir, 'src/component/schema.ts'))).default,
+    glob(join(dir, 'src/component')),
+  );
 }
 await t.mutation(makeFunctionReference<'mutation'>('seed:syncLibrary') as never, {});
 
-const ref = (kind: Kind, path: string) => makeFunctionReference(path.replace(/\.js:/, ':')) as FunctionReference<typeof kind, 'public' | 'internal'>;
+const ref = (kind: Kind, path: string) =>
+  makeFunctionReference(path.replace(/\.js:/, ':')) as FunctionReference<typeof kind, 'public' | 'internal'>;
 
 // --- Sessions: Convex Auth's, played --------------------------------------------------------------
 
@@ -53,18 +65,25 @@ const people = new Map<string, string>(); // a test person's name → their user
 let sessions = 0;
 const revoked = new Set<string>();
 const b64 = (value: object) => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const tokensFor = (sub: string) => ({ token: `${b64({ alg: 'none' })}.${b64({ sub, iss: 'stand-in' })}.x`, refreshToken: `refresh:${sub}` });
+const tokensFor = (sub: string) => ({
+  token: `${b64({ alg: 'none' })}.${b64({ sub, iss: 'stand-in' })}.x`,
+  refreshToken: `refresh:${sub}`,
+});
 const subject = (token: string): string | null | undefined => {
   try {
     const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
     return typeof payload.sub === 'string' ? payload.sub : null;
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
 };
 
 async function person(name: string) {
   const known = people.get(name);
   if (known) return known;
-  const id = await t.run((ctx) => ctx.db.insert('users', { name: name.charAt(0).toUpperCase() + name.slice(1), email: `${name}@example.com` }));
+  const id = await t.run((ctx) =>
+    ctx.db.insert('users', { name: name.charAt(0).toUpperCase() + name.slice(1), email: `${name}@example.com` }),
+  );
   people.set(name, id);
   await t.withIdentity({ subject: `${id}|web` }).mutation(ref('mutation', 'profile:ensure') as never, {} as never);
   return id;
@@ -83,10 +102,14 @@ async function auth(path: string, args: Record<string, Json>, identity: string |
   }
   if (args.provider === 'device') {
     const secret = String((args.params as Record<string, Json> | undefined)?.secret ?? '');
-    const redeemed = await t.mutation(ref('mutation', 'pairing:redeem') as never, { secret }) as { userId: string } | null;
+    const redeemed = (await t.mutation(ref('mutation', 'pairing:redeem') as never, { secret })) as {
+      userId: string;
+    } | null;
     return { tokens: redeemed ? tokensFor(`${redeemed.userId}|s${++sessions}`) : null };
   }
-  throw new Error(`The stand-in signs in with the device provider or a refresh token, not ${JSON.stringify(args.provider)}.`);
+  throw new Error(
+    `The stand-in signs in with the device provider or a refresh token, not ${JSON.stringify(args.provider)}.`,
+  );
 }
 
 async function call(kind: Kind, path: string, args: Json, identity: string | null): Promise<Outcome> {
@@ -95,7 +118,12 @@ async function call(kind: Kind, path: string, args: Json, identity: string | nul
     if (path.startsWith('auth:')) return { ok: true, value: await auth(path, args as Record<string, Json>, identity) };
     const who = identity && !revoked.has(identity) ? t.withIdentity({ subject: identity }) : t;
     const fn = ref(kind, path) as never;
-    const value = kind === 'query' ? await who.query(fn, args as never) : kind === 'mutation' ? await who.mutation(fn, args as never) : await who.action(fn, args as never);
+    const value =
+      kind === 'query'
+        ? await who.query(fn, args as never)
+        : kind === 'mutation'
+          ? await who.mutation(fn, args as never)
+          : await who.action(fn, args as never);
     return { ok: true, value: (value ?? null) as Json };
   } catch (e) {
     const data = (e as { data?: Json }).data;
@@ -105,18 +133,32 @@ async function call(kind: Kind, path: string, args: Json, identity: string | nul
 
 // --- The sync protocol (as @exact/convex/test/server.ts) ------------------------------------------
 
-const wireTs = (n: number) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n), true); return btoa(String.fromCharCode(...b)); };
+const wireTs = (n: number) => {
+  const b = new Uint8Array(8);
+  new DataView(b.buffer).setBigUint64(0, BigInt(n), true);
+  return btoa(String.fromCharCode(...b));
+};
 const open = new Set<Session>();
 const answered = new Map<string, Map<number, string>>();
 let clock = 1;
 
-async function transition(s: Session, end: Partial<Version>, ids: number[] = [], removed: number[] = [], always = true) {
+async function transition(
+  s: Session,
+  end: Partial<Version>,
+  ids: number[] = [],
+  removed: number[] = [],
+  always = true,
+) {
   const modifications: object[] = removed.map((queryId) => ({ type: 'QueryRemoved', queryId }));
   for (const [queryId, q] of s.queries) {
     const outcome = await call('query', q.udfPath, q.args, s.identity);
     const result = outcome.ok
       ? { type: 'QueryUpdated', value: outcome.value }
-      : { type: 'QueryFailed', errorMessage: outcome.message, ...(outcome.data === undefined ? {} : { errorData: outcome.data }) };
+      : {
+          type: 'QueryFailed',
+          errorMessage: outcome.message,
+          ...(outcome.data === undefined ? {} : { errorData: outcome.data }),
+        };
     const text = JSON.stringify(result);
     if (text === q.last && !ids.includes(queryId)) continue;
     q.last = text;
@@ -136,13 +178,19 @@ function wrote(ts: string, writer?: Session) {
 async function message(s: Session, m: Record<string, any>) {
   if (m.type === 'ModifyQuerySet') {
     if (m.baseVersion !== s.version.querySet) {
-      s.send({ type: 'FatalError', error: `Base version ${m.baseVersion} passed up doesn't match the current version ${s.version.querySet}` });
+      s.send({
+        type: 'FatalError',
+        error: `Base version ${m.baseVersion} passed up doesn't match the current version ${s.version.querySet}`,
+      });
       return s.close(1011, 'InternalServerError');
     }
-    const added: number[] = [], removed: number[] = [];
+    const added: number[] = [],
+      removed: number[] = [];
     for (const mod of m.modifications) {
-      if (mod.type === 'Add') { s.queries.set(mod.queryId, { udfPath: mod.udfPath, args: mod.args[0] ?? {}, last: '' }); added.push(mod.queryId); }
-      else if (s.queries.delete(mod.queryId)) removed.push(mod.queryId);
+      if (mod.type === 'Add') {
+        s.queries.set(mod.queryId, { udfPath: mod.udfPath, args: mod.args[0] ?? {}, last: '' });
+        added.push(mod.queryId);
+      } else if (s.queries.delete(mod.queryId)) removed.push(mod.queryId);
     }
     await transition(s, { querySet: m.newVersion, ts: wireTs(clock) }, added, removed);
   } else if (m.type === 'Connect') {
@@ -150,14 +198,29 @@ async function message(s: Session, m: Record<string, any>) {
     if (m.connectionCount === 0) answered.delete(s.client);
   } else if (m.type === 'Mutation' || m.type === 'Action') {
     const kind = m.type === 'Mutation' ? 'MutationResponse' : 'ActionResponse';
-    const seen = m.type === 'Mutation' ? answered.get(s.client) ?? answered.set(s.client, new Map()).get(s.client)! : undefined;
+    const seen =
+      m.type === 'Mutation' ? (answered.get(s.client) ?? answered.set(s.client, new Map()).get(s.client)!) : undefined;
     const first = seen?.get(m.requestId);
     if (first !== undefined) return s.send(JSON.parse(first));
     const outcome = await call(m.type === 'Mutation' ? 'mutation' : 'action', m.udfPath, m.args[0] ?? {}, s.identity);
     const ts = outcome.ok ? wireTs(++clock) : undefined;
     const response = outcome.ok
-      ? { type: kind, requestId: m.requestId, success: true, result: outcome.value, logLines: [], ...(m.type === 'Mutation' ? { ts } : {}) }
-      : { type: kind, requestId: m.requestId, success: false, result: outcome.message, logLines: [], ...(outcome.data === undefined ? {} : { errorData: outcome.data }) };
+      ? {
+          type: kind,
+          requestId: m.requestId,
+          success: true,
+          result: outcome.value,
+          logLines: [],
+          ...(m.type === 'Mutation' ? { ts } : {}),
+        }
+      : {
+          type: kind,
+          requestId: m.requestId,
+          success: false,
+          result: outcome.message,
+          logLines: [],
+          ...(outcome.data === undefined ? {} : { errorData: outcome.data }),
+        };
     seen?.set(m.requestId, JSON.stringify(response));
     s.send(response);
     if (ts !== undefined) wrote(ts, s);
@@ -165,7 +228,12 @@ async function message(s: Session, m: Record<string, any>) {
     if (m.baseVersion !== s.version.identity) return s.close(1011, 'InternalServerError');
     const identity = m.tokenType === 'User' ? subject(String(m.value)) : null;
     if (identity === undefined || (identity && revoked.has(identity))) {
-      s.send({ type: 'AuthError', error: 'Could not parse JWT payload.', baseVersion: m.baseVersion, authUpdateAttempted: true });
+      s.send({
+        type: 'AuthError',
+        error: 'Could not parse JWT payload.',
+        baseVersion: m.baseVersion,
+        authUpdateAttempted: true,
+      });
       return s.close();
     }
     s.identity = identity;
@@ -186,13 +254,23 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
       if (!rows.length) return Response.json({ error: 'No pairing to approve.' }, { status: 404 });
       await user.mutation(ref('mutation', 'pairing:approve') as never, { code: rows[0].code } as never);
     } else if (pathname === '/test/program') {
-      const templates = await user.query(ref('query', 'programs:templates') as never, {} as never) as { key: string }[];
-      await user.mutation(ref('mutation', 'programs:startFromTemplate') as never, { template: templates[0].key } as never);
+      const templates = (await user.query(ref('query', 'programs:templates') as never, {} as never)) as {
+        key: string;
+      }[];
+      await user.mutation(
+        ref('mutation', 'programs:startFromTemplate') as never,
+        { template: templates[0].key } as never,
+      );
     } else if (pathname === '/test/call') {
       const path = String(body.path ?? '');
-      const kind = (String(body.kind ?? 'mutation')) as Kind;
+      const kind = String(body.kind ?? 'mutation') as Kind;
       const fn = ref(kind, path) as never;
-      const value = kind === 'query' ? await user.query(fn, body.args as never) : kind === 'mutation' ? await user.mutation(fn, body.args as never) : await user.action(fn, body.args as never);
+      const value =
+        kind === 'query'
+          ? await user.query(fn, body.args as never)
+          : kind === 'mutation'
+            ? await user.mutation(fn, body.args as never)
+            : await user.action(fn, body.args as never);
       await wrote(wireTs(++clock));
       return Response.json({ value: value ?? null });
     } else {
@@ -205,7 +283,11 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
   }
 }
 
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, Convex-Client' };
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, Convex-Client',
+};
 const withCors = (response: Response) => {
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(CORS)) headers.set(name, value);
@@ -217,22 +299,40 @@ Bun.serve<Session, never>({
   port: Number(process.env.PORT ?? 3210),
   async fetch(request, bun) {
     const { pathname } = new URL(request.url);
-    const fresh: Session = { identity: null, client: '', version: { querySet: 0, identity: 0, ts: wireTs(0) }, queries: new Map(), send: () => {}, close: () => {}, idle: undefined, chain: Promise.resolve() };
+    const fresh: Session = {
+      identity: null,
+      client: '',
+      version: { querySet: 0, identity: 0, ts: wireTs(0) },
+      queries: new Map(),
+      send: () => {},
+      close: () => {},
+      idle: undefined,
+      chain: Promise.resolve(),
+    };
     if (pathname.endsWith('/sync') && bun.upgrade(request, { data: fresh })) return undefined;
     if (request.method === 'OPTIONS') return withCors(new Response(null, { status: 204 }));
     const own = await testRoute(request, pathname);
     if (own) return withCors(own);
-    return withCors(new Response('Lift’s backend in memory, for the app’s tests (mobile/server.ts).', { status: pathname === '/' ? 200 : 404 }));
+    return withCors(
+      new Response('Lift’s backend in memory, for the app’s tests (mobile/server.ts).', {
+        status: pathname === '/' ? 200 : 404,
+      }),
+    );
   },
   websocket: {
     open(ws) {
       const s = ws.data;
-      s.send = (m) => { ws.send(JSON.stringify(m)); };
+      s.send = (m) => {
+        ws.send(JSON.stringify(m));
+      };
       s.close = (code, reason) => ws.close(code, reason);
       s.idle = setInterval(() => s.send({ type: 'Ping' }), 15000);
       open.add(s);
     },
-    close(ws) { clearInterval(ws.data.idle); open.delete(ws.data); },
+    close(ws) {
+      clearInterval(ws.data.idle);
+      open.delete(ws.data);
+    },
     message(ws, text) {
       const s = ws.data;
       s.chain = s.chain.then(() => message(s, JSON.parse(String(text)))).catch((e) => console.error('stand-in:', e));

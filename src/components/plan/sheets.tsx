@@ -1,7 +1,21 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { ArrowLeftRight, CalendarRange, Check, Coffee, Dumbbell, Moon, Play, RotateCcw, SkipForward, Sparkles, Trash2, Undo2, Zap } from 'lucide-react'
+import {
+  ArrowLeftRight,
+  CalendarRange,
+  Check,
+  Coffee,
+  Dumbbell,
+  Moon,
+  Play,
+  RotateCcw,
+  SkipForward,
+  Sparkles,
+  Trash2,
+  Undo2,
+  Zap,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -22,14 +36,29 @@ const isRhythmKey = (key: string) => !key.startsWith('x')
 /** Run a day-bending mutation with an Undo toast that restores the previous snapshot. */
 export function useUndoable() {
   const restore = useMutation(api.planner.restoreDay)
-  return async (date: string, snapshot: DayData['snapshot'] | undefined, run: () => Promise<unknown>, message: string) => {
+  return async (
+    date: string,
+    snapshot: DayData['snapshot'] | undefined,
+    run: () => Promise<unknown>,
+    message: string,
+  ) => {
     try {
       const res = (await run()) as { skipped?: string[] } | null
       tap('success')
-      const skipped = res?.skipped?.length ? ` ${res.skipped.length === 1 ? `“${res.skipped[0]}” didn't fit and was skipped.` : `${res.skipped.length} blocks didn't fit and were skipped.`}` : ''
-      toast(message + skipped, snapshot ? { action: { label: 'Undo', run: () => void restore({ date, snapshot }) }, ms: 7000 } : {})
+      const skipped = res?.skipped?.length
+        ? ` ${res.skipped.length === 1 ? `“${res.skipped[0]}” didn't fit and was skipped.` : `${res.skipped.length} blocks didn't fit and were skipped.`}`
+        : ''
+      toast(
+        message + skipped,
+        snapshot ? { action: { label: 'Undo', run: () => void restore({ date, snapshot }) }, ms: 7000 } : {},
+      )
     } catch (e) {
-      toast(e instanceof Error && e.message.includes('Uncaught ConvexError') ? e.message.split('ConvexError: ')[1]?.split('\n')[0] ?? 'Could not save.' : 'Could not save. Check your connection.', { tone: 'error' })
+      toast(
+        e instanceof Error && e.message.includes('Uncaught ConvexError')
+          ? (e.message.split('ConvexError: ')[1]?.split('\n')[0] ?? 'Could not save.')
+          : 'Could not save. Check your connection.',
+        { tone: 'error' },
+      )
     }
   }
 }
@@ -111,7 +140,16 @@ export function BlockSheet({
     setBusy(true)
     try {
       if (creating) {
-        await add({ date, areaId, title, start, end, intent: intent || undefined, fixed, remindMin: remind ?? undefined })
+        await add({
+          date,
+          areaId,
+          title,
+          start,
+          end,
+          intent: intent || undefined,
+          fixed,
+          remindMin: remind ?? undefined,
+        })
         tap('success')
       } else {
         const patch: Parameters<typeof update>[0] = { date, key: block.key }
@@ -136,7 +174,16 @@ export function BlockSheet({
   const setStatus = (status: 'planned' | 'done' | 'skipped') => {
     if (!block) return
     onClose()
-    void undoable(date, snapshot, () => update({ date, key: block.key, status }), status === 'done' ? `${block.title} done` : status === 'skipped' ? `Skipped ${block.title}` : `${block.title} is back on`)
+    void undoable(
+      date,
+      snapshot,
+      () => update({ date, key: block.key, status }),
+      status === 'done'
+        ? `${block.title} done`
+        : status === 'skipped'
+          ? `Skipped ${block.title}`
+          : `${block.title} is back on`,
+    )
   }
 
   const others = (day?.blocks ?? []).filter((b) => b.key !== block?.key && b.status !== 'skipped')
@@ -154,7 +201,11 @@ export function BlockSheet({
       }
       footer={
         swapping ? null : (
-          <button className="btn btn-primary w-full" disabled={busy || !areaId || (!workout && !title.trim())} onClick={save}>
+          <button
+            className="btn btn-primary w-full"
+            disabled={busy || !areaId || (!workout && !title.trim())}
+            onClick={save}
+          >
             {creating ? 'Add to the day' : 'Save'}
           </button>
         )
@@ -169,7 +220,12 @@ export function BlockSheet({
               className="press flex min-h-14 w-full items-center gap-3 border-b border-line text-left"
               onClick={() => {
                 onClose()
-                void undoable(date, snapshot, () => swap({ date, a: block.key, b: o.key }), `Swapped ${block.title} and ${o.title}`)
+                void undoable(
+                  date,
+                  snapshot,
+                  () => swap({ date, a: block.key, b: o.key }),
+                  `Swapped ${block.title} and ${o.title}`,
+                )
               }}
             >
               <span className="h-8 w-1 rounded-full" style={{ background: areaColor(o.area?.colorId) }} />
@@ -177,7 +233,9 @@ export function BlockSheet({
               <span className="num text-[13px] text-muted">{span(o.start, o.end)}</span>
             </button>
           ))}
-          <button className="btn btn-ghost mt-3 w-full" onClick={() => setSwapping(false)}>Cancel</button>
+          <button className="btn btn-ghost mt-3 w-full" onClick={() => setSwapping(false)}>
+            Cancel
+          </button>
         </div>
       ) : (
         <div className="pb-4">
@@ -186,12 +244,25 @@ export function BlockSheet({
               {block.status === 'done' ? (
                 <ActionTile icon={<Undo2 className="size-5" />} label="Not done" onClick={() => setStatus('planned')} />
               ) : (
-                <ActionTile icon={<Check className="size-5" strokeWidth={2.6} />} label="Done" tone="accent" onClick={() => setStatus('done')} />
+                <ActionTile
+                  icon={<Check className="size-5" strokeWidth={2.6} />}
+                  label="Done"
+                  tone="accent"
+                  onClick={() => setStatus('done')}
+                />
               )}
               {block.status === 'skipped' ? (
-                <ActionTile icon={<RotateCcw className="size-5" />} label="Restore" onClick={() => setStatus('planned')} />
+                <ActionTile
+                  icon={<RotateCcw className="size-5" />}
+                  label="Restore"
+                  onClick={() => setStatus('planned')}
+                />
               ) : (
-                <ActionTile icon={<SkipForward className="size-5" />} label="Skip today" onClick={() => setStatus('skipped')} />
+                <ActionTile
+                  icon={<SkipForward className="size-5" />}
+                  label="Skip today"
+                  onClick={() => setStatus('skipped')}
+                />
               )}
               <ActionTile icon={<ArrowLeftRight className="size-5" />} label="Swap" onClick={() => setSwapping(true)} />
             </div>
@@ -199,15 +270,33 @@ export function BlockSheet({
 
           {workout && block?.workout && (
             <div className="mb-5 rounded-2xl bg-raised p-4">
-              <div className="flex items-center gap-2 text-[13px] text-muted"><Dumbbell className="size-4" /> From your training program</div>
-              <div className="mt-1 text-[18px] font-[620]">{block.title.split(' · ').slice(1).join(' · ') || 'Workout'}</div>
+              <div className="flex items-center gap-2 text-[13px] text-muted">
+                <Dumbbell className="size-4" /> From your training program
+              </div>
+              <div className="mt-1 text-[18px] font-[620]">
+                {block.title.split(' · ').slice(1).join(' · ') || 'Workout'}
+              </div>
               {block.workout.status === 'active' ? (
-                <button className="btn btn-primary btn-sm mt-3 w-full" onClick={() => navigate({ to: '/workout' })}><Play className="size-4 fill-current" /> Resume workout</button>
+                <button className="btn btn-primary btn-sm mt-3 w-full" onClick={() => navigate({ to: '/workout' })}>
+                  <Play className="size-4 fill-current" /> Resume workout
+                </button>
               ) : block.workout.workoutId ? (
-                <button className="btn btn-secondary btn-sm mt-3 w-full" onClick={() => navigate({ to: '/history/$workoutId', params: { workoutId: block.workout!.workoutId! } })}>View session</button>
+                <button
+                  className="btn btn-secondary btn-sm mt-3 w-full"
+                  onClick={() =>
+                    navigate({ to: '/history/$workoutId', params: { workoutId: block.workout!.workoutId! } })
+                  }
+                >
+                  View session
+                </button>
               ) : block.workout.programDayId ? (
                 <div className="mt-3 flex gap-2">
-                  <button className="btn btn-secondary btn-sm flex-1" onClick={() => navigate({ to: '/day/$dayId', params: { dayId: block.workout!.programDayId! } })}>Preview</button>
+                  <button
+                    className="btn btn-secondary btn-sm flex-1"
+                    onClick={() => navigate({ to: '/day/$dayId', params: { dayId: block.workout!.programDayId! } })}
+                  >
+                    Preview
+                  </button>
                   <button
                     className="btn btn-primary btn-sm flex-1"
                     onClick={async () => {
@@ -219,7 +308,9 @@ export function BlockSheet({
                   </button>
                 </div>
               ) : (
-                <p className="mt-1 text-[13px] text-muted">Rest day in your program. Keep the time for mobility or a walk, or skip it.</p>
+                <p className="mt-1 text-[13px] text-muted">
+                  Rest day in your program. Keep the time for mobility or a walk, or skip it.
+                </p>
               )}
             </div>
           )}
@@ -227,20 +318,36 @@ export function BlockSheet({
           {!workout && (
             <>
               <Label htmlFor="block-title">Title</Label>
-              <input id="block-title" className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Deep work, DSA, Team sync…" autoFocus={creating} />
+              <input
+                id="block-title"
+                className="field"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Deep work, DSA, Team sync…"
+                autoFocus={creating}
+              />
             </>
           )}
           <Label>Area</Label>
           <AreaPicker areas={areas} value={areaId} onChange={setAreaId} />
           <Label>Time</Label>
-          <TimeRange start={start} end={end} onChange={(s, e) => { setStart(s); setEnd(e) }} />
+          <TimeRange
+            start={start}
+            end={end}
+            onChange={(s, e) => {
+              setStart(s)
+              setEnd(e)
+            }}
+          />
           <Label htmlFor="block-intent">What exactly?</Label>
           <textarea
             id="block-intent"
             className="field h-auto min-h-[76px] resize-none py-3 leading-6"
             value={intent}
             onChange={(e) => setIntent(e.target.value)}
-            placeholder={workout ? 'Optional note for the session' : 'One concrete outcome, e.g. “NeetCode 150 #34–36, redo #31”'}
+            placeholder={
+              workout ? 'Optional note for the session' : 'One concrete outcome, e.g. “NeetCode 150 #34–36, redo #31”'
+            }
             rows={2}
           />
           {!workout && (
@@ -252,9 +359,19 @@ export function BlockSheet({
           <Label>Reminder before it starts</Label>
           <ReminderPicker value={remind} onChange={setRemind} />
           <div className="mt-3 divide-y divide-line border-y border-line">
-            <Toggle on={fixed} onChange={setFixed} label="Fixed time" hint="Stays put when you push the rest of the day (work hours, calls)" />
+            <Toggle
+              on={fixed}
+              onChange={setFixed}
+              label="Fixed time"
+              hint="Stays put when you push the rest of the day (work hours, calls)"
+            />
             {!creating && isRhythmKey(block.key) && (
-              <Toggle on={alsoRhythm} onChange={setAlsoRhythm} label="Also change my usual week" hint="Apply title, area, time and intent to every day this block repeats" />
+              <Toggle
+                on={alsoRhythm}
+                onChange={setAlsoRhythm}
+                label="Also change my usual week"
+                hint="Apply title, area, time and intent to every day this block repeats"
+              />
             )}
           </div>
           {!creating && !isRhythmKey(block.key) && (
@@ -274,7 +391,17 @@ export function BlockSheet({
   )
 }
 
-function ActionTile({ icon, label, onClick, tone }: { icon: React.ReactNode; label: string; onClick: () => void; tone?: 'accent' }) {
+function ActionTile({
+  icon,
+  label,
+  onClick,
+  tone,
+}: {
+  icon: React.ReactNode
+  label: string
+  onClick: () => void
+  tone?: 'accent'
+}) {
   return (
     <button
       onClick={onClick}
@@ -313,13 +440,21 @@ export function AdjustSheet({
   const reset = useMutation(api.planner.resetDay)
   const undoable = useUndoable()
   const snapshot = day?.snapshot
-  const upcoming = (day?.blocks ?? []).filter((b) => b.status === 'planned' && !b.fixed && b.start >= (isToday ? nowMin - 60 : 0)).sort((a, b) => a.start - b.start)
+  const upcoming = (day?.blocks ?? [])
+    .filter((b) => b.status === 'planned' && !b.fixed && b.start >= (isToday ? nowMin - 60 : 0))
+    .sort((a, b) => a.start - b.start)
   const firstAhead = upcoming[0]
-  const lateBy = isToday && firstAhead && firstAhead.start < nowMin ? Math.ceil((nowMin - firstAhead.start) / 15) * 15 : 0
+  const lateBy =
+    isToday && firstAhead && firstAhead.start < nowMin ? Math.ceil((nowMin - firstAhead.start) / 15) * 15 : 0
 
   const push = (minutes: number, from?: number) => {
     onClose()
-    void undoable(date, snapshot, () => shift({ date, minutes, fromMin: from ?? (isToday ? Math.max(0, (firstAhead?.start ?? nowMin)) : 0) }), `Pushed the rest of the day by ${duration(minutes)}`)
+    void undoable(
+      date,
+      snapshot,
+      () => shift({ date, minutes, fromMin: from ?? (isToday ? Math.max(0, firstAhead?.start ?? nowMin) : 0) }),
+      `Pushed the rest of the day by ${duration(minutes)}`,
+    )
   }
 
   return (
@@ -333,7 +468,9 @@ export function AdjustSheet({
             <Zap className="size-5 shrink-0 text-accent" />
             <span className="flex-1">
               <span className="block text-[15px] font-[620]">Start {firstAhead!.title} now</span>
-              <span className="block text-[13px] text-muted">Push everything flexible by {duration(lateBy)}; fixed blocks stay.</span>
+              <span className="block text-[13px] text-muted">
+                Push everything flexible by {duration(lateBy)}; fixed blocks stay.
+              </span>
             </span>
           </button>
         )}
@@ -345,7 +482,10 @@ export function AdjustSheet({
             </button>
           ))}
         </div>
-        <p className="mt-2 text-[12px] leading-4 text-subtle">Flexible blocks keep their order and hop over fixed ones. Anything that won't fit before 23:30 is skipped (you can undo).</p>
+        <p className="mt-2 text-[12px] leading-4 text-subtle">
+          Flexible blocks keep their order and hop over fixed ones. Anything that won't fit before 23:30 is skipped (you
+          can undo).
+        </p>
 
         <h3 className="mt-7 text-[13px] font-[550] text-muted">How's the day going?</h3>
         <div className="mt-2 divide-y divide-line overflow-hidden rounded-2xl bg-surface">
@@ -354,34 +494,79 @@ export function AdjustSheet({
             title="Minimum day"
             hint="Low energy or chaos: keep the streak with the smallest version of your day"
             on={day?.mode === 'minimum'}
-            onClick={() => { onClose(); void undoable(date, snapshot, () => mode({ date, mode: 'minimum', nowMin: isToday ? nowMin : undefined }), 'Minimum day. Small wins count.') }}
+            onClick={() => {
+              onClose()
+              void undoable(
+                date,
+                snapshot,
+                () => mode({ date, mode: 'minimum', nowMin: isToday ? nowMin : undefined }),
+                'Minimum day. Small wins count.',
+              )
+            }}
           />
           <ModeRow
             icon={<Coffee className="size-5" />}
             title="Day off"
             hint="Sick, travelling or resting: clear what's ahead"
             on={day?.mode === 'off'}
-            onClick={() => { onClose(); void undoable(date, snapshot, () => mode({ date, mode: 'off', nowMin: isToday ? nowMin : undefined }), 'Day off. Rest well.') }}
+            onClick={() => {
+              onClose()
+              void undoable(
+                date,
+                snapshot,
+                () => mode({ date, mode: 'off', nowMin: isToday ? nowMin : undefined }),
+                'Day off. Rest well.',
+              )
+            }}
           />
           {day?.mode !== 'normal' && (
             <ModeRow
               icon={<RotateCcw className="size-5" />}
               title="Back to the full plan"
               hint="Bring the usual blocks back for what's ahead"
-              onClick={() => { onClose(); void undoable(date, snapshot, () => mode({ date, mode: 'normal', nowMin: isToday ? nowMin : undefined }), 'Back to the full plan') }}
+              onClick={() => {
+                onClose()
+                void undoable(
+                  date,
+                  snapshot,
+                  () => mode({ date, mode: 'normal', nowMin: isToday ? nowMin : undefined }),
+                  'Back to the full plan',
+                )
+              }}
             />
           )}
         </div>
 
         <div className="mt-7 divide-y divide-line overflow-hidden rounded-2xl bg-surface">
-          {isToday && <ModeRow icon={<Moon className="size-5" />} title="Close the day" hint="2-minute shutdown: what got done, and tomorrow's first move" onClick={() => { onClose(); onCloseout() }} />}
-          <ModeRow icon={<CalendarRange className="size-5" />} title="Edit my usual week" hint="The rhythm every day starts from" onClick={() => { onClose(); onEditRhythm() }} />
+          {isToday && (
+            <ModeRow
+              icon={<Moon className="size-5" />}
+              title="Close the day"
+              hint="2-minute shutdown: what got done, and tomorrow's first move"
+              onClick={() => {
+                onClose()
+                onCloseout()
+              }}
+            />
+          )}
+          <ModeRow
+            icon={<CalendarRange className="size-5" />}
+            title="Edit my usual week"
+            hint="The rhythm every day starts from"
+            onClick={() => {
+              onClose()
+              onEditRhythm()
+            }}
+          />
           {day?.custom && (
             <ModeRow
               icon={<Undo2 className="size-5" />}
               title="Reset this day"
               hint="Forget every change and use the usual week"
-              onClick={() => { onClose(); void undoable(date, snapshot, () => reset({ date }), 'Day reset to your usual week') }}
+              onClick={() => {
+                onClose()
+                void undoable(date, snapshot, () => reset({ date }), 'Day reset to your usual week')
+              }}
             />
           )}
         </div>
@@ -390,9 +575,24 @@ export function AdjustSheet({
   )
 }
 
-function ModeRow({ icon, title, hint, onClick, on }: { icon: React.ReactNode; title: string; hint: string; onClick: () => void; on?: boolean }) {
+function ModeRow({
+  icon,
+  title,
+  hint,
+  onClick,
+  on,
+}: {
+  icon: React.ReactNode
+  title: string
+  hint: string
+  onClick: () => void
+  on?: boolean
+}) {
   return (
-    <button onClick={onClick} className="press flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left hover:bg-raised">
+    <button
+      onClick={onClick}
+      className="press flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left hover:bg-raised"
+    >
       <span className={on ? 'text-accent' : 'text-muted'}>{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-[560]">{title}</span>
@@ -406,13 +606,27 @@ function ModeRow({ icon, title, hint, onClick, on }: { icon: React.ReactNode; ti
 // ---------------------------------------------------------------------------
 // Nightly shutdown
 
-export function CloseoutSheet({ open, onClose, date, day, tomorrow }: { open: boolean; onClose: () => void; date: string; day: DayData | undefined; tomorrow: DayData | undefined }) {
+export function CloseoutSheet({
+  open,
+  onClose,
+  date,
+  day,
+  tomorrow,
+}: {
+  open: boolean
+  onClose: () => void
+  date: string
+  day: DayData | undefined
+  tomorrow: DayData | undefined
+}) {
   const close = useMutation(api.planner.closeout)
   const [skipped, setSkipped] = useState<Set<string>>(new Set())
   const [intent, setIntent] = useState('')
   const [note, setNote] = useState('')
   const blocks = (day?.blocks ?? []).filter((b) => b.status !== 'skipped' && b.kind !== 'ritual')
-  const first = (tomorrow?.blocks ?? []).filter((b) => b.status === 'planned' && b.kind !== 'ritual' && !b.fixed).sort((a, b) => a.start - b.start)[0]
+  const first = (tomorrow?.blocks ?? [])
+    .filter((b) => b.status === 'planned' && b.kind !== 'ritual' && !b.fixed)
+    .sort((a, b) => a.start - b.start)[0]
 
   useEffect(() => {
     if (!open) return
@@ -448,7 +662,8 @@ export function CloseoutSheet({ open, onClose, date, day, tomorrow }: { open: bo
       <div className="pb-4">
         <p className="text-[14px] leading-5 text-muted">Tap anything that didn't happen. The rest counts as done.</p>
         <div className="num mt-3 text-[28px] font-[650] tracking-[-0.02em]">
-          {duration(doneMin)} <span className="text-[15px] font-[500] text-muted">of {duration(plannedMin)} planned</span>
+          {duration(doneMin)}{' '}
+          <span className="text-[15px] font-[500] text-muted">of {duration(plannedMin)} planned</span>
         </div>
         <div className="mt-3 divide-y divide-line">
           {blocks.map((b) => {
@@ -456,10 +671,20 @@ export function CloseoutSheet({ open, onClose, date, day, tomorrow }: { open: bo
             return (
               <button
                 key={b.key}
-                onClick={() => setSkipped((s) => { const n = new Set(s); if (off) n.delete(b.key); else n.add(b.key); return n })}
+                onClick={() =>
+                  setSkipped((s) => {
+                    const n = new Set(s)
+                    if (off) n.delete(b.key)
+                    else n.add(b.key)
+                    return n
+                  })
+                }
                 className="press flex min-h-12 w-full items-center gap-3 text-left"
               >
-                <span className={`grid size-6 place-items-center rounded-full border ${off ? 'border-edge' : 'border-transparent'}`} style={off ? undefined : { background: areaColor(b.area?.colorId) }}>
+                <span
+                  className={`grid size-6 place-items-center rounded-full border ${off ? 'border-edge' : 'border-transparent'}`}
+                  style={off ? undefined : { background: areaColor(b.area?.colorId) }}
+                >
                   {!off && <Check className="size-4 text-black" strokeWidth={3} />}
                 </span>
                 <span className={`flex-1 text-[15px] ${off ? 'text-subtle line-through' : ''}`}>{b.title}</span>
@@ -468,7 +693,9 @@ export function CloseoutSheet({ open, onClose, date, day, tomorrow }: { open: bo
             )
           })}
         </div>
-        <Label htmlFor="tomorrow-first">Tomorrow's first move{first ? ` · ${first.title} at ${span(first.start, first.end).split('–')[0]}` : ''}</Label>
+        <Label htmlFor="tomorrow-first">
+          Tomorrow's first move{first ? ` · ${first.title} at ${span(first.start, first.end).split('–')[0]}` : ''}
+        </Label>
         <textarea
           id="tomorrow-first"
           className="field h-auto min-h-[76px] resize-none py-3 leading-6"
@@ -478,7 +705,13 @@ export function CloseoutSheet({ open, onClose, date, day, tomorrow }: { open: bo
           rows={2}
         />
         <Label htmlFor="day-note">One line about today (optional)</Label>
-        <input id="day-note" className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What worked, what didn't" />
+        <input
+          id="day-note"
+          className="field"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="What worked, what didn't"
+        />
       </div>
     </Sheet>
   )
@@ -520,11 +753,25 @@ export function RhythmBlockSheet({
     if (!open) return
     setConfirm(false)
     if (block) {
-      setTitle(block.title); setAreaId(block.areaId); setStart(block.start); setEnd(block.end); setWeekdays(block.weekdays)
-      setKind(block.kind); setFixed(block.fixed); setIntent(block.intent ?? ''); setRemind(block.remindMin ?? null)
+      setTitle(block.title)
+      setAreaId(block.areaId)
+      setStart(block.start)
+      setEnd(block.end)
+      setWeekdays(block.weekdays)
+      setKind(block.kind)
+      setFixed(block.fixed)
+      setIntent(block.intent ?? '')
+      setRemind(block.remindMin ?? null)
     } else if (draft) {
-      setTitle(''); setAreaId(areas.find((a) => !a.archived)?._id ?? null); setStart(draft.start); setEnd(draft.end); setWeekdays([draft.weekday])
-      setKind('block'); setFixed(false); setIntent(''); setRemind(5)
+      setTitle('')
+      setAreaId(areas.find((a) => !a.archived)?._id ?? null)
+      setStart(draft.start)
+      setEnd(draft.end)
+      setWeekdays([draft.weekday])
+      setKind('block')
+      setFixed(false)
+      setIntent('')
+      setRemind(5)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, block?._id])
@@ -534,14 +781,28 @@ export function RhythmBlockSheet({
       open={open}
       onClose={onClose}
       size="tall"
-      title={block ? 'Usual week · block' : variant === 'minimum' ? 'Minimum day · new block' : 'Usual week · new block'}
+      title={
+        block ? 'Usual week · block' : variant === 'minimum' ? 'Minimum day · new block' : 'Usual week · new block'
+      }
       footer={
         <button
           className="btn btn-primary w-full"
           disabled={!areaId || !title.trim() || weekdays.length === 0}
           onClick={async () => {
             try {
-              await save({ id: block?._id, variant, weekdays, start, end, areaId: areaId!, title, kind, fixed, intent: intent || null, remindMin: remind })
+              await save({
+                id: block?._id,
+                variant,
+                weekdays,
+                start,
+                end,
+                areaId: areaId!,
+                title,
+                kind,
+                fixed,
+                intent: intent || null,
+                remindMin: remind,
+              })
               tap('success')
               onClose()
             } catch {
@@ -555,34 +816,81 @@ export function RhythmBlockSheet({
     >
       <div className="pb-4">
         <Label htmlFor="r-title">Title</Label>
-        <input id="r-title" className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="DSA, Tessell, Gym…" autoFocus={!block} />
+        <input
+          id="r-title"
+          className="field"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="DSA, Tessell, Gym…"
+          autoFocus={!block}
+        />
         <Label>Area</Label>
         <AreaPicker areas={areas} value={areaId} onChange={setAreaId} />
         <Label>Repeats on</Label>
         <WeekdayPicker value={weekdays} onChange={setWeekdays} weekStartsOn={me.profile?.weekStartsOn ?? 1} />
         <Label>Time</Label>
-        <TimeRange start={start} end={end} onChange={(s, e) => { setStart(s); setEnd(e) }} />
+        <TimeRange
+          start={start}
+          end={end}
+          onChange={(s, e) => {
+            setStart(s)
+            setEnd(e)
+          }}
+        />
         <Label>Kind</Label>
         <div className="grid grid-cols-3 gap-2">
-          {([['block', 'Focus block'], ['workout', 'Gym (training plan)'], ['ritual', 'Ritual']] as const).map(([k, l]) => (
-            <button key={k} type="button" className="chip h-auto min-h-11 justify-center whitespace-normal py-2 text-center leading-4" data-on={kind === k} onClick={() => setKind(k)}>{l}</button>
+          {(
+            [
+              ['block', 'Focus block'],
+              ['workout', 'Gym (training plan)'],
+              ['ritual', 'Ritual'],
+            ] as const
+          ).map(([k, l]) => (
+            <button
+              key={k}
+              type="button"
+              className="chip h-auto min-h-11 justify-center whitespace-normal py-2 text-center leading-4"
+              data-on={kind === k}
+              onClick={() => setKind(k)}
+            >
+              {l}
+            </button>
           ))}
         </div>
         <p className="mt-2 text-[12px] leading-4 text-subtle">
-          {kind === 'workout' ? 'Shows that day’s workout from your program, with exercises, live progress and results in Google Calendar.' : kind === 'ritual' ? 'Wake-up, closeout, weekly reset: small anchors that keep the day on rails.' : 'A block of focused time for one area.'}
+          {kind === 'workout'
+            ? 'Shows that day’s workout from your program, with exercises, live progress and results in Google Calendar.'
+            : kind === 'ritual'
+              ? 'Wake-up, closeout, weekly reset: small anchors that keep the day on rails.'
+              : 'A block of focused time for one area.'}
         </p>
         <Label htmlFor="r-intent">Default “what exactly”</Label>
-        <textarea id="r-intent" className="field h-auto min-h-[70px] resize-none py-3 leading-6" value={intent} onChange={(e) => setIntent(e.target.value)} placeholder="What this block is for when you haven't planned anything specific" rows={2} />
+        <textarea
+          id="r-intent"
+          className="field h-auto min-h-[70px] resize-none py-3 leading-6"
+          value={intent}
+          onChange={(e) => setIntent(e.target.value)}
+          placeholder="What this block is for when you haven't planned anything specific"
+          rows={2}
+        />
         <Label>Reminder before it starts</Label>
         <ReminderPicker value={remind} onChange={setRemind} />
         <div className="mt-3 border-y border-line">
-          <Toggle on={fixed} onChange={setFixed} label="Fixed time" hint="Never pushed when you run late (work hours, standing calls)" />
+          <Toggle
+            on={fixed}
+            onChange={setFixed}
+            label="Fixed time"
+            hint="Never pushed when you run late (work hours, standing calls)"
+          />
         </div>
         {block && (
           <button
             className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 text-[14px] text-danger"
             onClick={async () => {
-              if (!confirm) { setConfirm(true); return }
+              if (!confirm) {
+                setConfirm(true)
+                return
+              }
               await remove({ id: block._id })
               onClose()
               toast(`Removed ${block.title} from your usual week`)
@@ -596,7 +904,17 @@ export function RhythmBlockSheet({
   )
 }
 
-export function AreaSheet({ open, onClose, area, count }: { open: boolean; onClose: () => void; area: Area | null; count: number }) {
+export function AreaSheet({
+  open,
+  onClose,
+  area,
+  count,
+}: {
+  open: boolean
+  onClose: () => void
+  area: Area | null
+  count: number
+}) {
   const save = useMutation(api.planner.setArea)
   const [name, setName] = useState('')
   const [colorId, setColorId] = useState('7')
@@ -614,11 +932,25 @@ export function AreaSheet({ open, onClose, area, count }: { open: boolean; onClo
       footer={
         <div className="flex gap-2">
           {area && (
-            <button className="btn btn-secondary" onClick={async () => { await save({ id: area._id, name: area.name, colorId: area.colorId, archived: !area.archived }); onClose() }}>
+            <button
+              className="btn btn-secondary"
+              onClick={async () => {
+                await save({ id: area._id, name: area.name, colorId: area.colorId, archived: !area.archived })
+                onClose()
+              }}
+            >
               {area.archived ? 'Unarchive' : 'Archive'}
             </button>
           )}
-          <button className="btn btn-primary flex-1" disabled={!name.trim()} onClick={async () => { await save({ id: area?._id, name, colorId }); tap('success'); onClose() }}>
+          <button
+            className="btn btn-primary flex-1"
+            disabled={!name.trim()}
+            onClick={async () => {
+              await save({ id: area?._id, name, colorId })
+              tap('success')
+              onClose()
+            }}
+          >
             Save
           </button>
         </div>
@@ -626,7 +958,14 @@ export function AreaSheet({ open, onClose, area, count }: { open: boolean; onClo
     >
       <div className="pb-4">
         <Label htmlFor="area-name">Name</Label>
-        <input id="area-name" className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Interview prep, Startup, Work, Health…" autoFocus={!area} />
+        <input
+          id="area-name"
+          className="field"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Interview prep, Startup, Work, Health…"
+          autoFocus={!area}
+        />
         <Label>Colour (matches Google Calendar)</Label>
         <div className="grid grid-cols-6 gap-2">
           {COLOR_IDS.map((id) => (
@@ -637,7 +976,10 @@ export function AreaSheet({ open, onClose, area, count }: { open: boolean; onClo
               aria-pressed={colorId === id}
               onClick={() => setColorId(id)}
               className="press grid aspect-square place-items-center rounded-2xl"
-              style={{ background: areaColor(id), boxShadow: colorId === id ? '0 0 0 2px #000, 0 0 0 4px #f5f5f5' : undefined }}
+              style={{
+                background: areaColor(id),
+                boxShadow: colorId === id ? '0 0 0 2px #000, 0 0 0 4px #f5f5f5' : undefined,
+              }}
             >
               {colorId === id && <Check className="size-5 text-black" strokeWidth={3} />}
             </button>

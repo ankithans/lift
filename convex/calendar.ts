@@ -31,7 +31,11 @@ export const connect = action({
 });
 
 /** Start the Google OAuth flow for `userId`; returns the URL to open. Defaults to the signed-in Google account. */
-export async function calendarConnectUrl(ctx: ActionCtx, userId: Id<'users'>, args: { returnTo: string; timezone?: string }): Promise<string> {
+export async function calendarConnectUrl(
+  ctx: ActionCtx,
+  userId: Id<'users'>,
+  args: { returnTo: string; timezone?: string },
+): Promise<string> {
   const cfg = googleConfig();
   const app = new URL(cfg.appUrl);
   const target = new URL(args.returnTo);
@@ -64,7 +68,11 @@ export const saveState = internalMutation({
   handler: async (ctx, args) => {
     const budget = await limits.limit(ctx, 'calendarConnect', { key: args.userId });
     if (!budget.ok) throw new ConvexError('RATE_LIMITED');
-    for (const row of await ctx.db.query('calendarStates').withIndex('by_userId', (q) => q.eq('userId', args.userId)).take(10)) await ctx.db.delete(row._id);
+    for (const row of await ctx.db
+      .query('calendarStates')
+      .withIndex('by_userId', (q) => q.eq('userId', args.userId))
+      .take(10))
+      await ctx.db.delete(row._id);
     await ctx.db.insert('calendarStates', { ...args, expiresAt: Date.now() + 10 * MINUTE });
     return (await ctx.db.get(args.userId))?.email ?? null;
   },
@@ -75,14 +83,20 @@ export const isState = internalQuery({
   args: { stateHash: v.string() },
   returns: v.boolean(),
   handler: async (ctx, { stateHash }) =>
-    (await ctx.db.query('calendarStates').withIndex('by_stateHash', (q) => q.eq('stateHash', stateHash)).unique()) !== null,
+    (await ctx.db
+      .query('calendarStates')
+      .withIndex('by_stateHash', (q) => q.eq('stateHash', stateHash))
+      .unique()) !== null,
 });
 
 export const consumeState = internalMutation({
   args: { stateHash: v.string() },
   returns: v.union(schema.doc('calendarStates'), v.null()),
   handler: async (ctx, { stateHash }) => {
-    const s = await ctx.db.query('calendarStates').withIndex('by_stateHash', (q) => q.eq('stateHash', stateHash)).unique();
+    const s = await ctx.db
+      .query('calendarStates')
+      .withIndex('by_stateHash', (q) => q.eq('stateHash', stateHash))
+      .unique();
     if (!s || s.used) return null;
     await ctx.db.patch(s._id, { used: true });
     return s.expiresAt > Date.now() ? s : null;
@@ -108,7 +122,11 @@ export const install = internalMutation({
     if (old) await ctx.db.delete(old._id);
     // A different Google account means none of the stored events exist there.
     if (old?.email !== args.email) {
-      for (const row of await ctx.db.query('calendarEvents').withIndex('by_userId_and_date', (q) => q.eq('userId', args.userId)).take(200)) await ctx.db.delete(row._id);
+      for (const row of await ctx.db
+        .query('calendarEvents')
+        .withIndex('by_userId_and_date', (q) => q.eq('userId', args.userId))
+        .take(200))
+        await ctx.db.delete(row._id);
     }
     await ctx.db.insert('calendarConnections', { ...args, status: 'connected', connectedAt: Date.now() });
     await requestCalendarSync(ctx, args.userId, 0);

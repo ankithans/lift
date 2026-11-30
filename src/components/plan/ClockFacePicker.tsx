@@ -21,7 +21,10 @@ export function ClockFaceRow() {
   const screen = nameOf(me.profile?.screenFace)
   return (
     <>
-      <button onClick={() => setOpen(true)} className="press flex min-h-14 w-full items-center gap-3 border-b border-line text-left">
+      <button
+        onClick={() => setOpen(true)}
+        className="press flex min-h-14 w-full items-center gap-3 border-b border-line text-left"
+      >
         <span className="flex-1 text-[16px]">Clock style</span>
         <span className="text-[14px] text-muted">{today === screen ? today : `${today} · ${screen}`}</span>
         <ChevronRight aria-hidden className="size-4 text-muted" />
@@ -60,7 +63,13 @@ export function ClockFaceSheet({ open, onClose }: { open: boolean; onClose: () =
       <div className="pb-4">
         <div role="tablist" className="mb-4 grid grid-cols-2 rounded-full bg-raised p-1">
           {(['today', 'screen'] as const).map((t) => (
-            <button key={t} role="tab" aria-selected={target === t} onClick={() => setTarget(t)} className={`press h-9 rounded-full text-[13.5px] font-[600] ${target === t ? 'bg-ink text-black' : 'text-muted'}`}>
+            <button
+              key={t}
+              role="tab"
+              aria-selected={target === t}
+              onClick={() => setTarget(t)}
+              className={`press h-9 rounded-full text-[13.5px] font-[600] ${target === t ? 'bg-ink text-black' : 'text-muted'}`}
+            >
               {t === 'today' ? 'Today' : 'Wall screen'}
             </button>
           ))}
@@ -76,7 +85,14 @@ export function ClockFaceSheet({ open, onClose }: { open: boolean; onClose: () =
                 className={`press overflow-hidden rounded-[20px] bg-black text-left transition-shadow ${on ? 'shadow-[0_0_0_2px_var(--color-accent)]' : 'shadow-[inset_0_0_0_1px_var(--color-line)]'}`}
               >
                 <div className="pointer-events-none flex justify-center px-2 pt-3">
-                  <ClockFace face={f.id} blocks={blocks} busy={day?.busy ?? []} nowMin={nowMin} size={142} dateLabel={dateLabel} />
+                  <ClockFace
+                    face={f.id}
+                    blocks={blocks}
+                    busy={day?.busy ?? []}
+                    nowMin={nowMin}
+                    size={142}
+                    dateLabel={dateLabel}
+                  />
                 </div>
                 <div className="flex items-center gap-2 px-3 pb-3 pt-2">
                   <span className="min-w-0 flex-1">

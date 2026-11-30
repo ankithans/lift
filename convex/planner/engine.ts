@@ -38,12 +38,28 @@ export function fromRhythm(rows: Doc<'rhythmBlocks'>[], weekday: number, variant
     .sort(byStart);
 }
 
-export type ResolvedDay = { date: string; mode: DayMode; blocks: Block[]; custom: boolean; energy?: number; closedAt?: number; note?: string };
+export type ResolvedDay = {
+  date: string;
+  mode: DayMode;
+  blocks: Block[];
+  custom: boolean;
+  energy?: number;
+  closedAt?: number;
+  note?: string;
+};
 
 /** A date's plan: its own row if it was ever changed, otherwise the Rhythm. */
 export function resolveDay(date: string, rhythm: Doc<'rhythmBlocks'>[], row: Doc<'planDays'> | null): ResolvedDay {
   if (row) {
-    return { date, mode: row.mode, blocks: [...row.blocks].sort(byStart), custom: true, energy: row.energy, closedAt: row.closedAt, note: row.note };
+    return {
+      date,
+      mode: row.mode,
+      blocks: [...row.blocks].sort(byStart),
+      custom: true,
+      energy: row.energy,
+      closedAt: row.closedAt,
+      note: row.note,
+    };
   }
   return { date, mode: 'normal', blocks: fromRhythm(rhythm, weekdayOf(date), 'standard'), custom: false };
 }
@@ -91,9 +107,13 @@ export function pushRest(blocks: Block[], from: number, delta: number) {
  * off). What already happened (ended, done) stays; what's ahead is replaced.
  */
 export function switchRest(blocks: Block[], replacement: Block[], nowMin: number) {
-  const kept = blocks.filter((b) => b.end <= nowMin || b.status === 'done' || (b.start < nowMin && b.status !== 'skipped'));
+  const kept = blocks.filter(
+    (b) => b.end <= nowMin || b.status === 'done' || (b.start < nowMin && b.status !== 'skipped'),
+  );
   const keys = new Set(kept.map((b) => b.key));
-  const ahead = replacement.filter((b) => b.start >= nowMin && !keys.has(b.key) && !kept.some((k) => k.start < b.end && k.end > b.start));
+  const ahead = replacement.filter(
+    (b) => b.start >= nowMin && !keys.has(b.key) && !kept.some((k) => k.start < b.end && k.end > b.start),
+  );
   return [...kept, ...ahead].sort(byStart);
 }
 
@@ -101,7 +121,8 @@ export function switchRest(blocks: Block[], replacement: Block[], nowMin: number
 export function nowAndNext(blocks: Block[], nowMin: number) {
   const live = blocks.filter((b) => b.status !== 'skipped').sort(byStart);
   const now = live.find((b) => b.start <= nowMin && b.end > nowMin) ?? null;
-  const next = live.find((b) => b.start >= (now ? now.end : nowMin) && b !== now) ?? live.find((b) => b.start > nowMin) ?? null;
+  const next =
+    live.find((b) => b.start >= (now ? now.end : nowMin) && b !== now) ?? live.find((b) => b.start > nowMin) ?? null;
   return { now, next };
 }
 
@@ -133,4 +154,5 @@ export function newKey() {
   return `x${[...crypto.getRandomValues(new Uint8Array(6))].map((n) => n.toString(36).padStart(2, '0')).join('')}`;
 }
 
-export const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+export const hhmm = (m: number) =>
+  `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;

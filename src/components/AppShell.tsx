@@ -6,7 +6,12 @@ import { Logo } from './Logo'
 import { Avatar } from './Avatar'
 import { WorkoutBar } from './WorkoutBar'
 
-type Tab = { to: '/' | '/plan' | '/train' | '/library' | '/progress' | '/history'; label: string; icon: LucideIcon; desktopOnly?: boolean }
+type Tab = {
+  to: '/' | '/plan' | '/train' | '/library' | '/progress' | '/history'
+  label: string
+  icon: LucideIcon
+  desktopOnly?: boolean
+}
 const TABS: Tab[] = [
   { to: '/', label: 'Today', icon: Clock3 },
   { to: '/plan', label: 'Plan', icon: CalendarClock },

@@ -34,7 +34,11 @@ export function VideoPlayer({ url, poster, name }: { url: string | null; poster?
     )
   }
   return (
-    <button onClick={() => setPlaying(true)} className="video-frame press group block" aria-label={`Watch form video, ${name}`}>
+    <button
+      onClick={() => setPlaying(true)}
+      className="video-frame press group block"
+      aria-label={`Watch form video, ${name}`}
+    >
       <img
         src={poster || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`}
         alt=""
@@ -52,14 +56,26 @@ export function VideoPlayer({ url, poster, name }: { url: string | null; poster?
   )
 }
 
-export function ExerciseBody({ data, compact = false, defaultTab }: { data: ExerciseData; compact?: boolean; defaultTab?: 'form' | 'history' }) {
+export function ExerciseBody({
+  data,
+  compact = false,
+  defaultTab,
+}: {
+  data: ExerciseData
+  compact?: boolean
+  defaultTab?: 'form' | 'history'
+}) {
   const unit = useUnit()
   // Sheets opened mid-workout default to History (what you need between sets); the page defaults to Form.
-  const [tab, setTab] = useState<'form' | 'history'>(defaultTab ?? (compact && data.sessions.length > 0 ? 'history' : 'form'))
+  const [tab, setTab] = useState<'form' | 'history'>(
+    defaultTab ?? (compact && data.sessions.length > 0 ? 'history' : 'form'),
+  )
   const [allSteps, setAllSteps] = useState(false)
   const [musclesOpen, setMusclesOpen] = useState(false)
   // "All Glutes" next to "Glutes" is noise; keep the specific labels.
-  const muscles = data.muscles.filter((m, i, all) => !(m.name.startsWith('All ') && all.some((o, j) => j !== i && o.group === m.group)))
+  const muscles = data.muscles.filter(
+    (m, i, all) => !(m.name.startsWith('All ') && all.some((o, j) => j !== i && o.group === m.group)),
+  )
   const primary = muscles.filter((m) => m.role === 'primary')
   const secondary = muscles.filter((m) => m.role === 'secondary' && !primary.some((p) => p.name === m.name))
   const steps = data.steps.map((s) => s.trim()).filter(Boolean)
@@ -72,14 +88,31 @@ export function ExerciseBody({ data, compact = false, defaultTab }: { data: Exer
   const metricName = data.tracking === 'duration' ? 'Longest hold' : loaded ? 'Heaviest set' : 'Most reps'
   const perSession = [...data.sessions].reverse().map((s) => {
     const top = s.sets.reduce<(typeof s.sets)[number] | null>((best, x) => {
-      const v = data.tracking === 'duration' ? (x.durationSec ?? 0) : loaded ? (x.weightKg ?? 0) * 1000 + (x.reps ?? 0) : (x.reps ?? 0)
-      const b = best ? (data.tracking === 'duration' ? (best.durationSec ?? 0) : loaded ? (best.weightKg ?? 0) * 1000 + (best.reps ?? 0) : (best.reps ?? 0)) : -1
+      const v =
+        data.tracking === 'duration'
+          ? (x.durationSec ?? 0)
+          : loaded
+            ? (x.weightKg ?? 0) * 1000 + (x.reps ?? 0)
+            : (x.reps ?? 0)
+      const b = best
+        ? data.tracking === 'duration'
+          ? (best.durationSec ?? 0)
+          : loaded
+            ? (best.weightKg ?? 0) * 1000 + (best.reps ?? 0)
+            : (best.reps ?? 0)
+        : -1
       return v > b ? x : best
     }, null)
     return { at: s.at, top }
   })
   const value = (x: { weightKg: number | null; reps: number | null; durationSec: number | null } | null) =>
-    !x ? 0 : data.tracking === 'duration' ? (x.durationSec ?? 0) : loaded ? (toDisplayWeight(x.weightKg, unit) ?? 0) : (x.reps ?? 0)
+    !x
+      ? 0
+      : data.tracking === 'duration'
+        ? (x.durationSec ?? 0)
+        : loaded
+          ? (toDisplayWeight(x.weightKg, unit) ?? 0)
+          : (x.reps ?? 0)
   const points = perSession.filter((p) => p.top).map((p) => ({ x: p.at, y: value(p.top) }))
   const bestIdx = perSession.reduce((bi, p, i) => (value(p.top) > value(perSession[bi]?.top ?? null) ? i : bi), 0)
   const best = perSession[bestIdx]
@@ -125,7 +158,11 @@ export function ExerciseBody({ data, compact = false, defaultTab }: { data: Exer
           )}
           {muscles.length > 0 && (
             <section className="mt-6 border-t border-line">
-              <button onClick={() => setMusclesOpen(!musclesOpen)} aria-expanded={musclesOpen} className="flex min-h-16 w-full items-center gap-3 text-left">
+              <button
+                onClick={() => setMusclesOpen(!musclesOpen)}
+                aria-expanded={musclesOpen}
+                className="flex min-h-16 w-full items-center gap-3 text-left"
+              >
                 <span className="min-w-0 flex-1">
                   <span className="block text-[16px] font-[550]">Muscles</span>
                   {!musclesOpen && (
@@ -135,7 +172,10 @@ export function ExerciseBody({ data, compact = false, defaultTab }: { data: Exer
                     </span>
                   )}
                 </span>
-                <ChevronDown aria-hidden className={`size-4 text-muted transition-transform ${musclesOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown
+                  aria-hidden
+                  className={`size-4 text-muted transition-transform ${musclesOpen ? 'rotate-180' : ''}`}
+                />
               </button>
               {musclesOpen && (
                 <dl className="pb-3 text-[15px] animate-fade">
@@ -164,7 +204,9 @@ export function ExerciseBody({ data, compact = false, defaultTab }: { data: Exer
               <div className="text-[13px] text-muted">{metricName}</div>
               {best?.top && (
                 <div className="mt-1 flex items-baseline gap-2">
-                  <span className="num text-[28px] font-[550] leading-[34px] tracking-[-0.02em]">{fmtSet(best.top, data.tracking, unit)}</span>
+                  <span className="num text-[28px] font-[550] leading-[34px] tracking-[-0.02em]">
+                    {fmtSet(best.top, data.tracking, unit)}
+                  </span>
                   <span className="inline-flex items-center gap-1 text-[13px] font-[500] text-pr">
                     <Medal aria-hidden className="size-3.5" /> Best
                   </span>

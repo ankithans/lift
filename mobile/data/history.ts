@@ -5,7 +5,28 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { addDays, api, dayKeyOf, isBake, localDay, LiftError, midnightOf, mutate, MONTHS, MONTHS_LONG, pad2, parseNumber, read, refusal, replyOf, thousands, WEEKDAYS, WEEKDAYS_LONG, write, ymd } from './core.ts';
+import {
+  addDays,
+  api,
+  dayKeyOf,
+  isBake,
+  localDay,
+  LiftError,
+  midnightOf,
+  mutate,
+  MONTHS,
+  MONTHS_LONG,
+  pad2,
+  parseNumber,
+  read,
+  refusal,
+  replyOf,
+  thousands,
+  WEEKDAYS,
+  WEEKDAYS_LONG,
+  write,
+  ymd,
+} from './core.ts';
 
 // --- Formatting, as the web's src/lib/format.ts ----------------------------------------------
 
@@ -17,12 +38,16 @@ export function toDisplayWeight(kg: number | null | undefined, unit: Unit) {
   if (unit === 'lb') return Math.round(kg * LB_PER_KG * 2) / 2;
   return Math.round(kg * 100) / 100;
 }
-export const fromDisplayWeight = (value: number, unit: Unit) => (unit === 'lb' ? Math.round((value / LB_PER_KG) * 1000) / 1000 : value);
+export const fromDisplayWeight = (value: number, unit: Unit) =>
+  unit === 'lb' ? Math.round((value / LB_PER_KG) * 1000) / 1000 : value;
 export function fmtNum(n: number | null | undefined) {
   if (n === null || n === undefined || Number.isNaN(n)) return '—';
   return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
 }
-export const fmtWeight = (kg: number | null | undefined, unit: Unit) => { const v = toDisplayWeight(kg, unit); return v === null ? '—' : fmtNum(v); };
+export const fmtWeight = (kg: number | null | undefined, unit: Unit) => {
+  const v = toDisplayWeight(kg, unit);
+  return v === null ? '—' : fmtNum(v);
+};
 export function fmtVolume(kg: number, unit: Unit) {
   const v = toDisplayWeight(kg, unit) ?? 0;
   if (v >= 10000) return `${(v / 1000).toFixed(1).replace(/\.0$/, '')}k`;
@@ -30,7 +55,8 @@ export function fmtVolume(kg: number, unit: Unit) {
 }
 export function fmtDuration(sec: number) {
   const s = Math.max(0, Math.round(sec));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  const h = Math.floor(s / 3600),
+    m = Math.floor((s % 3600) / 60);
   if (h > 0) return `${h}h ${m}m`;
   if (m === 0) return '<1 min';
   return `${m} min`;
@@ -45,7 +71,8 @@ export function fmtSet(set: SetValues, tracking: string, unit: Unit, sep = ' × 
   return `${tracking === 'weighted_bodyweight' ? '+' : ''}${fmtWeight(set.weightKg, unit)}${sep}${reps}`;
 }
 /** Whether a set's text above carries a weight, so the unit follows it. */
-export const showsUnit = (set: SetValues, tracking: string) => tracking !== 'duration' && tracking !== 'reps' && !!set.weightKg && !(set.durationSec && !set.reps);
+export const showsUnit = (set: SetValues, tracking: string) =>
+  tracking !== 'duration' && tracking !== 'reps' && !!set.weightKg && !(set.durationSec && !set.reps);
 
 /** "Today", "Yesterday", "Monday", "5 Oct" or "5 Oct 2025", against the view's `today`. */
 export function relativeDay(ms: number, today: string) {
@@ -56,31 +83,75 @@ export function relativeDay(ms: number, today: string) {
   const { y, m, d } = ymd(key);
   return `${d} ${MONTHS[m - 1]}${today && ymd(today).y !== y ? ` ${y}` : ''}`;
 }
-export const dayMonth = (ms: number) => { const { d, m } = localDay(ms); return `${d} ${MONTHS[m - 1]}`; };
-export const clockOf = (ms: number) => { const { minutes } = localDay(ms); return `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`; };
+export const dayMonth = (ms: number) => {
+  const { d, m } = localDay(ms);
+  return `${d} ${MONTHS[m - 1]}`;
+};
+export const clockOf = (ms: number) => {
+  const { minutes } = localDay(ms);
+  return `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+};
 
 // --- The line chart (the web's LineChart): real points, a light grid, tap to inspect ---------
 
 export type ChartPoint = { x: number; y: number };
 export type HistoryChart = {
-  has: boolean; w: number; h: number; line: string; area: string; grid: number[];
+  has: boolean;
+  w: number;
+  h: number;
+  line: string;
+  area: string;
+  grid: number[];
   dots: { i: number; x: number; y: number; value: string; date: string }[];
   hits: { i: number; width: number; label: string }[];
-  showDots: boolean; first: string; last: string; latest: string; latestDate: string; summary: string;
+  showDots: boolean;
+  first: string;
+  last: string;
+  latest: string;
+  latestDate: string;
+  summary: string;
 };
-const W = 340, H = 150, PAD = { t: 14, r: 8, b: 10, l: 8 };
+const W = 340,
+  H = 150,
+  PAD = { t: 14, r: 8, b: 10, l: 8 };
 /** The chart for `points` (oldest first); `value` words a y, with its unit. */
 export function buildChart(points: ChartPoint[], value: (y: number) => string, withYear = true): HistoryChart {
-  const dateText = (x: number) => { const { d, m, y } = localDay(x); return withYear ? `${d} ${MONTHS[m - 1]} ${y}` : `${d} ${MONTHS[m - 1]}`; };
-  const empty: HistoryChart = { has: false, w: W, h: H, line: '', area: '', grid: [], dots: [], hits: [], showDots: false, first: '', last: '', latest: '', latestDate: '', summary: '' };
+  const dateText = (x: number) => {
+    const { d, m, y } = localDay(x);
+    return withYear ? `${d} ${MONTHS[m - 1]} ${y}` : `${d} ${MONTHS[m - 1]}`;
+  };
+  const empty: HistoryChart = {
+    has: false,
+    w: W,
+    h: H,
+    line: '',
+    area: '',
+    grid: [],
+    dots: [],
+    hits: [],
+    showDots: false,
+    first: '',
+    last: '',
+    latest: '',
+    latestDate: '',
+    summary: '',
+  };
   if (points.length === 0) return empty;
-  const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
-  const minX = Math.min(...xs), maxX = Math.max(...xs);
-  let minY = Math.min(...ys), maxY = Math.max(...ys);
-  if (minY === maxY) { minY -= 1; maxY += 1; }
+  const xs = points.map((p) => p.x),
+    ys = points.map((p) => p.y);
+  const minX = Math.min(...xs),
+    maxX = Math.max(...xs);
+  let minY = Math.min(...ys),
+    maxY = Math.max(...ys);
+  if (minY === maxY) {
+    minY -= 1;
+    maxY += 1;
+  }
   const span = maxY - minY;
-  minY -= span * 0.15; maxY += span * 0.15;
-  const sx = (x: number) => PAD.l + (maxX === minX ? (W - PAD.l - PAD.r) / 2 : ((x - minX) / (maxX - minX)) * (W - PAD.l - PAD.r));
+  minY -= span * 0.15;
+  maxY += span * 0.15;
+  const sx = (x: number) =>
+    PAD.l + (maxX === minX ? (W - PAD.l - PAD.r) / 2 : ((x - minX) / (maxX - minX)) * (W - PAD.l - PAD.r));
   const sy = (y: number) => PAD.t + (1 - (y - minY) / (maxY - minY)) * (H - PAD.t - PAD.b);
   const pts = points.map((p) => ({ ...p, px: sx(p.x), py: sy(p.y) }));
   const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p.px.toFixed(1)},${p.py.toFixed(1)}`).join(' ');
@@ -88,15 +159,34 @@ export function buildChart(points: ChartPoint[], value: (y: number) => string, w
   // Each point owns the strip of width between the midpoints to its neighbours.
   const edges = pts.map((p, i) => (i === 0 ? 0 : (pts[i - 1].px + p.px) / 2)).concat([W]);
   const last = points[points.length - 1];
-  const short = (x: number) => { const { d, m } = localDay(x); return `${d} ${MONTHS[m - 1]}`; };
+  const short = (x: number) => {
+    const { d, m } = localDay(x);
+    return `${d} ${MONTHS[m - 1]}`;
+  };
   return {
-    has: points.length >= 2, w: W, h: H, line, area,
+    has: points.length >= 2,
+    w: W,
+    h: H,
+    line,
+    area,
     grid: [0.25, 0.5, 0.75].map((f) => Math.round((PAD.t + f * (H - PAD.t - PAD.b)) * 10) / 10),
-    dots: pts.map((p, i) => ({ i, x: Math.round(p.px * 10) / 10, y: Math.round(p.py * 10) / 10, value: value(p.y), date: dateText(p.x) })),
-    hits: pts.map((p, i) => ({ i, width: Math.round(((edges[i + 1] - edges[i]) / W) * 10000) / 100, label: `${value(p.y)}, ${dateText(p.x)}` })),
+    dots: pts.map((p, i) => ({
+      i,
+      x: Math.round(p.px * 10) / 10,
+      y: Math.round(p.py * 10) / 10,
+      value: value(p.y),
+      date: dateText(p.x),
+    })),
+    hits: pts.map((p, i) => ({
+      i,
+      width: Math.round(((edges[i + 1] - edges[i]) / W) * 10000) / 100,
+      label: `${value(p.y)}, ${dateText(p.x)}`,
+    })),
     showDots: pts.length <= 40,
-    first: short(minX), last: short(maxX) === short(minX) ? '' : short(maxX),
-    latest: value(last.y), latestDate: dateText(last.x),
+    first: short(minX),
+    last: short(maxX) === short(minX) ? '' : short(maxX),
+    latest: value(last.y),
+    latestDate: dateText(last.x),
     summary: `Line chart, ${points.length} points from ${short(minX)} to ${short(maxX)}. Latest ${value(last.y)}, highest ${value(Math.max(...ys))}.`,
   };
 }
@@ -129,18 +219,32 @@ function toBlocks(exercises: WorkoutExT[]) {
 
 function statsLine(s: WorkoutT['stats'], unit: Unit) {
   if (!s) return '';
-  return [fmtDuration(s.durationSec), `${s.sets} ${s.sets === 1 ? 'set' : 'sets'}`, ...(s.volumeKg > 0 ? [`${fmtVolume(s.volumeKg, unit)} ${unit}`] : [])].join(' · ');
+  return [
+    fmtDuration(s.durationSec),
+    `${s.sets} ${s.sets === 1 ? 'set' : 'sets'}`,
+    ...(s.volumeKg > 0 ? [`${fmtVolume(s.volumeKg, unit)} ${unit}`] : []),
+  ].join(' · ');
 }
 
-const sportTitle = (s?: string | null) => { const t = (s ?? 'activity').replace(/[_-]/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
+const sportTitle = (s?: string | null) => {
+  const t = (s ?? 'activity').replace(/[_-]/g, ' ');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
 const sportIcon = (s?: string | null) =>
-  /cycl|bik/i.test(s ?? '') ? 'symbol:icon.bike' : /run|walk|hik/i.test(s ?? '') ? 'symbol:icon.footprints' : /strength|weightlift/i.test(s ?? '') ? 'symbol:icon.dumbbell' : 'symbol:icon.activity';
+  /cycl|bik/i.test(s ?? '')
+    ? 'symbol:icon.bike'
+    : /run|walk|hik/i.test(s ?? '')
+      ? 'symbol:icon.footprints'
+      : /strength|weightlift/i.test(s ?? '')
+        ? 'symbol:icon.dumbbell'
+        : 'symbol:icon.activity';
 
 /** The text typed into a time field ("7:05", "19:08", "1908") as minutes from midnight, or null. */
 function minutesOf(text: string): number | null {
   const m = text.trim().match(/^(\d{1,2})[:.h]?(\d{2})$/);
   if (!m) return null;
-  const h = Number(m[1]), min = Number(m[2]);
+  const h = Number(m[1]),
+    min = Number(m[2]);
   return h < 24 && min < 60 ? h * 60 + min : null;
 }
 
@@ -167,7 +271,9 @@ function all<T>(values: (T | Promise<T>)[]): T[] | Promise<T[]> {
 // The list's pages: 20 sessions, then 30 a page. Each page starts at the one before's end, so the
 // pages shown stay the same live queries as more load, and Convex keeps each page's range as it
 // changes (a session finished now grows the first page; nothing shifts between pages).
-const pageArgs = (index: number, cursor: string | null) => ({ paginationOpts: { numItems: index === 0 ? 20 : 30, cursor } });
+const pageArgs = (index: number, cursor: string | null) => ({
+  paginationOpts: { numItems: index === 0 ? 20 : 30, cursor },
+});
 
 /** The first `wanted` pages, or fewer when the sessions end sooner. */
 function pagesOf(rev: number, wanted: number): PageT[] | Promise<PageT[]> {
@@ -228,22 +334,34 @@ function monthWindows(key: string): [string, string][] {
   const first = `${y}-${pad2(m)}-01`;
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const last = addDays(first, days - 1);
-  return days < 31 ? [[first, last]] : [[first, addDays(first, 15)], [addDays(first, 16), last]];
+  return days < 31
+    ? [[first, last]]
+    : [
+        [first, addDays(first, 15)],
+        [addDays(first, 16), last],
+      ];
 }
 
 function activityOf(a: ActivityT, i: number): Result<'historyWhoop'>[number] {
   const zones = a.zonesMin ?? [];
-  const total = Math.max(1, zones.reduce((n, z) => n + z, 0));
+  const total = Math.max(
+    1,
+    zones.reduce((n, z) => n + z, 0),
+  );
   const kcal = a.kilojoule === null ? '' : ` · ${thousands(a.kilojoule / 4.184)} kcal`;
   return {
     key: `${a.start}-${i}`,
     icon: sportIcon(a.sport),
     title: sportTitle(a.sport),
-    detail: [a.minutes !== null ? `${a.minutes} min` : '', a.strain !== null ? `${a.strain.toFixed(1)} strain` : ''].filter(Boolean).join(' · '),
+    detail: [a.minutes !== null ? `${a.minutes} min` : '', a.strain !== null ? `${a.strain.toFixed(1)} strain` : '']
+      .filter(Boolean)
+      .join(' · '),
     avgHr: a.avgHr !== null ? `${a.avgHr} bpm` : '—',
     maxHr: a.maxHr !== null ? `${a.maxHr} bpm` : '—',
     energy: a.kilojoule !== null ? `${thousands(a.kilojoule)} kJ${kcal}` : '—',
-    zones: zones.some((z) => z > 0) ? zones.map((z, j) => ({ key: `z${j}`, label: `Zone ${j}`, frac: z / total, minutes: `${Math.round(z)} min` })) : [],
+    zones: zones.some((z) => z > 0)
+      ? zones.map((z, j) => ({ key: `z${j}`, label: `Zone ${j}`, frac: z / total, minutes: `${Math.round(z)} min` }))
+      : [],
   };
 }
 
@@ -251,17 +369,37 @@ function marksOf(answers: WhoopT[]): Result<'historyMarks'> {
   const out: Result<'historyMarks'> = [];
   for (const day of answers.flatMap((r) => r.days)) {
     for (const a of day.activities) {
-      if (a.liftWorkoutId && a.strain !== null) out.push({ id: a.liftWorkoutId, strain: a.strain.toFixed(1), recovery: day.recovery === null ? -1 : Math.round(day.recovery) });
+      if (a.liftWorkoutId && a.strain !== null)
+        out.push({
+          id: a.liftWorkoutId,
+          strain: a.strain.toFixed(1),
+          recovery: day.recovery === null ? -1 : Math.round(day.recovery),
+        });
     }
   }
   return out;
 }
 
-const noSession: Result<'historySession'> = { found: false, id: '', title: '', notes: '', eyebrow: '', when: '', date: '', start: '', end: '', stats: [], prs: [], blocks: [] };
+const noSession: Result<'historySession'> = {
+  found: false,
+  id: '',
+  title: '',
+  notes: '',
+  eyebrow: '',
+  when: '',
+  date: '',
+  start: '',
+  end: '',
+  stats: [],
+  prs: [],
+  blocks: [],
+};
 
 function sessionOf(w: WorkoutT, unit: Unit): Result<'historySession'> {
   const s = w.stats;
-  const exercises = [...w.exercises].sort((a, b) => a.order - b.order).map((x) => ({ ...x, sets: [...x.sets].sort((a, b) => a.order - b.order) }));
+  const exercises = [...w.exercises]
+    .sort((a, b) => a.order - b.order)
+    .map((x) => ({ ...x, sets: [...x.sets].sort((a, b) => a.order - b.order) }));
   const { y, m, d, weekday } = localDay(w.startedAt);
   const finished = w.finishedAt ?? null;
   const source = w.source === 'import' ? ' · imported' : w.source === 'agent' ? ' · logged by an agent' : '';
@@ -282,11 +420,15 @@ function sessionOf(w: WorkoutT, unit: Unit): Result<'historySession'> {
           ...(s.volumeKg > 0 ? [{ key: 'volume', value: fmtVolume(s.volumeKg, unit), label: `Volume, ${unit}` }] : []),
         ]
       : [],
-    prs: exercises.flatMap((x) => x.sets.filter((t) => t.isPr).map((t) => ({
-      key: t._id,
-      name: x.exercise.name,
-      text: `${fmtSet(t, x.exercise.tracking, unit)}${showsUnit(t, x.exercise.tracking) ? ` ${unit}` : ''}`,
-    }))),
+    prs: exercises.flatMap((x) =>
+      x.sets
+        .filter((t) => t.isPr)
+        .map((t) => ({
+          key: t._id,
+          name: x.exercise.name,
+          text: `${fmtSet(t, x.exercise.tracking, unit)}${showsUnit(t, x.exercise.tracking) ? ` ${unit}` : ''}`,
+        })),
+    ),
     blocks: toBlocks(exercises).map((b) => ({
       key: b.items[0].we._id,
       grouped: b.group !== null,
@@ -321,14 +463,28 @@ function sessionOf(w: WorkoutT, unit: Unit): Result<'historySession'> {
   };
 }
 
-const workoutOf = (rev: number, id: string) => read(rev, api.workouts.get, { workoutId: id as Id<'workouts'> }, (w) => w);
+const workoutOf = (rev: number, id: string) =>
+  read(rev, api.workouts.get, { workoutId: id as Id<'workouts'> }, (w) => w);
 const SET_KINDS = ['working', 'warmup', 'drop', 'failure'] as const;
 type SetKind = (typeof SET_KINDS)[number];
 const isSetKind = (k: string): k is SetKind => (SET_KINDS as readonly string[]).includes(k);
 
-export const sources: Pick<Sources,
-  'historyList' | 'historyMarks' | 'historySession' | 'historyWhoop' | 'historySetValue' | 'historySetKind' | 'historyRemoveSet' |
-  'historyAddSet' | 'historyAddExercise' | 'historyRemoveExercise' | 'historyRename' | 'historyRetime' | 'historyDelete'> = {
+export const sources: Pick<
+  Sources,
+  | 'historyList'
+  | 'historyMarks'
+  | 'historySession'
+  | 'historyWhoop'
+  | 'historySetValue'
+  | 'historySetKind'
+  | 'historyRemoveSet'
+  | 'historyAddSet'
+  | 'historyAddExercise'
+  | 'historyRemoveExercise'
+  | 'historyRename'
+  | 'historyRetime'
+  | 'historyDelete'
+> = {
   // The newest finished workouts, `pages` pages of them (the request's `with`), in month groups.
   historyList: ([unitName, rev, pages]) => {
     const unit = unitOf(unitName);
@@ -345,10 +501,16 @@ export const sources: Pick<Sources,
   },
 
   historySession: ([id, unitName, rev]) =>
-    unlessGone(() => read(rev, api.workouts.get, { workoutId: id as Id<'workouts'> }, (w) => sessionOf(w, unitOf(unitName))), { ...noSession, id }),
+    unlessGone(
+      () => read(rev, api.workouts.get, { workoutId: id as Id<'workouts'> }, (w) => sessionOf(w, unitOf(unitName))),
+      { ...noSession, id },
+    ),
 
   historyWhoop: ([id, rev]) =>
-    unlessGone(() => read(rev, api.native.whoopForWorkout, { workoutId: id as Id<'workouts'> }, (list) => list.map(activityOf)), []),
+    unlessGone(
+      () => read(rev, api.native.whoopForWorkout, { workoutId: id as Id<'workouts'> }, (list) => list.map(activityOf)),
+      [],
+    ),
 
   // One field of a set, as typed: weight (in the person's unit), reps, seconds or RIR; empty clears it.
   historySetValue: async ([setId, field, text, unitName]) => {
@@ -357,46 +519,69 @@ export const sources: Pick<Sources,
     if (field === 'rir' && n !== null && n > 10) return refusal('Reps in reserve is 0 to 10.');
     const whole = n === null ? null : Math.round(n);
     const id = setId as Id<'sets'>;
-    if (field === 'weight') return write(api.workouts.updateSet, { setId: id, weightKg: n === null ? null : fromDisplayWeight(n, unitOf(unitName)) });
+    if (field === 'weight')
+      return write(api.workouts.updateSet, {
+        setId: id,
+        weightKg: n === null ? null : fromDisplayWeight(n, unitOf(unitName)),
+      });
     if (field === 'reps') return write(api.workouts.updateSet, { setId: id, reps: whole });
     if (field === 'dur') return write(api.workouts.updateSet, { setId: id, durationSec: whole });
     if (field === 'rir') return write(api.workouts.updateSet, { setId: id, rir: whole });
     return refusal('That field can’t be changed.');
   },
-  historySetKind: async ([setId, kind]) => (isSetKind(kind) ? write(api.workouts.updateSet, { setId: setId as Id<'sets'>, kind }) : refusal('That isn’t a kind of set.')),
+  historySetKind: async ([setId, kind]) =>
+    isSetKind(kind)
+      ? write(api.workouts.updateSet, { setId: setId as Id<'sets'>, kind })
+      : refusal('That isn’t a kind of set.'),
   historyRemoveSet: async ([setId]) => write(api.workouts.removeSet, { setId: setId as Id<'sets'> }),
 
   // A new set copies the one before it (or the rep target), done, as the web's Add set does. The
   // workout is the screen's own live query, so reading it asks Lift nothing.
-  historyAddSet: async ([workoutId, weId, rev]) => replyOf((async () => {
-    const w = await workoutOf(rev, workoutId);
-    const we = w.exercises.find((x) => x._id === weId);
-    if (!we) throw new LiftError('refused', 'That exercise is no longer in this workout.');
-    const last = [...we.sets].sort((a, b) => a.order - b.order).pop();
-    const timed = we.exercise.tracking === 'duration';
-    const setId = await mutate(api.workouts.addSet, { workoutExerciseId: we._id });
-    await mutate(api.workouts.completeSet, {
-      setId,
-      weightKg: last?.weightKg ?? null,
-      reps: last?.reps ?? (timed ? null : we.repLow || 8),
-      durationSec: last?.durationSec ?? (timed ? 30 : null),
-      rir: last?.rir ?? null,
-    });
-  })()),
+  historyAddSet: async ([workoutId, weId, rev]) =>
+    replyOf(
+      (async () => {
+        const w = await workoutOf(rev, workoutId);
+        const we = w.exercises.find((x) => x._id === weId);
+        if (!we) throw new LiftError('refused', 'That exercise is no longer in this workout.');
+        const last = [...we.sets].sort((a, b) => a.order - b.order).pop();
+        const timed = we.exercise.tracking === 'duration';
+        const setId = await mutate(api.workouts.addSet, { workoutExerciseId: we._id });
+        await mutate(api.workouts.completeSet, {
+          setId,
+          weightKg: last?.weightKg ?? null,
+          reps: last?.reps ?? (timed ? null : we.repLow || 8),
+          durationSec: last?.durationSec ?? (timed ? 30 : null),
+          rir: last?.rir ?? null,
+        });
+      })(),
+    ),
 
   // An exercise added to a finished workout gets one done set to fill in. A mutation's reply comes
   // once the queries show its write, so the workout read after it holds the new exercise.
-  historyAddExercise: async ([workoutId, exerciseId, rev]) => replyOf((async () => {
-    const weId = await mutate(api.workouts.addExercise, { workoutId: workoutId as Id<'workouts'>, exerciseId: exerciseId as Id<'exercises'>, sets: 1 });
-    const w = await workoutOf(rev, workoutId);
-    const we = w.exercises.find((x) => x._id === weId);
-    const timed = we?.exercise.tracking === 'duration';
-    for (const t of we?.sets ?? []) {
-      await mutate(api.workouts.completeSet, { setId: t._id, reps: timed ? null : we?.repLow || 8, durationSec: timed ? 30 : null });
-    }
-  })()),
-  historyRemoveExercise: async ([weId]) => write(api.workouts.removeExercise, { workoutExerciseId: weId as Id<'workoutExercises'> }),
-  historyRename: async ([workoutId, title, notes]) => write(api.workouts.update, { workoutId: workoutId as Id<'workouts'>, title, notes }),
+  historyAddExercise: async ([workoutId, exerciseId, rev]) =>
+    replyOf(
+      (async () => {
+        const weId = await mutate(api.workouts.addExercise, {
+          workoutId: workoutId as Id<'workouts'>,
+          exerciseId: exerciseId as Id<'exercises'>,
+          sets: 1,
+        });
+        const w = await workoutOf(rev, workoutId);
+        const we = w.exercises.find((x) => x._id === weId);
+        const timed = we?.exercise.tracking === 'duration';
+        for (const t of we?.sets ?? []) {
+          await mutate(api.workouts.completeSet, {
+            setId: t._id,
+            reps: timed ? null : we?.repLow || 8,
+            durationSec: timed ? 30 : null,
+          });
+        }
+      })(),
+    ),
+  historyRemoveExercise: async ([weId]) =>
+    write(api.workouts.removeExercise, { workoutExerciseId: weId as Id<'workoutExercises'> }),
+  historyRename: async ([workoutId, title, notes]) =>
+    write(api.workouts.update, { workoutId: workoutId as Id<'workouts'>, title, notes }),
 
   // New start and finish clock times on the workout's own day; a finish before the start is the next day.
   historyRetime: async ([workoutId, date, start, end]) => {

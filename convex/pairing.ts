@@ -37,7 +37,10 @@ function randomCode() {
 
 function randomSecret() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 }
 
 /** Accepts "abcd efgh", "ABCD-EFGH", "abcdefgh". */
@@ -95,7 +98,10 @@ export const status = query({
   handler: async (ctx, { secret }) => {
     if (!validSecret(secret)) return 'expired' as const;
     const secretHash = await sha256Hex(secret);
-    const row = await ctx.db.query('devicePairings').withIndex('by_secretHash', (q) => q.eq('secretHash', secretHash)).unique();
+    const row = await ctx.db
+      .query('devicePairings')
+      .withIndex('by_secretHash', (q) => q.eq('secretHash', secretHash))
+      .unique();
     if (!row || Date.now() - row.createdAt > PAIRING_TTL_MS) return 'expired' as const;
     return row.approvedBy ? ('approved' as const) : ('pending' as const);
   },
@@ -113,7 +119,10 @@ export const redeem = internalMutation({
     const limited = await limits.limit(ctx, 'pairRedeem');
     if (!limited.ok) return null;
     const secretHash = await sha256Hex(secret);
-    const row = await ctx.db.query('devicePairings').withIndex('by_secretHash', (q) => q.eq('secretHash', secretHash)).unique();
+    const row = await ctx.db
+      .query('devicePairings')
+      .withIndex('by_secretHash', (q) => q.eq('secretHash', secretHash))
+      .unique();
     if (!row || !row.approvedBy || Date.now() - row.createdAt > PAIRING_TTL_MS) return null;
     await ctx.db.delete(row._id);
     return { userId: row.approvedBy, deviceName: row.deviceName };
@@ -125,14 +134,24 @@ export const lookup = query({
   args: { code: v.string() },
   returns: v.union(
     v.null(),
-    v.object({ code: v.string(), deviceName: v.string(), createdAt: v.number(), expiresAt: v.number(), approved: v.boolean() }),
+    v.object({
+      code: v.string(),
+      deviceName: v.string(),
+      createdAt: v.number(),
+      expiresAt: v.number(),
+      approved: v.boolean(),
+    }),
   ),
   handler: async (ctx, { code }) => {
     const userId = await getAuthUserId(ctx);
     const normal = normalizeCode(code);
     if (!userId || !normal) return null;
-    const row = await ctx.db.query('devicePairings').withIndex('by_code', (q) => q.eq('code', normal)).unique();
-    if (!row || Date.now() - row.createdAt > PAIRING_TTL_MS || (row.approvedBy && row.approvedBy !== userId)) return null;
+    const row = await ctx.db
+      .query('devicePairings')
+      .withIndex('by_code', (q) => q.eq('code', normal))
+      .unique();
+    if (!row || Date.now() - row.createdAt > PAIRING_TTL_MS || (row.approvedBy && row.approvedBy !== userId))
+      return null;
     return {
       code: row.code,
       deviceName: row.deviceName,
@@ -148,7 +167,10 @@ async function approveAs(ctx: MutationCtx, code: string, userId: Id<'users'>) {
   if (!normal) throw new ConvexError('Enter the 8-character code the app shows.');
   const limited = await limits.limit(ctx, 'pairApprove', { key: userId });
   if (!limited.ok) throw new ConvexError('Too many approvals. Wait a minute and try again.');
-  const row = await ctx.db.query('devicePairings').withIndex('by_code', (q) => q.eq('code', normal)).unique();
+  const row = await ctx.db
+    .query('devicePairings')
+    .withIndex('by_code', (q) => q.eq('code', normal))
+    .unique();
   const expired = new ConvexError('This code has expired. Start again on the device.');
   if (!row || Date.now() - row.createdAt > PAIRING_TTL_MS) throw expired;
   if (row.approvedBy && row.approvedBy !== userId) throw expired;

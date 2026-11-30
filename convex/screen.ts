@@ -14,7 +14,10 @@ import { getProfile } from './core/profile';
 
 async function ownerOf(ctx: QueryCtx, token: string) {
   if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) return null;
-  const link = await ctx.db.query('screenLinks').withIndex('by_token', (q) => q.eq('token', token)).unique();
+  const link = await ctx.db
+    .query('screenLinks')
+    .withIndex('by_token', (q) => q.eq('token', token))
+    .unique();
   return link?.userId ?? null;
 }
 
@@ -23,7 +26,10 @@ const toneV = v.union(v.literal('focus'), v.literal('call'), v.literal('gym'), v
 
 /** A user's current screen link and its remote-control state, if any. */
 export async function screenLinkOf(ctx: QueryCtx, userId: Id<'users'>) {
-  const link = await ctx.db.query('screenLinks').withIndex('by_userId', (q) => q.eq('userId', userId)).first();
+  const link = await ctx.db
+    .query('screenLinks')
+    .withIndex('by_userId', (q) => q.eq('userId', userId))
+    .first();
   if (!link) return null;
   return {
     token: link.token,
@@ -67,18 +73,27 @@ export const controlArgs = {
 
 /** Remote control for `userId`: change what every open screen shows. */
 export async function controlScreen(ctx: MutationCtx, userId: Id<'users'>, a: ObjectType<typeof controlArgs>) {
-  const link = await ctx.db.query('screenLinks').withIndex('by_userId', (q) => q.eq('userId', userId)).first();
+  const link = await ctx.db
+    .query('screenLinks')
+    .withIndex('by_userId', (q) => q.eq('userId', userId))
+    .first();
   if (!link) throw new ConvexError('Create a screen link first');
   await ctx.db.patch(link._id, {
     ...(a.mode !== undefined ? { mode: a.mode } : {}),
-    ...(a.cycleSec !== undefined ? { cycleSec: a.cycleSec === null ? undefined : Math.max(10, Math.min(3600, Math.round(a.cycleSec))) } : {}),
+    ...(a.cycleSec !== undefined
+      ? { cycleSec: a.cycleSec === null ? undefined : Math.max(10, Math.min(3600, Math.round(a.cycleSec))) }
+      : {}),
     ...(a.dim !== undefined ? { dim: a.dim } : {}),
     ...(a.note !== undefined
       ? (() => {
           const text = a.note?.replace(/\s+/g, ' ').trim().slice(0, 140) || undefined;
           // Clearing the note clears its type and timing too.
           if (!text) return { note: undefined, noteTone: undefined, noteSince: undefined, noteUntil: undefined };
-          return { note: text, noteTone: a.noteTone ?? 'custom', noteSince: link.note === text ? link.noteSince ?? Date.now() : Date.now() };
+          return {
+            note: text,
+            noteTone: a.noteTone ?? 'custom',
+            noteSince: link.note === text ? (link.noteSince ?? Date.now()) : Date.now(),
+          };
         })()
       : {}),
     ...(a.noteUntil !== undefined ? { noteUntil: a.noteUntil === null ? undefined : a.noteUntil } : {}),
@@ -106,9 +121,17 @@ export const heartbeat = mutation({
   returns: v.null(),
   handler: async (ctx, { token, mode, fullscreen }) => {
     if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) return null;
-    const link = await ctx.db.query('screenLinks').withIndex('by_token', (q) => q.eq('token', token)).unique();
+    const link = await ctx.db
+      .query('screenLinks')
+      .withIndex('by_token', (q) => q.eq('token', token))
+      .unique();
     if (!link) return null;
-    if (link.seenMode === mode && Boolean(link.seenFullscreen) === Boolean(fullscreen) && (link.seenAt ?? 0) > Date.now() - 50_000) return null;
+    if (
+      link.seenMode === mode &&
+      Boolean(link.seenFullscreen) === Boolean(fullscreen) &&
+      (link.seenAt ?? 0) > Date.now() - 50_000
+    )
+      return null;
     await ctx.db.patch(link._id, { seenAt: Date.now(), seenMode: mode, seenFullscreen: Boolean(fullscreen) });
     return null;
   },
@@ -122,7 +145,10 @@ export const createLink = action({
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new ConvexError('Not signed in');
     const bytes = crypto.getRandomValues(new Uint8Array(24));
-    const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const token = btoa(String.fromCharCode(...bytes))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
     await ctx.runMutation(internal.screen.store, { userId, token });
     return token;
   },
@@ -132,7 +158,11 @@ export const store = internalMutation({
   args: { userId: v.id('users'), token: v.string() },
   returns: v.null(),
   handler: async (ctx, { userId, token }) => {
-    for (const old of await ctx.db.query('screenLinks').withIndex('by_userId', (q) => q.eq('userId', userId)).take(10)) await ctx.db.delete(old._id);
+    for (const old of await ctx.db
+      .query('screenLinks')
+      .withIndex('by_userId', (q) => q.eq('userId', userId))
+      .take(10))
+      await ctx.db.delete(old._id);
     await ctx.db.insert('screenLinks', { userId, token, createdAt: Date.now() });
     return null;
   },
@@ -144,7 +174,11 @@ export const revokeLink = mutation({
   handler: async (ctx) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new ConvexError('Not signed in');
-    for (const old of await ctx.db.query('screenLinks').withIndex('by_userId', (q) => q.eq('userId', userId)).take(10)) await ctx.db.delete(old._id);
+    for (const old of await ctx.db
+      .query('screenLinks')
+      .withIndex('by_userId', (q) => q.eq('userId', userId))
+      .take(10))
+      await ctx.db.delete(old._id);
     return null;
   },
 });
@@ -157,7 +191,10 @@ export const meta = query({
     if (!userId) return null;
     const profile = await getProfile(ctx, userId);
     const user = await ctx.db.get(userId);
-    const link = await ctx.db.query('screenLinks').withIndex('by_token', (q) => q.eq('token', token)).unique();
+    const link = await ctx.db
+      .query('screenLinks')
+      .withIndex('by_token', (q) => q.eq('token', token))
+      .unique();
     return {
       name: profile?.displayName ?? user?.name?.split(' ')[0] ?? null,
       timezone: profile?.timezone ?? 'UTC',

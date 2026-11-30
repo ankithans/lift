@@ -1,5 +1,5 @@
-import * as c from "./core/library";
-import { userMutation, userQuery } from "./lib/commands";
+import * as c from './core/library';
+import { userMutation, userQuery } from './lib/commands';
 
 export const search = userQuery(c.searchExercises);
 export const recent = userQuery(c.recentExercises);

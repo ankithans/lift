@@ -9,7 +9,10 @@ import { act, api, CONVEX, explain, isBake, read, refusal, replyOf, write, type 
 
 const PROD = 'wss://ardent-butterfly-982.convex.cloud';
 /** The public MCP endpoint agents connect to (the web proxies it at lift.ankithans.com/mcp). */
-const MCP_URL = CONVEX === PROD ? 'https://lift.ankithans.com/mcp' : `${CONVEX.replace(/^wss?:/, 'https:').replace('.convex.cloud', '.convex.site')}/mcp`;
+const MCP_URL =
+  CONVEX === PROD
+    ? 'https://lift.ankithans.com/mcp'
+    : `${CONVEX.replace(/^wss?:/, 'https:').replace('.convex.cloud', '.convex.site')}/mcp`;
 const WEB = 'https://lift.ankithans.com';
 
 type Link = Result<'settingsWhoopConnect'>;
@@ -32,10 +35,24 @@ const oneOf = <T extends string>(list: readonly T[], value: string): T | undefin
 
 export const sources: Pick<
   Sources,
-  | 'settingsProfile' | 'settingsProgram' | 'settingsSave' | 'settingsTokens' | 'settingsRevoke'
-  | 'settingsWhoop' | 'settingsWhoopConnect' | 'settingsWhoopSync' | 'settingsWhoopDisconnect'
-  | 'settingsCalendar' | 'settingsCalendarSync' | 'settingsCalendarDisconnect' | 'settingsCalendarConnect'
-  | 'settingsScreen' | 'settingsScreenCreate' | 'settingsScreenRevoke' | 'settingsScreenControl' | 'settingsScreenNote'
+  | 'settingsProfile'
+  | 'settingsProgram'
+  | 'settingsSave'
+  | 'settingsTokens'
+  | 'settingsRevoke'
+  | 'settingsWhoop'
+  | 'settingsWhoopConnect'
+  | 'settingsWhoopSync'
+  | 'settingsWhoopDisconnect'
+  | 'settingsCalendar'
+  | 'settingsCalendarSync'
+  | 'settingsCalendarDisconnect'
+  | 'settingsCalendarConnect'
+  | 'settingsScreen'
+  | 'settingsScreenCreate'
+  | 'settingsScreenRevoke'
+  | 'settingsScreenControl'
+  | 'settingsScreenNote'
 > = {
   settingsProfile: ([rev]) =>
     read(rev, api.profile.me, {}, (me) => {
@@ -61,9 +78,13 @@ export const sources: Pick<
   settingsSave: async ([key, value]): Promise<Reply> => {
     switch (key) {
       case 'displayName':
-        return value.trim() ? write(api.profile.update, { displayName: value.trim() }) : refusal('Your name can’t be empty.');
+        return value.trim()
+          ? write(api.profile.update, { displayName: value.trim() })
+          : refusal('Your name can’t be empty.');
       case 'unit':
-        return value === 'kg' || value === 'lb' ? write(api.profile.update, { unit: value }) : refusal('The unit is kg or lb.');
+        return value === 'kg' || value === 'lb'
+          ? write(api.profile.update, { unit: value })
+          : refusal('The unit is kg or lb.');
       case 'weekStartsOn':
         return write(api.profile.update, { weekStartsOn: Number(value) });
       case 'defaultRestSec':
@@ -79,24 +100,33 @@ export const sources: Pick<
 
   // Every token this person has made on the web. This device holds a session, not a token.
   settingsTokens: ([rev]) =>
-    read(rev, api.native.tokensList, {}, (tokens) => tokens.map((t) => ({
-      id: t._id,
-      name: t.name,
-      prefix: t.prefix,
-      createdAt: Math.round(t.createdAt),
-      lastUsedAt: t.lastUsedAt ? Math.round(t.lastUsedAt) : 0,
-    }))),
+    read(rev, api.native.tokensList, {}, (tokens) =>
+      tokens.map((t) => ({
+        id: t._id,
+        name: t.name,
+        prefix: t.prefix,
+        createdAt: Math.round(t.createdAt),
+        lastUsedAt: t.lastUsedAt ? Math.round(t.lastUsedAt) : 0,
+      })),
+    ),
 
   settingsRevoke: ([id]) => write(api.native.tokensRevoke, { tokenId: id as Id<'apiTokens'> }),
 
   // `today` is the person's local date, YYYY-MM-DD (WHOOP's status rides on its readings).
   settingsWhoop: ([today, rev]) =>
     read(rev, api.native.whoopSummary, { from: today, to: today }, (w) => ({
-      status: w.status, lastSyncedAt: w.lastSyncedAt ?? 0, error: w.error ?? '',
+      status: w.status,
+      lastSyncedAt: w.lastSyncedAt ?? 0,
+      error: w.error ?? '',
     })),
   settingsWhoopConnect: () =>
     linkOf(act(api.native.whoopConnect, {}), (error) =>
-      !error ? 'Could not open WHOOP. Try again shortly.' : /not configured/i.test(error) ? 'WHOOP setup is still being completed. Try again shortly.' : error),
+      !error
+        ? 'Could not open WHOOP. Try again shortly.'
+        : /not configured/i.test(error)
+          ? 'WHOOP setup is still being completed. Try again shortly.'
+          : error,
+    ),
   settingsWhoopSync: () => write(api.native.whoopSync, {}),
   settingsWhoopDisconnect: () => write(api.native.whoopDisconnect, {}),
 
@@ -110,7 +140,10 @@ export const sources: Pick<
       error: c.error ?? '',
     })),
   settingsCalendarConnect: ([timezone]) =>
-    linkOf(act(api.native.calendarConnect, timezone ? { timezone } : {}), (error) => error || 'Could not open Google. Try again shortly.'),
+    linkOf(
+      act(api.native.calendarConnect, timezone ? { timezone } : {}),
+      (error) => error || 'Could not open Google. Try again shortly.',
+    ),
   settingsCalendarSync: () => write(api.calendar.syncNow, {}),
   settingsCalendarDisconnect: () => write(api.calendar.disconnect, {}),
 
@@ -149,7 +182,10 @@ export const sources: Pick<
   },
   // The status note: "" clears it; `until` is epoch ms, 0 for until cleared.
   settingsScreenNote: ([note, tone, until]) =>
-    write(api.native.screenControl, note.trim()
-      ? { note: note.trim(), noteTone: oneOf(TONES, tone) ?? 'custom', noteUntil: until > 0 ? until : null }
-      : { note: null }),
+    write(
+      api.native.screenControl,
+      note.trim()
+        ? { note: note.trim(), noteTone: oneOf(TONES, tone) ?? 'custom', noteUntil: until > 0 ? until : null }
+        : { note: null },
+    ),
 };

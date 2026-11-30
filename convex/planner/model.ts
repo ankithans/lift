@@ -83,7 +83,9 @@ export const plannerTables = {
     /** A line shown big across the screen ("Deep work till 10"). */
     note: v.optional(v.string()),
     /** What kind of note: sets its colour and icon on the screen. */
-    noteTone: v.optional(v.union(v.literal('focus'), v.literal('call'), v.literal('gym'), v.literal('dnd'), v.literal('custom'))),
+    noteTone: v.optional(
+      v.union(v.literal('focus'), v.literal('call'), v.literal('gym'), v.literal('dnd'), v.literal('custom')),
+    ),
     /** When the note was put up, and when it ends by itself (undefined = until cleared). */
     noteSince: v.optional(v.number()),
     noteUntil: v.optional(v.number()),
@@ -110,7 +112,9 @@ export const plannerTables = {
     energy: v.optional(v.number()),
     note: v.optional(v.string()),
     /** What kind of note: sets its colour and icon on the screen. */
-    noteTone: v.optional(v.union(v.literal('focus'), v.literal('call'), v.literal('gym'), v.literal('dnd'), v.literal('custom'))),
+    noteTone: v.optional(
+      v.union(v.literal('focus'), v.literal('call'), v.literal('gym'), v.literal('dnd'), v.literal('custom')),
+    ),
     /** When the note was put up, and when it ends by itself (undefined = until cleared). */
     noteSince: v.optional(v.number()),
     noteUntil: v.optional(v.number()),

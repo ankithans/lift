@@ -1,20 +1,20 @@
-import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
-import { TEMPLATES } from "../data/templates";
-import { defineMutation, defineQuery } from "../lib/commands";
-import { exerciseLoader, exerciseSummary, fail, orphanedGroups, own, readableExercise, type Ctx } from "../lib/util";
-import { isDate, localDate, weekBoundaries } from "../lib/time";
-import { getProfile } from "./profile";
-import { statsFor } from "./workouts";
+import { v } from 'convex/values';
+import type { Doc, Id } from '../_generated/dataModel';
+import type { MutationCtx } from '../_generated/server';
+import { TEMPLATES } from '../data/templates';
+import { defineMutation, defineQuery } from '../lib/commands';
+import { exerciseLoader, exerciseSummary, fail, orphanedGroups, own, readableExercise, type Ctx } from '../lib/util';
+import { isDate, localDate, weekBoundaries } from '../lib/time';
+import { getProfile } from './profile';
+import { statsFor } from './workouts';
 
 const WORK_SEC_PER_SET = 45;
 
-export async function loadDayDetail(ctx: Ctx, day: Doc<"programDays">) {
+export async function loadDayDetail(ctx: Ctx, day: Doc<'programDays'>) {
   const load = exerciseLoader(ctx);
   const slots = await ctx.db
-    .query("programExercises")
-    .withIndex("by_programDayId_and_order", (q) => q.eq("programDayId", day._id))
+    .query('programExercises')
+    .withIndex('by_programDayId_and_order', (q) => q.eq('programDayId', day._id))
     .take(60);
   const exercises = [];
   for (const slot of slots) {
@@ -42,7 +42,7 @@ export async function loadDayDetail(ctx: Ctx, day: Doc<"programDays">) {
 }
 export type DayDetail = Awaited<ReturnType<typeof loadDayDetail>>;
 
-type SlotShape = Pick<Doc<"programExercises">, "sets" | "restSec" | "group">;
+type SlotShape = Pick<Doc<'programExercises'>, 'sets' | 'restSec' | 'group'>;
 
 function slotTotals(slots: SlotShape[]) {
   let seconds = 0;
@@ -62,34 +62,34 @@ function slotTotals(slots: SlotShape[]) {
  * loadDayDetail it reads no exercise or stats docs, so it stays small and isn't
  * invalidated every time a set is logged.
  */
-async function loadDaySummary(ctx: Ctx, day: Doc<"programDays">) {
+async function loadDaySummary(ctx: Ctx, day: Doc<'programDays'>) {
   const slots = await ctx.db
-    .query("programExercises")
-    .withIndex("by_programDayId_and_order", (q) => q.eq("programDayId", day._id))
+    .query('programExercises')
+    .withIndex('by_programDayId_and_order', (q) => q.eq('programDayId', day._id))
     .take(60);
   return { ...day, exerciseCount: slots.length, ...slotTotals(slots) };
 }
 
 /** The weekly template: every day of the program except one-off (dated) days. */
-export async function programDays(ctx: Ctx, programId: Id<"programs">) {
+export async function programDays(ctx: Ctx, programId: Id<'programs'>) {
   return await ctx.db
-    .query("programDays")
-    .withIndex("by_programId_and_date_and_order", (q) => q.eq("programId", programId).eq("date", undefined))
+    .query('programDays')
+    .withIndex('by_programId_and_date_and_order', (q) => q.eq('programId', programId).eq('date', undefined))
     .take(14);
 }
 
 /** One-off days between two local dates (inclusive). */
-export async function oneOffDays(ctx: Ctx, programId: Id<"programs">, from: string, to: string) {
+export async function oneOffDays(ctx: Ctx, programId: Id<'programs'>, from: string, to: string) {
   return await ctx.db
-    .query("programDays")
-    .withIndex("by_programId_and_date_and_order", (q) => q.eq("programId", programId).gte("date", from).lte("date", to))
+    .query('programDays')
+    .withIndex('by_programId_and_date_and_order', (q) => q.eq('programId', programId).gte('date', from).lte('date', to))
     .take(14);
 }
 
 /** Weekday (0 = Sunday) of a YYYY-MM-DD date. */
 const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
-export async function activeProgram(ctx: Ctx, userId: Id<"users">) {
+export async function activeProgram(ctx: Ctx, userId: Id<'users'>) {
   const profile = await getProfile(ctx, userId);
   if (!profile?.activeProgramId) return null;
   const program = await ctx.db.get(profile.activeProgramId);
@@ -97,7 +97,7 @@ export async function activeProgram(ctx: Ctx, userId: Id<"users">) {
 }
 
 export const getActiveProgram = defineQuery({
-  name: "get_program",
+  name: 'get_program',
   description:
     "Get the user's active training program: every day (weekday 0=Sun..6=Sat, workout or rest) with its exercises, sets, rep range, rest and superset group.",
   args: {},
@@ -110,14 +110,14 @@ export const getActiveProgram = defineQuery({
 });
 
 export const getProgramDay = defineQuery({
-  name: "get_program_day",
-  description: "Get one program day (planned workout) with exercises, targets and estimated duration.",
-  args: { dayId: v.id("programDays") },
-  run: async (ctx, { userId }, { dayId }) => loadDayDetail(ctx, await own(ctx, userId, "programDays", dayId)),
+  name: 'get_program_day',
+  description: 'Get one program day (planned workout) with exercises, targets and estimated duration.',
+  args: { dayId: v.id('programDays') },
+  run: async (ctx, { userId }, { dayId }) => loadDayDetail(ctx, await own(ctx, userId, 'programDays', dayId)),
 });
 
 export const getWeek = defineQuery({
-  name: "get_week",
+  name: 'get_week',
   description:
     "The weekly schedule with status per day (done, missed, today, upcoming, rest, active), each planned day with its title, exercise count and estimated minutes (use get_program_day for its exercises). A day whose plan was changed for that date only (override_day) has `usual` set to the normal weekly day and `planned.date` set. Omit arguments for the current week in the user's time zone. Optional `boundaries`: 8 epoch-ms local midnights (each day of the week plus the next); `now`: epoch ms.",
   args: { boundaries: v.optional(v.array(v.number())), now: v.optional(v.number()) },
@@ -126,19 +126,19 @@ export const getWeek = defineQuery({
     const profile = await getProfile(ctx, userId);
     const weekStartsOn = profile?.weekStartsOn ?? 0;
     const boundaries = args.boundaries ?? weekBoundaries(now, profile?.timezone, weekStartsOn);
-    if (boundaries.length !== 8) fail("boundaries must have 8 timestamps");
+    if (boundaries.length !== 8) fail('boundaries must have 8 timestamps');
     const program = await activeProgram(ctx, userId);
     const days = program ? await programDays(ctx, program._id) : [];
     // Local date of each day; noon keeps it clear of DST shifts at midnight.
     const dates = boundaries.slice(0, 7).map((b) => localDate(b + 12 * 3600_000, profile?.timezone));
     const oneOffs = program ? await oneOffDays(ctx, program._id, dates[0], dates[6]) : [];
     const workouts = await ctx.db
-      .query("workouts")
-      .withIndex("by_userId_and_startedAt", (q) =>
-        q.eq("userId", userId).gte("startedAt", boundaries[0]).lt("startedAt", boundaries[7]),
+      .query('workouts')
+      .withIndex('by_userId_and_startedAt', (q) =>
+        q.eq('userId', userId).gte('startedAt', boundaries[0]).lt('startedAt', boundaries[7]),
       )
       .take(50);
-    const live = workouts.filter((w) => w.status !== "discarded");
+    const live = workouts.filter((w) => w.status !== 'discarded');
     const usedWorkouts = new Set<string>();
     const result = [];
     for (let i = 0; i < 7; i++) {
@@ -150,9 +150,13 @@ export const getWeek = defineQuery({
       const plannedDay = oneOff ?? usualDay;
       const planned = plannedDay ? await loadDaySummary(ctx, plannedDay) : null;
       // When this date has a one-off plan, what the week normally has here.
-      const usual = oneOff ? (usualDay ? { _id: usualDay._id, title: usualDay.title, kind: usualDay.kind } : { _id: null, title: "Rest", kind: "rest" as const }) : null;
+      const usual = oneOff
+        ? usualDay
+          ? { _id: usualDay._id, title: usualDay.title, kind: usualDay.kind }
+          : { _id: null, title: 'Rest', kind: 'rest' as const }
+        : null;
       const onThisDay = live.filter((w) => w.startedAt >= start && w.startedAt < end);
-      let match: Doc<"workouts"> | undefined;
+      let match: Doc<'workouts'> | undefined;
       if (planned) {
         match =
           onThisDay.find((w) => w.programDayId === planned._id) ??
@@ -160,35 +164,44 @@ export const getWeek = defineQuery({
       }
       if (match) usedWorkouts.add(match._id);
       const isToday = now >= start && now < end;
-      let status: "done" | "active" | "missed" | "today" | "upcoming" | "rest";
-      if (match?.status === "active") status = "active";
-      else if (match?.status === "completed") status = "done";
-      else if (!planned || planned.kind === "rest") status = "rest";
-      else if (isToday) status = "today";
-      else if (end <= now) status = "missed";
-      else status = "upcoming";
-      result.push({ start, date: dates[i], weekday, isToday, status, planned, usual, workout: match ?? null, extras: [] as Doc<"workouts">[] });
+      let status: 'done' | 'active' | 'missed' | 'today' | 'upcoming' | 'rest';
+      if (match?.status === 'active') status = 'active';
+      else if (match?.status === 'completed') status = 'done';
+      else if (!planned || planned.kind === 'rest') status = 'rest';
+      else if (isToday) status = 'today';
+      else if (end <= now) status = 'missed';
+      else status = 'upcoming';
+      result.push({
+        start,
+        date: dates[i],
+        weekday,
+        isToday,
+        status,
+        planned,
+        usual,
+        workout: match ?? null,
+        extras: [] as Doc<'workouts'>[],
+      });
     }
     for (const w of live) {
       if (usedWorkouts.has(w._id)) continue;
       const slot = result.find((_, i) => w.startedAt >= boundaries[i] && w.startedAt < boundaries[i + 1]);
       slot?.extras.push(w);
     }
-    return { program: program ? { _id: program._id, name: program.name, goal: program.goal, level: program.level } : null, days: result };
+    return {
+      program: program ? { _id: program._id, name: program.name, goal: program.goal, level: program.level } : null,
+      days: result,
+    };
   },
 });
 
 // ---------------------------------------------------------------------------
 // Program building
 
-export async function createProgramFromTemplate(
-  ctx: MutationCtx,
-  userId: Id<"users">,
-  key: string,
-) {
+export async function createProgramFromTemplate(ctx: MutationCtx, userId: Id<'users'>, key: string) {
   const template = TEMPLATES.find((t) => t.key === key);
   if (!template) fail(`Unknown template ${key}`);
-  const programId = await ctx.db.insert("programs", {
+  const programId = await ctx.db.insert('programs', {
     userId,
     name: template.name,
     goal: template.goal,
@@ -197,7 +210,7 @@ export async function createProgramFromTemplate(
     source: `template:${key}`,
   });
   for (const [order, day] of template.days.entries()) {
-    const dayId = await ctx.db.insert("programDays", {
+    const dayId = await ctx.db.insert('programDays', {
       userId,
       programId,
       order,
@@ -206,9 +219,12 @@ export async function createProgramFromTemplate(
       kind: day.kind,
     });
     for (const [i, [slug, sets, repLow, repHigh, restSec, group]] of day.exercises.entries()) {
-      const exercise = await ctx.db.query("exercises").withIndex("by_slug", (q) => q.eq("slug", slug)).first();
+      const exercise = await ctx.db
+        .query('exercises')
+        .withIndex('by_slug', (q) => q.eq('slug', slug))
+        .first();
       if (!exercise) continue;
-      await ctx.db.insert("programExercises", {
+      await ctx.db.insert('programExercises', {
         userId,
         programDayId: dayId,
         exerciseId: exercise._id,
@@ -224,15 +240,15 @@ export async function createProgramFromTemplate(
   return programId;
 }
 
-async function setActiveProgram(ctx: MutationCtx, userId: Id<"users">, programId: Id<"programs">) {
+async function setActiveProgram(ctx: MutationCtx, userId: Id<'users'>, programId: Id<'programs'>) {
   const profile = await getProfile(ctx, userId);
-  if (!profile) fail("Profile missing");
+  if (!profile) fail('Profile missing');
   await ctx.db.patch(profile._id, { activeProgramId: programId, onboardedAt: profile.onboardedAt ?? Date.now() });
 }
 
 export const listTemplates = defineQuery({
-  name: "list_program_templates",
-  description: "List built-in program templates a user can start.",
+  name: 'list_program_templates',
+  description: 'List built-in program templates a user can start.',
   args: {},
   run: async () =>
     TEMPLATES.map((t) => ({
@@ -247,8 +263,8 @@ export const listTemplates = defineQuery({
 });
 
 export const startProgram = defineMutation({
-  name: "start_program_from_template",
-  description: "Create a program from a template and make it the active program.",
+  name: 'start_program_from_template',
+  description: 'Create a program from a template and make it the active program.',
   args: { template: v.string() },
   audit: true,
   run: async (ctx, { userId }, { template }) => {
@@ -260,14 +276,15 @@ export const startProgram = defineMutation({
 });
 
 export const createEmptyProgram = defineMutation({
-  name: "create_program",
-  description: "Create an empty 7-day program (all rest days) and make it active. Use add_program_exercise / update_program_day to fill it.",
+  name: 'create_program',
+  description:
+    'Create an empty 7-day program (all rest days) and make it active. Use add_program_exercise / update_program_day to fill it.',
   args: { name: v.string() },
   audit: true,
   run: async (ctx, { userId }, { name }) => {
-    const programId = await ctx.db.insert("programs", { userId, name, source: "custom" });
+    const programId = await ctx.db.insert('programs', { userId, name, source: 'custom' });
     for (let weekday = 0; weekday < 7; weekday++) {
-      await ctx.db.insert("programDays", { userId, programId, order: weekday, weekday, title: "Rest", kind: "rest" });
+      await ctx.db.insert('programDays', { userId, programId, order: weekday, weekday, title: 'Rest', kind: 'rest' });
     }
     await setActiveProgram(ctx, userId, programId);
     return programId;
@@ -278,34 +295,34 @@ export const createEmptyProgram = defineMutation({
 // ---------------------------------------------------------------------------
 // Editing the plan
 
-async function reindexDay(ctx: MutationCtx, dayId: Id<"programDays">) {
+async function reindexDay(ctx: MutationCtx, dayId: Id<'programDays'>) {
   const slots = await ctx.db
-    .query("programExercises")
-    .withIndex("by_programDayId_and_order", (q) => q.eq("programDayId", dayId))
+    .query('programExercises')
+    .withIndex('by_programDayId_and_order', (q) => q.eq('programDayId', dayId))
     .take(60);
   for (const [i, s] of slots.entries()) if (s.order !== i) await ctx.db.patch(s._id, { order: i });
   return slots;
 }
 
-async function normalizeDayGroups(ctx: MutationCtx, dayId: Id<"programDays">) {
+async function normalizeDayGroups(ctx: MutationCtx, dayId: Id<'programDays'>) {
   const slots = await ctx.db
-    .query("programExercises")
-    .withIndex("by_programDayId_and_order", (q) => q.eq("programDayId", dayId))
+    .query('programExercises')
+    .withIndex('by_programDayId_and_order', (q) => q.eq('programDayId', dayId))
     .take(60);
   for (const r of orphanedGroups(slots)) await ctx.db.patch(r._id, { group: undefined });
 }
 
 export const renameProgram = defineMutation({
-  name: "rename_program",
-  description: "Rename the active program (or a specific program by id).",
-  args: { name: v.string(), programId: v.optional(v.id("programs")) },
+  name: 'rename_program',
+  description: 'Rename the active program (or a specific program by id).',
+  args: { name: v.string(), programId: v.optional(v.id('programs')) },
   audit: true,
   run: async (ctx, { userId }, { name, programId }) => {
     const id = programId ?? (await activeProgram(ctx, userId))?._id;
-    if (!id) fail("No program");
-    const program = await own(ctx, userId, "programs", id);
+    if (!id) fail('No program');
+    const program = await own(ctx, userId, 'programs', id);
     const clean = name.trim().slice(0, 60);
-    if (!clean) fail("Name required");
+    if (!clean) fail('Name required');
     await ctx.db.patch(program._id, { name: clean });
     return null;
   },
@@ -313,19 +330,23 @@ export const renameProgram = defineMutation({
 });
 
 export const updateDay = defineMutation({
-  name: "update_program_day",
-  description: "Rename a program day, move it to another weekday (0=Sun..6=Sat), or switch it between workout and rest.",
+  name: 'update_program_day',
+  description:
+    'Rename a program day, move it to another weekday (0=Sun..6=Sat), or switch it between workout and rest.',
   args: {
-    dayId: v.id("programDays"),
+    dayId: v.id('programDays'),
     title: v.optional(v.string()),
     weekday: v.optional(v.union(v.number(), v.null())),
-    kind: v.optional(v.union(v.literal("workout"), v.literal("rest"))),
+    kind: v.optional(v.union(v.literal('workout'), v.literal('rest'))),
     notes: v.optional(v.string()),
   },
   audit: true,
   run: async (ctx, { userId }, { dayId, title, weekday, kind, notes }) => {
-    const day = await own(ctx, userId, "programDays", dayId);
-    if (day.date !== undefined && weekday !== undefined) fail("This day is only for " + day.date + ". Use override_day / clear_day_override to change which date it is on.");
+    const day = await own(ctx, userId, 'programDays', dayId);
+    if (day.date !== undefined && weekday !== undefined)
+      fail(
+        'This day is only for ' + day.date + '. Use override_day / clear_day_override to change which date it is on.',
+      );
     if (weekday !== undefined && weekday !== null) {
       // Swap with whatever day currently sits on that weekday.
       const siblings = await programDays(ctx, day.programId);
@@ -340,33 +361,33 @@ export const updateDay = defineMutation({
     });
     return null;
   },
-  summarize: (a) => `Updated day ${a.title ?? ""}`.trim(),
+  summarize: (a) => `Updated day ${a.title ?? ''}`.trim(),
 });
 
 export const arrangeWeek = defineMutation({
-  name: "arrange_week",
+  name: 'arrange_week',
   description:
-    "Rearrange the weekly schedule in one go. `slots` maps each weekday (0=Sun..6=Sat) to a program day id, or null to leave that weekday free (rest). Every day of the active program listed here moves to its new weekday; days not listed keep theirs unless their weekday is taken.",
-  args: { slots: v.array(v.object({ weekday: v.number(), dayId: v.union(v.id("programDays"), v.null()) })) },
+    'Rearrange the weekly schedule in one go. `slots` maps each weekday (0=Sun..6=Sat) to a program day id, or null to leave that weekday free (rest). Every day of the active program listed here moves to its new weekday; days not listed keep theirs unless their weekday is taken.',
+  args: { slots: v.array(v.object({ weekday: v.number(), dayId: v.union(v.id('programDays'), v.null()) })) },
   audit: true,
   run: async (ctx, { userId }, { slots }) => {
-    if (slots.length === 0 || slots.length > 7) fail("slots must cover 1–7 weekdays");
+    if (slots.length === 0 || slots.length > 7) fail('slots must cover 1–7 weekdays');
     const weekdays = new Set<number>();
     const moved = new Map<string, number>();
-    let programId: Id<"programs"> | null = null;
+    let programId: Id<'programs'> | null = null;
     for (const { weekday, dayId } of slots) {
-      if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6 || weekdays.has(weekday)) fail("invalid weekday");
+      if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6 || weekdays.has(weekday)) fail('invalid weekday');
       weekdays.add(weekday);
       if (!dayId) continue;
-      let day = await own(ctx, userId, "programDays", dayId);
+      let day = await own(ctx, userId, 'programDays', dayId);
       // A one-off day stands in for its usual day: arranging the week moves the usual one.
       if (day.date !== undefined) {
         if (!day.baseDayId) continue;
-        day = await own(ctx, userId, "programDays", day.baseDayId);
+        day = await own(ctx, userId, 'programDays', day.baseDayId);
       }
-      if (programId && day.programId !== programId) fail("days must belong to one program");
+      if (programId && day.programId !== programId) fail('days must belong to one program');
       programId = day.programId;
-      if (moved.has(day._id)) fail("a day can only appear once");
+      if (moved.has(day._id)) fail('a day can only appear once');
       moved.set(day._id, weekday);
     }
     if (!programId) return null;
@@ -381,15 +402,15 @@ export const arrangeWeek = defineMutation({
     }
     return null;
   },
-  summarize: () => "Rearranged the week",
+  summarize: () => 'Rearranged the week',
 });
 
 export const addSlot = defineMutation({
-  name: "add_program_exercise",
-  description: "Add an exercise to a program day. Defaults come from the exercise when sets/reps/rest are omitted.",
+  name: 'add_program_exercise',
+  description: 'Add an exercise to a program day. Defaults come from the exercise when sets/reps/rest are omitted.',
   args: {
-    dayId: v.id("programDays"),
-    exerciseId: v.id("exercises"),
+    dayId: v.id('programDays'),
+    exerciseId: v.id('exercises'),
     sets: v.optional(v.number()),
     repLow: v.optional(v.number()),
     repHigh: v.optional(v.number()),
@@ -399,13 +420,14 @@ export const addSlot = defineMutation({
   },
   audit: true,
   run: async (ctx, { userId }, args) => {
-    const day = await own(ctx, userId, "programDays", args.dayId);
+    const day = await own(ctx, userId, 'programDays', args.dayId);
     const exercise = await readableExercise(ctx, userId, args.exerciseId);
     const slots = await reindexDay(ctx, day._id);
     const position = Math.max(0, Math.min(args.position ?? slots.length, slots.length));
     for (const s of slots) if (s.order >= position) await ctx.db.patch(s._id, { order: s.order + 1 });
-    if (day.kind === "rest") await ctx.db.patch(day._id, { kind: "workout", title: day.title === "Rest" ? "Workout" : day.title });
-    return await ctx.db.insert("programExercises", {
+    if (day.kind === 'rest')
+      await ctx.db.patch(day._id, { kind: 'workout', title: day.title === 'Rest' ? 'Workout' : day.title });
+    return await ctx.db.insert('programExercises', {
       userId,
       programDayId: day._id,
       exerciseId: exercise._id,
@@ -417,14 +439,15 @@ export const addSlot = defineMutation({
       restSec: args.restSec ?? (exercise.defaults.restSec || 90),
     });
   },
-  summarize: () => "Added exercise to plan",
+  summarize: () => 'Added exercise to plan',
 });
 
 export const updateSlot = defineMutation({
-  name: "update_program_exercise",
-  description: "Change sets, rep range, rest, target RIR, notes or superset group of a planned exercise. Pass group null to unlink a superset.",
+  name: 'update_program_exercise',
+  description:
+    'Change sets, rep range, rest, target RIR, notes or superset group of a planned exercise. Pass group null to unlink a superset.',
   args: {
-    slotId: v.id("programExercises"),
+    slotId: v.id('programExercises'),
     sets: v.optional(v.number()),
     repLow: v.optional(v.number()),
     repHigh: v.optional(v.number()),
@@ -437,20 +460,20 @@ export const updateSlot = defineMutation({
   },
   audit: true,
   run: async (ctx, { userId }, { slotId, linkNext, ...patch }) => {
-    const slot = await own(ctx, userId, "programExercises", slotId);
+    const slot = await own(ctx, userId, 'programExercises', slotId);
     if (linkNext) {
       const slots = await ctx.db
-        .query("programExercises")
-        .withIndex("by_programDayId_and_order", (q) => q.eq("programDayId", slot.programDayId))
+        .query('programExercises')
+        .withIndex('by_programDayId_and_order', (q) => q.eq('programDayId', slot.programDayId))
         .take(60);
       const next = slots[slots.findIndex((s) => s._id === slot._id) + 1];
-      if (!next) fail("No next exercise to superset with");
+      if (!next) fail('No next exercise to superset with');
       const g = next.group ?? slot.group ?? `ss-${slot._id.slice(-6)}${next._id.slice(-4)}`;
       await ctx.db.patch(slot._id, { group: g });
       await ctx.db.patch(next._id, { group: g });
       return null;
     }
-    const clean: Partial<Doc<"programExercises">> = {};
+    const clean: Partial<Doc<'programExercises'>> = {};
     if (patch.sets !== undefined) clean.sets = Math.max(1, Math.min(12, Math.round(patch.sets)));
     if (patch.repLow !== undefined) clean.repLow = Math.max(0, patch.repLow);
     if (patch.repHigh !== undefined) clean.repHigh = Math.max(0, patch.repHigh);
@@ -461,81 +484,81 @@ export const updateSlot = defineMutation({
     await ctx.db.patch(slot._id, clean);
     return null;
   },
-  summarize: () => "Updated planned exercise",
+  summarize: () => 'Updated planned exercise',
 });
 
 export const removeSlot = defineMutation({
-  name: "remove_program_exercise",
-  description: "Remove an exercise from a program day.",
-  args: { slotId: v.id("programExercises") },
+  name: 'remove_program_exercise',
+  description: 'Remove an exercise from a program day.',
+  args: { slotId: v.id('programExercises') },
   audit: true,
   run: async (ctx, { userId }, { slotId }) => {
-    const slot = await own(ctx, userId, "programExercises", slotId);
+    const slot = await own(ctx, userId, 'programExercises', slotId);
     await ctx.db.delete(slot._id);
     await reindexDay(ctx, slot.programDayId);
     await normalizeDayGroups(ctx, slot.programDayId);
     return null;
   },
-  summarize: () => "Removed exercise from plan",
+  summarize: () => 'Removed exercise from plan',
 });
 
 export const swapSlot = defineMutation({
-  name: "swap_program_exercise",
-  description: "Replace the exercise in a planned slot, keeping sets/reps/rest.",
-  args: { slotId: v.id("programExercises"), exerciseId: v.id("exercises") },
+  name: 'swap_program_exercise',
+  description: 'Replace the exercise in a planned slot, keeping sets/reps/rest.',
+  args: { slotId: v.id('programExercises'), exerciseId: v.id('exercises') },
   audit: true,
   run: async (ctx, { userId }, { slotId, exerciseId }) => {
-    const slot = await own(ctx, userId, "programExercises", slotId);
+    const slot = await own(ctx, userId, 'programExercises', slotId);
     const exercise = await readableExercise(ctx, userId, exerciseId);
     await ctx.db.patch(slot._id, { exerciseId: exercise._id });
     return null;
   },
-  summarize: () => "Swapped planned exercise",
+  summarize: () => 'Swapped planned exercise',
 });
 
 export const moveSlot = defineMutation({
-  name: "move_program_exercise",
-  description: "Move a planned exercise to a new 0-based position within its day.",
-  args: { slotId: v.id("programExercises"), position: v.number() },
+  name: 'move_program_exercise',
+  description: 'Move a planned exercise to a new 0-based position within its day.',
+  args: { slotId: v.id('programExercises'), position: v.number() },
   audit: true,
   run: async (ctx, { userId }, { slotId, position }) => {
-    const slot = await own(ctx, userId, "programExercises", slotId);
+    const slot = await own(ctx, userId, 'programExercises', slotId);
     const slots = (await reindexDay(ctx, slot.programDayId)).filter((s) => s._id !== slot._id);
     const target = Math.max(0, Math.min(position, slots.length));
     slots.splice(target, 0, slot);
-    for (const [i, s] of slots.entries()) if (s.order !== i || s._id === slot._id) await ctx.db.patch(s._id, { order: i });
+    for (const [i, s] of slots.entries())
+      if (s.order !== i || s._id === slot._id) await ctx.db.patch(s._id, { order: i });
     await normalizeDayGroups(ctx, slot.programDayId);
     return null;
   },
-  summarize: () => "Reordered plan",
+  summarize: () => 'Reordered plan',
 });
-
 
 // ---------------------------------------------------------------------------
 // One-off days: change the plan for a single date, not the weekly program.
 
-async function oneOffOn(ctx: Ctx, programId: Id<"programs">, date: string) {
+async function oneOffOn(ctx: Ctx, programId: Id<'programs'>, date: string) {
   return await ctx.db
-    .query("programDays")
-    .withIndex("by_programId_and_date_and_order", (q) => q.eq("programId", programId).eq("date", date))
+    .query('programDays')
+    .withIndex('by_programId_and_date_and_order', (q) => q.eq('programId', programId).eq('date', date))
     .first();
 }
 
 export const overrideDay = defineMutation({
-  name: "override_day",
+  name: 'override_day',
   description:
     "Change the plan for ONE date only (e.g. 'just this week'), without touching the weekly program. Creates a one-off day on `date` (the user's local date, YYYY-MM-DD) that replaces that weekday's usual plan for that date; next week is unaffected. Its exercises are copied from `fromDayId` (any day of the program), or from the day normally planned on that weekday. `rest: true` makes the date a rest day instead. Returns the one-off day's id: edit it with add_program_exercise / remove_program_exercise / update_program_exercise / move_program_exercise / swap_program_exercise / update_program_day (title), and start it with start_workout. If the date already has a one-off day, it is returned unchanged (clear_day_override first to start over).",
   args: {
     date: v.string(),
-    fromDayId: v.optional(v.id("programDays")),
+    fromDayId: v.optional(v.id('programDays')),
     title: v.optional(v.string()),
     rest: v.optional(v.boolean()),
   },
   audit: true,
   run: async (ctx, { userId }, { date, fromDayId, title, rest }) => {
-    if (!isDate(date)) fail("date must be YYYY-MM-DD");
+    if (!isDate(date)) fail('date must be YYYY-MM-DD');
     const program = await activeProgram(ctx, userId);
-    if (!program) fail("No active program");
+    if (!program) fail('No active program');
     const existing = await oneOffOn(ctx, program._id, date);
     if (existing) {
       const clean = title?.trim().slice(0, 60);
@@ -543,26 +566,27 @@ export const overrideDay = defineMutation({
       return existing._id;
     }
     const usual = (await programDays(ctx, program._id)).find((d) => d.weekday === weekdayOf(date)) ?? null;
-    const source = fromDayId ? await own(ctx, userId, "programDays", fromDayId) : usual;
-    if (source && source.programId !== program._id) fail("fromDayId must be a day of the active program");
-    const kind = rest ? "rest" : "workout";
-    const dayId = await ctx.db.insert("programDays", {
+    const source = fromDayId ? await own(ctx, userId, 'programDays', fromDayId) : usual;
+    if (source && source.programId !== program._id) fail('fromDayId must be a day of the active program');
+    const kind = rest ? 'rest' : 'workout';
+    const dayId = await ctx.db.insert('programDays', {
       userId,
       programId: program._id,
       order: 0,
       title:
-        title?.trim().slice(0, 60) || (kind === "rest" ? "Rest" : source?.kind === "workout" ? source.title : "Workout"),
+        title?.trim().slice(0, 60) ||
+        (kind === 'rest' ? 'Rest' : source?.kind === 'workout' ? source.title : 'Workout'),
       kind,
       date,
       baseDayId: usual?._id,
     });
-    if (kind === "workout" && source) {
+    if (kind === 'workout' && source) {
       const slots = await ctx.db
-        .query("programExercises")
-        .withIndex("by_programDayId_and_order", (q) => q.eq("programDayId", source._id))
+        .query('programExercises')
+        .withIndex('by_programDayId_and_order', (q) => q.eq('programDayId', source._id))
         .take(60);
       for (const s of slots) {
-        await ctx.db.insert("programExercises", {
+        await ctx.db.insert('programExercises', {
           userId,
           programDayId: dayId,
           exerciseId: s.exerciseId,
@@ -583,31 +607,33 @@ export const overrideDay = defineMutation({
 });
 
 export const clearOverride = defineMutation({
-  name: "clear_day_override",
+  name: 'clear_day_override',
   description:
-    "Undo override_day: remove the one-off plan on `date` (YYYY-MM-DD) so the usual weekly day applies again. Refused if a workout was already started or logged from it.",
+    'Undo override_day: remove the one-off plan on `date` (YYYY-MM-DD) so the usual weekly day applies again. Refused if a workout was already started or logged from it.',
   args: { date: v.string() },
   audit: true,
   run: async (ctx, { userId }, { date }) => {
-    if (!isDate(date)) fail("date must be YYYY-MM-DD");
+    if (!isDate(date)) fail('date must be YYYY-MM-DD');
     const program = await activeProgram(ctx, userId);
-    if (!program) fail("No active program");
+    if (!program) fail('No active program');
     const day = await oneOffOn(ctx, program._id, date);
     if (!day) return null;
     const used = await ctx.db
-      .query("workouts")
-      .withIndex("by_userId_and_status", (q) => q.eq("userId", userId).eq("status", "active"))
+      .query('workouts')
+      .withIndex('by_userId_and_status', (q) => q.eq('userId', userId).eq('status', 'active'))
       .take(5);
     const logged = await ctx.db
-      .query("workouts")
-      .withIndex("by_userId_and_startedAt", (q) => q.eq("userId", userId).gte("startedAt", Date.parse(`${date}T00:00:00Z`) - 2 * 86400_000))
+      .query('workouts')
+      .withIndex('by_userId_and_startedAt', (q) =>
+        q.eq('userId', userId).gte('startedAt', Date.parse(`${date}T00:00:00Z`) - 2 * 86400_000),
+      )
       .take(50);
-    if ([...used, ...logged].some((w) => w.programDayId === day._id && w.status !== "discarded")) {
+    if ([...used, ...logged].some((w) => w.programDayId === day._id && w.status !== 'discarded')) {
       fail("A workout was already started from this day, so it can't be removed.");
     }
     const slots = await ctx.db
-      .query("programExercises")
-      .withIndex("by_programDayId_and_order", (q) => q.eq("programDayId", day._id))
+      .query('programExercises')
+      .withIndex('by_programDayId_and_order', (q) => q.eq('programDayId', day._id))
       .take(60);
     for (const s of slots) await ctx.db.delete(s._id);
     await ctx.db.delete(day._id);

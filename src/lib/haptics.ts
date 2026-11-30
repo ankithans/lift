@@ -37,7 +37,14 @@ export async function notify(title: string, body: string) {
   try {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
     const reg = await navigator.serviceWorker?.getRegistration()
-    if (reg) await reg.showNotification(title, { body, tag: 'lift-rest', icon: '/icon-192.png', badge: '/icon-192.png', silent: false })
+    if (reg)
+      await reg.showNotification(title, {
+        body,
+        tag: 'lift-rest',
+        icon: '/icon-192.png',
+        badge: '/icon-192.png',
+        silent: false,
+      })
     else new Notification(title, { body, tag: 'lift-rest', icon: '/icon-192.png' })
   } catch {
     // ignore

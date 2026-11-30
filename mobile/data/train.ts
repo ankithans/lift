@@ -6,7 +6,25 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { addDays, api, dayKeyOf, explain, isBake, localDay, midnightOf, MONTHS, mutate, pad2, read, replyOf, thousands, WEEKDAYS, WEEKDAYS_LONG, write, ymd } from './core.ts';
+import {
+  addDays,
+  api,
+  dayKeyOf,
+  explain,
+  isBake,
+  localDay,
+  midnightOf,
+  MONTHS,
+  mutate,
+  pad2,
+  read,
+  replyOf,
+  thousands,
+  WEEKDAYS,
+  WEEKDAYS_LONG,
+  write,
+  ymd,
+} from './core.ts';
 
 type Week = FunctionReturnType<typeof api.programs.week>;
 type WeekDay = Week['days'][number];
@@ -26,7 +44,10 @@ function both<A, B, T>(a: A | Promise<A>, b: B | Promise<B>, f: (a: A, b: B) => 
 }
 /** An answer that may fail without failing the resource it is part of. */
 function orNull<T>(ask: () => T | Promise<T>): T | null | Promise<T | null> {
-  const none = (e: unknown) => { if (isBake(e)) throw e; return null; };
+  const none = (e: unknown) => {
+    if (isBake(e)) throw e;
+    return null;
+  };
   try {
     const v = ask();
     return v instanceof Promise ? v.catch(none) : v;
@@ -38,13 +59,23 @@ function orNull<T>(ask: () => T | Promise<T>): T | null | Promise<T | null> {
 // --- Formatting, as the web's src/lib/format.ts ------------------------------------------------
 
 /** "1:30" for 90 s. */
-const clockText = (sec: number) => { const s = Math.max(0, Math.ceil(sec)); return `${Math.floor(s / 60)}:${pad2(s % 60)}`; };
+const clockText = (sec: number) => {
+  const s = Math.max(0, Math.ceil(sec));
+  return `${Math.floor(s / 60)}:${pad2(s % 60)}`;
+};
 /** "6–10", "8". */
-const repsText = (lo: number, hi: number) => (!lo && !hi ? '' : lo && hi && lo !== hi ? `${lo}–${hi}` : String(hi || lo));
+const repsText = (lo: number, hi: number) =>
+  !lo && !hi ? '' : lo && hi && lo !== hi ? `${lo}–${hi}` : String(hi || lo);
 /** "58 min", "1h 4m". */
-const durationText = (sec: number) => { const s = Math.max(0, Math.round(sec)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h}h ${m}m` : m ? `${m} min` : '<1 min'; };
+const durationText = (sec: number) => {
+  const s = Math.max(0, Math.round(sec)),
+    h = Math.floor(s / 3600),
+    m = Math.floor((s % 3600) / 60);
+  return h ? `${h}h ${m}m` : m ? `${m} min` : '<1 min';
+};
 const num = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
-const weightText = (kg: number, unit: string) => num(unit === 'lb' ? Math.round(kg * LB_PER_KG * 2) / 2 : Math.round(kg * 100) / 100);
+const weightText = (kg: number, unit: string) =>
+  num(unit === 'lb' ? Math.round(kg * LB_PER_KG * 2) / 2 : Math.round(kg * 100) / 100);
 const setText = (s: SetLike, tracking: string, unit: string) => {
   if (tracking === 'duration' || (s.durationSec && !s.reps)) return `${num(s.durationSec ?? 0)}s`;
   const reps = s.reps ?? '—';
@@ -53,12 +84,19 @@ const setText = (s: SetLike, tracking: string, unit: string) => {
   return `${tracking === 'weighted_bodyweight' ? '+' : ''}${weightText(s.weightKg, unit)}×${reps}`;
 };
 /** "8 Oct" for an instant, in the person's zone. */
-const shortDate = (ms: number) => { const { d, m } = localDay(ms); return `${d} ${MONTHS[m - 1]}`; };
+const shortDate = (ms: number) => {
+  const { d, m } = localDay(ms);
+  return `${d} ${MONTHS[m - 1]}`;
+};
 /** "Monday 30 Nov" for a date key. */
-const longDate = (date: string) => { const { d, m, weekday } = ymd(date); return `${WEEKDAYS_LONG[weekday]} ${d} ${MONTHS[m - 1]}`; };
+const longDate = (date: string) => {
+  const { d, m, weekday } = ymd(date);
+  return `${WEEKDAYS_LONG[weekday]} ${d} ${MONTHS[m - 1]}`;
+};
 /** "23–29 Nov", "29 Nov – 5 Dec". */
 function rangeText(first: string, last: string) {
-  const a = ymd(first), b = ymd(last);
+  const a = ymd(first),
+    b = ymd(last);
   return a.m === b.m ? `${a.d}–${b.d} ${MONTHS[a.m - 1]}` : `${a.d} ${MONTHS[a.m - 1]} – ${b.d} ${MONTHS[b.m - 1]}`;
 }
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -70,7 +108,8 @@ function weekStart(today: string, weekStartsOn: number, offset: number) {
 }
 
 /** Done, in-progress and past days can't move: they happened. One-off days belong to their date. */
-const movable = (d: WeekDay, today: string) => !d.usual && d.status !== 'done' && d.status !== 'active' && d.date >= today;
+const movable = (d: WeekDay, today: string) =>
+  !d.usual && d.status !== 'done' && d.status !== 'active' && d.date >= today;
 
 // --- The shapes ---------------------------------------------------------------------------------
 
@@ -82,9 +121,14 @@ function weekOf(week: Week, joinedAt: number, first: string, today: string): Res
     const rest = !d.planned || d.planned.kind === 'rest';
     const status = d.start + DAY_MS <= joinedDay && d.status !== 'done' ? 'before' : d.status;
     const stats = d.workout?.stats;
-    const detail = d.workout && stats
-      ? `${durationText(stats.durationSec)} · ${plural(stats.sets, 'set', 'sets')} · ${thousands(stats.volumeKg)} kg`
-      : rest || !d.planned ? '' : d.planned.exerciseCount ? `${plural(d.planned.exerciseCount, 'exercise', 'exercises')} · ~${d.planned.estimatedMinutes} min` : 'No exercises yet';
+    const detail =
+      d.workout && stats
+        ? `${durationText(stats.durationSec)} · ${plural(stats.sets, 'set', 'sets')} · ${thousands(stats.volumeKg)} kg`
+        : rest || !d.planned
+          ? ''
+          : d.planned.exerciseCount
+            ? `${plural(d.planned.exerciseCount, 'exercise', 'exercises')} · ~${d.planned.estimatedMinutes} min`
+            : 'No exercises yet';
     const { d: dn, weekday } = ymd(d.date);
     const planTitle = rest || !d.planned ? 'Rest' : d.planned.title;
     return {
@@ -113,20 +157,33 @@ function weekOf(week: Week, joinedAt: number, first: string, today: string): Res
   // Today's hero (only meaningful for this week).
   const ti = days.findIndex((d) => d.isToday);
   const t = ti >= 0 ? week.days[ti] : null;
-  let heroKind = 'none', heroTitle = '', heroSupport = '', heroDayId = '', heroWorkoutId = '', nextId = '', nextTitle = '';
+  let heroKind = 'none',
+    heroTitle = '',
+    heroSupport = '',
+    heroDayId = '',
+    heroWorkoutId = '',
+    nextId = '',
+    nextTitle = '';
   if (t) {
     const p = t.planned;
     if (t.status === 'done' && t.workout) {
       heroKind = 'done';
       heroTitle = t.workout.title;
       heroWorkoutId = t.workout._id;
-      heroSupport = t.workout.stats ? `Done · ${durationText(t.workout.stats.durationSec)} · ${plural(t.workout.stats.sets, 'set', 'sets')}` : 'Done';
+      heroSupport = t.workout.stats
+        ? `Done · ${durationText(t.workout.stats.durationSec)} · ${plural(t.workout.stats.sets, 'set', 'sets')}`
+        : 'Done';
     } else if (!p || p.kind === 'rest') {
       heroKind = 'rest';
       heroTitle = 'Rest day';
       const next = week.days.slice(ti + 1).find((d) => d.planned?.kind === 'workout');
-      if (next?.planned) { nextId = next.planned._id; nextTitle = next.planned.title; }
-      heroSupport = next?.planned ? `Next: ${next.planned.title} · ${WEEKDAYS_LONG[ymd(next.date).weekday]}` : 'Recovery is where you grow.';
+      if (next?.planned) {
+        nextId = next.planned._id;
+        nextTitle = next.planned.title;
+      }
+      heroSupport = next?.planned
+        ? `Next: ${next.planned.title} · ${WEEKDAYS_LONG[ymd(next.date).weekday]}`
+        : 'Recovery is where you grow.';
     } else {
       heroKind = 'start';
       heroTitle = p.title;
@@ -141,22 +198,43 @@ function weekOf(week: Week, joinedAt: number, first: string, today: string): Res
     summary: planned ? `${done} of ${planned} sessions` : '',
     todayLabel: `${WEEKDAYS[ymd(today).weekday]} ${ymd(today).d} ${MONTHS[ymd(today).m - 1]}`,
     days,
-    heroKind, heroTitle, heroSupport, heroDayId, heroWorkoutId, nextId, nextTitle,
+    heroKind,
+    heroTitle,
+    heroSupport,
+    heroDayId,
+    heroWorkoutId,
+    nextId,
+    nextTitle,
   };
 }
 
 function whoopOf(w: Whoop, todays: Whoop | null, first: string, today: string): Result<'trainWhoop'> {
   const last = addDays(first, 6);
-  const none = { connected: false, label: '', avgRecovery: '—', avgStrain: '—', avgSleep: '—', heroRecovery: -1, heroBand: 'muted', heroLine: '', days: [] };
+  const none = {
+    connected: false,
+    label: '',
+    avgRecovery: '—',
+    avgStrain: '—',
+    avgSleep: '—',
+    heroRecovery: -1,
+    heroBand: 'muted',
+    heroLine: '',
+    days: [],
+  };
   if (w.status === 'disconnected') return none;
   const val = (n: number | null | undefined) => (typeof n === 'number' && Number.isFinite(n) ? n : null);
   const band = (n: number | null) => (n === null ? 'muted' : n >= 67 ? 'success' : n >= 34 ? 'warning' : 'danger');
   const sleep = (h: number | null) => (h === null ? '—' : `${Math.floor(h)}h ${Math.round((h % 1) * 60)}m`);
-  const avg = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const avg = (xs: (number | null)[]) => {
+    const v = xs.filter((x): x is number => x !== null);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  };
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(first, i);
     const d = w.days.find((x) => x.date === date);
-    const rec = val(d?.recovery), str = val(d?.strain), slp = val(d?.sleepHours);
+    const rec = val(d?.recovery),
+      str = val(d?.strain),
+      slp = val(d?.sleepHours);
     const future = date > today;
     return {
       date,
@@ -166,14 +244,28 @@ function whoopOf(w: Whoop, todays: Whoop | null, first: string, today: string): 
       recovery: rec === null ? -1 : Math.round(rec),
       band: band(rec),
       strain: str ?? -1,
-      line: future || !d ? '' : `${rec === null ? '—' : `${Math.round(rec)}%`} · strain ${str === null ? '—' : str.toFixed(1)}${date === today ? ' so far' : ''} · ${sleep(slp)} sleep`,
+      line:
+        future || !d
+          ? ''
+          : `${rec === null ? '—' : `${Math.round(rec)}%`} · strain ${str === null ? '—' : str.toFixed(1)}${date === today ? ' so far' : ''} · ${sleep(slp)} sleep`,
     };
   });
   const past = w.days.filter((d) => d.date >= first && d.date <= last && d.date <= today);
-  const r = avg(past.map((d) => val(d.recovery))), st = avg(past.map((d) => val(d.strain))), sl = avg(past.map((d) => val(d.sleepHours)));
+  const r = avg(past.map((d) => val(d.recovery))),
+    st = avg(past.map((d) => val(d.strain))),
+    sl = avg(past.map((d) => val(d.sleepHours)));
   const t = (todays ?? w).days.find((d) => d.date === today);
   const tr = val(t?.recovery);
-  const advice = tr === null ? (t?.recoveryState === 'UNSCORABLE' ? 'not enough data' : 'score pending') : tr <= 33 ? 'consider a lighter session' : tr < 67 ? 'keep 2–3 reps in reserve' : 'follow your plan';
+  const advice =
+    tr === null
+      ? t?.recoveryState === 'UNSCORABLE'
+        ? 'not enough data'
+        : 'score pending'
+      : tr <= 33
+        ? 'consider a lighter session'
+        : tr < 67
+          ? 'keep 2–3 reps in reserve'
+          : 'follow your plan';
   return {
     connected: true,
     label: first > today ? 'WHOOP · upcoming week' : last < today ? 'WHOOP · week summary' : 'WHOOP · week so far',
@@ -192,12 +284,14 @@ function dayOf(day: ProgramDay, today: string, unit: string): Result<'trainDay'>
   const at = day.date ?? (day.weekday !== undefined ? addDays(today, (day.weekday - ymd(today).weekday + 7) % 7) : '');
   const when = at ? longDate(at) : '';
   const exercises = day.exercises.map((e, i) => {
-    const prev = day.exercises[i - 1], next = day.exercises[i + 1];
+    const prev = day.exercises[i - 1],
+      next = day.exercises[i + 1];
     const inGroup = !!(e.group && (prev?.group === e.group || next?.group === e.group));
     let k = 0;
     if (inGroup) for (let j = i - 1; j >= 0 && day.exercises[j].group === e.group; j--) k++;
     const letter = inGroup ? String.fromCharCode(65 + k) : '';
-    const rounds = letter === 'A' ? Math.max(...day.exercises.filter((x) => x.group === e.group).map((x) => x.sets)) : 0;
+    const rounds =
+      letter === 'A' ? Math.max(...day.exercises.filter((x) => x.group === e.group).map((x) => x.sets)) : 0;
     const reps = repsText(e.repLow, e.repHigh);
     return {
       id: e._id,
@@ -240,9 +334,15 @@ function planDayOf(d: ProgramDay): Result<'trainProgram'>['days'][number] {
     rest: d.kind === 'rest',
     oneOff: !!d.date,
     weekday: wd,
-    detail: d.kind === 'rest' ? '' : d.exercises.length ? `${plural(d.exercises.length, 'exercise', 'exercises')} · ~${d.estimatedMinutes} min` : 'No exercises yet',
+    detail:
+      d.kind === 'rest'
+        ? ''
+        : d.exercises.length
+          ? `${plural(d.exercises.length, 'exercise', 'exercises')} · ~${d.estimatedMinutes} min`
+          : 'No exercises yet',
     exercises: d.exercises.map((s, i) => {
-      const prev = d.exercises[i - 1], next = d.exercises[i + 1];
+      const prev = d.exercises[i - 1],
+        next = d.exercises[i + 1];
       const grouped = !!(s.group && d.exercises.filter((x) => x.group === s.group).length > 1);
       return {
         id: s._id,
@@ -255,7 +355,7 @@ function planDayOf(d: ProgramDay): Result<'trainProgram'>['days'][number] {
         repHigh: s.repHigh,
         restSec: s.restSec,
         plan: `${s.sets} × ${repsText(s.repLow, s.repHigh) || '—'} · rest ${clockText(s.restSec)}`,
-        group: grouped ? s.group ?? '' : '',
+        group: grouped ? (s.group ?? '') : '',
         grouped,
         groupTop: grouped && prev?.group !== s.group,
         groupBottom: grouped && next?.group !== s.group,
@@ -268,11 +368,31 @@ function planDayOf(d: ProgramDay): Result<'trainProgram'>['days'][number] {
 
 // --- Sources -----------------------------------------------------------------------------------
 
-export const sources: Pick<Sources,
-  | 'trainWeek' | 'trainWhoop' | 'trainLast' | 'trainDay' | 'trainProgram' | 'trainTemplates'
-  | 'trainStart' | 'trainSwapDays' | 'trainOverride' | 'trainClearOverride'
-  | 'trainAddExercise' | 'trainSwapExercise' | 'trainUpdateSlot' | 'trainLinkSlot' | 'trainUnlinkSlot' | 'trainMoveSlot' | 'trainRemoveSlot'
-  | 'trainDayKind' | 'trainRenameDay' | 'trainDayWeekday' | 'trainRenameProgram' | 'trainChooseProgram' | 'trainSetUnit'
+export const sources: Pick<
+  Sources,
+  | 'trainWeek'
+  | 'trainWhoop'
+  | 'trainLast'
+  | 'trainDay'
+  | 'trainProgram'
+  | 'trainTemplates'
+  | 'trainStart'
+  | 'trainSwapDays'
+  | 'trainOverride'
+  | 'trainClearOverride'
+  | 'trainAddExercise'
+  | 'trainSwapExercise'
+  | 'trainUpdateSlot'
+  | 'trainLinkSlot'
+  | 'trainUnlinkSlot'
+  | 'trainMoveSlot'
+  | 'trainRemoveSlot'
+  | 'trainDayKind'
+  | 'trainRenameDay'
+  | 'trainDayWeekday'
+  | 'trainRenameProgram'
+  | 'trainChooseProgram'
+  | 'trainSetUnit'
 > = {
   // The week `offset` weeks from this one, with a status per day, and today's hero.
   trainWeek: ([offset, weekStartsOn, today, rev]) => {
@@ -288,7 +408,8 @@ export const sources: Pick<Sources,
   // WHOOP for the shown week (recovery, strain, sleep per day; the week's averages) and today's
   // readiness for the hero. `connected` is false when WHOOP isn't linked.
   trainWhoop: ([offset, weekStartsOn, today, rev]) => {
-    const first = weekStart(today, weekStartsOn, offset), last = addDays(first, 6);
+    const first = weekStart(today, weekStartsOn, offset),
+      last = addDays(first, 6);
     const inWeek = today >= first && today <= last;
     return both(
       read(rev, api.native.whoopSummary, { from: first, to: last }, (w) => w),
@@ -303,11 +424,17 @@ export const sources: Pick<Sources,
       const w = r.page[0];
       if (!w) return { has: false, id: '', title: '', detail: '' };
       const { d, m, weekday } = localDay(w.startedAt);
-      return { has: true, id: w._id, title: w.title, detail: `${WEEKDAYS[weekday]} ${d} ${MONTHS[m - 1]}${w.stats ? ` · ${durationText(w.stats.durationSec)}` : ''}` };
+      return {
+        has: true,
+        id: w._id,
+        title: w.title,
+        detail: `${WEEKDAYS[weekday]} ${d} ${MONTHS[m - 1]}${w.stats ? ` · ${durationText(w.stats.durationSec)}` : ''}`,
+      };
     }),
 
   // One program day, to preview before starting it.
-  trainDay: ([id, today, unit, rev]) => read(rev, api.programs.day, { dayId: dayId(id) }, (day) => dayOf(day, today, unit)),
+  trainDay: ([id, today, unit, rev]) =>
+    read(rev, api.programs.day, { dayId: dayId(id) }, (day) => dayOf(day, today, unit)),
 
   // The active program, days by weekday; `focus` adds a one-off day being edited on top.
   trainProgram: ([focus, rev]) =>
@@ -318,23 +445,37 @@ export const sources: Pick<Sources,
         if (!program) return { has: false, name: '', training: 0, days: [] };
         let days = [...program.days].sort((a, b) => (a.weekday ?? 9) - (b.weekday ?? 9));
         if (one?.date && !days.some((d) => d._id === one._id)) days = [one, ...days];
-        return { has: true, name: program.name, training: program.days.filter((d) => d.kind === 'workout').length, days: days.map(planDayOf) };
+        return {
+          has: true,
+          name: program.name,
+          training: program.days.filter((d) => d.kind === 'workout').length,
+          days: days.map(planDayOf),
+        };
       },
     ),
 
   trainTemplates: ([rev]) =>
-    read(rev, api.programs.templates, {}, (list) => list.map((t) => ({
-      key: t.key,
-      name: t.name,
-      meta: `${t.goal} · ${t.level}`,
-      description: t.description,
-      daysPerWeek: t.daysPerWeek,
-      week: [0, 1, 2, 3, 4, 5, 6].map((wd) => {
-        const d = t.days.find((x) => x.weekday === wd);
-        const work = d?.kind === 'workout';
-        return { weekday: wd, letter: WEEKDAYS[wd].slice(0, 1), label: work ? d.title.split(/[ ·(]/)[0] : '', title: work ? d.title : 'Rest', exercises: work ? d.exercises : 0, work };
-      }),
-    }))),
+    read(rev, api.programs.templates, {}, (list) =>
+      list.map((t) => ({
+        key: t.key,
+        name: t.name,
+        meta: `${t.goal} · ${t.level}`,
+        description: t.description,
+        daysPerWeek: t.daysPerWeek,
+        week: [0, 1, 2, 3, 4, 5, 6].map((wd) => {
+          const d = t.days.find((x) => x.weekday === wd);
+          const work = d?.kind === 'workout';
+          return {
+            weekday: wd,
+            letter: WEEKDAYS[wd].slice(0, 1),
+            label: work ? d.title.split(/[ ·(]/)[0] : '',
+            title: work ? d.title : 'Rest',
+            exercises: work ? d.exercises : 0,
+            work,
+          };
+        }),
+      })),
+    ),
 
   // --- Writes ---
 
@@ -343,7 +484,9 @@ export const sources: Pick<Sources,
   // Swap what is planned on two days of the shown week: `ids` and `weekdays` are its days', in order.
   trainSwapDays: ([ids, weekdays, a, b]) => {
     const swapped = ids.map((id, i) => (i === a ? ids[b] : i === b ? ids[a] : id));
-    return write(api.programs.arrangeWeek, { slots: weekdays.map((weekday, i) => ({ weekday, dayId: swapped[i] ? dayId(swapped[i]) : null })) });
+    return write(api.programs.arrangeWeek, {
+      slots: weekdays.map((weekday, i) => ({ weekday, dayId: swapped[i] ? dayId(swapped[i]) : null })),
+    });
   },
 
   trainOverride: async ([date]) => {
@@ -356,25 +499,41 @@ export const sources: Pick<Sources,
   },
   trainClearOverride: ([date]) => write(api.programs.clearOverride, { date }),
 
-  trainAddExercise: ([day, exerciseId]) => write(api.programs.addExercise, { dayId: dayId(day), exerciseId: exerciseId as Id<'exercises'> }),
-  trainSwapExercise: ([slotId, exerciseId]) => write(api.programs.swapExercise, { slotId: slot(slotId), exerciseId: exerciseId as Id<'exercises'> }),
+  trainAddExercise: ([day, exerciseId]) =>
+    write(api.programs.addExercise, { dayId: dayId(day), exerciseId: exerciseId as Id<'exercises'> }),
+  trainSwapExercise: ([slotId, exerciseId]) =>
+    write(api.programs.swapExercise, { slotId: slot(slotId), exerciseId: exerciseId as Id<'exercises'> }),
   trainUpdateSlot: ([slotId, sets, repLow, repHigh, restSec]) =>
-    write(api.programs.updateExercise, { slotId: slot(slotId), sets, repLow, repHigh: Math.max(repLow, repHigh), restSec }),
+    write(api.programs.updateExercise, {
+      slotId: slot(slotId),
+      sets,
+      repLow,
+      repHigh: Math.max(repLow, repHigh),
+      restSec,
+    }),
   trainLinkSlot: ([slotId]) => write(api.programs.updateExercise, { slotId: slot(slotId), linkNext: true }),
   // Out of a superset; a partner left alone (`partnerId`, from the view) leaves it too.
   trainUnlinkSlot: ([slotId, partnerId]) =>
-    replyOf((async () => {
-      await mutate(api.programs.updateExercise, { slotId: slot(slotId), group: null });
-      if (partnerId) await mutate(api.programs.updateExercise, { slotId: slot(partnerId), group: null });
-    })()),
+    replyOf(
+      (async () => {
+        await mutate(api.programs.updateExercise, { slotId: slot(slotId), group: null });
+        if (partnerId) await mutate(api.programs.updateExercise, { slotId: slot(partnerId), group: null });
+      })(),
+    ),
   trainMoveSlot: ([slotId, position]) => write(api.programs.moveExercise, { slotId: slot(slotId), position }),
   trainRemoveSlot: ([slotId]) => write(api.programs.removeExercise, { slotId: slot(slotId) }),
   trainDayKind: ([day, kind, title]) =>
-    write(api.programs.updateDay, { dayId: dayId(day), kind: kind === 'rest' ? 'rest' : 'workout', ...(kind !== 'rest' && title === 'Rest' ? { title: 'Workout' } : {}) }),
+    write(api.programs.updateDay, {
+      dayId: dayId(day),
+      kind: kind === 'rest' ? 'rest' : 'workout',
+      ...(kind !== 'rest' && title === 'Rest' ? { title: 'Workout' } : {}),
+    }),
   trainRenameDay: ([day, title]) => write(api.programs.updateDay, { dayId: dayId(day), title }),
   trainDayWeekday: ([day, weekday]) => write(api.programs.updateDay, { dayId: dayId(day), weekday }),
   trainRenameProgram: ([name]) => write(api.programs.rename, { name }),
   trainChooseProgram: ([key]) =>
-    key === 'empty' ? write(api.programs.createEmpty, { name: 'My program' }) : write(api.programs.startFromTemplate, { template: key }),
+    key === 'empty'
+      ? write(api.programs.createEmpty, { name: 'My program' })
+      : write(api.programs.startFromTemplate, { template: key }),
   trainSetUnit: ([unit]) => write(api.profile.update, { unit: unit === 'lb' ? 'lb' : 'kg' }),
 };

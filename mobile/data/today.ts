@@ -35,72 +35,105 @@ const block = (b: RawBlock): Block => ({
 
 /** Another Google Calendar event that day, as an agenda item (drawn dashed, not tappable). */
 const busyItem = (x: { start: number; end: number; title: string }, i: number): Block => ({
-  key: `busy-${i}-${x.start}`, title: x.title, start: x.start, end: x.end, status: 'planned', kind: 'block', fixed: false,
-  intent: '', todos: [], areaId: '', areaName: '', tint: 'edge', remindMin: -1, programDayId: '', workoutId: '',
-  workoutStatus: '', rest: false, rhythm: false, busy: true,
+  key: `busy-${i}-${x.start}`,
+  title: x.title,
+  start: x.start,
+  end: x.end,
+  status: 'planned',
+  kind: 'block',
+  fixed: false,
+  intent: '',
+  todos: [],
+  areaId: '',
+  areaName: '',
+  tint: 'edge',
+  remindMin: -1,
+  programDayId: '',
+  workoutId: '',
+  workoutStatus: '',
+  rest: false,
+  rhythm: false,
+  busy: true,
 });
 
-export const sources: Pick<Sources,
-  'todayDay' | 'todayFace' | 'todayWeek' | 'todayWhoop' | 'todayCheckIn' | 'todayScreenLink'> = {
+export const sources: Pick<
+  Sources,
+  'todayDay' | 'todayFace' | 'todayWeek' | 'todayWhoop' | 'todayCheckIn' | 'todayScreenLink'
+> = {
   // One date as Today draws it: its blocks, other calendar events, and the two in time order.
-  todayDay: ([date, rev]) => read(rev, api.planner.day, { date }, (d) => {
-    remember(d);
-    const blocks = d.blocks.slice().sort((a, b) => a.start - b.start).map(block);
-    const busy = d.busy.map(busyItem);
-    return {
-      date,
-      label: dayLabel(date),
-      weekday: WEEKDAYS_LONG[ymd(date).weekday],
-      mode: d.mode,
-      energy: d.energy ?? 0,
-      closed: d.closedAt !== null,
-      custom: d.custom,
-      note: d.note ?? '',
-      blocks,
-      busy,
-      items: [...blocks, ...busy].sort((a, b) => a.start - b.start),
-    };
-  }),
+  todayDay: ([date, rev]) =>
+    read(rev, api.planner.day, { date }, (d) => {
+      remember(d);
+      const blocks = d.blocks
+        .slice()
+        .sort((a, b) => a.start - b.start)
+        .map(block);
+      const busy = d.busy.map(busyItem);
+      return {
+        date,
+        label: dayLabel(date),
+        weekday: WEEKDAYS_LONG[ymd(date).weekday],
+        mode: d.mode,
+        energy: d.energy ?? 0,
+        closed: d.closedAt !== null,
+        custom: d.custom,
+        note: d.note ?? '',
+        blocks,
+        busy,
+        items: [...blocks, ...busy].sort((a, b) => a.start - b.start),
+      };
+    }),
 
   // The face picked in Settings → Clock style.
   todayFace: ([rev]) => read(rev, api.profile.me, {}, (me) => ({ face: me?.profile?.clockFace ?? 'classic' })),
 
-  todayWeek: ([start, today, nowMin, rev]) => read(rev, api.planner.week, { start, today, nowMin }, (w) => w.scoreboard
-    .filter((r) => r.plannedMin > 0)
-    .map((r) => ({ areaId: r.areaId, name: r.name, tint: areaTint(r.colorId), doneMin: r.doneMin, plannedMin: r.plannedMin }))),
+  todayWeek: ([start, today, nowMin, rev]) =>
+    read(rev, api.planner.week, { start, today, nowMin }, (w) =>
+      w.scoreboard
+        .filter((r) => r.plannedMin > 0)
+        .map((r) => ({
+          areaId: r.areaId,
+          name: r.name,
+          tint: areaTint(r.colorId),
+          doneMin: r.doneMin,
+          plannedMin: r.plannedMin,
+        })),
+    ),
 
   // WHOOP's readiness for the date: recovery, sleep and strain (none when it isn't linked).
-  todayWhoop: ([date, rev]) => read(rev, api.native.whoopSummary, { from: addDays(date, -1), to: date }, (w) => {
-    const d = w.days.find((x) => x.date === date) ?? null;
-    const n = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : -1);
-    return {
-      connected: w.status !== 'disconnected',
-      has: !!d && (n(d.recovery) >= 0 || n(d.sleepHours) >= 0),
-      recovery: n(d?.recovery),
-      sleepHours: n(d?.sleepHours),
-      sleepPerformance: n(d?.sleepPerformance),
-      strain: n(d?.strain),
-      hrv: n(d?.hrvMs),
-      restingHr: n(d?.restingHr),
-    };
-  }),
+  todayWhoop: ([date, rev]) =>
+    read(rev, api.native.whoopSummary, { from: addDays(date, -1), to: date }, (w) => {
+      const d = w.days.find((x) => x.date === date) ?? null;
+      const n = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : -1);
+      return {
+        connected: w.status !== 'disconnected',
+        has: !!d && (n(d.recovery) >= 0 || n(d.sleepHours) >= 0),
+        recovery: n(d?.recovery),
+        sleepHours: n(d?.sleepHours),
+        sleepPerformance: n(d?.sleepPerformance),
+        strain: n(d?.strain),
+        hrv: n(d?.hrvMs),
+        restingHr: n(d?.restingHr),
+      };
+    }),
 
   todayCheckIn: ([date, energy]) => write(api.planner.checkIn, { date, energy }),
 
   // The display screen (a wall or TV view of the plan) and what the remote has it showing.
-  todayScreenLink: ([rev]) => read(rev, api.native.screenLink, {}, (l) => ({
-    has: !!l,
-    url: l?.url ?? '',
-    mode: l?.mode ?? '',
-    cycleSec: l?.cycleSec ?? -1,
-    dim: !!l?.dim,
-    note: l?.note ?? '',
-    noteTone: l?.noteTone ?? 'custom',
-    noteSince: l?.noteSince ?? 0,
-    noteUntil: l?.noteUntil ?? 0,
-    fullscreen: !!l?.fullscreen,
-    seenAt: l?.seenAt ?? 0,
-    seenMode: l?.seenMode ?? '',
-    seenFullscreen: !!l?.seenFullscreen,
-  })),
+  todayScreenLink: ([rev]) =>
+    read(rev, api.native.screenLink, {}, (l) => ({
+      has: !!l,
+      url: l?.url ?? '',
+      mode: l?.mode ?? '',
+      cycleSec: l?.cycleSec ?? -1,
+      dim: !!l?.dim,
+      note: l?.note ?? '',
+      noteTone: l?.noteTone ?? 'custom',
+      noteSince: l?.noteSince ?? 0,
+      noteUntil: l?.noteUntil ?? 0,
+      fullscreen: !!l?.fullscreen,
+      seenAt: l?.seenAt ?? 0,
+      seenMode: l?.seenMode ?? '',
+      seenFullscreen: !!l?.seenFullscreen,
+    })),
 };

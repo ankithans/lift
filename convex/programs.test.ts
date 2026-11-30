@@ -19,18 +19,83 @@ async function fixture() {
   const ids = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', {});
     const programId = await ctx.db.insert('programs', { userId, name: 'ULPPL' });
-    await ctx.db.insert('profiles', { userId, unit: 'kg', weekStartsOn: 0, defaultRestSec: 120, activeProgramId: programId, onboardedAt: 1 });
+    await ctx.db.insert('profiles', {
+      userId,
+      unit: 'kg',
+      weekStartsOn: 0,
+      defaultRestSec: 120,
+      activeProgramId: programId,
+      onboardedAt: 1,
+    });
     const ex = async (slug: string) =>
       ctx.db.insert('exercises', {
-        slug, name: slug, aliases: [], muscles: [], primaryGroups: ['Chest'], secondaryGroups: [], categories: [], equipment: [], kind: 'compound',
-        tracking: 'weight_reps', unilateral: false, steps: [], cues: [], defaults: { sets: 3, repLow: 8, repHigh: 12, restSec: 90 }, listed: true, searchText: slug, source: 'test',
+        slug,
+        name: slug,
+        aliases: [],
+        muscles: [],
+        primaryGroups: ['Chest'],
+        secondaryGroups: [],
+        categories: [],
+        equipment: [],
+        kind: 'compound',
+        tracking: 'weight_reps',
+        unilateral: false,
+        steps: [],
+        cues: [],
+        defaults: { sets: 3, repLow: 8, repHigh: 12, restSec: 90 },
+        listed: true,
+        searchText: slug,
+        source: 'test',
       });
-    const press = await ex('press'), squat = await ex('squat'), fly = await ex('fly');
-    const push = await ctx.db.insert('programDays', { userId, programId, order: 4, weekday: 4, title: 'Push', kind: 'workout' });
-    const legs = await ctx.db.insert('programDays', { userId, programId, order: 3, weekday: 3, title: 'Legs', kind: 'workout' });
-    await ctx.db.insert('programExercises', { userId, programDayId: push, exerciseId: press, order: 0, sets: 3, repLow: 8, repHigh: 12, restSec: 120 });
-    await ctx.db.insert('programExercises', { userId, programDayId: push, exerciseId: fly, order: 1, sets: 3, repLow: 10, repHigh: 15, restSec: 90 });
-    await ctx.db.insert('programExercises', { userId, programDayId: legs, exerciseId: squat, order: 0, sets: 3, repLow: 8, repHigh: 12, restSec: 120 });
+    const press = await ex('press'),
+      squat = await ex('squat'),
+      fly = await ex('fly');
+    const push = await ctx.db.insert('programDays', {
+      userId,
+      programId,
+      order: 4,
+      weekday: 4,
+      title: 'Push',
+      kind: 'workout',
+    });
+    const legs = await ctx.db.insert('programDays', {
+      userId,
+      programId,
+      order: 3,
+      weekday: 3,
+      title: 'Legs',
+      kind: 'workout',
+    });
+    await ctx.db.insert('programExercises', {
+      userId,
+      programDayId: push,
+      exerciseId: press,
+      order: 0,
+      sets: 3,
+      repLow: 8,
+      repHigh: 12,
+      restSec: 120,
+    });
+    await ctx.db.insert('programExercises', {
+      userId,
+      programDayId: push,
+      exerciseId: fly,
+      order: 1,
+      sets: 3,
+      repLow: 10,
+      repHigh: 15,
+      restSec: 90,
+    });
+    await ctx.db.insert('programExercises', {
+      userId,
+      programDayId: legs,
+      exerciseId: squat,
+      order: 0,
+      sets: 3,
+      repLow: 8,
+      repHigh: 12,
+      restSec: 120,
+    });
     return { userId, programId, push, legs, press, squat, fly };
   });
   return { t, ...ids, user: t.withIdentity({ subject: `${ids.userId}|session` }) };
@@ -72,7 +137,10 @@ describe('one-off day overrides', () => {
     await user.mutation(api.workouts.start, { programDayId: dayId });
     const active = await user.query(api.workouts.active, {});
     expect(active!.exercises.map((e) => e.exercise.slug)).toEqual(['press', 'fly']);
-    const week = await user.query(api.programs.week, { boundaries: WEEK, now: Date.now() < WEEK[7] && Date.now() >= WEEK[0] ? Date.now() : NOON_THU });
+    const week = await user.query(api.programs.week, {
+      boundaries: WEEK,
+      now: Date.now() < WEEK[7] && Date.now() >= WEEK[0] ? Date.now() : NOON_THU,
+    });
     expect(thursday(week).planned._id).toBe(dayId);
   });
 

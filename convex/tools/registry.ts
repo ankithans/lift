@@ -2,18 +2,18 @@
  * The tool surface exposed to AI agents (MCP). Every entry is a command that
  * the app UI also uses, so agents can do anything a person can in the app.
  */
-import type { AnyCommand } from "../lib/commands";
-import * as library from "../core/library";
-import * as music from "../core/music";
-import * as profile from "../core/profile";
-import * as programs from "../core/programs";
-import * as progress from "../core/progress";
-import * as tokens from "../core/tokens";
-import * as workouts from "../core/workouts";
-import * as planner from "../core/planner";
-import * as calendar from "../core/calendar";
-import * as whoop from "../core/whoop";
-import * as screen from "../core/screen";
+import type { AnyCommand } from '../lib/commands';
+import * as library from '../core/library';
+import * as music from '../core/music';
+import * as profile from '../core/profile';
+import * as programs from '../core/programs';
+import * as progress from '../core/progress';
+import * as tokens from '../core/tokens';
+import * as workouts from '../core/workouts';
+import * as planner from '../core/planner';
+import * as calendar from '../core/calendar';
+import * as whoop from '../core/whoop';
+import * as screen from '../core/screen';
 
 export const TOOLS: AnyCommand[] = [
   screen.getScreenLink,
@@ -73,7 +73,6 @@ export const TOOLS: AnyCommand[] = [
   progress.logBodyMetric,
   progress.deleteBodyMetric,
   progress.recentActivity,
-
 
   planner.getDay,
   planner.getWeek,

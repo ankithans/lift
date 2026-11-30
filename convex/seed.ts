@@ -1,5 +1,5 @@
-import { internalMutation } from "./_generated/server";
-import exercises from "./data/exercises.json";
+import { internalMutation } from './_generated/server';
+import exercises from './data/exercises.json';
 
 type Row = (typeof exercises)[number];
 
@@ -14,14 +14,14 @@ export const syncLibrary = internalMutation({
         slug: row.slug,
         name: row.name,
         aliases: row.aliases,
-        muscles: row.muscles as { name: string; group: string; role: "primary" | "secondary" }[],
+        muscles: row.muscles as { name: string; group: string; role: 'primary' | 'secondary' }[],
         primaryGroups: row.primaryGroups,
         secondaryGroups: row.secondaryGroups,
         categories: row.categories,
         equipment: row.equipment,
         kind: row.kind,
         movement: row.movement ?? undefined,
-        tracking: row.tracking as "weight_reps" | "reps" | "duration" | "weighted_bodyweight",
+        tracking: row.tracking as 'weight_reps' | 'reps' | 'duration' | 'weighted_bodyweight',
         unilateral: row.unilateral,
         steps: row.steps,
         cues: row.cues,
@@ -30,18 +30,24 @@ export const syncLibrary = internalMutation({
         thumbnailUrl: row.thumbnailUrl ?? undefined,
         defaults: row.defaults,
         listed: row.listed,
-        searchText: [row.name, ...row.aliases, ...row.primaryGroups, ...row.equipment, ...row.muscles.map((m) => m.name)].join(" "),
+        searchText: [
+          row.name,
+          ...row.aliases,
+          ...row.primaryGroups,
+          ...row.equipment,
+          ...row.muscles.map((m) => m.name),
+        ].join(' '),
         source: row.source,
       };
       const existing = await ctx.db
-        .query("exercises")
-        .withIndex("by_slug", (q) => q.eq("slug", row.slug))
+        .query('exercises')
+        .withIndex('by_slug', (q) => q.eq('slug', row.slug))
         .first();
       if (existing) {
         await ctx.db.replace(existing._id, doc);
         updated++;
       } else {
-        await ctx.db.insert("exercises", doc);
+        await ctx.db.insert('exercises', doc);
         inserted++;
       }
     }

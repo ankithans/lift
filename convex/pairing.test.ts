@@ -39,7 +39,8 @@ test('a device pairs: start, approve on the web, sign in once as that person', a
   // Signed out, the page learns nothing; signed in, it sees the device (and lowercase codes work).
   expect(await t.query(api.pairing.lookup, { code: started.code })).toBeNull();
   expect(await user.query(api.pairing.lookup, { code: started.code.toLowerCase().replace('-', ' ') })).toMatchObject({
-    deviceName: 'iPhone 18 Pro', approved: false,
+    deviceName: 'iPhone 18 Pro',
+    approved: false,
   });
 
   expect(await user.mutation(api.pairing.approve, { code: started.code })).toEqual({ deviceName: 'iPhone 18 Pro' });

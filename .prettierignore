@@ -1,0 +1,14 @@
+convex/_generated/
+src/routeTree.gen.ts
+mobile/data/api.gen.ts
+mobile/app.contract.d.ts
+mobile/.exact/
+mobile/target/
+mobile/dist/
+mobile/node_modules/
+dist/
+.output/
+.wrangler/
+research/
+convex/data/
+*.md

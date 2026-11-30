@@ -1,6 +1,6 @@
-import { ConvexError } from "convex/values";
-import type { Doc, Id, TableNames } from "../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { ConvexError } from 'convex/values';
+import type { Doc, Id, TableNames } from '../_generated/dataModel';
+import type { MutationCtx, QueryCtx } from '../_generated/server';
 
 export type Ctx = QueryCtx | MutationCtx;
 
@@ -9,34 +9,25 @@ export function fail(message: string): never {
 }
 
 type OwnedTable = {
-  [T in TableNames]: Doc<T> extends { userId: Id<"users"> } ? T : never;
+  [T in TableNames]: Doc<T> extends { userId: Id<'users'> } ? T : never;
 }[TableNames];
 
 /** Load a document by (possibly untrusted) id and assert the caller owns it. */
-export async function own<T extends OwnedTable>(
-  ctx: Ctx,
-  userId: Id<"users">,
-  table: T,
-  id: string,
-): Promise<Doc<T>> {
+export async function own<T extends OwnedTable>(ctx: Ctx, userId: Id<'users'>, table: T, id: string): Promise<Doc<T>> {
   const normalized = ctx.db.normalizeId(table, id);
   const doc = normalized ? await ctx.db.get(normalized) : null;
-  if (!doc || (doc as { userId?: Id<"users"> }).userId !== userId) {
+  if (!doc || (doc as { userId?: Id<'users'> }).userId !== userId) {
     fail(`${table} not found`);
   }
   return doc as Doc<T>;
 }
 
 /** Exercises are shared (no userId) or owned by the caller. */
-export async function readableExercise(
-  ctx: Ctx,
-  userId: Id<"users">,
-  id: string,
-): Promise<Doc<"exercises">> {
-  const normalized = ctx.db.normalizeId("exercises", id);
+export async function readableExercise(ctx: Ctx, userId: Id<'users'>, id: string): Promise<Doc<'exercises'>> {
+  const normalized = ctx.db.normalizeId('exercises', id);
   const doc = normalized ? await ctx.db.get(normalized) : null;
   if (!doc || (doc.userId !== undefined && doc.userId !== userId)) {
-    fail("exercise not found");
+    fail('exercise not found');
   }
   return doc;
 }
@@ -68,7 +59,7 @@ export function orphanedGroups<T extends { _id: string; group?: string }>(rows: 
   return rows.filter((r, i) => r.group && rows[i - 1]?.group !== r.group && rows[i + 1]?.group !== r.group);
 }
 
-export function exerciseSummary(e: Doc<"exercises">) {
+export function exerciseSummary(e: Doc<'exercises'>) {
   return {
     _id: e._id,
     slug: e.slug,
@@ -86,8 +77,8 @@ export type ExerciseSummary = ReturnType<typeof exerciseSummary>;
 
 /** Cache exercise reads within one function invocation. */
 export function exerciseLoader(ctx: Ctx) {
-  const cache = new Map<string, Promise<Doc<"exercises"> | null>>();
-  return (id: Id<"exercises">) => {
+  const cache = new Map<string, Promise<Doc<'exercises'> | null>>();
+  return (id: Id<'exercises'>) => {
     let hit = cache.get(id);
     if (!hit) {
       hit = ctx.db.get(id);

@@ -7,7 +7,23 @@ import { ExerciseThumb } from './ExerciseThumb'
 import { Sheet } from './Sheet'
 import { ListSkeleton } from './Skeletons'
 
-export const GROUPS = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Abs', 'Forearms', 'Traps', 'Cardio', 'Rehab', 'Warm-up']
+export const GROUPS = [
+  'Chest',
+  'Back',
+  'Shoulders',
+  'Biceps',
+  'Triceps',
+  'Quads',
+  'Hamstrings',
+  'Glutes',
+  'Calves',
+  'Abs',
+  'Forearms',
+  'Traps',
+  'Cardio',
+  'Rehab',
+  'Warm-up',
+]
 
 export function MuscleChips({ value, onChange }: { value: string | null; onChange: (g: string | null) => void }) {
   return (
@@ -16,7 +32,13 @@ export function MuscleChips({ value, onChange }: { value: string | null; onChang
         All
       </button>
       {GROUPS.map((g) => (
-        <button key={g} className="chip" data-on={value === g} aria-pressed={value === g} onClick={() => onChange(value === g ? null : g)}>
+        <button
+          key={g}
+          className="chip"
+          data-on={value === g}
+          aria-pressed={value === g}
+          onClick={() => onChange(value === g ? null : g)}
+        >
           {g}
         </button>
       ))}
@@ -44,7 +66,10 @@ export function ExercisePicker({
   const [selected, setSelected] = useState<PickedExercise[]>([])
   const [creating, setCreating] = useState(false)
   const query = useDeferredValue(q)
-  const results = useQuery(api.library.search, open ? { query: query || undefined, group: group ?? undefined, limit: 120 } : 'skip')
+  const results = useQuery(
+    api.library.search,
+    open ? { query: query || undefined, group: group ?? undefined, limit: 120 } : 'skip',
+  )
 
   const close = () => {
     setSelected([])
@@ -101,7 +126,11 @@ export function ExercisePicker({
             enterKeyHint="search"
           />
           {q && (
-            <button onClick={() => setQ('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-subtle" aria-label="Clear">
+            <button
+              onClick={() => setQ('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-subtle"
+              aria-label="Clear"
+            >
               <X className="size-[18px]" />
             </button>
           )}
@@ -161,7 +190,10 @@ export function ExercisePicker({
           })}
           {q.trim() && !results.some((e) => e.name.toLowerCase() === q.trim().toLowerCase()) && (
             <li>
-              <button onClick={() => setCreating(true)} className="press flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left text-accent hover:bg-raised">
+              <button
+                onClick={() => setCreating(true)}
+                className="press flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left text-accent hover:bg-raised"
+              >
                 <span className="grid size-11 place-items-center rounded-[12px] bg-accent-dim">
                   <Plus aria-hidden className="size-5" />
                 </span>
@@ -214,8 +246,17 @@ function CreateExercise({
       }}
     >
       <div>
-        <label htmlFor="new-exercise-name" className="text-[14px] text-muted">Name</label>
-        <input id="new-exercise-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} className="field mt-2" maxLength={80} />
+        <label htmlFor="new-exercise-name" className="text-[14px] text-muted">
+          Name
+        </label>
+        <input
+          id="new-exercise-name"
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="field mt-2"
+          maxLength={80}
+        />
       </div>
       <fieldset>
         <legend className="text-[14px] text-muted">Main muscles</legend>
@@ -238,7 +279,9 @@ function CreateExercise({
         </div>
       </fieldset>
       <fieldset>
-        <legend id="tracking-legend" className="text-[14px] text-muted">How you log it</legend>
+        <legend id="tracking-legend" className="text-[14px] text-muted">
+          How you log it
+        </legend>
         <div role="radiogroup" aria-labelledby="tracking-legend" className="mt-2 grid grid-cols-2 gap-2">
           {TRACKING.map((t) => (
             <button
@@ -255,7 +298,9 @@ function CreateExercise({
         </div>
       </fieldset>
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" className="btn btn-secondary" onClick={onCancel}>Back</button>
+        <button type="button" className="btn btn-secondary" onClick={onCancel}>
+          Back
+        </button>
         <button className="btn btn-primary" disabled={busy || !name.trim()}>
           {busy && <Loader2 className="size-5 animate-spin" />} Create
         </button>

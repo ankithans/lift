@@ -56,7 +56,9 @@ function DayPreview() {
 
   // Position of each exercise inside its superset (A, B, …), if any.
   const letters = day.exercises.map((e, i) => {
-    const inGroup = Boolean(e.group && (day.exercises[i - 1]?.group === e.group || day.exercises[i + 1]?.group === e.group))
+    const inGroup = Boolean(
+      e.group && (day.exercises[i - 1]?.group === e.group || day.exercises[i + 1]?.group === e.group),
+    )
     if (!inGroup) return null
     let k = 0
     for (let j = i - 1; j >= 0 && day.exercises[j].group === e.group; j--) k++
@@ -81,15 +83,27 @@ function DayPreview() {
         {day.exercises.map((e, i) => {
           const letter = letters[i]
           const startsGroup = letter === 'A'
-          const rounds = startsGroup ? Math.max(...day.exercises.filter((x) => x.group === e.group).map((x) => x.sets)) : 0
+          const rounds = startsGroup
+            ? Math.max(...day.exercises.filter((x) => x.group === e.group).map((x) => x.sets))
+            : 0
           const plan = `${e.sets} × ${fmtReps(e.repLow, e.repHigh)}`
           return (
             <li key={e._id}>
-              {startsGroup && <div className="mb-1 mt-4 text-[13px] font-[500] text-muted">Superset · {rounds} rounds</div>}
+              {startsGroup && (
+                <div className="mb-1 mt-4 text-[13px] font-[500] text-muted">Superset · {rounds} rounds</div>
+              )}
               <button
-                onClick={() => setInfo({ id: e.exercise._id, name: e.exercise.name, plan: `${plan} reps · rest ${fmtClock(e.restSec)}` })}
+                onClick={() =>
+                  setInfo({
+                    id: e.exercise._id,
+                    name: e.exercise.name,
+                    plan: `${plan} reps · rest ${fmtClock(e.restSec)}`,
+                  })
+                }
                 className={`press -mx-2 flex min-h-[76px] w-[calc(100%+16px)] items-center gap-3 rounded-2xl px-2 text-left hover:bg-surface ${
-                  letter ? 'relative before:absolute before:bottom-2 before:left-[-4px] before:top-2 before:w-px before:bg-line-strong' : ''
+                  letter
+                    ? 'relative before:absolute before:bottom-2 before:left-[-4px] before:top-2 before:w-px before:bg-line-strong'
+                    : ''
                 }`}
               >
                 <ExerciseThumb src={e.exercise.thumbnailUrl} size={40} />
@@ -111,7 +125,9 @@ function DayPreview() {
         <div className="mx-auto max-w-[600px]">
           {active ? (
             <>
-              {active.title !== day.title && <p className="mb-2 text-center text-[13px] text-muted">{active.title} is still in progress.</p>}
+              {active.title !== day.title && (
+                <p className="mb-2 text-center text-[13px] text-muted">{active.title} is still in progress.</p>
+              )}
               <Link to="/workout" className="btn btn-primary w-full">
                 <Play aria-hidden className="size-[18px] fill-current" /> Resume {active.title}
               </Link>
@@ -131,7 +147,11 @@ function DayPreview() {
               }}
               className="btn btn-primary w-full"
             >
-              {busy ? <Loader2 className="size-5 animate-spin" /> : <Play aria-hidden className="size-[18px] fill-current" />}
+              {busy ? (
+                <Loader2 className="size-5 animate-spin" />
+              ) : (
+                <Play aria-hidden className="size-[18px] fill-current" />
+              )}
               Start {day.title}
             </button>
           )}
@@ -178,7 +198,12 @@ function DayPreview() {
                   toast(`${whenLabel} is back to the usual plan`)
                   navigate({ to: '/train' })
                 } catch (e) {
-                  toast(e instanceof Error && /already started/.test(e.message) ? 'A workout was already started from this day.' : 'Could not undo the change.', { tone: 'error' })
+                  toast(
+                    e instanceof Error && /already started/.test(e.message)
+                      ? 'A workout was already started from this day.'
+                      : 'Could not undo the change.',
+                    { tone: 'error' },
+                  )
                 }
               }}
             />
@@ -194,7 +219,9 @@ function DayPreview() {
           </div>
           <div className="flex min-h-14 items-center justify-between border-b border-line">
             <span className="text-[16px]">{day.date ? 'Only on' : 'Usual day'}</span>
-            <span className="text-[16px] text-muted">{day.date ? whenLabel : day.weekday !== undefined ? WEEKDAYS_LONG[day.weekday] : '—'}</span>
+            <span className="text-[16px] text-muted">
+              {day.date ? whenLabel : day.weekday !== undefined ? WEEKDAYS_LONG[day.weekday] : '—'}
+            </span>
           </div>
           <h3 className="mb-1 mt-6 text-[13px] font-[500] text-muted">Muscle emphasis</h3>
           <ul>

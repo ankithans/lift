@@ -20,12 +20,16 @@ export function googleConfig() {
 }
 
 export class GoogleError extends Error {
-  constructor(public status: number, public reason: string) {
+  constructor(
+    public status: number,
+    public reason: string,
+  ) {
     super(`Google responded ${status}${reason ? ` (${reason})` : ''}`);
   }
 }
 
-const obj = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
+const obj = (x: unknown): Record<string, unknown> =>
+  x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {};
 const str = (x: unknown) => (typeof x === 'string' ? x : '');
 
 export async function googleFetch(url: string, init: RequestInit = {}): Promise<unknown> {
@@ -53,14 +57,27 @@ export function parseTokens(raw: unknown) {
   const accessToken = str(r.access_token);
   const expiresIn = typeof r.expires_in === 'number' ? r.expires_in : 0;
   if (!accessToken || expiresIn <= 0) throw new Error('Invalid token response');
-  return { accessToken, refreshToken: str(r.refresh_token) || undefined, expiresAt: Date.now() + expiresIn * 1000, scope: str(r.scope), idToken: str(r.id_token) };
+  return {
+    accessToken,
+    refreshToken: str(r.refresh_token) || undefined,
+    expiresAt: Date.now() + expiresIn * 1000,
+    scope: str(r.scope),
+    idToken: str(r.id_token),
+  };
 }
 
 /** Email claim of an ID token received straight from Google's token endpoint (TLS), so not re-verified. */
 export function emailFromIdToken(idToken: string) {
   try {
     const part = idToken.split('.')[1];
-    const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=')));
+    const json = JSON.parse(
+      atob(
+        part
+          .replace(/-/g, '+')
+          .replace(/_/g, '/')
+          .padEnd(Math.ceil(part.length / 4) * 4, '='),
+      ),
+    );
     return typeof json.email === 'string' ? json.email : undefined;
   } catch {
     return undefined;
@@ -73,7 +90,13 @@ export async function exchangeCode(code: string) {
     await googleFetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: cfg.redirect, client_id: cfg.clientId, client_secret: cfg.secret }).toString(),
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: cfg.redirect,
+        client_id: cfg.clientId,
+        client_secret: cfg.secret,
+      }).toString(),
     }),
   );
 }
@@ -84,7 +107,12 @@ export async function refreshAccess(refreshToken: string) {
     await googleFetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: cfg.clientId, client_secret: cfg.secret }).toString(),
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+        client_id: cfg.clientId,
+        client_secret: cfg.secret,
+      }).toString(),
     }),
   );
 }
@@ -92,11 +120,16 @@ export async function refreshAccess(refreshToken: string) {
 /** Human-readable sync error for the app. */
 export function describeError(e: unknown) {
   if (e instanceof GoogleError) {
-    if (e.reason === 'accessNotConfigured' || e.reason === 'SERVICE_DISABLED') return 'The Google Calendar API is not enabled for Lift’s Google Cloud project yet. Enable it in Google Cloud Console (APIs & Services → Library → Google Calendar API), then tap Sync now.';
+    if (e.reason === 'accessNotConfigured' || e.reason === 'SERVICE_DISABLED')
+      return 'The Google Calendar API is not enabled for Lift’s Google Cloud project yet. Enable it in Google Cloud Console (APIs & Services → Library → Google Calendar API), then tap Sync now.';
     if (e.status === 401 || e.reason === 'invalid_grant') return 'Google access expired. Reconnect Google Calendar.';
-    if (e.status === 403 && /insufficient/i.test(e.reason)) return 'Calendar permission was not granted. Reconnect and allow access to calendar events.';
-    if (e.status === 429 || e.reason === 'rateLimitExceeded' || e.reason === 'userRateLimitExceeded') return 'Google is rate limiting Lift. It will retry shortly.';
+    if (e.status === 403 && /insufficient/i.test(e.reason))
+      return 'Calendar permission was not granted. Reconnect and allow access to calendar events.';
+    if (e.status === 429 || e.reason === 'rateLimitExceeded' || e.reason === 'userRateLimitExceeded')
+      return 'Google is rate limiting Lift. It will retry shortly.';
     return `Google Calendar error ${e.status}${e.reason ? ` (${e.reason})` : ''}.`;
   }
-  return e instanceof Error && e.message.includes('not configured') ? 'Google Calendar is not configured on the server.' : 'Could not reach Google Calendar. It will retry shortly.';
+  return e instanceof Error && e.message.includes('not configured')
+    ? 'Google Calendar is not configured on the server.'
+    : 'Could not reach Google Calendar. It will retry shortly.';
 }

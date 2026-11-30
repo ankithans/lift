@@ -29,16 +29,24 @@ function Library() {
   const { q = '', group, scope } = Route.useSearch()
   const navigate = Route.useNavigate()
   const query = useDeferredValue(q)
-  const all = useQuery(api.library.search, scope === 'recent' ? 'skip' : { query: query || undefined, group, limit: 400 })
+  const all = useQuery(
+    api.library.search,
+    scope === 'recent' ? 'skip' : { query: query || undefined, group, limit: 400 },
+  )
   const recent = useQuery(api.library.recent, scope === 'recent' ? { limit: 60 } : 'skip')
   const [filtering, setFiltering] = useState(false)
-  const set = (patch: Search) => navigate({ search: { q: q || undefined, group, scope, ...patch }, replace: true, viewTransition: false })
+  const set = (patch: Search) =>
+    navigate({ search: { q: q || undefined, group, scope, ...patch }, replace: true, viewTransition: false })
 
   const results = useMemo(() => {
     if (scope !== 'recent') return all
     if (!recent) return undefined
     const t = query.trim().toLowerCase()
-    return recent.filter((e) => (!t || e.name.toLowerCase().includes(t)) && (!group || e.primaryGroups.includes(group) || e.categories.includes(group)))
+    return recent.filter(
+      (e) =>
+        (!t || e.name.toLowerCase().includes(t)) &&
+        (!group || e.primaryGroups.includes(group) || e.categories.includes(group)),
+    )
   }, [scope, all, recent, query, group])
 
   const sections = useMemo(() => {
@@ -58,7 +66,11 @@ function Library() {
       <PageHeader
         title="Library"
         action={
-          <button className="icon-btn relative size-12" aria-label={group ? `Filter: ${group}` : 'Filter'} onClick={() => setFiltering(true)}>
+          <button
+            className="icon-btn relative size-12"
+            aria-label={group ? `Filter: ${group}` : 'Filter'}
+            onClick={() => setFiltering(true)}
+          >
             <SlidersHorizontal className="size-5" />
             {group && <span aria-hidden className="absolute right-3 top-3 size-2 rounded-full bg-accent" />}
           </button>
@@ -66,7 +78,10 @@ function Library() {
       />
       <div className="sticky top-[calc(var(--safe-top)+56px)] z-20 -mx-5 -mt-4 bg-black px-5 pb-3 pt-1 lg:-mx-8 lg:px-8">
         <label className="relative block">
-          <Search aria-hidden className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-muted"
+          />
           <input
             value={q}
             onChange={(e) => set({ q: e.target.value || undefined })}
@@ -77,24 +92,40 @@ function Library() {
             autoComplete="off"
           />
           {q && (
-            <button onClick={() => set({ q: undefined })} className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center text-muted" aria-label="Clear search">
+            <button
+              onClick={() => set({ q: undefined })}
+              className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center text-muted"
+              aria-label="Clear search"
+            >
               <X className="size-[18px]" />
             </button>
           )}
         </label>
         <div className="mt-3 flex items-center gap-2" role="group" aria-label="Scope">
-          {([
-            [undefined, 'All'],
-            ['recent', 'Recent'],
-          ] as const).map(([v, label]) => (
-            <button key={label} className="chip" data-on={scope === v} aria-pressed={scope === v} onClick={() => set({ scope: v })}>
+          {(
+            [
+              [undefined, 'All'],
+              ['recent', 'Recent'],
+            ] as const
+          ).map(([v, label]) => (
+            <button
+              key={label}
+              className="chip"
+              data-on={scope === v}
+              aria-pressed={scope === v}
+              onClick={() => set({ scope: v })}
+            >
               {label}
             </button>
           ))}
           {group && (
             <span className="ml-auto flex items-center text-[13px] text-muted">
               {group}
-              <button className="-mr-2 grid size-11 place-items-center text-muted hover:text-ink" aria-label={`Clear ${group} filter`} onClick={() => set({ group: undefined })}>
+              <button
+                className="-mr-2 grid size-11 place-items-center text-muted hover:text-ink"
+                aria-label={`Clear ${group} filter`}
+                onClick={() => set({ group: undefined })}
+              >
                 <X className="size-4" />
               </button>
             </span>
@@ -108,9 +139,14 @@ function Library() {
         </div>
       ) : results.length === 0 ? (
         <div className="py-16 text-center">
-          <p className="text-[16px] font-[550]">{scope === 'recent' && !q && !group ? 'Nothing logged yet' : `No exercises match${q ? ` “${q}”` : ''}`}</p>
+          <p className="text-[16px] font-[550]">
+            {scope === 'recent' && !q && !group ? 'Nothing logged yet' : `No exercises match${q ? ` “${q}”` : ''}`}
+          </p>
           {(q || group) && (
-            <button className="mt-3 h-11 text-[14px] font-[600] text-accent" onClick={() => set({ q: undefined, group: undefined })}>
+            <button
+              className="mt-3 h-11 text-[14px] font-[600] text-accent"
+              onClick={() => set({ q: undefined, group: undefined })}
+            >
               Clear search and filters
             </button>
           )}
@@ -123,11 +159,17 @@ function Library() {
               <ul>
                 {s.items.map((e) => (
                   <li key={e._id}>
-                    <Link to="/library/$slug" params={{ slug: e.slug }} className="press -mx-2 flex min-h-[72px] items-center gap-3 rounded-2xl px-2 hover:bg-surface">
+                    <Link
+                      to="/library/$slug"
+                      params={{ slug: e.slug }}
+                      className="press -mx-2 flex min-h-[72px] items-center gap-3 rounded-2xl px-2 hover:bg-surface"
+                    >
                       <ExerciseThumb src={e.thumbnailUrl} size={40} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[16px] font-[550] leading-[22px]">{e.name}</span>
-                        {e.equipment.length > 0 && <span className="block truncate text-[13px] text-muted">{mainEquipment(e.equipment)}</span>}
+                        {e.equipment.length > 0 && (
+                          <span className="block truncate text-[13px] text-muted">{mainEquipment(e.equipment)}</span>
+                        )}
                       </span>
                       <ChevronRight aria-hidden className="size-4 shrink-0 text-muted" />
                     </Link>

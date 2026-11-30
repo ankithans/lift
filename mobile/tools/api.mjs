@@ -10,20 +10,36 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 // The backend modules the app may call. A module not listed here is not reachable from mobile/.
-const MODULES = ['auth', 'pairing', 'profile', 'planner', 'programs', 'workouts', 'library', 'progress', 'calendar', 'native'];
+const MODULES = [
+  'auth',
+  'pairing',
+  'profile',
+  'planner',
+  'programs',
+  'workouts',
+  'library',
+  'progress',
+  'calendar',
+  'native',
+];
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..');
 const root = join(app, '..');
 const out = join(app, 'data/api.gen.ts');
 const apiFile = join(root, 'convex/_generated/api.d.ts');
 
-const config = ts.getParsedCommandLineOfConfigFile(join(root, 'convex/tsconfig.json'), {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} });
+const config = ts.getParsedCommandLineOfConfigFile(
+  join(root, 'convex/tsconfig.json'),
+  {},
+  { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+);
 const program = ts.createProgram({ rootNames: [apiFile], options: config.options });
 const checker = program.getTypeChecker();
 const source = program.getSourceFile(apiFile);
 const apiSymbol = checker.getExportsOfModule(checker.getSymbolAtLocation(source)).find((s) => s.name === 'api');
 const apiType = checker.getTypeOfSymbolAtLocation(apiSymbol, source);
-const FLAGS = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.InTypeAlias | ts.TypeFormatFlags.UseStructuralFallback;
+const FLAGS =
+  ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.InTypeAlias | ts.TypeFormatFlags.UseStructuralFallback;
 const typeOf = (owner, name) => checker.getTypeOfSymbolAtLocation(checker.getPropertyOfType(owner, name), source);
 const text = (type) => checker.typeToString(type, undefined, FLAGS);
 
@@ -44,7 +60,9 @@ for (const name of MODULES) {
   for (const fn of checker.getPropertiesOfType(checker.getTypeOfSymbolAtLocation(module, source))) {
     const ref = checker.getTypeOfSymbolAtLocation(fn, source);
     const kind = text(typeOf(ref, '_type')).replace(/"/g, "'");
-    lines.push(`    ${fn.name}: makeFunctionReference<${kind}, ${text(typeOf(ref, '_args'))}, ${text(typeOf(ref, '_returnType'))}>('${name}:${fn.name}'),`);
+    lines.push(
+      `    ${fn.name}: makeFunctionReference<${kind}, ${text(typeOf(ref, '_args'))}, ${text(typeOf(ref, '_returnType'))}>('${name}:${fn.name}'),`,
+    );
   }
   lines.push('  },');
 }
@@ -57,11 +75,15 @@ const named = new Map();
 const declarations = new Map();
 for (const file of program.getSourceFiles()) {
   ts.forEachChild(file, function visit(node) {
-    if ((ts.isTypeAliasDeclaration(node) || ts.isInterfaceDeclaration(node)) && !declarations.has(node.name.text)) declarations.set(node.name.text, node);
+    if ((ts.isTypeAliasDeclaration(node) || ts.isInterfaceDeclaration(node)) && !declarations.has(node.name.text))
+      declarations.set(node.name.text, node);
     if (ts.isModuleDeclaration(node) && node.body) ts.forEachChild(node.body, visit);
   });
 }
-const unnamed = (body) => [...new Set([...body.matchAll(/(?<![\w.'"])([A-Z]\w*)(?=[\s;,>\[\]|&)]|$)/g)].map((m) => m[1]))].filter((n) => !KNOWN.has(n) && !named.has(n));
+const unnamed = (body) =>
+  [...new Set([...body.matchAll(/(?<![\w.'"])([A-Z]\w*)(?=[\s;,>\[\]|&)]|$)/g)].map((m) => m[1]))].filter(
+    (n) => !KNOWN.has(n) && !named.has(n),
+  );
 let pending = unnamed(lines.slice(6).join('\n'));
 while (pending.length) {
   for (const name of pending) {
@@ -71,11 +93,15 @@ while (pending.length) {
   }
   pending = unnamed([...named.values()].join('\n'));
 }
-const generated = [...lines.slice(0, 6), ...[...named.keys()].sort().map((n) => named.get(n)), ...lines.slice(6)].join('\n');
+const generated = [...lines.slice(0, 6), ...[...named.keys()].sort().map((n) => named.get(n)), ...lines.slice(6)].join(
+  '\n',
+);
 
 if (process.argv.includes('--check')) {
   let current = '';
-  try { current = readFileSync(out, 'utf8'); } catch {}
+  try {
+    current = readFileSync(out, 'utf8');
+  } catch {}
   if (current !== generated) {
     console.error('data/api.gen.ts is stale: run `node tools/api.mjs` in mobile/.');
     process.exit(1);

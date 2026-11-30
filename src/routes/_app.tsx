@@ -55,9 +55,7 @@ function AppLayout() {
 
   useEffect(() => {
     if (me && !me.profile) {
-      void ensure({}).then(() =>
-        update({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
-      )
+      void ensure({}).then(() => update({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
     }
   }, [me, ensure, update])
 

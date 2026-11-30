@@ -9,7 +9,22 @@
 //
 // Also the brief of a workout in progress, for the bar every tab shows.
 import type { Result, Sources, Store } from '../app.contract.d.ts';
-import { act, api, cx, explain, isBake, mutate, ok, read, refusal, replyOf, setZone, currentZone, offsetAt, type Reply } from './core.ts';
+import {
+  act,
+  api,
+  cx,
+  explain,
+  isBake,
+  mutate,
+  ok,
+  read,
+  refusal,
+  replyOf,
+  setZone,
+  currentZone,
+  offsetAt,
+  type Reply,
+} from './core.ts';
 import { forgetOutbox } from './workout.ts';
 
 export const SESSION = 'lift.session';
@@ -27,7 +42,11 @@ function keep(store: Store, refreshToken: string | null) {
   else store.forget(SESSION);
 }
 function safeGet(store: Store, name: string) {
-  try { return store.get(name); } catch { return null; }
+  try {
+    return store.get(name);
+  } catch {
+    return null;
+  }
 }
 
 /** Use a session's tokens: the JWT for the socket, the refresh token kept for next time. */
@@ -41,14 +60,30 @@ function begin(store: Store, tokens: Tokens): boolean {
 type SessionReply = Result<'accountResume'>;
 const session = (signedIn: boolean, error = ''): SessionReply => ({ signedIn, error });
 
-export const sources: Pick<Sources,
-  'live' | 'accountDeviceZone' | 'accountSetZone' | 'accountStored' | 'accountResume' | 'accountPairStart' | 'accountPairStatus' | 'accountPairFinish' | 'accountSignOut' | 'account' | 'activeBrief'> = {
+export const sources: Pick<
+  Sources,
+  | 'live'
+  | 'accountDeviceZone'
+  | 'accountSetZone'
+  | 'accountStored'
+  | 'accountResume'
+  | 'accountPairStart'
+  | 'accountPairStatus'
+  | 'accountPairFinish'
+  | 'accountSignOut'
+  | 'account'
+  | 'activeBrief'
+> = {
   // The socket: one, at the root. Its `rev` rises whenever a query's answer may have changed.
   live: () => cx.live(),
 
   // The device's own time zone, which the profile follows (travel, DST rules), as the web's does.
   accountDeviceZone: () => {
-    try { return { zone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? '' }; } catch { return { zone: '' }; }
+    try {
+      return { zone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? '' };
+    } catch {
+      return { zone: '' };
+    }
   },
   accountSetZone: async ([zone]) => replyOf(mutate(api.profile.update, { timezone: zone })),
 
@@ -154,6 +189,13 @@ export const sources: Pick<Sources,
     read(rev, api.workouts.active, {}, (w) => {
       if (!w) return { has: false, id: '', title: '', startedAt: 0, doneSets: 0, totalSets: 0 };
       const sets = w.exercises.flatMap((x) => x.sets);
-      return { has: true, id: w._id, title: w.title, startedAt: w.startedAt, doneSets: sets.filter((s) => s.done).length, totalSets: sets.length };
+      return {
+        has: true,
+        id: w._id,
+        title: w.title,
+        startedAt: w.startedAt,
+        doneSets: sets.filter((s) => s.done).length,
+        totalSets: sets.length,
+      };
     }),
 };

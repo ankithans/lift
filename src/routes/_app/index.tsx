@@ -7,7 +7,18 @@ import { PageHeader } from '#/components/PageHeader'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { useCalendarReturnNotice } from '#/components/calendar/CalendarConnection'
 import { Agenda } from '#/components/plan/Agenda'
-import { CheckIn, LiveClock, NowActions, SyncPill, WeekPulse, minutesNow, shiftDate, useDialSize, useIsDesktop, weekStart } from '#/components/plan/parts'
+import {
+  CheckIn,
+  LiveClock,
+  NowActions,
+  SyncPill,
+  WeekPulse,
+  minutesNow,
+  shiftDate,
+  useDialSize,
+  useIsDesktop,
+  weekStart,
+} from '#/components/plan/parts'
 import { ScreenRemoteButton } from '#/components/plan/ScreenLink'
 import { clock as fmtClock, duration } from '#/components/plan/colors'
 import { AdjustSheet, BlockSheet, CloseoutSheet, useUndoable } from '#/components/plan/sheets'
@@ -42,13 +53,19 @@ function Today() {
   const rhythm = useQuery(api.planner.rhythm)
   const day = useQuery(api.planner.day, { date: today })
   const tomorrow = useQuery(api.planner.day, { date: shiftDate(today, 1) })
-  const week = useQuery(api.planner.week, { start: weekStart(today, startsOn), today, nowMin: Math.floor(nowMin / 30) * 30 })
+  const week = useQuery(api.planner.week, {
+    start: weekStart(today, startsOn),
+    today,
+    nowMin: Math.floor(nowMin / 30) * 30,
+  })
   const update = useMutation(api.planner.updateBlock)
   const undoable = useUndoable()
   const size = useDialSize(desktop)
   const areas: Area[] = rhythm?.areas ?? []
 
-  const [sheet, setSheet] = useState<null | { t: 'block'; key: string } | { t: 'new'; start: number } | { t: 'adjust' } | { t: 'closeout' }>(null)
+  const [sheet, setSheet] = useState<
+    null | { t: 'block'; key: string } | { t: 'new'; start: number } | { t: 'adjust' } | { t: 'closeout' }
+  >(null)
   const open = (key: string) => setSheet({ t: 'block', key })
   const add = (start: number) => setSheet({ t: 'new', start })
 
@@ -84,8 +101,12 @@ function Today() {
         {header}
         <section className="rounded-[24px] bg-surface p-6">
           <h2 className="text-[22px] font-[650] tracking-[-0.02em]">Plan your days in time blocks</h2>
-          <p className="mt-2 text-[15px] leading-6 text-muted">Design your usual week once. Today becomes a live clock of it, and it all mirrors to Google Calendar.</p>
-          <Link to="/plan" className="btn btn-primary mt-6 w-full">Set up my week</Link>
+          <p className="mt-2 text-[15px] leading-6 text-muted">
+            Design your usual week once. Today becomes a live clock of it, and it all mirrors to Google Calendar.
+          </p>
+          <Link to="/plan" className="btn btn-primary mt-6 w-full">
+            Set up my week
+          </Link>
         </section>
       </main>
     )
@@ -102,19 +123,24 @@ function Today() {
     <div className="mb-1 flex items-baseline justify-between pl-[61px] pr-1.5">
       <h2 className="text-[12px] font-[650] uppercase tracking-[0.08em] text-subtle">{title}</h2>
       {to ? (
-        <button onClick={to} className="flex items-center gap-1 text-[12px] text-subtle hover:text-ink">{meta} <ChevronRight className="size-3.5" /></button>
+        <button onClick={to} className="flex items-center gap-1 text-[12px] text-subtle hover:text-ink">
+          {meta} <ChevronRight className="size-3.5" />
+        </button>
       ) : (
         <span className="num text-[12px] text-subtle">{meta}</span>
       )}
     </div>
   )
-  const editing = sheet?.t === 'block' ? day.blocks.find((b) => b.key === sheet.key) ?? null : null
+  const editing = sheet?.t === 'block' ? (day.blocks.find((b) => b.key === sheet.key) ?? null) : null
 
   const banners = (
     <>
       <CheckIn day={day} date={today} nowMin={nowMin} onAdjust={() => setSheet({ t: 'adjust' })} />
       {nowMin >= 20 * 60 + 30 && !day.closedAt && (
-        <button onClick={() => setSheet({ t: 'closeout' })} className="press mb-4 flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-left">
+        <button
+          onClick={() => setSheet({ t: 'closeout' })}
+          className="press mb-4 flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-left"
+        >
           <Moon className="size-5 text-accent" />
           <span className="flex-1">
             <span className="block text-[15px] font-[600]">Close the day</span>
@@ -126,8 +152,12 @@ function Today() {
       {day.mode !== 'normal' && (
         <div className="mb-4 flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-[14px]">
           <Sparkles className="size-4 text-accent" />
-          <span className="flex-1">{day.mode === 'minimum' ? 'Minimum day: small wins keep the streak.' : 'Day off. Rest is part of the plan.'}</span>
-          <button className="text-[13px] font-[600] text-accent" onClick={() => setSheet({ t: 'adjust' })}>Change</button>
+          <span className="flex-1">
+            {day.mode === 'minimum' ? 'Minimum day: small wins keep the streak.' : 'Day off. Rest is part of the plan.'}
+          </span>
+          <button className="text-[13px] font-[600] text-accent" onClick={() => setSheet({ t: 'adjust' })}>
+            Change
+          </button>
         </div>
       )}
     </>
@@ -145,12 +175,17 @@ function Today() {
       {live.length === 0 && (
         <div className="mb-4 rounded-2xl border border-dashed border-line-strong p-6 text-center">
           <CalendarDays className="mx-auto size-6 text-subtle" />
-          <p className="mt-2 text-[15px] font-[560]">{day.mode === 'off' ? 'Nothing planned. Enjoy it.' : 'An open day'}</p>
+          <p className="mt-2 text-[15px] font-[560]">
+            {day.mode === 'off' ? 'Nothing planned. Enjoy it.' : 'An open day'}
+          </p>
         </div>
       )}
       {sectionHead('Today', dayOver ? `${duration(doneMin)} done` : `${left.length} to go · ${duration(doneMin)} done`)}
       <Agenda blocks={day.blocks} busy={day.busy} nowMin={nowMin} onOpen={open} onAdd={add} />
-      <button onClick={() => add(Math.ceil(nowMin / 15) * 15)} className="press mt-1 flex h-10 w-full items-center gap-2 rounded-[14px] pl-[61px] text-[13.5px] text-subtle hover:text-ink">
+      <button
+        onClick={() => add(Math.ceil(nowMin / 15) * 15)}
+        className="press mt-1 flex h-10 w-full items-center gap-2 rounded-[14px] pl-[61px] text-[13.5px] text-subtle hover:text-ink"
+      >
         <Plus className="size-4" /> Add a block
       </button>
       {skipped.length > 0 && (
@@ -158,7 +193,18 @@ function Today() {
           <h3 className="mb-2 text-[13px] font-[550] text-muted">Skipped</h3>
           <div className="flex flex-wrap gap-2">
             {skipped.map((b) => (
-              <button key={b.key} className="chip h-9" onClick={() => void undoable(today, day.snapshot, () => update({ date: today, key: b.key, status: 'planned' }), `${b.title} is back on`)}>
+              <button
+                key={b.key}
+                className="chip h-9"
+                onClick={() =>
+                  void undoable(
+                    today,
+                    day.snapshot,
+                    () => update({ date: today, key: b.key, status: 'planned' }),
+                    `${b.title} is back on`,
+                  )
+                }
+              >
                 <RotateCcw className="size-3.5" /> {b.title}
               </button>
             ))}
@@ -167,7 +213,11 @@ function Today() {
       )}
       {dayOver && tomorrow && tomorrow.blocks.some((b) => b.status !== 'skipped') && (
         <section className="mt-8">
-          {sectionHead(`Tomorrow · ${new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(fromDateKey(shiftDate(today, 1)))}`, 'Open in Plan', () => void navigate({ to: '/plan', search: { date: shiftDate(today, 1) } }))}
+          {sectionHead(
+            `Tomorrow · ${new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(fromDateKey(shiftDate(today, 1)))}`,
+            'Open in Plan',
+            () => void navigate({ to: '/plan', search: { date: shiftDate(today, 1) } }),
+          )}
           <Agenda blocks={tomorrow.blocks} busy={tomorrow.busy} nowMin={null} foldPast={false} />
         </section>
       )}
@@ -177,26 +227,26 @@ function Today() {
   return (
     <main className={`page ${desktop ? 'page-full' : ''}`}>
       <div className={desktop ? 'mx-auto max-w-[1480px]' : ''}>
-      {header}
-      {desktop ? (
-        <div className="grid items-start gap-16" style={{ gridTemplateColumns: `${size + 40}px minmax(0, 1fr)` }}>
-          <div className="sticky top-20">
-            {clock}
-            <WeekPulse week={week} className="mt-10" />
+        {header}
+        {desktop ? (
+          <div className="grid items-start gap-16" style={{ gridTemplateColumns: `${size + 40}px minmax(0, 1fr)` }}>
+            <div className="sticky top-20">
+              {clock}
+              <WeekPulse week={week} className="mt-10" />
+            </div>
+            <div>
+              {banners}
+              {agenda}
+            </div>
           </div>
-          <div>
+        ) : (
+          <>
             {banners}
-            {agenda}
-          </div>
-        </div>
-      ) : (
-        <>
-          {banners}
-          {clock}
-          <div className="mt-6">{agenda}</div>
-          <WeekPulse week={week} className="mt-10" />
-        </>
-      )}
+            {clock}
+            <div className="mt-6">{agenda}</div>
+            <WeekPulse week={week} className="mt-10" />
+          </>
+        )}
       </div>
 
       <BlockSheet
@@ -218,7 +268,13 @@ function Today() {
         onCloseout={() => setSheet({ t: 'closeout' })}
         onEditRhythm={() => void navigate({ to: '/plan', search: { view: 'rhythm' } })}
       />
-      <CloseoutSheet open={sheet?.t === 'closeout'} onClose={() => setSheet(null)} date={today} day={day} tomorrow={tomorrow} />
+      <CloseoutSheet
+        open={sheet?.t === 'closeout'}
+        onClose={() => setSheet(null)}
+        date={today}
+        day={day}
+        tomorrow={tomorrow}
+      />
     </main>
   )
 }

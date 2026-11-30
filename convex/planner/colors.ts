@@ -14,7 +14,16 @@ export const GCAL_COLORS: Record<string, { name: string; hex: string }> = {
 };
 /** Brighter versions for text and bars on Lift's black background. */
 export const APP_COLORS: Record<string, string> = {
-  '1': '#9aa5e0', '2': '#4fc98f', '3': '#b65fd0', '4': '#f0958d', '5': '#f6c945', '6': '#ff7a4a',
-  '7': '#35b4f0', '8': '#9a9a9a', '9': '#7c8cf0', '10': '#3fae6e', '11': '#ff5a5a',
+  '1': '#9aa5e0',
+  '2': '#4fc98f',
+  '3': '#b65fd0',
+  '4': '#f0958d',
+  '5': '#f6c945',
+  '6': '#ff7a4a',
+  '7': '#35b4f0',
+  '8': '#9a9a9a',
+  '9': '#7c8cf0',
+  '10': '#3fae6e',
+  '11': '#ff5a5a',
 };
 export const COLOR_IDS = Object.keys(GCAL_COLORS);

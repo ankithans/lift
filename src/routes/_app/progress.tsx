@@ -8,7 +8,16 @@ import { LineChart } from '#/components/LineChart'
 import { PageHeader } from '#/components/PageHeader'
 import { Sheet } from '#/components/Sheet'
 import { BlockSkeleton } from '#/components/Skeletons'
-import { fmtDate, fmtNum, fmtRelativeDay, fmtSet, fmtVolume, fmtWeight, fromDisplayWeight, toDisplayWeight } from '#/lib/format'
+import {
+  fmtDate,
+  fmtNum,
+  fmtRelativeDay,
+  fmtSet,
+  fmtVolume,
+  fmtWeight,
+  fromDisplayWeight,
+  toDisplayWeight,
+} from '#/lib/format'
 import { useMe, useUnit } from '#/lib/me'
 import { weekBoundaries } from '#/lib/time'
 import { useNow } from '#/lib/useNow'
@@ -48,7 +57,9 @@ function Progress() {
             key={v}
             role="tab"
             aria-selected={tab === v}
-            onClick={() => navigate({ search: v === 'weight' ? { view: 'weight' } : {}, replace: true, viewTransition: false })}
+            onClick={() =>
+              navigate({ search: v === 'weight' ? { view: 'weight' } : {}, replace: true, viewTransition: false })
+            }
             className={`press h-10 rounded-[9px] text-[14px] font-[550] transition-colors ${tab === v ? 'bg-pressed text-ink' : 'text-muted'}`}
           >
             {label}
@@ -77,7 +88,18 @@ function Training() {
   const summary = useQuery(api.progress.summary, { weekEnd: weekBoundaries(now, weekStartsOn)[7], weeks: 12 })
 
   if (summary && summary.totalWorkouts === 0) {
-    return <Empty icon={ChartNoAxesColumn} title="No workouts yet" body="Coverage and records appear after your first session." action={<Link to="/train" className="btn btn-primary">Go train</Link>} />
+    return (
+      <Empty
+        icon={ChartNoAxesColumn}
+        title="No workouts yet"
+        body="Coverage and records appear after your first session."
+        action={
+          <Link to="/train" className="btn btn-primary">
+            Go train
+          </Link>
+        }
+      />
+    )
   }
 
   const groups = (data?.groups ?? []).filter((g) => g.sets > 0).sort((x, y) => y.sets - x.sets)
@@ -98,7 +120,12 @@ function Training() {
             <button className="icon-btn" onClick={() => setOffset(offset - 1)} aria-label="Previous week">
               <ChevronLeft className="size-5" />
             </button>
-            <button className="icon-btn" disabled={offset >= 0} onClick={() => setOffset(Math.min(0, offset + 1))} aria-label="Next week">
+            <button
+              className="icon-btn"
+              disabled={offset >= 0}
+              onClick={() => setOffset(Math.min(0, offset + 1))}
+              aria-label="Next week"
+            >
               <ChevronRight className="size-5" />
             </button>
           </div>
@@ -135,7 +162,10 @@ function Training() {
                 <li key={g.group} className="grid min-h-10 grid-cols-[96px_1fr_40px] items-center gap-3">
                   <span className="text-[15px]">{g.group}</span>
                   <span className="h-1.5 overflow-hidden rounded-full bg-raised">
-                    <span className="block h-full rounded-full bg-accent/80 transition-[width] duration-500" style={{ width: `${(g.sets / max) * 100}%` }} />
+                    <span
+                      className="block h-full rounded-full bg-accent/80 transition-[width] duration-500"
+                      style={{ width: `${(g.sets / max) * 100}%` }}
+                    />
                   </span>
                   <span className="num text-right text-[15px] text-muted">{fmtNum(g.sets)}</span>
                 </li>
@@ -170,7 +200,10 @@ function Training() {
         )}
       </section>
 
-      <button onClick={() => setSheet('consistency')} className="press mt-8 flex min-h-14 w-full items-center justify-between border-t border-line text-left">
+      <button
+        onClick={() => setSheet('consistency')}
+        className="press mt-8 flex min-h-14 w-full items-center justify-between border-t border-line text-left"
+      >
         <span className="text-[16px] font-[500]">Consistency</span>
         <span className="flex items-center gap-2 text-[14px] text-muted">
           {summary ? `${summary.streakWeeks} week streak` : ''}
@@ -180,8 +213,14 @@ function Training() {
 
       <Sheet open={sheet === 'method'} onClose={() => setSheet(null)} title="How sets are counted">
         <div className="space-y-3 pb-2 text-[15px] leading-6 text-ink/90">
-          <p>Each working set counts once for the muscles an exercise mainly trains, and half for muscles it trains secondarily. Warm-ups don’t count.</p>
-          <p className="text-muted">So 3 sets of bench press add 3 to Chest and 1.5 to Triceps and Shoulders. Many lifters aim for roughly 10–20 weighted sets per muscle each week.</p>
+          <p>
+            Each working set counts once for the muscles an exercise mainly trains, and half for muscles it trains
+            secondarily. Warm-ups don’t count.
+          </p>
+          <p className="text-muted">
+            So 3 sets of bench press add 3 to Chest and 1.5 to Triceps and Shoulders. Many lifters aim for roughly 10–20
+            weighted sets per muscle each week.
+          </p>
         </div>
       </Sheet>
       <Sheet open={sheet === 'muscles'} onClose={() => setSheet(null)} title="All muscles">
@@ -211,7 +250,11 @@ function RecordList({ items, unit }: { items: Pr[]; unit: 'kg' | 'lb' }) {
     <ul className="mt-1">
       {items.map((p) => (
         <li key={p.exerciseId}>
-          <Link to="/library/$slug" params={{ slug: p.slug }} className="press -mx-2 flex min-h-16 items-center gap-3 rounded-2xl px-2 hover:bg-raised">
+          <Link
+            to="/library/$slug"
+            params={{ slug: p.slug }}
+            className="press -mx-2 flex min-h-16 items-center gap-3 rounded-2xl px-2 hover:bg-raised"
+          >
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[16px] font-[550]">{p.name}</span>
               <span className="text-[13px] text-muted">{fmtRelativeDay(p.at)}</span>
@@ -228,7 +271,13 @@ function RecordList({ items, unit }: { items: Pr[]; unit: 'kg' | 'lb' }) {
   )
 }
 
-function Consistency({ summary, unit }: { summary: NonNullable<ReturnType<typeof useQuery<typeof api.progress.summary>>>; unit: 'kg' | 'lb' }) {
+function Consistency({
+  summary,
+  unit,
+}: {
+  summary: NonNullable<ReturnType<typeof useQuery<typeof api.progress.summary>>>
+  unit: 'kg' | 'lb'
+}) {
   const max = Math.max(1, ...summary.weeks.map((w) => w.workouts))
   const avg = summary.weeks.slice(-4).reduce((n, w) => n + w.workouts, 0) / 4
   return (
@@ -259,7 +308,10 @@ function Consistency({ summary, unit }: { summary: NonNullable<ReturnType<typeof
           <div key={w.start} className="flex h-full flex-1 flex-col justify-end">
             <div
               className={`w-full rounded-[4px] ${i === summary.weeks.length - 1 ? 'bg-accent' : 'bg-accent/35'}`}
-              style={{ height: `${Math.max(w.workouts ? 8 : 3, (w.workouts / max) * 100)}%`, opacity: w.workouts ? 1 : 0.4 }}
+              style={{
+                height: `${Math.max(w.workouts ? 8 : 3, (w.workouts / max) * 100)}%`,
+                opacity: w.workouts ? 1 : 0.4,
+              }}
             />
           </div>
         ))}
@@ -269,7 +321,11 @@ function Consistency({ summary, unit }: { summary: NonNullable<ReturnType<typeof
         <span>This week</span>
       </div>
       <p className="num mt-4 text-[13px] text-muted">
-        {fmtVolume(summary.weeks.reduce((n, w) => n + w.volumeKg, 0), unit)} {unit} lifted in 12 weeks
+        {fmtVolume(
+          summary.weeks.reduce((n, w) => n + w.volumeKg, 0),
+          unit,
+        )}{' '}
+        {unit} lifted in 12 weeks
       </p>
     </div>
   )
@@ -285,7 +341,10 @@ function BodyWeight() {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
-  const points = (rows ?? []).slice().reverse().map((r) => ({ x: r.measuredAt, y: toDisplayWeight(r.value, unit) ?? 0 }))
+  const points = (rows ?? [])
+    .slice()
+    .reverse()
+    .map((r) => ({ x: r.measuredAt, y: toDisplayWeight(r.value, unit) ?? 0 }))
   const latest = rows?.[0]
 
   const openLog = () => {
@@ -323,7 +382,9 @@ function BodyWeight() {
           <ul className="mt-6">
             {rows.map((r) => (
               <li key={r._id} className="flex min-h-12 items-center justify-between border-b border-line">
-                <span className="text-[15px] text-muted">{fmtDate(r.measuredAt, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+                <span className="text-[15px] text-muted">
+                  {fmtDate(r.measuredAt, { weekday: 'short', day: 'numeric', month: 'short' })}
+                </span>
                 <span className="flex items-center gap-1">
                   <span className="num text-[16px]">
                     {fmtWeight(r.value, unit)} {unit}
@@ -351,7 +412,11 @@ function BodyWeight() {
             // Midday local time on the chosen date keeps it on that calendar day everywhere.
             const [y, m, d] = date.split('-').map(Number)
             const measuredAt = new Date(y, m - 1, d, 12).getTime()
-            await log({ kind: 'weight', value: fromDisplayWeight(n, unit), measuredAt: Math.min(measuredAt, Date.now()) })
+            await log({
+              kind: 'weight',
+              value: fromDisplayWeight(n, unit),
+              measuredAt: Math.min(measuredAt, Date.now()),
+            })
             setOpen(false)
           }}
         >

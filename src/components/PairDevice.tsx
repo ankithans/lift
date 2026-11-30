@@ -22,27 +22,35 @@ export function PairDevice({ code: given }: { code?: string }) {
     return (
       <main className="mx-auto max-w-lg px-4 pb-10">
         <PageHeader title="Connect a device" back="/settings" />
-        <p className="text-[15px] leading-6 text-muted">Open the Lift app on your phone, tap Sign in, and enter the code it shows.</p>
+        <p className="text-[15px] leading-6 text-muted">
+          Open the Lift app on your phone, tap Sign in, and enter the code it shows.
+        </p>
         <form
           className="mt-6 flex gap-2"
           onSubmit={(e) => {
             e.preventDefault()
             const plain = draft.toUpperCase().replace(/[^A-Z0-9]/g, '')
-            if (plain.length === 8) void navigate({ to: '/pair/$code', params: { code: `${plain.slice(0, 4)}-${plain.slice(4)}` } })
+            if (plain.length === 8)
+              void navigate({ to: '/pair/$code', params: { code: `${plain.slice(0, 4)}-${plain.slice(4)}` } })
             else setError('The code has 8 letters and digits, like K7QM-29XD.')
           }}
         >
           <input
             className="field num flex-1 text-[20px] uppercase tracking-[0.15em]"
             value={draft}
-            onChange={(e) => { setDraft(e.target.value); setError(null) }}
+            onChange={(e) => {
+              setDraft(e.target.value)
+              setError(null)
+            }}
             placeholder="XXXX-XXXX"
             aria-label="Code from the app"
             autoCapitalize="characters"
             autoComplete="off"
             autoFocus
           />
-          <button className="btn btn-primary" type="submit">Next</button>
+          <button className="btn btn-primary" type="submit">
+            Next
+          </button>
         </form>
         {error && <p className="mt-3 text-[14px] text-danger">{error}</p>}
       </main>
@@ -59,11 +67,17 @@ export function PairDevice({ code: given }: { code?: string }) {
         {pairing === undefined ? (
           <p className="mt-3 text-[15px] text-muted">Looking up the code…</p>
         ) : expired ? (
-          <p className="mt-3 text-[15px] leading-6 text-muted">This code has expired or was already used. Tap Sign in on the device again for a new one.</p>
+          <p className="mt-3 text-[15px] leading-6 text-muted">
+            This code has expired or was already used. Tap Sign in on the device again for a new one.
+          </p>
         ) : done || pairing.approved ? (
           <>
-            <p className="mt-3 flex items-center gap-2 text-[17px] font-[550]"><Check className="size-5 text-accent" /> Connected</p>
-            <p className="mt-2 text-[15px] leading-6 text-muted">{done ?? pairing.deviceName} is signing in now. You can close this page and go back to the app.</p>
+            <p className="mt-3 flex items-center gap-2 text-[17px] font-[550]">
+              <Check className="size-5 text-accent" /> Connected
+            </p>
+            <p className="mt-2 text-[15px] leading-6 text-muted">
+              {done ?? pairing.deviceName} is signing in now. You can close this page and go back to the app.
+            </p>
           </>
         ) : (
           <>
@@ -71,10 +85,12 @@ export function PairDevice({ code: given }: { code?: string }) {
               Let the Lift app on <span className="font-[600]">{pairing.deviceName}</span> use your account?
             </p>
             <p className="mt-2 text-[14px] leading-5 text-muted">
-              Started {agoText(now - pairing.createdAt)}. It signs in as you, the way this browser did, until you sign out on it.
+              Started {agoText(now - pairing.createdAt)}. It signs in as you, the way this browser did, until you sign
+              out on it.
             </p>
             <p className="mt-3 rounded-xl bg-raised px-4 py-3 text-left text-[14px] leading-5">
-              Only approve a code your own phone is showing right now. Never approve a code or link someone sent you: it would give them your account.
+              Only approve a code your own phone is showing right now. Never approve a code or link someone sent you: it
+              would give them your account.
             </p>
             <button
               className="btn btn-primary mt-6 w-full"

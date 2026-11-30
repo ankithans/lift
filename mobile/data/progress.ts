@@ -4,8 +4,33 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { addDays, api, localDay, midnightOf, MONTHS, parseNumber, read, refusal, WEEKDAYS, write, ymd } from './core.ts';
-import { buildChart, fmtNum, fmtSet, fmtVolume, fmtWeight, fromDisplayWeight, relativeDay, showsUnit, toDisplayWeight, unitOf, unlessGone, type Unit } from './history.ts';
+import {
+  addDays,
+  api,
+  localDay,
+  midnightOf,
+  MONTHS,
+  parseNumber,
+  read,
+  refusal,
+  WEEKDAYS,
+  write,
+  ymd,
+} from './core.ts';
+import {
+  buildChart,
+  fmtNum,
+  fmtSet,
+  fmtVolume,
+  fmtWeight,
+  fromDisplayWeight,
+  relativeDay,
+  showsUnit,
+  toDisplayWeight,
+  unitOf,
+  unlessGone,
+  type Unit,
+} from './history.ts';
 
 /** The local day that starts the week holding `today`, moved by `offset` weeks. */
 function weekStart(today: string, weekStartsOn: number, offset: number) {
@@ -13,25 +38,52 @@ function weekStart(today: string, weekStartsOn: number, offset: number) {
   return addDays(today, -((weekday - weekStartsOn + 7) % 7) + offset * 7);
 }
 function rangeLabel(start: string) {
-  const a = ymd(start), b = ymd(addDays(start, 6));
+  const a = ymd(start),
+    b = ymd(addDays(start, 6));
   return a.m === b.m ? `${a.d}–${b.d} ${MONTHS[a.m - 1]}` : `${a.d} ${MONTHS[a.m - 1]} – ${b.d} ${MONTHS[b.m - 1]}`;
 }
-const shortDate = (ms: number) => { const { d, m } = localDay(ms); return `${d} ${MONTHS[m - 1]}`; };
+const shortDate = (ms: number) => {
+  const { d, m } = localDay(ms);
+  return `${d} ${MONTHS[m - 1]}`;
+};
 
 type ExerciseT = FunctionReturnType<typeof api.library.get>;
 /** The implement that defines an exercise (dumbbell over the bench it's done on). */
 function mainEquipment(list: string[]) {
-  const main = list.find((e) => /dumbbell|barbell|cable|machine|band|kettlebell|smith|ez|trap bar|plate/i.test(e)) ?? list[0] ?? '';
+  const main =
+    list.find((e) => /dumbbell|barbell|cable|machine|band|kettlebell|smith|ez|trap bar|plate/i.test(e)) ??
+    list[0] ??
+    '';
   return main.charAt(0).toUpperCase() + main.slice(1);
 }
 
 const noExercise: Result<'progressExercise'> = {
-  found: false, name: '', eyebrow: '', loaded: false, metric: 'top', metricName: '', metricUnit: '', best: '', bestUnit: '', bestWhen: '', bestNote: '',
-  chart: buildChart([], (y) => `${y}`), sessions: [], count: '',
+  found: false,
+  name: '',
+  eyebrow: '',
+  loaded: false,
+  metric: 'top',
+  metricName: '',
+  metricUnit: '',
+  best: '',
+  bestUnit: '',
+  bestWhen: '',
+  bestNote: '',
+  chart: buildChart([], (y) => `${y}`),
+  sessions: [],
+  count: '',
 };
 
-export const sources: Pick<Sources,
-  'progressSummary' | 'progressWeek' | 'progressRecords' | 'progressWeights' | 'progressLogWeight' | 'progressDeleteWeight' | 'progressExercise'> = {
+export const sources: Pick<
+  Sources,
+  | 'progressSummary'
+  | 'progressWeek'
+  | 'progressRecords'
+  | 'progressWeights'
+  | 'progressLogWeight'
+  | 'progressDeleteWeight'
+  | 'progressExercise'
+> = {
   // Twelve weeks ending with this one: sessions per week, the streak, the volume lifted.
   progressSummary: ([today, weekStartsOn, unitName, rev]) => {
     const unit = unitOf(unitName);
@@ -51,7 +103,12 @@ export const sources: Pick<Sources,
         range: rangeLabel(start),
         workouts: m.workouts,
         sets: fmtNum(m.sets),
-        groups: groups.map((g) => ({ group: g.group, sets: fmtNum(g.sets), frac: g.sets / scale, inBand: g.sets >= 10 && g.sets <= 20 })),
+        groups: groups.map((g) => ({
+          group: g.group,
+          sets: fmtNum(g.sets),
+          frac: g.sets / scale,
+          inBand: g.sets >= 10 && g.sets <= 20,
+        })),
         bandFrom: 10 / scale,
         bandTo: 20 / scale,
       };
@@ -61,15 +118,20 @@ export const sources: Pick<Sources,
   // Personal records: the best estimated 1RM per exercise, newest first.
   progressRecords: ([unitName, today, rev]) => {
     const unit = unitOf(unitName);
-    return read(rev, api.progress.prs, { limit: 50 }, (prs) => prs.map((p) => ({
-      id: p.exerciseId,
-      slug: p.slug,
-      name: p.name,
-      thumb: p.thumbnailUrl ?? '',
-      set: `${fmtSet(p, p.tracking, unit)}${showsUnit(p, p.tracking) ? ` ${unit}` : ''}`,
-      when: relativeDay(p.at, today),
-      e1rm: p.bestE1rmKg && p.tracking !== 'reps' && p.tracking !== 'duration' && p.weightKg ? fmtWeight(p.bestE1rmKg, unit) : '',
-    })));
+    return read(rev, api.progress.prs, { limit: 50 }, (prs) =>
+      prs.map((p) => ({
+        id: p.exerciseId,
+        slug: p.slug,
+        name: p.name,
+        thumb: p.thumbnailUrl ?? '',
+        set: `${fmtSet(p, p.tracking, unit)}${showsUnit(p, p.tracking) ? ` ${unit}` : ''}`,
+        when: relativeDay(p.at, today),
+        e1rm:
+          p.bestE1rmKg && p.tracking !== 'reps' && p.tracking !== 'duration' && p.weightKg
+            ? fmtWeight(p.bestE1rmKg, unit)
+            : '',
+      })),
+    );
   },
 
   // Weigh-ins, newest first, and their trend oldest first.
@@ -85,7 +147,12 @@ export const sources: Pick<Sources,
         chart: buildChart(points, (y) => `${fmtNum(Math.round(y * 10) / 10)} ${unit}`),
         rows: rows.map((r) => {
           const { d, m, weekday } = localDay(r.measuredAt);
-          return { id: r._id, date: `${WEEKDAYS[weekday]} ${d} ${MONTHS[m - 1]}`, value: `${fmtWeight(r.value, unit)} ${unit}`, when: relativeDay(r.measuredAt, today) };
+          return {
+            id: r._id,
+            date: `${WEEKDAYS[weekday]} ${d} ${MONTHS[m - 1]}`,
+            value: `${fmtWeight(r.value, unit)} ${unit}`,
+            when: relativeDay(r.measuredAt, today),
+          };
         }),
       };
     });
@@ -97,14 +164,21 @@ export const sources: Pick<Sources,
     const n = parseNumber(text);
     if (n === null || n === 'bad' || n <= 0) return refusal('Enter your weight, like 72.5.');
     const measuredAt = Math.min(midnightOf(date) + 12 * 3600000, now);
-    return write(api.progress.logBodyMetric, { kind: 'weight', value: fromDisplayWeight(n, unitOf(unitName)), measuredAt });
+    return write(api.progress.logBodyMetric, {
+      kind: 'weight',
+      value: fromDisplayWeight(n, unitOf(unitName)),
+      measuredAt,
+    });
   },
   progressDeleteWeight: async ([id]) => write(api.progress.deleteBodyMetric, { metricId: id as Id<'bodyMetrics'> }),
 
   // One exercise's trend: the heaviest set (or most reps, or longest hold) per session,
   // its estimated 1RM or its volume, the best, and each session's sets.
   progressExercise: ([slug, unitName, metric, rev]) =>
-    unlessGone(() => read(rev, api.library.get, { slug, historyLimit: 60 }, (x) => exerciseOf(x, unitOf(unitName), metric)), noExercise),
+    unlessGone(
+      () => read(rev, api.library.get, { slug, historyLimit: 60 }, (x) => exerciseOf(x, unitOf(unitName), metric)),
+      noExercise,
+    ),
 };
 
 function summaryOf(s: FunctionReturnType<typeof api.progress.summary>, unit: Unit): Result<'progressSummary'> {
@@ -135,24 +209,41 @@ function exerciseOf(x: ExerciseT, unit: Unit, metric: string): Result<'progressE
   const loaded = t === 'weight_reps' || (t === 'weighted_bodyweight' && anyLoad);
   const m = loaded && (metric === 'e1rm' || metric === 'volume') ? metric : 'top';
   type V = ExerciseT['sessions'][number]['sets'][number];
-  const rank = (v: V) => (t === 'duration' ? (v.durationSec ?? 0) : loaded ? (v.weightKg ?? 0) * 1000 + (v.reps ?? 0) : (v.reps ?? 0));
-  const valueOf = (v: V | null) => (!v ? 0 : t === 'duration' ? (v.durationSec ?? 0) : loaded ? (toDisplayWeight(v.weightKg, unit) ?? 0) : (v.reps ?? 0));
+  const rank = (v: V) =>
+    t === 'duration' ? (v.durationSec ?? 0) : loaded ? (v.weightKg ?? 0) * 1000 + (v.reps ?? 0) : (v.reps ?? 0);
+  const valueOf = (v: V | null) =>
+    !v
+      ? 0
+      : t === 'duration'
+        ? (v.durationSec ?? 0)
+        : loaded
+          ? (toDisplayWeight(v.weightKg, unit) ?? 0)
+          : (v.reps ?? 0);
   const oldest = [...x.sessions].sort((a, b) => a.at - b.at);
-  const perSession = oldest.map((s) => ({ s, top: s.sets.reduce<V | null>((best, v) => (!best || rank(v) > rank(best) ? v : best), null) }));
+  const perSession = oldest.map((s) => ({
+    s,
+    top: s.sets.reduce<V | null>((best, v) => (!best || rank(v) > rank(best) ? v : best), null),
+  }));
   const topUnit = t === 'duration' ? 's' : loaded ? unit : 'reps';
   let points: { x: number; y: number }[];
   let metricName: string, metricUnit: string;
   if (m === 'e1rm') {
     points = oldest.filter((s) => s.bestE1rmKg).map((s) => ({ x: s.at, y: toDisplayWeight(s.bestE1rmKg, unit) ?? 0 }));
-    metricName = 'Estimated 1RM'; metricUnit = unit;
+    metricName = 'Estimated 1RM';
+    metricUnit = unit;
   } else if (m === 'volume') {
     points = oldest.filter((s) => s.volumeKg).map((s) => ({ x: s.at, y: toDisplayWeight(s.volumeKg, unit) ?? 0 }));
-    metricName = 'Volume per session'; metricUnit = unit;
+    metricName = 'Volume per session';
+    metricUnit = unit;
   } else {
     points = perSession.filter((p) => p.top).map((p) => ({ x: p.s.at, y: valueOf(p.top) }));
-    metricName = t === 'duration' ? 'Longest hold' : loaded ? 'Heaviest set' : 'Most reps'; metricUnit = topUnit;
+    metricName = t === 'duration' ? 'Longest hold' : loaded ? 'Heaviest set' : 'Most reps';
+    metricUnit = topUnit;
   }
-  const best = perSession.reduce<(typeof perSession)[number] | null>((b, p) => (p.top && (!b || valueOf(p.top) > valueOf(b.top)) ? p : b), null);
+  const best = perSession.reduce<(typeof perSession)[number] | null>(
+    (b, p) => (p.top && (!b || valueOf(p.top) > valueOf(b.top)) ? p : b),
+    null,
+  );
   const e1 = x.stats?.bestE1rmKg;
   const round1 = (y: number) => fmtNum(Math.round(y * 10) / 10);
   const groups = x.primaryGroups ?? [];
@@ -169,12 +260,14 @@ function exerciseOf(x: ExerciseT, unit: Unit, metric: string): Result<'progressE
     bestWhen: best ? shortDate(best.s.at) : '',
     bestNote: loaded && e1 ? `≈ ${fmtWeight(e1, unit)} ${unit} est. 1RM` : '',
     chart: buildChart(points, (y) => `${round1(y)}`),
-    sessions: [...x.sessions].sort((a, b) => b.at - a.at).map((s) => ({
-      workoutId: s.workoutId,
-      date: shortDate(s.at),
-      title: s.title,
-      sets: s.sets.map((v, i) => ({ key: `${i}`, text: fmtSet(v, t, unit, '×'), pr: v.isPr ?? false })),
-    })),
+    sessions: [...x.sessions]
+      .sort((a, b) => b.at - a.at)
+      .map((s) => ({
+        workoutId: s.workoutId,
+        date: shortDate(s.at),
+        title: s.title,
+        sets: s.sets.map((v, i) => ({ key: `${i}`, text: fmtSet(v, t, unit, '×'), pr: v.isPr ?? false })),
+      })),
     count: `${x.sessions.length} ${x.sessions.length === 1 ? 'session' : 'sessions'}`,
   };
 }

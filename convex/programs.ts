@@ -1,5 +1,5 @@
-import * as c from "./core/programs";
-import { userMutation, userQuery } from "./lib/commands";
+import * as c from './core/programs';
+import { userMutation, userQuery } from './lib/commands';
 
 export const active = userQuery(c.getActiveProgram);
 export const day = userQuery(c.getProgramDay);

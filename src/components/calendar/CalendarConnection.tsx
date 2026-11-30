@@ -14,7 +14,15 @@ export function useCalendarStatus() {
   return useQuery(api.calendar.status, {})
 }
 
-export function ConnectCalendarButton({ label = 'Connect Google Calendar', className = 'btn btn-primary w-full', returnTo }: { label?: string; className?: string; returnTo?: string }) {
+export function ConnectCalendarButton({
+  label = 'Connect Google Calendar',
+  className = 'btn btn-primary w-full',
+  returnTo,
+}: {
+  label?: string
+  className?: string
+  returnTo?: string
+}) {
   const connect = useAction(api.calendar.connect)
   const online = useOnline()
   const [busy, setBusy] = useState(false)
@@ -27,7 +35,12 @@ export function ConnectCalendarButton({ label = 'Connect Google Calendar', class
       onClick={async () => {
         setBusy(true)
         try {
-          location.assign(await connect({ returnTo: returnTo ?? location.origin + location.pathname, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
+          location.assign(
+            await connect({
+              returnTo: returnTo ?? location.origin + location.pathname,
+              timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            }),
+          )
         } catch {
           toast('Could not open Google. Try again shortly.', { tone: 'error' })
           setBusy(false)
@@ -70,32 +83,63 @@ export function CalendarSettingsRow() {
   const [confirm, setConfirm] = useState(false)
   useCalendarReturnNotice()
 
-  const label = status === undefined ? '…' : !status?.connected ? 'Connect' : status.status === 'reconnect' ? 'Reconnect' : status.error ? 'Needs attention' : 'Connected'
+  const label =
+    status === undefined
+      ? '…'
+      : !status?.connected
+        ? 'Connect'
+        : status.status === 'reconnect'
+          ? 'Reconnect'
+          : status.error
+            ? 'Needs attention'
+            : 'Connected'
   return (
     <>
-      <button onClick={() => setOpen(true)} className="press flex min-h-14 w-full items-center gap-3 border-b border-line text-left">
+      <button
+        onClick={() => setOpen(true)}
+        className="press flex min-h-14 w-full items-center gap-3 border-b border-line text-left"
+      >
         <span className="flex-1 text-[16px]">Google Calendar</span>
         <span className={`text-[14px] ${status?.error ? 'text-warning' : 'text-muted'}`}>{label}</span>
         <ChevronRight aria-hidden className="size-4 text-muted" />
       </button>
-      <Sheet open={open} onClose={() => { setOpen(false); setConfirm(false) }} title="Google Calendar">
+      <Sheet
+        open={open}
+        onClose={() => {
+          setOpen(false)
+          setConfirm(false)
+        }}
+        title="Google Calendar"
+      >
         {!status?.connected ? (
           <div className="pb-2">
             <p className="text-[15px] leading-6 text-muted">
-              Lift puts your day plan and workouts on your Google Calendar, colour-coded by area, and keeps every event up to date as your day changes.
+              Lift puts your day plan and workouts on your Google Calendar, colour-coded by area, and keeps every event
+              up to date as your day changes.
             </p>
             <p className="mt-3 text-[13px] leading-5 text-muted">
-              Events go to the primary calendar of <span className="text-ink">{me.email ?? 'your Google account'}</span>. Lift only manages the events it creates. Google may warn that the app is unverified.
+              Events go to the primary calendar of <span className="text-ink">{me.email ?? 'your Google account'}</span>
+              . Lift only manages the events it creates. Google may warn that the app is unverified.
             </p>
-            <div className="mt-6"><ConnectCalendarButton /></div>
+            <div className="mt-6">
+              <ConnectCalendarButton />
+            </div>
           </div>
         ) : (
           <div className="pb-2">
             <div className="text-[15px]">{status.email ?? 'Connected'}</div>
             <p className="mt-1 text-[13px] text-muted">
-              {status.syncing ? 'Syncing…' : status.lastSyncedAt ? `Last synced ${new Date(status.lastSyncedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : 'First sync is on its way.'}
+              {status.syncing
+                ? 'Syncing…'
+                : status.lastSyncedAt
+                  ? `Last synced ${new Date(status.lastSyncedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`
+                  : 'First sync is on its way.'}
             </p>
-            {status.error && <p role="alert" className="mt-3 text-[13px] leading-5 text-warning">{status.error}</p>}
+            {status.error && (
+              <p role="alert" className="mt-3 text-[13px] leading-5 text-warning">
+                {status.error}
+              </p>
+            )}
             {status.error?.includes('not enabled') && (
               <a
                 className="btn btn-secondary mt-3 w-full"
@@ -107,22 +151,36 @@ export function CalendarSettingsRow() {
               </a>
             )}
             {status.status === 'reconnect' ? (
-              <div className="mt-5"><ConnectCalendarButton label="Reconnect Google Calendar" /></div>
+              <div className="mt-5">
+                <ConnectCalendarButton label="Reconnect Google Calendar" />
+              </div>
             ) : (
               <button
                 className="btn btn-secondary mt-5 w-full"
                 onClick={async () => {
-                  try { await sync({}); toast('Syncing with Google Calendar.') } catch { toast('Could not sync.', { tone: 'error' }) }
+                  try {
+                    await sync({})
+                    toast('Syncing with Google Calendar.')
+                  } catch {
+                    toast('Could not sync.', { tone: 'error' })
+                  }
                 }}
               >
                 <RefreshCw aria-hidden className="size-4" /> Sync now
               </button>
             )}
-            {confirm && <p className="mt-6 text-[14px] leading-5 text-muted">Remove upcoming Lift events from your calendar and disconnect? Past events stay.</p>}
+            {confirm && (
+              <p className="mt-6 text-[14px] leading-5 text-muted">
+                Remove upcoming Lift events from your calendar and disconnect? Past events stay.
+              </p>
+            )}
             <button
               className="mt-4 min-h-12 w-full text-[14px] text-danger"
               onClick={async () => {
-                if (!confirm) { setConfirm(true); return }
+                if (!confirm) {
+                  setConfirm(true)
+                  return
+                }
                 await disconnect({})
                 setOpen(false)
                 setConfirm(false)
@@ -131,7 +189,12 @@ export function CalendarSettingsRow() {
             >
               {confirm ? 'Remove events and disconnect' : 'Disconnect Google Calendar'}
             </button>
-            <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center gap-2 text-[13px] text-muted underline">
+            <a
+              href="https://myaccount.google.com/permissions"
+              target="_blank"
+              rel="noreferrer"
+              className="flex min-h-11 items-center justify-center gap-2 text-[13px] text-muted underline"
+            >
               Manage Google access <ExternalLink aria-hidden className="size-3" />
             </a>
           </div>

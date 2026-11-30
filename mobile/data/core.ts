@@ -26,7 +26,12 @@ export const refusal = (error: string): Reply => ({ ok: false, error });
 
 /** Why a call failed, as `failure(x).code` reads it: offline, refused (Convex said no) or server. */
 export class LiftError extends Error {
-  constructor(readonly code: 'offline' | 'refused' | 'server', message: string) { super(message); }
+  constructor(
+    readonly code: 'offline' | 'refused' | 'server',
+    message: string,
+  ) {
+    super(message);
+  }
 }
 /** The build bakes sources ahead of time and its calls throw `bake`: always rethrow those. */
 export const isBake = (e: unknown) => (e as { code?: string } | null)?.code === 'bake';
@@ -40,8 +45,10 @@ export function explain(e: unknown): LiftError {
     if (data && typeof data === 'object' && typeof (data as { message?: unknown }).message === 'string') {
       return new LiftError('refused', (data as { message: string }).message);
     }
-    if (e.message.startsWith('Not connected to Convex')) return new LiftError('offline', 'Can’t reach Lift. Check your connection and try again.');
-    if (e.again !== undefined) return new LiftError('offline', 'The connection dropped before Lift answered. Try again.');
+    if (e.message.startsWith('Not connected to Convex'))
+      return new LiftError('offline', 'Can’t reach Lift. Check your connection and try again.');
+    if (e.again !== undefined)
+      return new LiftError('offline', 'The connection dropped before Lift answered. Try again.');
   }
   return new LiftError('server', 'Lift had a problem. Try again.');
 }
@@ -54,10 +61,19 @@ type Action = FunctionReference<'action'>;
  * A live query's answer at `rev`, mapped to the resource's shape in the same turn. A failure
  * fails the resource, which keeps showing its last answer.
  */
-export function read<Q extends Query, T>(rev: number, ref: Q, args: FunctionArgs<Q>, shape: (value: FunctionReturnType<Q>) => T): T | Promise<T> {
+export function read<Q extends Query, T>(
+  rev: number,
+  ref: Q,
+  args: FunctionArgs<Q>,
+  shape: (value: FunctionReturnType<Q>) => T,
+): T | Promise<T> {
   try {
     const answer = cx.query(rev, ref, args, shape);
-    return answer instanceof Promise ? answer.catch((e) => { throw isBake(e) ? e : explain(e); }) : answer;
+    return answer instanceof Promise
+      ? answer.catch((e) => {
+          throw isBake(e) ? e : explain(e);
+        })
+      : answer;
   } catch (e) {
     throw isBake(e) ? e : explain(e);
   }
@@ -111,7 +127,13 @@ export function setZone(tz: string, atMs: number) {
 export function offsetAt(tz: string, ms: number): number {
   try {
     const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
+      timeZone: tz,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
     }).formatToParts(new Date(ms));
     const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
     const local = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'));
@@ -124,7 +146,20 @@ export function offsetAt(tz: string, ms: number): number {
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const MONTHS_LONG = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 
 /** A YYYY-MM-DD key's parts and weekday (0 = Sunday). */
 export function ymd(date: string) {
@@ -134,9 +169,18 @@ export function ymd(date: string) {
 /** The local calendar day of `ms`, in the person's zone. */
 export function localDay(ms: number) {
   const t = new Date(ms + offsetAt(zone, ms) * 60000);
-  return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate(), weekday: t.getUTCDay(), minutes: t.getUTCHours() * 60 + t.getUTCMinutes() };
+  return {
+    y: t.getUTCFullYear(),
+    m: t.getUTCMonth() + 1,
+    d: t.getUTCDate(),
+    weekday: t.getUTCDay(),
+    minutes: t.getUTCHours() * 60 + t.getUTCMinutes(),
+  };
 }
-export const dayKeyOf = (ms: number) => { const { y, m, d } = localDay(ms); return `${y}-${pad2(m)}-${pad2(d)}`; };
+export const dayKeyOf = (ms: number) => {
+  const { y, m, d } = localDay(ms);
+  return `${y}-${pad2(m)}-${pad2(d)}`;
+};
 /** Epoch ms of local midnight starting `date`. The offset is read at the answer, not the guess, so a
  *  day that starts or ends daylight saving gets its own midnight. */
 export function midnightOf(date: string) {
@@ -156,8 +200,14 @@ export function addDays(date: string, days: number) {
   const t = new Date(Date.UTC(y, m - 1, d + days));
   return `${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())}`;
 }
-export const dayLabel = (date: string) => { const { m, d, weekday } = ymd(date); return `${WEEKDAYS_LONG[weekday]}, ${MONTHS_LONG[m - 1]} ${d}`; };
-export const shortDay = (date: string) => { const { d, weekday } = ymd(date); return `${WEEKDAYS[weekday]} ${d}`; };
+export const dayLabel = (date: string) => {
+  const { m, d, weekday } = ymd(date);
+  return `${WEEKDAYS_LONG[weekday]}, ${MONTHS_LONG[m - 1]} ${d}`;
+};
+export const shortDay = (date: string) => {
+  const { d, weekday } = ymd(date);
+  return `${WEEKDAYS[weekday]} ${d}`;
+};
 /** "Wed 25 Nov" for an instant. */
 export function whenLabel(ms: number) {
   const { m, d, weekday } = localDay(ms);
@@ -170,17 +220,31 @@ export const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 /** Minutes from midnight as 24-hour "07:30". */
 export const hm = (min: number) => `${pad2(Math.floor(min / 60) % 24)}:${pad2(Math.round(min) % 60)}`;
 /** Minutes from midnight as the planner's compact "7:30". */
-export const clock = (min: number) => { const h = Math.floor(min / 60) % 24, m = Math.round(min % 60); return `${h}:${pad2(m)}`; };
+export const clock = (min: number) => {
+  const h = Math.floor(min / 60) % 24,
+    m = Math.round(min % 60);
+  return `${h}:${pad2(m)}`;
+};
 /** A duration in minutes as "1h 30m". */
-export const duration = (min: number) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return !h ? `${m}m` : m ? `${h}h ${m}m` : `${h}h`; };
+export const duration = (min: number) => {
+  const h = Math.floor(min / 60),
+    m = Math.round(min % 60);
+  return !h ? `${m}m` : m ? `${h}h ${m}m` : `${h}h`;
+};
 /** Seconds as "2:00". */
 export const restText = (sec: number) => `${Math.floor(sec / 60)}:${pad2(Math.round(sec % 60))}`;
-export const thousands = (n: number) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+export const thousands = (n: number) =>
+  Math.round(n)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 /** A weight in kg as typed ("27.5"), or "" for none. */
-export const kg = (n: number | null | undefined) => (n === null || n === undefined ? '' : `${Math.round(n * 100) / 100}`);
-export const minutesText = (sec: number) => (sec >= 3600 ? `${Math.floor(sec / 3600)} h ${Math.round((sec % 3600) / 60)} min` : `${Math.round(sec / 60)} min`);
+export const kg = (n: number | null | undefined) =>
+  n === null || n === undefined ? '' : `${Math.round(n * 100) / 100}`;
+export const minutesText = (sec: number) =>
+  sec >= 3600 ? `${Math.floor(sec / 3600)} h ${Math.round((sec % 3600) / 60)} min` : `${Math.round(sec / 60)} min`;
 /** A planner area's colour token in app.forma (area.c1 … area.c11), by Google Calendar colour id. */
-export const areaTint = (colorId: string | null | undefined) => `area.c${colorId && /^(?:[1-9]|1[01])$/.test(colorId) ? colorId : '8'}`;
+export const areaTint = (colorId: string | null | undefined) =>
+  `area.c${colorId && /^(?:[1-9]|1[01])$/.test(colorId) ? colorId : '8'}`;
 
 /** Text typed into a number field: a number, null for empty, or 'bad'. */
 export function parseNumber(text: string): number | null | 'bad' {

@@ -128,15 +128,23 @@ export function Keypad({
     }
   }
 
-  const key = 'press grid h-[54px] place-items-center rounded-[14px] bg-raised text-[22px] font-[560] active:bg-pressed num'
+  const key =
+    'press grid h-[54px] place-items-center rounded-[14px] bg-raised text-[22px] font-[560] active:bg-pressed num'
 
   return (
-    <section role="region" aria-label={`Keypad, ${context}`} onKeyDown={onKeyDown} className="fixed inset-x-0 bottom-0 z-50 animate-[rise_220ms_cubic-bezier(0.22,1,0.36,1)_both]">
+    <section
+      role="region"
+      aria-label={`Keypad, ${context}`}
+      onKeyDown={onKeyDown}
+      className="fixed inset-x-0 bottom-0 z-50 animate-[rise_220ms_cubic-bezier(0.22,1,0.36,1)_both]"
+    >
       <div className="mx-auto max-w-[640px] rounded-t-[26px] border border-b-0 border-line bg-[#0b0b0c]/95 px-3 pb-[calc(var(--safe-bottom)+10px)] pt-3 shadow-[0_-24px_60px_-12px_#000] backdrop-blur-xl lg:mb-4 lg:rounded-[26px] lg:border-b">
         <div className="flex items-center gap-2 px-1">
           <div className="flex min-w-0 flex-1 items-baseline gap-1.5 text-[13px] font-[550] text-muted">
             <span className="truncate">{context.split(' · ')[0]}</span>
-            {context.includes(' · ') && <span className="num shrink-0 text-ink/80">{context.split(' · ').slice(1).join(' · ')}</span>}
+            {context.includes(' · ') && (
+              <span className="num shrink-0 text-ink/80">{context.split(' · ').slice(1).join(' · ')}</span>
+            )}
           </div>
           {target && (target.low || target.high) ? (
             <span
@@ -152,7 +160,11 @@ export function Keypad({
               <span className="sr-only"> reps target</span>
               {field === 'reps' && value ? (
                 <span className="sr-only">
-                  {Number(value) < target.low ? ', below target' : Number(value) > target.high ? ', above target' : ', in target'}
+                  {Number(value) < target.low
+                    ? ', below target'
+                    : Number(value) > target.high
+                      ? ', above target'
+                      : ', in target'}
                 </span>
               ) : null}
             </span>
@@ -177,12 +189,21 @@ export function Keypad({
                   on ? 'bg-ink text-black' : 'bg-surface text-ink'
                 }`}
               >
-                <span className={`text-[11px] font-[650] uppercase tracking-[0.08em] ${on ? 'text-black/55' : 'text-subtle'}`}>{t.label}</span>
+                <span
+                  className={`text-[11px] font-[650] uppercase tracking-[0.08em] ${on ? 'text-black/55' : 'text-subtle'}`}
+                >
+                  {t.label}
+                </span>
                 <span className="num text-[22px] font-[650] leading-[26px] tracking-[-0.02em]">
                   {on ? (
                     <>
-                      <span className={fresh && value ? 'rounded bg-black/10 px-0.5' : ''}>{value || <span className="text-black/55">{field === 'rir' ? '–' : '0'}</span>}</span>
-                      <span aria-hidden className="ml-0.5 inline-block h-[20px] w-[2px] translate-y-[2px] animate-pulse bg-black/70" />
+                      <span className={fresh && value ? 'rounded bg-black/10 px-0.5' : ''}>
+                        {value || <span className="text-black/55">{field === 'rir' ? '–' : '0'}</span>}
+                      </span>
+                      <span
+                        aria-hidden
+                        className="ml-0.5 inline-block h-[20px] w-[2px] translate-y-[2px] animate-pulse bg-black/70"
+                      />
                     </>
                   ) : (
                     t.value || <span className="text-subtle">—</span>
@@ -232,35 +253,63 @@ export function Keypad({
             >
               Skip
             </button>
-            <button onClick={onDone} className="press col-span-2 flex items-center justify-center gap-2 rounded-[14px] bg-ink text-[16px] font-[650] text-black">
+            <button
+              onClick={onDone}
+              className="press col-span-2 flex items-center justify-center gap-2 rounded-[14px] bg-ink text-[16px] font-[650] text-black"
+            >
               <Check aria-hidden className="size-5" strokeWidth={2.6} /> Log set
             </button>
           </div>
         ) : (
           <div className="mt-2 grid grid-cols-4 gap-2">
             {['1', '2', '3'].map((k) => (
-              <button key={k} className={key} onClick={() => press(k)}>{k}</button>
+              <button key={k} className={key} onClick={() => press(k)}>
+                {k}
+              </button>
             ))}
             <button className={`${key} text-muted`} onClick={() => bump(-1)} aria-label={`Minus ${step}`}>
-              <span className="flex items-center gap-0.5 text-[15px]"><Minus className="size-4" />{step}</span>
+              <span className="flex items-center gap-0.5 text-[15px]">
+                <Minus className="size-4" />
+                {step}
+              </span>
             </button>
             {['4', '5', '6'].map((k) => (
-              <button key={k} className={key} onClick={() => press(k)}>{k}</button>
+              <button key={k} className={key} onClick={() => press(k)}>
+                {k}
+              </button>
             ))}
             <button className={`${key} text-muted`} onClick={() => bump(1)} aria-label={`Plus ${step}`}>
-              <span className="flex items-center gap-0.5 text-[15px]"><Plus className="size-4" />{step}</span>
+              <span className="flex items-center gap-0.5 text-[15px]">
+                <Plus className="size-4" />
+                {step}
+              </span>
             </button>
             {['7', '8', '9'].map((k) => (
-              <button key={k} className={key} onClick={() => press(k)}>{k}</button>
+              <button key={k} className={key} onClick={() => press(k)}>
+                {k}
+              </button>
             ))}
-            <button onClick={onNext} className="press row-span-2 flex flex-col items-center justify-center gap-1 rounded-[14px] bg-ink text-[15px] font-[650] text-black">
+            <button
+              onClick={onNext}
+              className="press row-span-2 flex flex-col items-center justify-center gap-1 rounded-[14px] bg-ink text-[15px] font-[650] text-black"
+            >
               {nextLabel === 'Log set' ? <Check className="size-6" strokeWidth={2.6} /> : null}
               {nextLabel}
             </button>
-            <button className={key} onClick={() => press('.')} aria-label="Decimal point" aria-disabled={!decimal} tabIndex={decimal ? undefined : -1}>
-              <span aria-hidden className={decimal ? '' : 'opacity-0'}>.</span>
+            <button
+              className={key}
+              onClick={() => press('.')}
+              aria-label="Decimal point"
+              aria-disabled={!decimal}
+              tabIndex={decimal ? undefined : -1}
+            >
+              <span aria-hidden className={decimal ? '' : 'opacity-0'}>
+                .
+              </span>
             </button>
-            <button className={key} onClick={() => press('0')}>0</button>
+            <button className={key} onClick={() => press('0')}>
+              0
+            </button>
             <button className={`${key} text-muted`} onClick={() => press('back')} aria-label="Delete">
               <Delete className="size-6" strokeWidth={1.75} />
             </button>

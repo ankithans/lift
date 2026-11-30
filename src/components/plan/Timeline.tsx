@@ -25,7 +25,16 @@ export type TLColumn = { key: string; label: ReactNode; isToday?: boolean }
 const SNAP = 15
 const LONG_PRESS = 320
 
-type Drag = { id: string; mode: 'move' | 'resize'; pointerId: number; y0: number; start: number; end: number; dy: number; active: boolean }
+type Drag = {
+  id: string
+  mode: 'move' | 'resize'
+  pointerId: number
+  y0: number
+  start: number
+  end: number
+  dy: number
+  active: boolean
+}
 
 /** Side-by-side lanes for overlapping items in one column. */
 function lanes<T extends { start: number; end: number }>(items: T[]) {
@@ -147,7 +156,16 @@ export function Timeline({
     e.stopPropagation()
     moved.current = false
     suppressClick.current = false
-    const d: Drag = { id: b.id, mode, pointerId: e.pointerId, y0: e.clientY, start: b.start, end: b.end, dy: 0, active: false }
+    const d: Drag = {
+      id: b.id,
+      mode,
+      pointerId: e.pointerId,
+      y0: e.clientY,
+      start: b.start,
+      end: b.end,
+      dy: 0,
+      active: false,
+    }
     setDrag(d)
     ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
     // Mouse and the resize grip start straight away; a finger on the block must hold first (so the page still scrolls).
@@ -226,12 +244,19 @@ export function Timeline({
       <div className="relative flex flex-1">
         {/* hour lines */}
         {hours.map((m) => (
-          <div key={m} aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-line/70" style={{ top: y(m) }} />
+          <div
+            key={m}
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 border-t border-line/70"
+            style={{ top: y(m) }}
+          />
         ))}
         {columns.map((c, ci) => {
           const colBlocks = blocks.filter((b) => b.col === ci)
           const colBusy = busy.filter((b) => b.col === ci)
-          const items: ({ t: 'b'; b: TLBlock; start: number; end: number } | { t: 'x'; x: TLBusy; start: number; end: number })[] = [
+          const items: (
+            { t: 'b'; b: TLBlock; start: number; end: number } | { t: 'x'; x: TLBusy; start: number; end: number }
+          )[] = [
             ...colBlocks.map((b) => ({ t: 'b' as const, b, ...placed(b) })),
             ...colBusy.map((x) => ({ t: 'x' as const, x, start: x.start, end: x.end })),
           ]
@@ -251,13 +276,21 @@ export function Timeline({
                 const L = lane.get(it)!
                 const top = y(it.start)
                 const h = Math.max(14, (it.end - it.start) * pxPerMin - 2)
-                const style: CSSProperties = { top: top + 1, height: h, left: `calc(${(L.lane / L.of) * 100}% + 2px)`, width: `calc(${100 / L.of}% - 4px)` }
+                const style: CSSProperties = {
+                  top: top + 1,
+                  height: h,
+                  left: `calc(${(L.lane / L.of) * 100}% + 2px)`,
+                  width: `calc(${100 / L.of}% - 4px)`,
+                }
                 if (it.t === 'x') {
                   return (
                     <div
                       key={`x${it.x.start}${it.x.title}`}
                       className="pointer-events-none absolute overflow-hidden rounded-[8px] border border-dashed border-line-strong px-2 py-1 text-[11px] leading-[14px] text-subtle"
-                      style={{ ...style, background: 'repeating-linear-gradient(135deg, #ffffff06 0 6px, transparent 6px 12px)' }}
+                      style={{
+                        ...style,
+                        background: 'repeating-linear-gradient(135deg, #ffffff06 0 6px, transparent 6px 12px)',
+                      }}
                       title={`${it.x.title} · ${span(it.x.start, it.x.end)}`}
                     >
                       <div className="truncate font-[550]">{it.x.title}</div>
@@ -306,15 +339,27 @@ export function Timeline({
                   >
                     <div className="absolute inset-y-0 left-0 w-[3px]" style={{ background: color }} />
                     <div className={`flex h-full flex-col pl-[9px] pr-1.5 ${compact ? 'justify-center' : 'pt-[5px]'}`}>
-                      <div className={`flex min-w-0 items-center gap-1 font-[620] leading-[15px] text-ink ${compact ? 'text-[11.5px]' : 'text-[12.5px]'}`}>
+                      <div
+                        className={`flex min-w-0 items-center gap-1 font-[620] leading-[15px] text-ink ${compact ? 'text-[11.5px]' : 'text-[12.5px]'}`}
+                      >
                         {b.done && <Check aria-hidden className="size-3 shrink-0" style={{ color }} strokeWidth={3} />}
                         {b.workout && !b.done && <Dumbbell aria-hidden className="size-3 shrink-0" style={{ color }} />}
                         <span className={`truncate ${b.done ? 'text-ink/80' : ''}`}>{b.title}</span>
-                        {compact && <span className="num ml-auto shrink-0 pl-1 text-[10.5px] font-[500] text-ink/60">{clock(it.start)}</span>}
+                        {compact && (
+                          <span className="num ml-auto shrink-0 pl-1 text-[10.5px] font-[500] text-ink/60">
+                            {clock(it.start)}
+                          </span>
+                        )}
                         {b.fixed && !compact && <Lock aria-hidden className="ml-auto size-2.5 shrink-0 text-ink/40" />}
                       </div>
-                      {!compact && <div className="num truncate text-[11px] leading-[14px] text-ink/60">{span(it.start, it.end)}</div>}
-                      {!compact && h > 54 && b.detail && <div className="mt-0.5 line-clamp-2 text-[11px] leading-[14px] text-ink/75">{b.detail}</div>}
+                      {!compact && (
+                        <div className="num truncate text-[11px] leading-[14px] text-ink/60">
+                          {span(it.start, it.end)}
+                        </div>
+                      )}
+                      {!compact && h > 54 && b.detail && (
+                        <div className="mt-0.5 line-clamp-2 text-[11px] leading-[14px] text-ink/75">{b.detail}</div>
+                      )}
                     </div>
                     {b.movable && onChange && h >= 26 && (
                       <div
@@ -326,7 +371,9 @@ export function Timeline({
                       </div>
                     )}
                     {dragging && (
-                      <div className="num pointer-events-none absolute right-1.5 top-1 rounded-md bg-black/70 px-1.5 text-[11px] font-[600] text-ink">{span(it.start, it.end)}</div>
+                      <div className="num pointer-events-none absolute right-1.5 top-1 rounded-md bg-black/70 px-1.5 text-[11px] font-[600] text-ink">
+                        {span(it.start, it.end)}
+                      </div>
                     )}
                   </div>
                 )
@@ -350,7 +397,9 @@ export function Timeline({
         <div className="sticky top-14 z-20 flex border-b border-line bg-black pb-2 pt-1">
           <div className="w-11 shrink-0" />
           {columns.map((c) => (
-            <div key={c.key} className="min-w-0 flex-1 text-center">{c.label}</div>
+            <div key={c.key} className="min-w-0 flex-1 text-center">
+              {c.label}
+            </div>
           ))}
         </div>
       )}
