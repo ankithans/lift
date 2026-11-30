@@ -343,13 +343,8 @@ export const sources: Pick<
   widgetsWeight: async ([date], _store, storage) => weightTimeline(await load(storage), date),
 
   widgetsStartToday: async ([rev, today]) => {
-    const from = midnightOf(today);
-    const week = await read(
-      rev,
-      api.programs.week,
-      { boundaries: [from, midnightOf(addDays(today, 1))], now: from },
-      (w) => w,
-    );
+    const boundaries = Array.from({ length: 8 }, (_, i) => midnightOf(addDays(today, i)));
+    const week = await read(rev, api.programs.week, { boundaries, now: boundaries[0] }, (w) => w);
     const planned = week.days[0]?.planned;
     return write(api.workouts.start, planned && planned.kind === 'workout' ? { programDayId: planned._id } : {});
   },

@@ -1288,7 +1288,7 @@
       "kind": "start-workout",
       "title": "Start workout",
       "description": "Today's session",
-      "symbol": "figure.strengthtraining.traditional",
+      "symbol": "play.fill",
       "tool": "startWorkout"
     },
     {
@@ -1310,7 +1310,7 @@
       "kind": "log-weight",
       "title": "Log weight",
       "description": "Weigh in",
-      "symbol": "scalemass",
+      "symbol": "square.and.pencil",
       "url": "/weigh-in"
     }
   ]

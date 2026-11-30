@@ -11,7 +11,7 @@ component ReadinessVital
       text x.value font="-exact-footnote" font-weight=650 font-variant-numeric="tabular-nums" color="light-dark(#111111, #f5f5f5)"
       if wide and x.unit != ""
         text x.unit font="-exact-caption2" color="light-dark(#6e6e73, #8a8a90)"
-      text (x.vs == "usual" ? "=" : x.vs) width=(wide ? 46 : 34) text-align="end" font="-exact-caption1" font-weight=600 font-variant-numeric="tabular-nums" line-clamp=1 color=(x.good > 0 ? "light-dark(#15803d, #75d99b)" : (x.good < 0 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)"))
+      text (x.vs == "usual" ? "=" : (wide ? x.vs : x.vs.slice(0, 1))) width=(wide ? 46 : 14) text-align="end" font="-exact-caption1" font-weight=600 font-variant-numeric="tabular-nums" line-clamp=1 color=(x.good > 0 ? "light-dark(#15803d, #75d99b)" : (x.good < 0 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)"))
 
 component ReadinessWidget
   props
@@ -91,7 +91,7 @@ component ReadinessWidget
               for x in vitals key=x.key
                 ReadinessVital(x=x, wide=true)
               view flex=1
-              BandBars(days=days, height=30)
+              BandBars(days=days, height=max(30, round(v.height - 130)))
 
 
 component SleepStages
@@ -133,17 +133,19 @@ component SleepWidget
       else if state != "scored"
         column width=v.width height=v.height
           text "Sleep" font="-exact-footnote" font-weight=600 color="light-dark(#3f51b5, #9aa5e0)"
+          text hours margin-top=2 font="-exact-headline" color="light-dark(#111111, #f5f5f5)"
           view flex=1
-          text hours font="-exact-headline" color="light-dark(#111111, #f5f5f5)"
+          if nights.length > 0
+            BandBars(days=nights, height=28)
           if consistency != ""
-            text consistency font="-exact-caption1" color="light-dark(#6e6e73, #8a8a90)"
+            text consistency margin-top=4 font="-exact-caption1" color="light-dark(#6e6e73, #8a8a90)"
       else
         column width=(widgetSmall(v) ? v.width : 150) height=v.height flex-shrink=0
           row align-items="baseline" gap=6
             text "Sleep" flex=1 font="-exact-footnote" font-weight=600 color="light-dark(#3f51b5, #9aa5e0)"
             if perf != ""
               text perf font="-exact-footnote" font-weight=700 font-variant-numeric="tabular-nums" color=(perfBand == 3 ? "light-dark(#15803d, #75d99b)" : (perfBand == 2 ? "light-dark(#b45309, #f0b574)" : (perfBand == 1 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)")))
-          text hours font-size="2rem" font-weight=750 font-variant-numeric="tabular-nums" color="light-dark(#111111, #f5f5f5)"
+          text hours font-size="1.75rem" line-clamp=1 font-weight=750 font-variant-numeric="tabular-nums" color="light-dark(#111111, #f5f5f5)"
           row gap=6 align-items="baseline"
             text window flex=1 min-width=0 font="-exact-caption1" font-variant-numeric="tabular-nums" line-clamp=1 color="light-dark(#5c5c60, #a3a3a3)"
           view flex=1
