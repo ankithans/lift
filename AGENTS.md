@@ -7,8 +7,9 @@ its own guide is `mobile/AGENTS.md`), and an MCP endpoint so agents can use it (
 ## Done
 
 **`npm run gate` passes.** It runs every check below and reports every failure in one run.
-`npm run gate -- --fast` skips the native app's tests. A change also shows its proof: the test that
-failed before and passes now, or a screenshot of the screen it changed.
+`npm run gate -- --fast` skips the native app's tests and the formal models (`spec/README.md`). A
+change also shows its proof: the test that failed before and passes now, or a screenshot of the
+screen it changed.
 
 ## Rules live in code, not in this file
 

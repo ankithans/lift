@@ -1,5 +1,5 @@
-# The gate (tools/gate.mjs), split in two jobs: everything that needs only Node, and the native
-# app's build and tests, which need Exact. The app's screenshots and test notes are uploaded, so a
+# The gate (tools/gate.mjs), split in three jobs: everything that needs only Node, the native
+# app's build and tests, which need Exact, and the formal models (spec/README.md). The app's screenshots and test notes are uploaded, so a
 # pull request is reviewed by what it looks like and does, not only by its diff.
 name: ci
 on:
@@ -56,3 +56,15 @@ jobs:
             mobile/.exact/**/*.png
             mobile/target/web-runs/**/notes*
           if-no-files-found: ignore
+  models:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: spec/.tools
+          key: spec-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/spec-tools.mjs') }}
+      - run: node tools/tla.mjs
