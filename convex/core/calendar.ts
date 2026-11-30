@@ -10,6 +10,7 @@ import { internal } from '../_generated/api';
 import type { ActionCtx } from '../_generated/server';
 import { googleConfig, SCOPES } from '../calendar/google';
 import { requestCalendarSync } from '../calendar/trigger';
+import { access } from '../lib/access';
 import { defineAction, defineMutation, defineQuery } from '../lib/commands';
 import { oauthState } from '../lib/crypto';
 import { localDate } from '../lib/time';
@@ -278,7 +279,7 @@ export async function buildPlan(ctx: Ctx, userId: Id<'users'>, now: number, purg
   return { timezone: tz, today, from, to, items, existing, deleteFrom: from };
 }
 
-export const getCalendarSync = defineQuery({
+export const getCalendarSync = defineQuery(access('calendar', 'read'), {
   name: 'get_calendar_sync',
   description:
     'Google Calendar sync status: connected or not, the Google account, last sync and any error. The planner and workouts are mirrored to the primary calendar, one event per block, coloured by area.',
@@ -304,7 +305,7 @@ export const getCalendarSync = defineQuery({
   },
 });
 
-export const syncCalendar = defineMutation({
+export const syncCalendar = defineMutation(access('calendar', 'write'), {
   name: 'sync_calendar',
   description: 'Bring Google Calendar up to date now (Lift also syncs on every change and every hour).',
   args: {},
@@ -321,7 +322,7 @@ export const syncCalendar = defineMutation({
   },
 });
 
-export const disconnectCalendar = defineMutation({
+export const disconnectCalendar = defineMutation(access('calendar', 'write'), {
   name: 'disconnect_google_calendar',
   description:
     'Stop syncing to Google Calendar: removes upcoming Lift events from the calendar, then forgets the Google connection. Past events stay. Confirm with the user first.',
@@ -370,7 +371,7 @@ export async function calendarConnectUrl(
   return url.toString();
 }
 
-export const connectCalendar = defineAction({
+export const connectCalendar = defineAction(access('calendar', 'write'), {
   name: 'connect_google_calendar',
   description:
     "Link (or re-link) the user's Google Calendar so the planner's blocks are mirrored there. Returns a URL the USER must open in their browser to approve access. `timezone` is an IANA zone (the device's); `returnTo` is the Lift page to come back to (default Settings).",

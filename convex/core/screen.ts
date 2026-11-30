@@ -6,6 +6,7 @@ import { v, type ObjectType } from 'convex/values';
 import { internal } from '../_generated/api';
 import type { Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { access } from '../lib/access';
 import { defineAction, defineMutation, defineQuery } from '../lib/commands';
 import { randomUrlSafe } from '../lib/crypto';
 import { fail } from '../lib/util';
@@ -91,7 +92,7 @@ async function controlScreen(ctx: MutationCtx, userId: Id<'users'>, a: ObjectTyp
   });
 }
 
-export const getScreenLink = defineQuery({
+export const getScreenLink = defineQuery(access('screen', 'read'), {
   name: 'get_screen_link',
   description:
     "The user's display-screen link (a wall or TV view of their plan and health, opened at `url` with no sign-in) and what the remote has it showing: mode (clock | day | week | health | recovery | sleep | strain | trends | training | focus), cycleSec and the cycleModes it rotates through, brightness 0–100 (hostBrightness is what the monitor itself reports when a screen host drives it; hostSeenAt when that host last checked in), theme (auto | dark | light), a status note (note, noteTone focus|call|gym|dnd|custom, noteUntil epoch ms), fullscreen, and when an open screen last checked in (seenAt). null when there is no link.",
@@ -125,7 +126,7 @@ export const getScreenLink = defineQuery({
   },
 });
 
-export const createScreenLink = defineAction({
+export const createScreenLink = defineAction(access('screen', 'write'), {
   name: 'create_screen_link',
   description:
     'Make a new display-screen link (any old link stops working) and return its url. Open the url on a monitor or TV.',
@@ -139,7 +140,7 @@ export const createScreenLink = defineAction({
   summarize: () => 'Made a new display-screen link',
 });
 
-export const revokeScreenLink = defineMutation({
+export const revokeScreenLink = defineMutation(access('screen', 'write'), {
   name: 'revoke_screen_link',
   description: "Turn off the user's display-screen link; open screens stop showing the plan. Only when the user asks.",
   args: {},
@@ -156,7 +157,7 @@ export const revokeScreenLink = defineMutation({
   summarize: () => 'Turned off the display-screen link',
 });
 
-export const controlScreenTool = defineMutation({
+export const controlScreenTool = defineMutation(access('screen', 'write'), {
   name: 'control_screen',
   description:
     "Remote-control every open display screen: mode (clock | day | week | health | recovery | sleep | strain | trends | training | focus), cycleSec (null stops cycling) and cycleModes (the views it rotates through), brightness 0–100 (sets the monitor's own backlight where a screen host runs, else the page dims), theme (auto | dark | light), fullscreen, reload, and a status note (note; null clears it) with noteTone (focus | call | gym | dnd | custom) and noteUntil (epoch ms; null = until cleared).",

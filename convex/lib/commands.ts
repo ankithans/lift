@@ -18,6 +18,7 @@ import {
 } from 'convex/values';
 import type { Id } from '../_generated/dataModel';
 import { action, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from '../_generated/server';
+import type { Access } from './access';
 import { requireUser } from './auth';
 import { fail } from './util';
 import { requestCalendarSync } from '../calendar/trigger';
@@ -33,7 +34,7 @@ type Base<A extends PropertyValidators, V extends Returns> = {
   description: string;
   args: A;
   returns: V;
-  forAgents?: false;
+  access: Access;
 };
 
 // Method syntax keeps `run` bivariant so commands fit the `AnyCommand` registry type.
@@ -64,21 +65,24 @@ export type ActionCommand<A extends PropertyValidators, V extends Returns> = Bas
 export type AnyCommand = QueryCommand<any, any> | MutationCommand<any, any> | ActionCommand<any, any>;
 
 export function defineQuery<A extends PropertyValidators, V extends Returns>(
-  spec: Omit<QueryCommand<A, V>, 'kind'>,
+  access: Access,
+  spec: Omit<QueryCommand<A, V>, 'kind' | 'access'>,
 ): QueryCommand<A, V> {
-  return { kind: 'query', ...spec };
+  return { kind: 'query', access, ...spec };
 }
 
 export function defineMutation<A extends PropertyValidators, V extends Returns>(
-  spec: Omit<MutationCommand<A, V>, 'kind'>,
+  access: Access,
+  spec: Omit<MutationCommand<A, V>, 'kind' | 'access'>,
 ): MutationCommand<A, V> {
-  return { kind: 'mutation', ...spec };
+  return { kind: 'mutation', access, ...spec };
 }
 
 export function defineAction<A extends PropertyValidators, V extends Returns>(
-  spec: Omit<ActionCommand<A, V>, 'kind'>,
+  access: Access,
+  spec: Omit<ActionCommand<A, V>, 'kind' | 'access'>,
 ): ActionCommand<A, V> {
-  return { kind: 'action', ...spec };
+  return { kind: 'action', access, ...spec };
 }
 
 export function userQuery<A extends PropertyValidators, V extends Returns>(

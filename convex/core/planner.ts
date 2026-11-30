@@ -5,6 +5,7 @@
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
+import { access } from '../lib/access';
 import { defineMutation, defineQuery } from '../lib/commands';
 import { isDate, localDate, tzOffsetMs } from '../lib/time';
 import { fail, own, type Ctx } from '../lib/util';
@@ -234,7 +235,7 @@ function view(
   };
 }
 
-export const getDay = defineQuery({
+export const getDay = defineQuery(access('plan', 'read'), {
   name: 'get_day_plan',
   description:
     "The user's plan for one date: day mode (normal | minimum | off), every time block (key, title, area, start/end as minutes from local midnight, status planned|done|skipped, intent = what exactly to do, todos, fixed = not pushed when running late), what's on now and next, other Google Calendar events that day (busy), and the morning energy check-in. `date` YYYY-MM-DD (user's local date); `nowMin` minutes since local midnight (optional).",
@@ -298,7 +299,7 @@ export const getDay = defineQuery({
   },
 });
 
-export const getWeek = defineQuery({
+export const getWeek = defineQuery(access('plan', 'read'), {
   name: 'get_week_plan',
   description:
     'Seven days of the plan starting at `start` (YYYY-MM-DD), each with its blocks (as get_day_plan), other Google Calendar events, and a scoreboard of planned vs done hours per area for those days. Pass `today` (YYYY-MM-DD) and `nowMin` so past blocks count as done.',
@@ -390,7 +391,7 @@ export const getWeek = defineQuery({
   },
 });
 
-export const getRhythm = defineQuery({
+export const getRhythm = defineQuery(access('plan', 'read'), {
   name: 'get_rhythm',
   description:
     "The user's areas (name, Google colour id) and Rhythm: their usual week as time blocks (variant 'standard') plus the 'minimum' day fallback. Each rhythm block has weekdays (0=Sun..6=Sat), start/end in minutes from midnight, area, title, kind (block | workout | ritual), fixed, default intent and reminder.",
@@ -412,7 +413,7 @@ const cleanTodos = (todos: { text: string; done: boolean }[]) =>
     .map((t) => ({ text: t.text.trim().slice(0, 140), done: t.done }))
     .filter((t) => t.text);
 
-export const addBlock = defineMutation({
+export const addBlock = defineMutation(access('plan', 'write'), {
   name: 'add_block',
   syncsCalendar: true,
   description:
@@ -455,7 +456,7 @@ export const addBlock = defineMutation({
   summarize: (a) => `Added “${a.title}” on ${a.date}`,
 });
 
-export const updateBlock = defineMutation({
+export const updateBlock = defineMutation(access('plan', 'write'), {
   name: 'update_block',
   syncsCalendar: true,
   description:
@@ -520,7 +521,7 @@ export const updateBlock = defineMutation({
     a.status === 'done' ? 'Marked a block done' : a.status === 'skipped' ? 'Skipped a block' : 'Changed a block',
 });
 
-export const removeBlock = defineMutation({
+export const removeBlock = defineMutation(access('plan', 'write'), {
   name: 'remove_block',
   syncsCalendar: true,
   description:
@@ -541,7 +542,7 @@ export const removeBlock = defineMutation({
   summarize: (a) => `Removed a block on ${a.date}`,
 });
 
-export const shiftDay = defineMutation({
+export const shiftDay = defineMutation(access('plan', 'write'), {
   name: 'shift_day',
   syncsCalendar: true,
   description:
@@ -560,7 +561,7 @@ export const shiftDay = defineMutation({
   summarize: (a) => `Pushed the rest of ${a.date} by ${a.minutes} min`,
 });
 
-export const extendBlock = defineMutation({
+export const extendBlock = defineMutation(access('plan', 'write'), {
   name: 'extend_block',
   syncsCalendar: true,
   description:
@@ -582,7 +583,7 @@ export const extendBlock = defineMutation({
   summarize: (a) => `Gave a block ${a.minutes} more minutes`,
 });
 
-export const setDayMode = defineMutation({
+export const setDayMode = defineMutation(access('plan', 'write'), {
   name: 'set_day_mode',
   syncsCalendar: true,
   description:
@@ -616,7 +617,7 @@ export const setDayMode = defineMutation({
         : `Back to the usual plan on ${a.date}`,
 });
 
-export const resetDay = defineMutation({
+export const resetDay = defineMutation(access('plan', 'write'), {
   name: 'reset_day',
   syncsCalendar: true,
   description:
@@ -632,7 +633,7 @@ export const resetDay = defineMutation({
   summarize: (a) => `Reset ${a.date} to the Rhythm`,
 });
 
-export const swapBlocks = defineMutation({
+export const swapBlocks = defineMutation(access('plan', 'write'), {
   name: 'swap_blocks',
   syncsCalendar: true,
   description: 'Swap what two blocks on one date are about (title, area, intent, todos); their time slots stay put.',
@@ -671,7 +672,7 @@ export const swapBlocks = defineMutation({
   summarize: () => 'Swapped two blocks',
 });
 
-export const restoreDay = defineMutation({
+export const restoreDay = defineMutation(access('plan', 'write'), {
   name: 'restore_day',
   syncsCalendar: true,
   description: 'Undo: put a date back exactly as a previous snapshot (mode + blocks) from get_day_plan.',
@@ -685,7 +686,7 @@ export const restoreDay = defineMutation({
   },
 });
 
-export const checkIn = defineMutation({
+export const checkIn = defineMutation(access('plan', 'write'), {
   name: 'check_in',
   description:
     'Morning energy check-in for a date: 1 (drained) to 5 (great). Low energy is a good moment to suggest set_day_mode minimum.',
@@ -698,7 +699,7 @@ export const checkIn = defineMutation({
   },
 });
 
-export const closeout = defineMutation({
+export const closeout = defineMutation(access('plan', 'write'), {
   name: 'close_day',
   syncsCalendar: true,
   description:
@@ -747,7 +748,7 @@ export const closeout = defineMutation({
 // ---------------------------------------------------------------------------
 // The Rhythm and areas
 
-export const upsertRhythmBlock = defineMutation({
+export const upsertRhythmBlock = defineMutation(access('plan', 'write'), {
   name: 'set_rhythm_block',
   syncsCalendar: true,
   description:
@@ -796,7 +797,7 @@ export const upsertRhythmBlock = defineMutation({
   summarize: (a) => `${a.id ? 'Changed' : 'Added'} “${a.title}” in the usual week`,
 });
 
-export const removeRhythmBlock = defineMutation({
+export const removeRhythmBlock = defineMutation(access('plan', 'write'), {
   name: 'remove_rhythm_block',
   syncsCalendar: true,
   description: 'Delete a block from the usual week (Rhythm). Days already changed keep their copy.',
@@ -811,7 +812,7 @@ export const removeRhythmBlock = defineMutation({
   summarize: () => 'Removed a block from the usual week',
 });
 
-export const applyRhythmToDay = defineMutation({
+export const applyRhythmToDay = defineMutation(access('plan', 'write'), {
   name: 'apply_rhythm_to_day',
   syncsCalendar: true,
   description:
@@ -834,7 +835,7 @@ export const applyRhythmToDay = defineMutation({
   summarize: (a) => `Applied the usual week to ${a.date}`,
 });
 
-export const upsertArea = defineMutation({
+export const upsertArea = defineMutation(access('plan', 'write'), {
   name: 'set_area',
   syncsCalendar: true,
   description: `Create or change an area of life (e.g. Interview prep, Work, Gym): name and Google Calendar colour id (${COLOR_IDS.join(', ')}: 1 Lavender, 2 Sage, 3 Grape, 4 Flamingo, 5 Banana, 6 Tangerine, 7 Peacock, 8 Graphite, 9 Blueberry, 10 Basil, 11 Tomato). Omit id to create.`,
@@ -877,7 +878,7 @@ const STARTER: { name: string; colorId: string }[] = [
   { name: 'Personal', colorId: '8' },
 ];
 
-export const setupPlanner = defineMutation({
+export const setupPlanner = defineMutation(access('plan', 'write'), {
   name: 'setup_planner',
   syncsCalendar: true,
   description:

@@ -1,11 +1,12 @@
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
+import { access } from '../lib/access';
 import { defineMutation, defineQuery } from '../lib/commands';
 import { exerciseLoader, fail, own, round1 } from '../lib/util';
 import { MUSCLE_GROUPS } from './library';
 import schema, { bodyMetricKind, trackingMode } from '../schema';
 
-export const muscleVolume = defineQuery({
+export const muscleVolume = defineQuery(access('training', 'read'), {
   name: 'get_muscle_volume',
   description:
     'Working sets per muscle group between two epoch-ms timestamps (primary muscle = 1 set, secondary = 0.5). Use for weekly coverage / volume analysis.',
@@ -40,7 +41,7 @@ export const muscleVolume = defineQuery({
   },
 });
 
-export const trainingSummary = defineQuery({
+export const trainingSummary = defineQuery(access('training', 'read'), {
   name: 'get_training_summary',
   description:
     'Weekly training summary for the last N weeks ending at `weekEnd` (epoch ms, exclusive): workouts, sets, volume (kg) and minutes per week. `weekMs` defaults to 7 days.',
@@ -106,7 +107,7 @@ export const trainingSummary = defineQuery({
   },
 });
 
-export const recentPrs = defineQuery({
+export const recentPrs = defineQuery(access('training', 'read'), {
   name: 'list_personal_records',
   description: 'Personal records: the best estimated 1RM per exercise, newest first.',
   args: { limit: v.optional(v.number()) },
@@ -157,7 +158,7 @@ export const recentPrs = defineQuery({
 // ---------------------------------------------------------------------------
 // Body metrics
 
-export const listBodyMetrics = defineQuery({
+export const listBodyMetrics = defineQuery(access('training', 'read'), {
   name: 'list_body_metrics',
   description: "Body measurements of one kind (default 'weight'), newest first.",
   args: { kind: v.optional(bodyMetricKind), limit: v.optional(v.number()) },
@@ -170,7 +171,7 @@ export const listBodyMetrics = defineQuery({
       .take(Math.max(1, Math.min(limit ?? 120, 1000))),
 });
 
-export const logBodyMetric = defineMutation({
+export const logBodyMetric = defineMutation(access('training', 'write'), {
   name: 'log_body_metric',
   description:
     'Record a body measurement. kind: weight (kg) | bodyFat (%) | waist (cm) | chest (cm) | arm (cm) | thigh (cm).',
@@ -193,7 +194,7 @@ export const logBodyMetric = defineMutation({
   summarize: (a) => `Logged ${a.kind} ${a.value}`,
 });
 
-export const deleteBodyMetric = defineMutation({
+export const deleteBodyMetric = defineMutation(access('training', 'write'), {
   name: 'delete_body_metric',
   description: 'Delete a body measurement.',
   args: { metricId: v.id('bodyMetrics') },
@@ -205,7 +206,7 @@ export const deleteBodyMetric = defineMutation({
   },
 });
 
-export const recentActivity = defineQuery({
+export const recentActivity = defineQuery(access('training', 'read'), {
   name: 'list_activity',
   description:
     'Audit log of recent changes (who: user/agent/import, what, when). Useful to explain or review what an agent changed.',

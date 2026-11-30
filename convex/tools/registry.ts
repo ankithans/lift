@@ -1,7 +1,8 @@
 /**
  * The tool surface exposed to AI agents (MCP): every command in convex/core/, so agents can do
- * anything a person can in the app, except the few marked `forAgents: false`.
+ * anything a person can in the app that its `access` lets agents do (convex/lib/access.ts).
  */
+import { agentMayRun } from '../lib/access';
 import type { AnyCommand } from '../lib/commands';
 import * as calendar from '../core/calendar';
 import * as library from '../core/library';
@@ -38,5 +39,5 @@ const isCommand = (value: unknown): value is AnyCommand =>
   (value.kind === 'query' || value.kind === 'mutation' || value.kind === 'action');
 
 export const COMMANDS: AnyCommand[] = Object.values(CORE_MODULES).flatMap((m) => Object.values(m).filter(isCommand));
-export const TOOLS = COMMANDS.filter((c) => c.forAgents !== false);
+export const TOOLS = COMMANDS.filter(agentMayRun);
 export const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));

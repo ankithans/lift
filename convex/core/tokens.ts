@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
 import type { Id } from '../_generated/dataModel';
+import { access } from '../lib/access';
 import { defineAction, defineMutation, defineQuery } from '../lib/commands';
 import { randomUrlSafe, sha256Hex } from '../lib/crypto';
 import { fail, type Ctx } from '../lib/util';
@@ -22,7 +23,7 @@ export async function activeTokens(ctx: Ctx, userId: Id<'users'>) {
     }));
 }
 
-export const listTokens = defineQuery({
+export const listTokens = defineQuery(access('account', 'read'), {
   name: 'list_api_tokens',
   description:
     "The user's active Lift API tokens (Settings → AI access): name, prefix, created and last used. Secrets are never shown. New tokens can only be created in the app.",
@@ -39,7 +40,7 @@ export const listTokens = defineQuery({
   run: async (ctx, { userId }) => await activeTokens(ctx, userId),
 });
 
-export const revokeToken = defineMutation({
+export const revokeToken = defineMutation(access('account', 'write'), {
   name: 'revoke_api_token',
   description:
     'Revoke a Lift API token so it stops working immediately. Only when the user asks. Revoking the token you are using ends your own access.',
@@ -55,12 +56,11 @@ export const revokeToken = defineMutation({
   summarize: () => 'Revoked an API token',
 });
 
-export const createApiToken = defineAction({
+export const createApiToken = defineAction(access('account', 'none'), {
   name: 'create_api_token',
   description: 'Create a personal access token for MCP and agent tools. Its secret is returned once and never stored.',
   args: { name: v.string() },
   returns: v.object({ token: v.string() }),
-  forAgents: false,
   run: async (ctx, { userId }, { name }) => {
     const token = `lift_${randomUrlSafe(32)}`;
     await ctx.runMutation(internal.tokens.store, {

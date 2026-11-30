@@ -2,6 +2,7 @@ import { ConvexError, v } from 'convex/values';
 import { internal } from '../_generated/api';
 import type { Id } from '../_generated/dataModel';
 import type { ActionCtx } from '../_generated/server';
+import { access } from '../lib/access';
 import { defineAction, defineMutation, defineQuery } from '../lib/commands';
 import { oauthState } from '../lib/crypto';
 import { config, problem, SPOTIFY_SCOPES, YOUTUBE_SCOPE } from '../music/api';
@@ -84,7 +85,7 @@ async function musicConnectUrl(
   return url.toString();
 }
 
-export const getMusicConnections = defineQuery({
+export const getMusicConnections = defineQuery(access('music', 'read'), {
   name: 'get_music_connections',
   description:
     'Which music services the user has linked to Lift (spotify, youtube), whether each needs reconnecting, and whether Spotify has Premium (needed for playback control). YouTube is read-only: its music plays inside the Lift app, not through these tools.',
@@ -99,7 +100,7 @@ export const getMusicConnections = defineQuery({
   run: async (ctx, { userId }) => await musicConnectionsOf(ctx, userId),
 });
 
-export const connectMusic = defineAction({
+export const connectMusic = defineAction(access('music', 'write'), {
   name: 'connect_music',
   description:
     'Link Spotify or YouTube to Lift. Returns a URL the USER must open in their browser to approve access; it expires in 10 minutes. Nothing is linked until they approve. `returnTo` is the Lift page to come back to (its home, workout or settings; default home).',
@@ -116,7 +117,7 @@ export const connectMusic = defineAction({
   summarize: (a) => `Created a ${a.provider} connect link`,
 });
 
-export const disconnectMusicTool = defineMutation({
+export const disconnectMusicTool = defineMutation(access('music', 'write'), {
   name: 'disconnect_music',
   description: 'Unlink Spotify or YouTube from Lift. Only when the user asks; they can reconnect with connect_music.',
   args: { provider },
@@ -129,7 +130,7 @@ export const disconnectMusicTool = defineMutation({
   summarize: (a) => `Disconnected ${a.provider}`,
 });
 
-export const browseMusic = defineAction({
+export const browseMusic = defineAction(access('music', 'read'), {
   name: 'browse_music',
   description:
     "Browse the user's music library, 50 items per page. Spotify collections: liked, top, recent, playlists, playlist. YouTube collections: liked, playlists, playlist. `playlist` needs `playlistId` (the id of an item from `playlists`). Pass `next` from the previous page as `cursor`. Spotify items carry a `uri` usable with control_spotify.",
@@ -157,7 +158,7 @@ export const browseMusic = defineAction({
     }),
 });
 
-export const getSpotifyPlayback = defineAction({
+export const getSpotifyPlayback = defineAction(access('music', 'read'), {
   name: 'get_spotify_playback',
   description: "What Spotify is playing now: track, device, progress, and whether it's playing.",
   args: {},
@@ -174,7 +175,7 @@ export const getSpotifyPlayback = defineAction({
   run: async (ctx, { userId }) => explained(() => spotifyPlayback(ctx, userId)),
 });
 
-export const listSpotifyDevices = defineAction({
+export const listSpotifyDevices = defineAction(access('music', 'read'), {
   name: 'list_spotify_devices',
   description: "The user's available Spotify devices (phone, computer, speakers) with ids for control_spotify.",
   args: {},
@@ -185,7 +186,7 @@ export const listSpotifyDevices = defineAction({
   run: async (ctx, { userId }) => explained(() => spotifyDevices(ctx, userId)),
 });
 
-export const getSpotifyQueue = defineAction({
+export const getSpotifyQueue = defineAction(access('music', 'read'), {
   name: 'get_spotify_queue',
   description: "The next tracks in the user's Spotify queue (up to 50).",
   args: {},
@@ -194,7 +195,7 @@ export const getSpotifyQueue = defineAction({
   run: async (ctx, { userId }) => explained(() => spotifyQueue(ctx, userId)),
 });
 
-export const controlSpotify = defineAction({
+export const controlSpotify = defineAction(access('music', 'write'), {
   name: 'control_spotify',
   description:
     'Control Spotify playback (needs Premium and an active device). `command`: play, pause, next, previous, or transfer (move playback to `deviceId`). For play, optionally pass `contextUri` (spotify:playlist:… or spotify:album:…) or `uris` (up to 50 spotify:track:…), not both; without either it resumes. `deviceId` (from list_spotify_devices) targets a device.',
@@ -204,12 +205,11 @@ export const controlSpotify = defineAction({
   summarize: (a) => `Spotify: ${a.command}`,
 });
 
-export const getSpotifySdkToken = defineAction({
+export const getSpotifySdkToken = defineAction(access('music', 'none'), {
   name: 'get_spotify_sdk_token',
   description: "A short-lived Spotify access token for the app's in-browser player. Never for agents.",
   args: {},
   returns: sdkTokenResult,
-  forAgents: false,
   readOnly: true,
   run: async (ctx, { userId }) => explained(() => spotifySdkToken(ctx, userId)),
 });
