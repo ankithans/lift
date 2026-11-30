@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 
 const warn = (what: string) => (e: unknown) => console.warn(`screen: ${what}:`, e)
 
@@ -73,21 +73,19 @@ export function usePointerActive(ms: number) {
 }
 
 export function useKeys(onKey: (key: string) => void) {
-  const latest = useRef(onKey)
-  latest.current = onKey
+  const handle = useEffectEvent(onKey)
   useEffect(() => {
-    const on = (e: KeyboardEvent) => latest.current(e.key.toLowerCase())
+    const on = (e: KeyboardEvent) => handle(e.key.toLowerCase())
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [])
 }
 
 export function useEvery(ms: number, run: () => void, key: unknown) {
-  const latest = useRef(run)
-  latest.current = run
+  const tick = useEffectEvent(run)
   useEffect(() => {
-    latest.current()
-    const t = setInterval(() => latest.current(), ms)
+    tick()
+    const t = setInterval(() => tick(), ms)
     return () => clearInterval(t)
   }, [ms, key])
 }
