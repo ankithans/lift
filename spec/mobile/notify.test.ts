@@ -1,0 +1,54 @@
+import { getFunctionName, type FunctionReference } from 'convex/server';
+import { beforeEach, expect, test, vi } from 'vitest';
+import type { Storage, Store } from '../../mobile/app.contract.d.ts';
+import { localTime, setZone } from '../../mobile/data/core.ts';
+import { sources } from '../../mobile/data/notify.ts';
+
+const answers = vi.hoisted(() => new Map<string, unknown>());
+
+vi.mock('../../mobile/data/core.ts', async (load) => {
+  const core = await load<typeof import('../../mobile/data/core.ts')>();
+  return {
+    ...core,
+    read: (_rev: number, ref: FunctionReference<'query'>, _args: unknown, shape: (v: unknown) => unknown) => {
+      const name = getFunctionName(ref);
+      if (!answers.has(name)) throw new core.LiftError('refused', `no fixture for ${name}`);
+      return shape(answers.get(name));
+    },
+  };
+});
+
+const gym = (start: number, remindMin = 15) => ({
+  key: 'gym',
+  kind: 'workout',
+  title: 'Gym · Upper',
+  intent: '',
+  start,
+  end: start + 60,
+  status: 'planned',
+  remindMin,
+  workout: { rest: false, programDayId: '', status: 'planned' },
+});
+const day = (date: string, blocks: object[]) => ({ date, mode: 'normal', blocks });
+
+function plan(today: string, days: object[], prefs = ['gym', 'missed']) {
+  answers.set('planner:week', { start: today, days });
+  answers.set('programs:active', null);
+  answers.set('whoop:summary', { days: [] });
+  const ask = sources.notifyPlan([today, 'kg', prefs, 1], {} as Store, {} as Storage);
+  if (ask instanceof Promise) throw new Error('fixtures answer at once');
+  return ask;
+}
+
+beforeEach(() => {
+  answers.clear();
+  setZone('America/New_York', Date.UTC(2026, 2, 1));
+});
+
+test('a reminder is at the wall-clock minute on the day the clocks spring forward', () => {
+  const p = plan('2026-03-08', [day('2026-03-08', [gym(9 * 60)]), day('2026-03-09', [])]);
+  const at = (tag: string) => p.items.find((i) => i.tag === tag)?.at;
+  expect(at('gym-2026-03-08')).toBe(Date.UTC(2026, 2, 8, 12, 45));
+  expect(at('gym-2026-03-08')).toBe(localTime('2026-03-08', 8 * 60 + 45));
+  expect(at('missed-2026-03-08')).toBe(Date.UTC(2026, 2, 9, 0, 30));
+});

@@ -1,7 +1,7 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { addDays, api, hm, isBake, localDay, midnightOf, read, restText } from './core.ts';
+import { addDays, api, hm, isBake, localDay, localTime, read, restText } from './core.ts';
 import { sources as workout, toDisplay } from './workout.ts';
 
 type View = Result<'workoutActive'>;
@@ -269,11 +269,10 @@ function planOf(
   const tags: string[] = [];
   for (const d of week.days.filter((x) => x.date === today || x.date === tomorrow)) {
     if (d.mode === 'off') continue;
-    const at = (min: number) => midnightOf(d.date) + min * 60000;
     const mine: (Item & { rank: number })[] = [];
     const add = (rank: number, min: number, item: Omit<Item, 'at'>) => {
       tags.push(item.tag);
-      if (min >= 0 && !quiet(min)) mine.push({ ...item, at: at(min), rank });
+      if (min >= 0 && !quiet(min)) mine.push({ ...item, at: localTime(d.date, min), rank });
     };
     const g = gymOf(d);
     if (g && planned(g)) {
