@@ -1,6 +1,6 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { Sources, Storage } from '../app.contract.d.ts';
-import { addDays, api, isBake, midnightOf, read, ymd } from './core.ts';
+import { addDays, api, isBake, midnightOf, read, refusal, write, ymd } from './core.ts';
 import { fmtDuration, fmtSet, fmtVolume, fmtWeight, toDisplayWeight, unitOf, type Unit } from './history.ts';
 import { readinessTimeline, sleepTimeline, weightTimeline } from './widget-health.ts';
 import {
@@ -299,6 +299,8 @@ export const sources: Pick<
   | 'widgetsWeek'
   | 'widgetsSleep'
   | 'widgetsWeight'
+  | 'widgetsStartToday'
+  | 'widgetsBlockDone'
 > = {
   widgetsSync: async ([rev, today, unitName, weekStartsOn, platform], _store, storage) => {
     const unit = unitOf(unitName);
@@ -339,4 +341,22 @@ export const sources: Pick<
   widgetsWeek: async ([date], _store, storage) => weekTimeline(await load(storage), date),
   widgetsSleep: async ([date], _store, storage) => sleepTimeline(await load(storage), date),
   widgetsWeight: async ([date], _store, storage) => weightTimeline(await load(storage), date),
+
+  widgetsStartToday: async ([rev, today]) => {
+    const from = midnightOf(today);
+    const week = await read(
+      rev,
+      api.programs.week,
+      { boundaries: [from, midnightOf(addDays(today, 1))], now: from },
+      (w) => w,
+    );
+    const planned = week.days[0]?.planned;
+    return write(api.workouts.start, planned && planned.kind === 'workout' ? { programDayId: planned._id } : {});
+  },
+  widgetsBlockDone: async ([rev, today, nowMin]) => {
+    const day = await read(rev, api.planner.day, { date: today }, (d) => d);
+    const block = day.blocks.find((b) => b.start <= nowMin && nowMin < b.end && b.status === 'planned');
+    if (!block) return refusal('No block is running now.');
+    return write(api.planner.updateBlock, { date: today, key: block.key, status: 'done' });
+  },
 };

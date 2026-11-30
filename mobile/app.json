@@ -1278,9 +1278,40 @@
         ],
         "low": "80.8",
         "high": "82.4",
-        "link": "/progress",
+        "link": "/progress?view=weight",
         "inline": "80.8 kg · −1.6"
       }
+    }
+  ],
+  "controls": [
+    {
+      "kind": "start-workout",
+      "title": "Start workout",
+      "description": "Today's session",
+      "symbol": "figure.strengthtraining.traditional",
+      "tool": "startWorkout"
+    },
+    {
+      "kind": "block-done",
+      "title": "Block done",
+      "description": "Mark the block you're in done",
+      "symbol": "checkmark.circle",
+      "tool": "markBlockDone"
+    },
+    {
+      "kind": "rest-more",
+      "title": "Rest +30 s",
+      "description": "Add 30 seconds to the rest timer",
+      "symbol": "timer",
+      "tool": "addRest",
+      "authentication": "always"
+    },
+    {
+      "kind": "log-weight",
+      "title": "Log weight",
+      "description": "Weigh in",
+      "symbol": "scalemass",
+      "url": "/weigh-in"
     }
   ]
 }

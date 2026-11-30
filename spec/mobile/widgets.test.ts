@@ -339,14 +339,14 @@ describe('the day as a strip, sleep and body weight', () => {
     expect(sleepTimeline(snapshot({ whoop: { connected: false, days: [] } }), MIDNIGHT)[0].props.state).toBe('off');
   });
 
-  test("the latest weigh-in, the month's change, and a tap to its screen", () => {
+  test("the latest weigh-in, the month's change, and a tap that weighs in", () => {
     const [entry] = weightTimeline(snapshot(), MIDNIGHT + 600 * MIN);
     expect(entry.props).toMatchObject({
       state: 'weighed',
       value: '81.2',
       ago: 'Today',
       change: '−1.2 kg',
-      link: '/progress',
+      link: '/weigh-in',
     });
     expect(entry.props.bars.map((b) => b.latest)).toEqual([false, false, true]);
     expect(weightTimeline(snapshot({ weights: [] }), MIDNIGHT)[0].props.state).toBe('empty');
@@ -415,5 +415,40 @@ describe('the snapshot the app writes (mobile/data/widgets.ts)', () => {
     const { sources } = await import('../../mobile/data/widgets.ts');
     const [entry] = await sources.widgetsReadiness([MIDNIGHT], store, storage);
     expect(entry.props.state).toBe('out');
+  });
+});
+
+describe('the controls (Quick Settings and Control Center)', () => {
+  const store = {} as Store;
+  const storage = {} as Storage;
+  beforeEach(() => {
+    answers.clear();
+    writes.length = 0;
+  });
+
+  test("Start workout starts today's planned day, or an empty workout on a rest day", async () => {
+    const { sources } = await import('../../mobile/data/widgets.ts');
+    const day = (planned: object | null) => () => ({ days: [{ planned }], program: null });
+    answers.set('programs:week', day({ _id: 'd1', kind: 'workout' }));
+    expect(await sources.widgetsStartToday([1, '2026-11-30'], store, storage)).toEqual({ ok: true, error: '' });
+    answers.set('programs:week', day({ _id: 'd2', kind: 'rest' }));
+    await sources.widgetsStartToday([1, '2026-11-30'], store, storage);
+    expect(writes).toEqual([
+      { path: 'workouts:start', args: { programDayId: 'd1' } },
+      { path: 'workouts:start', args: {} },
+    ]);
+  });
+
+  test('Block done marks the block running now, and says so when none is', async () => {
+    const { sources } = await import('../../mobile/data/widgets.ts');
+    answers.set('planner:day', () => ({
+      blocks: [
+        { key: 'a', start: 540, end: 600, status: 'done' },
+        { key: 'b', start: 600, end: 720, status: 'planned' },
+      ],
+    }));
+    expect(await sources.widgetsBlockDone([1, '2026-11-30', 650], store, storage)).toEqual({ ok: true, error: '' });
+    expect(writes).toEqual([{ path: 'planner:updateBlock', args: { date: '2026-11-30', key: 'b', status: 'done' } }]);
+    expect(await sources.widgetsBlockDone([1, '2026-11-30', 800], store, storage)).toMatchObject({ ok: false });
   });
 });

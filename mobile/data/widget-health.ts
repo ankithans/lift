@@ -284,7 +284,7 @@ function weightAt(s: Snapshot, t: number): WeightProps {
     bars: [],
     low: '',
     high: '',
-    link: '/progress',
+    link: '/weigh-in',
     inline: 'Open Lift',
   };
   if (!s.signedIn) return base;

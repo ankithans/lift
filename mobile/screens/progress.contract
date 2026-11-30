@@ -102,6 +102,11 @@ component ProgressScreens
       ProgressHome(entry=entry, me=me, now=now, today=today, rev=rev, shown=shown, open=open)
     else if route == "progressExercise"
       ProgressExerciseScreen(slug=slug, me=me, rev=rev, open=open, back=back)
+    else if route == "progressWeigh"
+      scroll flex=1 min-height=0 testId="weigh-in"
+        TopBar(title="Body weight", back=back)
+        column padding-bottom=32
+          ProgressBodyWeight(entry=entry, me=me, now=now, today=today, rev=rev, shown=shown, logNow=true)
 
 // A segmented control in Lift's look: the chosen segment raised on a panel.
 component ProgressSegment
@@ -143,7 +148,7 @@ component ProgressHome
         if view == "training"
           ProgressTraining(entry=entry, me=me, today=today, rev=rev, shown=shown, open=open)
         else
-          ProgressBodyWeight(entry=entry, me=me, now=now, today=today, rev=rev, shown=shown)
+          ProgressBodyWeight(entry=entry, me=me, now=now, today=today, rev=rev, shown=shown, logNow=false)
 
 // A number over its name (a streak, sessions, sets).
 component ProgressFigure
@@ -330,7 +335,9 @@ component ProgressBodyWeight
     today: string
     rev: number
     shown: bool
+    logNow: bool
   state draft = ""
+  state asked = false
   // The weigh-in's day: 0 today, -1 yesterday, …
   state dayOffset = 0
   // Whether the sheet has sent since it opened, so it opens again without the last reason.
@@ -341,7 +348,10 @@ component ProgressBodyWeight
   mutation removed as shape Reply queue then afterRemove
   derive logId = `progress-log-${entry}`
   derive logError = (logTried and not pending(logged)) ? (match logged { case some(r) => r.error, case none => "" }) : ""
+  task askNow when logNow and not asked and current(weights)
+    after(1, openLog)
   action openLog
+    asked = true
     draft = weights.latest
     dayOffset = 0
     logTried = false

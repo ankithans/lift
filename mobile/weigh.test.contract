@@ -1,0 +1,29 @@
+size 402x874
+epoch "2026-01-10T12:00:00Z"
+time-zone "UTC"
+at "/weigh-in"
+
+test "a widget's weigh-in opens Body weight with its sheet, and the reading saves"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  clock settle
+  expect tree has "weigh-in"
+  type "weight-input" "81.4"
+  tap "weight-save"
+  clock data
+  clock settle
+  expect text "weight-latest-value" == "81.4"
+  back
+  clock settle
+  expect tree has "progress"

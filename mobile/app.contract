@@ -60,6 +60,7 @@ routes nav
     trainWelcome "/welcome"
   tab progress "/progress"
     progressExercise "/progress/:slug"
+    progressWeigh "/weigh-in"
   tab history "/history"
     session "/history/:id"
 
@@ -109,6 +110,8 @@ component Mobile
   mutation zoned as shape Reply
   mutation kicked as shape Reply then afterKick
   mutation restMore as shape WorkoutDone
+  mutation blockDone as shape Reply
+  state pressed = ""
   derive pairCode = match paired { case some(p) => p.code, case none => "" }
   derive pairUrl = match paired { case some(p) => p.url, case none => "" }
   derive pairError = match paired { case some(p) => p.error, case none => "" }
@@ -142,6 +145,8 @@ component Mobile
   // The profile follows this device's time zone, as the web keeps it current.
   task followZone when ready and time.timeZone != "" and time.timeZone != me.profileZone key=time.timeZone
     after(1, setZone)
+  task press when pressed != "" and ready and today != "" and current(active) key=pressed
+    after(1, runPress)
   task pairDone when pairing and pairStatus.status == "approved"
     after(1, finishPair)
   task pairExpired when pairing and pairStatus.status == "expired"
@@ -200,6 +205,24 @@ component Mobile
     notifyPrefs = on ? notifyPrefs.filter(p => p != key).concat([key]) : notifyPrefs.filter(p => p != key)
   action keepTags(tags: string[])
     notifyTags = tags
+  tool startWorkout writes "Start today's workout." = pressStart
+  tool markBlockDone writes "Mark the block you're in done." = pressDone
+  tool addRest writes "Add 30 seconds to the rest timer." = pressRest
+  action pressStart
+    pressed = "start"
+  action pressDone
+    pressed = "done"
+  action pressRest
+    pressed = "rest"
+  action runPress
+    let p = pressed
+    pressed = ""
+    if p == "start"
+      send kicked = widgetsStartToday(live.rev, today)
+    else if p == "done"
+      send blockDone = widgetsBlockDone(live.rev, today, floor((now / 60000 + me.offset) % 1440))
+    else if p == "rest" and active.has
+      send restMore = workoutRest(active.id, 30, false)
   action toToday
     nav = select(nav, "today")
   // The action button: a new block starting at the next quarter hour, in Today.
