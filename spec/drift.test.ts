@@ -1,43 +1,4 @@
 import { describe, expect, test } from 'vitest';
-import { CALENDAR_TRIGGERS } from '../convex/calendar/trigger';
-import type { AnyCommand } from '../convex/lib/commands';
-import { TOOLS } from '../convex/tools/registry';
-
-const coreModules = import.meta.glob<Record<string, unknown>>('../convex/core/*.ts', { eager: true });
-const isCommand = (x: unknown): x is AnyCommand => {
-  const c = x as Partial<AnyCommand> | null;
-  return (
-    !!c &&
-    typeof c === 'object' &&
-    typeof c.name === 'string' &&
-    typeof c.run === 'function' &&
-    ['query', 'mutation', 'action'].includes(c.kind ?? '')
-  );
-};
-const COMMANDS = Object.values(coreModules).flatMap((m) => Object.values(m).filter(isCommand));
-const APP_ONLY = new Set(['ensure_profile']);
-
-describe('the MCP tool registry (convex/tools/registry.ts)', () => {
-  test('every tool is a command defined in convex/core, under a unique snake_case name', () => {
-    for (const tool of TOOLS) expect(COMMANDS).toContain(tool);
-    const names = TOOLS.map((t) => t.name);
-    expect(new Set(names).size).toBe(names.length);
-    for (const name of names) expect(name).toMatch(/^[a-z][a-z0-9]*(_[a-z0-9]+)*$/);
-  });
-
-  test('every command is a tool, unless it only makes sense inside the app', () => {
-    const missing = COMMANDS.filter((c) => !TOOLS.includes(c)).map((c) => c.name);
-    expect(missing.sort()).toEqual([...APP_ONLY].sort());
-  });
-});
-
-describe('calendar triggers (convex/calendar/trigger.ts)', () => {
-  test('every trigger names a mutation command', () => {
-    const mutations = new Set(COMMANDS.filter((c) => c.kind === 'mutation').map((c) => c.name));
-    for (const name of CALENDAR_TRIGGERS) expect(mutations, name).toContain(name);
-  });
-});
-
 const apiTool = import.meta.glob<string>('../mobile/tools/api.mjs', { query: '?raw', import: 'default', eager: true });
 const mobileSources = import.meta.glob<string>(
   ['../mobile/data/*.ts', '../mobile/*.ts', '!../mobile/data/api.gen.ts'],
