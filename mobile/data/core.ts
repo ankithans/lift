@@ -14,10 +14,10 @@ import { api } from './api.gen.ts';
 
 export { api };
 
-// The deployment's socket origin, which is also the `net.websocket` grant. Production unless a build
-// sets LIFT_CONVEX: wss://giddy-goldfish-291.convex.cloud (dev, to try writes safely) or the tests'
-// stand-in, ws://127.0.0.1:3210 (tools/standin.ts).
-export const CONVEX = import.meta.env.LIFT_CONVEX ?? 'wss://ardent-butterfly-982.convex.cloud';
+// The deployment's socket origin, which is also the `net.websocket` grant. The local stand-in
+// (server.ts) unless a build names another: production is never reached by accident.
+// Production: LIFT_CONVEX=wss://ardent-butterfly-982.convex.cloud; dev: wss://giddy-goldfish-291.convex.cloud.
+export const CONVEX = import.meta.env.LIFT_CONVEX ?? 'ws://127.0.0.1:3210';
 export const cx = convex(CONVEX, { getFunctionName, convexToJson, jsonToConvex });
 
 export type Reply = Result<'accountSignOut'>;

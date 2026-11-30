@@ -1,0 +1,10 @@
+#!/bin/sh
+# The fast half of the gate before every commit: the rules and the format of what is staged.
+# `npm install` points git here (the `prepare` script). The whole gate: npm run gate.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+staged=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(ts|tsx|mjs|js|json|css)$' || true)
+if [ -n "$staged" ]; then
+  echo "$staged" | xargs npx prettier --check --log-level warn --ignore-unknown
+fi
+node tools/check.mjs --fast

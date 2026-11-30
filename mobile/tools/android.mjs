@@ -2,7 +2,8 @@
 // depends on someone remembering them. Each patch in patches/ is applied to the Exact checkout
 // (.exact/checkout) unless it already is; one that applies neither way stops the build.
 //
-//   node tools/android.mjs [exact.mjs android flags…]   e.g. --no-install --release
+//   node tools/android.mjs [--prod] [exact.mjs android flags…]   e.g. --prod --no-install --release
+// --prod builds against production; without it the app talks to the local stand-in (data/core.ts).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -31,5 +32,9 @@ for (const name of readdirSync(join(app, 'patches'))
   }
 }
 
-const r = spawnSync('bun', ['exact.mjs', 'android', ...process.argv.slice(2)], { cwd: app, stdio: 'inherit' });
+const PRODUCTION = 'wss://ardent-butterfly-982.convex.cloud';
+const prod = process.argv.includes('--prod');
+const env = prod ? { ...process.env, LIFT_CONVEX: PRODUCTION } : process.env;
+const flags = process.argv.slice(2).filter((a) => a !== '--prod');
+const r = spawnSync('bun', ['exact.mjs', 'android', ...flags], { cwd: app, stdio: 'inherit', env });
 process.exit(r.status ?? 1);

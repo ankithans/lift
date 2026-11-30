@@ -101,7 +101,11 @@ async function fixture() {
   return { t, ...ids, user: t.withIdentity({ subject: `${ids.userId}|session` }) };
 }
 
-const thursday = (week: { days: { weekday: number }[] }) => week.days.find((d) => d.weekday === 4) as any;
+const thursday = <D extends { weekday: number }>(week: { days: D[] }): D => {
+  const day = week.days.find((d) => d.weekday === 4);
+  if (!day) throw new Error('the week has no Thursday');
+  return day;
+};
 
 describe('one-off day overrides', () => {
   test('override replaces one date only; the weekly program is untouched', async () => {
@@ -114,9 +118,9 @@ describe('one-off day overrides', () => {
 
     const week = await user.query(api.programs.week, { boundaries: WEEK, now: NOON_THU });
     const thu = thursday(week);
-    expect(thu.planned._id).toBe(dayId);
-    expect(thu.planned.title).toBe('Full Body');
-    expect(thu.planned.exerciseCount).toBe(3);
+    expect(thu.planned?._id).toBe(dayId);
+    expect(thu.planned?.title).toBe('Full Body');
+    expect(thu.planned?.exerciseCount).toBe(3);
     expect(thu.usual).toMatchObject({ _id: push, title: 'Push' });
     expect(thu.status).toBe('today');
 
@@ -127,7 +131,7 @@ describe('one-off day overrides', () => {
 
     // Next week's Thursday is the usual Push again.
     const next = await user.query(api.programs.week, { boundaries: WEEK.map((b) => b + 7 * 86400_000), now: NOON_THU });
-    expect(thursday(next).planned._id).toBe(push);
+    expect(thursday(next).planned?._id).toBe(push);
     expect(thursday(next).usual).toBeNull();
   });
 
@@ -141,7 +145,7 @@ describe('one-off day overrides', () => {
       boundaries: WEEK,
       now: Date.now() < WEEK[7] && Date.now() >= WEEK[0] ? Date.now() : NOON_THU,
     });
-    expect(thursday(week).planned._id).toBe(dayId);
+    expect(thursday(week).planned?._id).toBe(dayId);
   });
 
   test('fromDayId copies another day; repeat calls return the same day; rest works', async () => {
@@ -159,7 +163,7 @@ describe('one-off day overrides', () => {
     const dayId = await user.mutation(api.programs.overrideDay, { date: THU });
     await user.mutation(api.programs.clearOverride, { date: THU });
     let week = await user.query(api.programs.week, { boundaries: WEEK, now: NOON_THU });
-    expect(thursday(week).planned._id).toBe(push);
+    expect(thursday(week).planned?._id).toBe(push);
     await expect(user.query(api.programs.day, { dayId })).rejects.toThrow();
 
     const again = await user.mutation(api.programs.overrideDay, { date: THU });

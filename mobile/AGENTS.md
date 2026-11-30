@@ -38,11 +38,11 @@ same features as lift.ankithans.com. Read this file, then `.exact/checkout/docs/
 ## The loop
 
 ```sh
-node tools/gate.mjs          # everything: rules, build, the app's tests, the backend's tests and types
-node tools/gate.mjs --fast   # without the app's tests
-node tools/check.mjs         # the rules alone (seconds)
+npm run gate                 # from the repository root: everything (rules, build, every test)
+npm run gate -- --fast       # without the app's tests
+npm run check                # the rules alone (../tools/check.mjs)
 node tools/api.mjs           # after changing a Convex function the app calls: rewrites data/api.gen.ts
-node tools/android.mjs --no-install --release   # an APK, with patches/ applied to Exact first
+node tools/android.mjs --prod --no-install --release   # a production APK, with patches/ applied to Exact first
 source ~/.local/opt/exact-ios-env.sh; bun exact.mjs ios   # the iOS Simulator app, cross-compiled
 ```
 
@@ -88,9 +88,9 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 
 | Rule | Enforced by |
 |---|---|
-| A file is at most 1,500 lines | `tools/check.mjs` file-length |
+| A file is at most 1,500 lines | `../tools/check.mjs` file-length |
 | Lift is reached only through `data/core.ts` (no `fetch`, no `cx.*` elsewhere) | check.mjs one-door |
-| Calls are typed: no `as unknown as`, `as any` | check.mjs no-escape-hatch; TypeScript in the build |
+| Calls are typed: no `any` (check.mjs no-any); casts only fall (no-cast ratchet) | check.mjs; TypeScript in the build |
 | `data/api.gen.ts` matches `convex/` | check.mjs (runs `tools/api.mjs --check`); CI |
 | Sources are prefixed by area | check.mjs source-prefix |
 | Nothing polls Lift or bumps a refresh counter | check.mjs no-refresh-counter |
@@ -98,14 +98,14 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 | Type is a text style or rem, so it follows the person's text size | check.mjs type-px (a ratchet: may fall, never rise) |
 | Inside an svg, text is sized in the drawing's numbers and filled with a colour | check.mjs svg-type, svg-text-fill |
 | A form closes only on an ok reply | the area's tests |
-| Tests and drives never reach production | `LIFT_CONVEX` must be a loopback socket; tools/gate.mjs sets it |
+| Tests and drives never reach production | the default `LIFT_CONVEX` is the local stand-in (check.mjs safe-default); production is named explicitly |
 | Android builds apply `patches/` | `tools/android.mjs` |
 
 A rule that is only prose here is a candidate for a check; add one when a mistake repeats.
 
 ## Never
 
-- Point a test, drive or build you run at production: the default `LIFT_CONVEX` is production.
+- Point a test, drive or build at production without meaning to: production is `LIFT_CONVEX=wss://ardent-butterfly-982.convex.cloud` (or `tools/android.mjs --prod`).
 - Write to production data while testing; deploy without the person's go-ahead.
 - Kill processes by name; stop only the PIDs you started.
 - Print or log a token or a refresh token (`console.log` reaches the device log in release builds).

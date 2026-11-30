@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && node tools/check.mjs --fast >/tmp/lift-check.log 2>&1 || { cat /tmp/lift-check.log >&2; echo 'tools/check.mjs fails: fix these before stopping (npm run gate is done).' >&2; exit 2; }"
+          }
+        ]
+      }
+    ]
+  }
+}

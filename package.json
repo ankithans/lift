@@ -11,7 +11,12 @@
     "build": "vite build",
     "preview": "npm run build && vite preview",
     "deploy": "npm run build && wrangler deploy",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types",
+    "check": "node tools/check.mjs",
+    "gate": "node tools/gate.mjs",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
     "@auth/core": "0.37.0",

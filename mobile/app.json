@@ -3,15 +3,10 @@
     "web": {},
     "ios": {
       "minimumOS": "17.0",
-      "deviceFamily": [
-        "iphone",
-        "ipad"
-      ]
+      "deviceFamily": ["iphone", "ipad"]
     },
     "android": {
-      "permissions": [
-        "android.permission.ACCESS_NETWORK_STATE"
-      ]
+      "permissions": ["android.permission.ACCESS_NETWORK_STATE"]
     }
   },
   "deploy": {
@@ -30,9 +25,7 @@
     "id": "com.ankithans.lift",
     "name": "Lift"
   },
-  "env": [
-    "LIFT_CONVEX"
-  ],
+  "env": ["LIFT_CONVEX"],
   "icons": [
     {
       "src": "assets/icon-1024.png",

@@ -12,3 +12,13 @@ dist/
 research/
 convex/data/
 *.md
+mobile/dist.gen/
+**/*.contract
+bun.lock
+*.yml
+.githooks/
+.agents/
+.claude/
+public/
+worker-configuration.d.ts
+mobile/.vscode/
