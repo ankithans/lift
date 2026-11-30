@@ -1,5 +1,5 @@
-// Lift's data, for every host: every source asks Lift's Convex functions (the web app's own, and
-// convex/native.ts) over one socket, signed in with this device's session (data/account.ts).
+// Lift's data, for every host: every source asks Lift's Convex functions (the web app's own) over
+// one socket, signed in with this device's session (data/account.ts).
 // Each area's sources live in data/<area>.ts; data/core.ts holds what they share.
 import type { Answer, Sources } from './app.contract.d.ts';
 import { CONVEX } from './data/core.ts';

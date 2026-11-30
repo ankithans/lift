@@ -1,8 +1,7 @@
-import { getAuthUserId } from '@convex-dev/auth/server';
 import { RateLimiter, MINUTE, DAY } from '@convex-dev/rate-limiter';
 import { ConvexError, v } from 'convex/values';
 import { components, internal } from './_generated/api';
-import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from './_generated/server';
 import type { Id } from './_generated/dataModel';
 import schema from './schema';
 import { libraryPage, provider, tokenFields } from './music/model';
@@ -18,21 +17,6 @@ const fail = (code: string): never => {
 };
 const connectionId = { connectionId: v.id('musicConnections') };
 
-export const connections = query({
-  args: {},
-  returns: v.array(
-    v.object({
-      provider,
-      status: v.union(v.literal('connected'), v.literal('reconnect')),
-      premium: v.optional(v.boolean()),
-    }),
-  ),
-  handler: async (ctx) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) return [];
-    return await musicConnectionsOf(ctx, userId);
-  },
-});
 /** Which music services a user has linked (never their tokens). */
 export async function musicConnectionsOf(ctx: QueryCtx, userId: Id<'users'>) {
   const result = [];
@@ -103,16 +87,6 @@ export const install = internalMutation({
       await ctx.scheduler.runAfter(0, internal.musicStore.eraseCache, { connectionId: old._id });
     }
     await ctx.db.insert('musicConnections', { ...args, connectedAt: Date.now(), status: 'connected' });
-    return null;
-  },
-});
-export const disconnect = mutation({
-  args: { provider },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) return fail('SIGN_IN');
-    await disconnectMusic(ctx, userId, args.provider);
     return null;
   },
 });

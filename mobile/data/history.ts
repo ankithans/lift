@@ -1,5 +1,5 @@
 // History's data: the sources screens/history.contract asks for, each a live query of Lift's
-// Convex functions (workouts.list, workouts.get, native.whoopSummary, native.whoopForWorkout) or
+// Convex functions (workouts.list, workouts.get, whoop.summary, whoop.workoutSummary) or
 // one of the workout edits. The formatting is the web's (src/lib/format.ts, src/lib/workout.ts);
 // the line chart's geometry (src/components/LineChart.tsx) lives here too, for Progress as well.
 import type { FunctionReturnType } from 'convex/server';
@@ -196,8 +196,8 @@ export function buildChart(points: ChartPoint[], value: (y: number) => string, w
 type WorkoutT = FunctionReturnType<typeof api.workouts.get>;
 type WorkoutExT = WorkoutT['exercises'][number];
 type PageT = FunctionReturnType<typeof api.workouts.list>;
-type ActivityT = FunctionReturnType<typeof api.native.whoopForWorkout>[number];
-type WhoopT = FunctionReturnType<typeof api.native.whoopSummary>;
+type ActivityT = FunctionReturnType<typeof api.whoop.workoutSummary>[number];
+type WhoopT = FunctionReturnType<typeof api.whoop.summary>;
 
 const setLabel = (kind: string, index: number, letter: string) =>
   kind === 'warmup' ? 'W' : kind === 'drop' ? 'D' : kind === 'failure' ? 'F' : `${index + 1}${letter}`;
@@ -496,7 +496,7 @@ export const sources: Pick<
   // each month the list shows, so a month already shown is not asked again as more pages load.
   historyMarks: ([months, rev]) => {
     const windows = months.split(' ').filter(Boolean).flatMap(monthWindows);
-    const answers = all(windows.map(([from, to]) => read(rev, api.native.whoopSummary, { from, to }, (r) => r)));
+    const answers = all(windows.map(([from, to]) => read(rev, api.whoop.summary, { from, to }, (r) => r)));
     return answers instanceof Promise ? answers.then(marksOf) : marksOf(answers);
   },
 
@@ -508,7 +508,7 @@ export const sources: Pick<
 
   historyWhoop: ([id, rev]) =>
     unlessGone(
-      () => read(rev, api.native.whoopForWorkout, { workoutId: id as Id<'workouts'> }, (list) => list.map(activityOf)),
+      () => read(rev, api.whoop.workoutSummary, { workoutId: id as Id<'workouts'> }, (list) => list.map(activityOf)),
       [],
     ),
 

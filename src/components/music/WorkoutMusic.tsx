@@ -51,7 +51,7 @@ export function WorkoutMusic({
   onClose: () => void
   onHeight: (height: number) => void
 }) {
-  const connections = useQuery(api.musicStore.connections)
+  const connections = useQuery(api.music.connections)
   const online = useOnline()
   const [source, setSource] = useState<Source>('spotify')
   const connection = connections?.find((c) => c.provider === source)
@@ -69,8 +69,7 @@ export function WorkoutMusic({
   const youtube = useRef<YouTubeHandle>(null)
   const requestId = useRef(0),
     sourceChosen = useRef(false)
-  const spotifyLibrary = useAction(api.spotify.library),
-    youtubeLibrary = useAction(api.youtube.library),
+  const browse = useAction(api.music.browse),
     getQueue = useAction(api.spotify.queue)
   const connected = connection?.status === 'connected'
   const spotifyConnected = connections?.some((c) => c.provider === 'spotify' && c.status === 'connected') ?? false
@@ -156,8 +155,9 @@ export function WorkoutMusic({
           collection === 'queue'
             ? { items: source === 'spotify' ? await getQueue({}) : queue.slice(index + 1) }
             : source === 'spotify'
-              ? await spotifyLibrary({ collection, playlistId: playlist?.id, cursor })
-              : await youtubeLibrary({
+              ? await browse({ provider: 'spotify', collection, playlistId: playlist?.id, cursor })
+              : await browse({
+                  provider: 'youtube',
                   collection: collection === 'top' || collection === 'recent' ? 'liked' : collection,
                   playlistId: playlist?.id,
                   cursor,
@@ -172,7 +172,7 @@ export function WorkoutMusic({
         if (id === requestId.current) setLoading(false)
       }
     },
-    [connected, online, collection, source, playlist?.id, spotifyLibrary, youtubeLibrary, getQueue, queue, index],
+    [connected, online, collection, source, playlist?.id, browse, getQueue, queue, index],
   )
   useEffect(() => {
     setPage(null)

@@ -28,7 +28,7 @@ async function linkOf(pending: Promise<{ url: string }>, words: (error: string) 
   }
 }
 
-type ScreenControl = FunctionArgs<typeof api.native.screenControl>;
+type ScreenControl = FunctionArgs<typeof api.screen.control>;
 const MODES = ['clock', 'day', 'week'] as const;
 const TONES = ['focus', 'call', 'gym', 'dnd', 'custom'] as const;
 const oneOf = <T extends string>(list: readonly T[], value: string): T | undefined => list.find((x) => x === value);
@@ -100,7 +100,7 @@ export const sources: Pick<
 
   // Every token this person has made on the web. This device holds a session, not a token.
   settingsTokens: ([rev]) =>
-    read(rev, api.native.tokensList, {}, (tokens) =>
+    read(rev, api.tokens.list, {}, (tokens) =>
       tokens.map((t) => ({
         id: t._id,
         name: t.name,
@@ -110,25 +110,25 @@ export const sources: Pick<
       })),
     ),
 
-  settingsRevoke: ([id]) => write(api.native.tokensRevoke, { tokenId: id as Id<'apiTokens'> }),
+  settingsRevoke: ([id]) => write(api.tokens.revoke, { tokenId: id as Id<'apiTokens'> }),
 
   // `today` is the person's local date, YYYY-MM-DD (WHOOP's status rides on its readings).
   settingsWhoop: ([today, rev]) =>
-    read(rev, api.native.whoopSummary, { from: today, to: today }, (w) => ({
+    read(rev, api.whoop.summary, { from: today, to: today }, (w) => ({
       status: w.status,
       lastSyncedAt: w.lastSyncedAt ?? 0,
       error: w.error ?? '',
     })),
   settingsWhoopConnect: () =>
-    linkOf(act(api.native.whoopConnect, {}), (error) =>
+    linkOf(act(api.whoop.connect, {}), (error) =>
       !error
         ? 'Could not open WHOOP. Try again shortly.'
         : /not configured/i.test(error)
           ? 'WHOOP setup is still being completed. Try again shortly.'
           : error,
     ),
-  settingsWhoopSync: () => write(api.native.whoopSync, {}),
-  settingsWhoopDisconnect: () => write(api.native.whoopDisconnect, {}),
+  settingsWhoopSync: () => write(api.whoop.syncNow, {}),
+  settingsWhoopDisconnect: () => write(api.whoop.disconnect, {}),
 
   settingsCalendar: ([rev]) =>
     read(rev, api.calendar.status, {}, (c) => ({
@@ -141,7 +141,7 @@ export const sources: Pick<
     })),
   settingsCalendarConnect: ([timezone]) =>
     linkOf(
-      act(api.native.calendarConnect, timezone ? { timezone } : {}),
+      act(api.calendar.connect, timezone ? { timezone } : {}),
       (error) => error || 'Could not open Google. Try again shortly.',
     ),
   settingsCalendarSync: () => write(api.calendar.syncNow, {}),
@@ -150,7 +150,7 @@ export const sources: Pick<
   // The display screen (the web's ScreenLinkRow): its link and what the remote has it showing.
   // Absent values are "" / 0 (mode "" = cycling, cycleSec 0 = no rotation, noteUntil 0 = until cleared).
   settingsScreen: ([rev]) =>
-    read(rev, api.native.screenLink, {}, (l) => ({
+    read(rev, api.screen.myLink, {}, (l) => ({
       has: !!l,
       url: l?.url ?? '',
       mode: l?.mode ?? '',
@@ -164,8 +164,8 @@ export const sources: Pick<
       seenMode: l?.seenMode ?? '',
       seenFullscreen: !!l?.seenFullscreen,
     })),
-  settingsScreenCreate: () => replyOf(act(api.native.screenLinkCreate, {})),
-  settingsScreenRevoke: () => write(api.native.screenLinkRevoke, {}),
+  settingsScreenCreate: () => replyOf(act(api.screen.createLink, {})),
+  settingsScreenRevoke: () => write(api.screen.revokeLink, {}),
   // One remote change: mode (clock|day|week), cycleSec ("" stops rotating), dim, fullscreen, reload.
   settingsScreenControl: async ([key, value]) => {
     let args: ScreenControl;
@@ -178,12 +178,12 @@ export const sources: Pick<
     else if (key === 'fullscreen') args = { fullscreen: value === 'true' };
     else if (key === 'reload') args = { reload: true };
     else return refusal('Lift can’t change that on the screen.');
-    return write(api.native.screenControl, args);
+    return write(api.screen.control, args);
   },
   // The status note: "" clears it; `until` is epoch ms, 0 for until cleared.
   settingsScreenNote: ([note, tone, until]) =>
     write(
-      api.native.screenControl,
+      api.screen.control,
       note.trim()
         ? { note: note.trim(), noteTone: oneOf(TONES, tone) ?? 'custom', noteUntil: until > 0 ? until : null }
         : { note: null },

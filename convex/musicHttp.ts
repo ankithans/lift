@@ -1,10 +1,11 @@
 import { httpAction, type ActionCtx } from './_generated/server';
 import { calendarCallback, isCalendarCallback } from './calendarHttp';
 import { internal } from './_generated/api';
-import { sha256Hex } from './tokens';
+import { sha256Hex } from './lib/crypto';
 import { config, num, obj, parseTokens, ProviderError, request, SPOTIFY_SCOPES, YOUTUBE_SCOPE } from './music/api';
 import type { Provider } from './music/model';
 import type { Doc } from './_generated/dataModel';
+import { fail } from './lib/util';
 
 /** OAuth callback logic for a music provider (exported so the shared Google route can hand over to it). */
 export function musicCallbackHandler(provider: Provider) {
@@ -27,7 +28,8 @@ export function musicCallbackHandler(provider: Provider) {
       if (url.searchParams.has('error')) outcome = 'cancelled';
       else if (code && code.length < 4096) {
         const cfg = config(provider);
-        if (!(await ctx.runMutation(internal.musicStore.budget, { provider }))) throw new Error('Rate limited');
+        if (!(await ctx.runMutation(internal.musicStore.budget, { provider })))
+          fail('Too many music requests right now. Try again in a minute.');
         const t = parseTokens(
           await request(cfg.tokenUrl, {
             method: 'POST',
@@ -42,13 +44,16 @@ export function musicCallbackHandler(provider: Provider) {
           }),
           true,
         );
+        if (!t) fail('The music service sent back no usable access. Connect again.');
         const scopes = t.scope.split(' ');
         const required = provider === 'spotify' ? SPOTIFY_SCOPES.split(' ') : [YOUTUBE_SCOPE];
         // Google sometimes omits scope in token responses; Spotify returns granted scopes.
-        if (t.scope && required.some((s) => !scopes.includes(s))) throw new Error('Missing granted scope');
+        if (t.scope && required.some((s) => !scopes.includes(s)))
+          fail('Not every permission Lift needs was granted. Connect again and allow them all.');
         let premium: boolean | undefined;
         if (provider === 'spotify') {
-          if (!(await ctx.runMutation(internal.musicStore.budget, { provider }))) throw new Error('Rate limited');
+          if (!(await ctx.runMutation(internal.musicStore.budget, { provider })))
+            fail('Too many music requests right now. Try again in a minute.');
           const profile = obj(
             await request('https://api.spotify.com/v1/me', { headers: { Authorization: `Bearer ${t.accessToken}` } }),
           );

@@ -132,38 +132,41 @@ ratchet(
 );
 
 // The backend speaks to people in words: a plain Error reaches the app as "Server Error" (cba86cc).
-ratchet(
+rule(
   'convex-error',
-  hits(backend, (l) => /\bthrow new Error\(/.test(l)),
-  'throw fail("what went wrong, in the person\'s words") from convex/lib/util.ts',
+  backend,
+  (l) => /\bthrow new Error\(/.test(l),
+  'a plain Error reaches the app as "Server Error" (cba86cc): throw fail("what went wrong, in the person\'s words") from convex/lib/util.ts',
 );
-ratchet(
+rule(
   'one-auth',
-  hits(
-    backend.filter((f) => !/convex\/lib\/(commands|auth)\.ts$/.test(f) && f !== 'convex/auth.ts'),
-    (l) => /\bgetAuthUserId\(/.test(l),
-  ),
-  "take the person from the command's caller, or requireUser(ctx) from convex/lib/auth.ts",
+  backend.filter((f) => !/convex\/lib\/(commands|auth)\.ts$/.test(f) && f !== 'convex/auth.ts'),
+  (l) => /\bgetAuthUserId\(/.test(l),
+  'take the person from the command\'s caller, or requireUser(ctx) from convex/lib/auth.ts, which words "Not signed in" once',
 );
 
 // One door per feature: a public function is a command (convex/lib/commands.ts), so the web, the
 // app, MCP, audit and calendar sync all get it at once.
-ratchet(
+const NOT_A_PERSON = {
+  'convex/pairing.ts': 'signing in itself: a device with no session starts and watches a pairing',
+  'convex/screenView.ts':
+    "opened by a secret screen link with no sign-in: the link's token is the caller, not a person",
+};
+rule(
   'one-door-backend',
-  hits(
-    backend.filter((f) => /^convex\/[^/]+\.ts$/.test(f)),
-    (l) => /^export const \w+ = (query|mutation|action)\(/.test(l),
-  ),
-  'define a command in convex/core/ and export it with userQuery/userMutation/userAction',
+  backend.filter((f) => /^convex\/[^/]+\.ts$/.test(f) && !(f in NOT_A_PERSON)),
+  (l) => /^export const \w+ = (query|mutation|action)\(/.test(l),
+  'public functions are commands: define it in convex/core/ with defineQuery/defineMutation/defineAction and export it with userQuery/userMutation/userAction, so the web, the app, MCP, audit and calendar sync get it at once',
 );
-ratchet(
+rule(
   'command-returns',
-  hits(backend.filter(is('convex/core/')), (l, f, { lines, i }) => {
+  backend.filter(is('convex/core/')),
+  (l, f, { lines, i }) => {
     if (!/= define(Query|Mutation|Action)\(\{/.test(l)) return false;
     for (let j = i + 1; j < lines.length && !/^\}\);/.test(lines[j]); j++)
       if (/^\s+returns:/.test(lines[j])) return false;
     return true;
-  }),
+  },
   'give the command a `returns` validator, so its result is checked at run time, not just inferred',
 );
 

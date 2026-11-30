@@ -22,7 +22,7 @@ export function ConnectMusic({ source, label }: { source: Source; label?: string
           setBusy(true)
           setError('')
           try {
-            location.assign(await connect({ provider: source, returnTo: location.origin + location.pathname }))
+            location.assign((await connect({ provider: source, returnTo: location.origin + location.pathname })).url)
           } catch (e) {
             setError(musicError(e))
             setBusy(false)
@@ -40,8 +40,8 @@ export function ConnectMusic({ source, label }: { source: Source; label?: string
   )
 }
 export function MusicConnections() {
-  const connections = useQuery(api.musicStore.connections),
-    disconnect = useMutation(api.musicStore.disconnect)
+  const connections = useQuery(api.music.connections),
+    disconnect = useMutation(api.music.disconnect)
   const [source, setSource] = useState<Source | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)

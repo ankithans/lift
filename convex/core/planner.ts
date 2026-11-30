@@ -1,7 +1,6 @@
 /**
  * The day planner (app + MCP). A Rhythm of coloured blocks per weekday; each
- * date is the Rhythm until you bend it, then it is its own copy. Every write
- * requests a Google Calendar sync (see CALENDAR_TRIGGERS).
+ * date is the Rhythm until you bend it, then it is its own copy.
  */
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
@@ -26,9 +25,10 @@ import {
   weekdayOf,
   type ResolvedDay,
 } from '../planner/engine';
-import { block as blockValidator, blockKind, dayMode, todo, type Block } from '../planner/model';
+import { block as blockValidator, blockKind, dayMode, todo, type Block, block } from '../planner/model';
 import { activeProgram, oneOffDays, programDays } from './programs';
 import { getProfile } from './profile';
+import schema from '../schema';
 
 const TITLE_MAX = 80;
 const INTENT_MAX = 280;
@@ -239,6 +239,32 @@ export const getDay = defineQuery({
   description:
     "The user's plan for one date: day mode (normal | minimum | off), every time block (key, title, area, start/end as minutes from local midnight, status planned|done|skipped, intent = what exactly to do, todos, fixed = not pushed when running late), what's on now and next, other Google Calendar events that day (busy), and the morning energy check-in. `date` YYYY-MM-DD (user's local date); `nowMin` minutes since local midnight (optional).",
   args: { date: dateArg, nowMin: nowArg },
+  returns: v.object({
+    busy: v.array(v.object({ title: v.string(), start: v.number(), end: v.number() })),
+    nowKey: v.union(v.null(), v.string()),
+    nextKey: v.union(v.null(), v.string()),
+    snapshot: v.object({ mode: dayMode, blocks: v.array(block) }),
+    date: v.string(),
+    mode: dayMode,
+    custom: v.boolean(),
+    energy: v.union(v.null(), v.number()),
+    closedAt: v.union(v.null(), v.number()),
+    note: v.union(v.null(), v.string()),
+    blocks: v.array(
+      block.extend({
+        area: v.union(v.null(), v.object({ _id: v.id('areas'), name: v.string(), colorId: v.string() })),
+        workout: v.union(
+          v.null(),
+          v.object({
+            programDayId: v.union(v.null(), v.id('programDays')),
+            rest: v.boolean(),
+            workoutId: v.union(v.null(), v.id('workouts')),
+            status: v.union(v.null(), v.literal('active'), v.literal('completed'), v.literal('discarded')),
+          }),
+        ),
+      }),
+    ),
+  }),
   run: async (ctx, { userId, actor }, { date, nowMin }) => {
     if (!isDate(date)) fail('date must be YYYY-MM-DD');
     const tz = await timezoneOf(ctx, userId);
@@ -277,6 +303,43 @@ export const getWeek = defineQuery({
   description:
     'Seven days of the plan starting at `start` (YYYY-MM-DD), each with its blocks (as get_day_plan), other Google Calendar events, and a scoreboard of planned vs done hours per area for those days. Pass `today` (YYYY-MM-DD) and `nowMin` so past blocks count as done.',
   args: { start: dateArg, today: v.optional(v.string()), nowMin: nowArg },
+  returns: v.object({
+    start: v.string(),
+    days: v.array(
+      v.object({
+        busy: v.array(v.object({ title: v.string(), start: v.number(), end: v.number() })),
+        date: v.string(),
+        mode: dayMode,
+        custom: v.boolean(),
+        energy: v.union(v.null(), v.number()),
+        closedAt: v.union(v.null(), v.number()),
+        note: v.union(v.null(), v.string()),
+        blocks: v.array(
+          block.extend({
+            area: v.union(v.null(), v.object({ _id: v.id('areas'), name: v.string(), colorId: v.string() })),
+            workout: v.union(
+              v.null(),
+              v.object({
+                programDayId: v.union(v.null(), v.id('programDays')),
+                rest: v.boolean(),
+                workoutId: v.union(v.null(), v.id('workouts')),
+                status: v.union(v.null(), v.literal('active'), v.literal('completed'), v.literal('discarded')),
+              }),
+            ),
+          }),
+        ),
+      }),
+    ),
+    scoreboard: v.array(
+      v.object({
+        areaId: v.id('areas'),
+        name: v.string(),
+        colorId: v.string(),
+        plannedMin: v.number(),
+        doneMin: v.number(),
+      }),
+    ),
+  }),
   run: async (ctx, { userId }, { start, today, nowMin }) => {
     if (!isDate(start)) fail('start must be YYYY-MM-DD');
     const tz = await timezoneOf(ctx, userId);
@@ -332,6 +395,7 @@ export const getRhythm = defineQuery({
   description:
     "The user's areas (name, Google colour id) and Rhythm: their usual week as time blocks (variant 'standard') plus the 'minimum' day fallback. Each rhythm block has weekdays (0=Sun..6=Sat), start/end in minutes from midnight, area, title, kind (block | workout | ritual), fixed, default intent and reminder.",
   args: {},
+  returns: v.object({ areas: v.array(schema.doc('areas')), blocks: v.array(schema.doc('rhythmBlocks')) }),
   run: async (ctx, { userId }) => {
     const areas = await loadAreas(ctx, userId);
     const rhythm = (await loadRhythm(ctx, userId)).sort(byStart);
@@ -350,6 +414,7 @@ const cleanTodos = (todos: { text: string; done: boolean }[]) =>
 
 export const addBlock = defineMutation({
   name: 'add_block',
+  syncsCalendar: true,
   description:
     'Add a one-off block to one date (start/end in minutes from local midnight), with its steps (todos) if any. Does not change the Rhythm.',
   args: {
@@ -365,6 +430,7 @@ export const addBlock = defineMutation({
     todos: v.optional(v.array(todo)),
   },
   audit: true,
+  returns: v.string(),
   run: async (ctx, { userId }, a) => {
     const row = await ensureDay(ctx, userId, a.date);
     const key = newKey();
@@ -391,6 +457,7 @@ export const addBlock = defineMutation({
 
 export const updateBlock = defineMutation({
   name: 'update_block',
+  syncsCalendar: true,
   description:
     "Change one block on one date: title, areaId, start/end (minutes), intent (what exactly; null clears), todos, fixed, status (planned | done | skipped), remindMin. `alsoRhythm: true` also applies title/area/times/intent/fixed to the Rhythm block it came from (every weekday it's on). Only today's copy changes otherwise.",
   args: {
@@ -408,6 +475,7 @@ export const updateBlock = defineMutation({
     alsoRhythm: v.optional(v.boolean()),
   },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, a) => {
     const row = await ensureDay(ctx, userId, a.date);
     const b = findBlock(row, a.key);
@@ -454,10 +522,12 @@ export const updateBlock = defineMutation({
 
 export const removeBlock = defineMutation({
   name: 'remove_block',
+  syncsCalendar: true,
   description:
     'Remove a block from one date (prefer update_block status skipped for Rhythm blocks you are just not doing today).',
   args: { date: dateArg, key: v.string() },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { date, key }) => {
     const row = await ensureDay(ctx, userId, date);
     findBlock(row, key);
@@ -473,10 +543,12 @@ export const removeBlock = defineMutation({
 
 export const shiftDay = defineMutation({
   name: 'shift_day',
+  syncsCalendar: true,
   description:
     'Running late / something overran: push every planned, non-fixed block that starts at or after `fromMin` (minutes from midnight; default now) by `minutes`. Blocks keep their order, jump past fixed blocks, and anything pushed past 23:30 is skipped (listed in the result).',
   args: { date: dateArg, minutes: v.number(), fromMin: v.optional(v.number()) },
   audit: true,
+  returns: v.object({ skipped: v.array(v.string()) }),
   run: async (ctx, { userId }, { date, minutes, fromMin }) => {
     const row = await ensureDay(ctx, userId, date);
     const tz = await timezoneOf(ctx, userId);
@@ -490,10 +562,12 @@ export const shiftDay = defineMutation({
 
 export const extendBlock = defineMutation({
   name: 'extend_block',
+  syncsCalendar: true,
   description:
     'A block is running over: make it `minutes` longer and push every later planned, non-fixed block by the same amount (fixed blocks stay; anything pushed past 23:30 is skipped).',
   args: { date: dateArg, key: v.string(), minutes: v.number() },
   audit: true,
+  returns: v.object({ skipped: v.array(v.string()) }),
   run: async (ctx, { userId }, { date, key, minutes }) => {
     const row = await ensureDay(ctx, userId, date);
     const b = findBlock(row, key);
@@ -510,10 +584,12 @@ export const extendBlock = defineMutation({
 
 export const setDayMode = defineMutation({
   name: 'set_day_mode',
+  syncsCalendar: true,
   description:
     "Bend the rest of a date: 'minimum' swaps what's ahead for the minimum-day plan (bad day, low energy), 'off' clears what's ahead (sick, travel, day off), 'normal' brings the usual Rhythm back for what's ahead. What already happened stays. `nowMin` minutes since midnight (default now; 0 for a future date).",
   args: { date: dateArg, mode: dayMode, nowMin: nowArg },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { date, mode, nowMin }) => {
     const row = await ensureDay(ctx, userId, date);
     const tz = await timezoneOf(ctx, userId);
@@ -542,10 +618,12 @@ export const setDayMode = defineMutation({
 
 export const resetDay = defineMutation({
   name: 'reset_day',
+  syncsCalendar: true,
   description:
     'Throw away every change to one date: it becomes the Rhythm again (statuses, intents and check-in for that date are lost).',
   args: { date: dateArg },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { date }) => {
     const row = await dayRow(ctx, userId, date);
     if (row) await ctx.db.delete(row._id);
@@ -556,9 +634,11 @@ export const resetDay = defineMutation({
 
 export const swapBlocks = defineMutation({
   name: 'swap_blocks',
+  syncsCalendar: true,
   description: 'Swap what two blocks on one date are about (title, area, intent, todos); their time slots stay put.',
   args: { date: dateArg, a: v.string(), b: v.string() },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { date, a, b }) => {
     const row = await ensureDay(ctx, userId, date);
     const x = findBlock(row, a),
@@ -593,8 +673,10 @@ export const swapBlocks = defineMutation({
 
 export const restoreDay = defineMutation({
   name: 'restore_day',
+  syncsCalendar: true,
   description: 'Undo: put a date back exactly as a previous snapshot (mode + blocks) from get_day_plan.',
   args: { date: dateArg, snapshot: DAY_SNAPSHOT },
+  returns: v.null(),
   run: async (ctx, { userId }, { date, snapshot }) => {
     const row = await ensureDay(ctx, userId, date);
     for (const b of snapshot.blocks) await checkArea(ctx, userId, b.areaId);
@@ -608,6 +690,7 @@ export const checkIn = defineMutation({
   description:
     'Morning energy check-in for a date: 1 (drained) to 5 (great). Low energy is a good moment to suggest set_day_mode minimum.',
   args: { date: dateArg, energy: v.number() },
+  returns: v.null(),
   run: async (ctx, { userId }, { date, energy }) => {
     const row = await ensureDay(ctx, userId, date);
     await ctx.db.patch(row._id, { energy: Math.max(1, Math.min(5, Math.round(energy))) });
@@ -617,6 +700,7 @@ export const checkIn = defineMutation({
 
 export const closeout = defineMutation({
   name: 'close_day',
+  syncsCalendar: true,
   description:
     "Nightly shutdown for `date`: `skipped` lists block keys that didn't happen (everything else that ended counts as done), `tomorrowIntent` sets what exactly the first block tomorrow is for, `note` is a line about the day.",
   args: {
@@ -626,6 +710,7 @@ export const closeout = defineMutation({
     note: v.optional(v.string()),
   },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { date, skipped, tomorrowIntent, note }) => {
     const row = await ensureDay(ctx, userId, date);
     const skip = new Set(skipped);
@@ -664,6 +749,7 @@ export const closeout = defineMutation({
 
 export const upsertRhythmBlock = defineMutation({
   name: 'set_rhythm_block',
+  syncsCalendar: true,
   description:
     "Create or change a block of the usual week (Rhythm). Omit `id` to create. `variant` 'standard' (usual week) or 'minimum' (bad-day fallback). `weekdays` 0=Sun..6=Sat; start/end minutes from midnight; kind 'workout' = the gym slot (title and exercises come from the training program), 'ritual' = closeout/reset/wake-up; `fixed` = never pushed when running late; `intent` = default what-exactly; `remindMin` = popup reminder minutes before (null none). Untouched days pick it up immediately; days already changed keep their copy.",
   args: {
@@ -680,6 +766,7 @@ export const upsertRhythmBlock = defineMutation({
     remindMin: v.optional(v.union(v.number(), v.null())),
   },
   audit: true,
+  returns: v.id('rhythmBlocks'),
   run: async (ctx, { userId }, a) => {
     const weekdays = [...new Set(a.weekdays)].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
     if (!weekdays.length) fail('Pick at least one weekday');
@@ -711,9 +798,11 @@ export const upsertRhythmBlock = defineMutation({
 
 export const removeRhythmBlock = defineMutation({
   name: 'remove_rhythm_block',
+  syncsCalendar: true,
   description: 'Delete a block from the usual week (Rhythm). Days already changed keep their copy.',
   args: { id: v.id('rhythmBlocks') },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { id }) => {
     const r = await own(ctx, userId, 'rhythmBlocks', id);
     await ctx.db.delete(r._id);
@@ -724,10 +813,12 @@ export const removeRhythmBlock = defineMutation({
 
 export const applyRhythmToDay = defineMutation({
   name: 'apply_rhythm_to_day',
+  syncsCalendar: true,
   description:
     "Re-apply the current Rhythm to what's ahead on a date that was already changed (keeps what already happened).",
   args: { date: dateArg, nowMin: nowArg },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { date, nowMin }) => {
     const row = await dayRow(ctx, userId, date);
     if (!row) return null;
@@ -745,6 +836,7 @@ export const applyRhythmToDay = defineMutation({
 
 export const upsertArea = defineMutation({
   name: 'set_area',
+  syncsCalendar: true,
   description: `Create or change an area of life (e.g. Interview prep, Work, Gym): name and Google Calendar colour id (${COLOR_IDS.join(', ')}: 1 Lavender, 2 Sage, 3 Grape, 4 Flamingo, 5 Banana, 6 Tangerine, 7 Peacock, 8 Graphite, 9 Blueberry, 10 Basil, 11 Tomato). Omit id to create.`,
   args: {
     id: v.optional(v.id('areas')),
@@ -754,6 +846,7 @@ export const upsertArea = defineMutation({
     archived: v.optional(v.boolean()),
   },
   audit: true,
+  returns: v.id('areas'),
   run: async (ctx, { userId }, a) => {
     if (!COLOR_IDS.includes(a.colorId)) fail('colorId must be "1".."11"');
     const name = a.name.replace(/\s+/g, ' ').trim().slice(0, 40);
@@ -786,10 +879,12 @@ const STARTER: { name: string; colorId: string }[] = [
 
 export const setupPlanner = defineMutation({
   name: 'setup_planner',
+  syncsCalendar: true,
   description:
     'First run: create starter areas (and a gym slot tied to the training program at 18:00 on weekdays) if the user has none.',
   args: {},
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }) => {
     if ((await loadAreas(ctx, userId)).length) return null;
     const ids: Id<'areas'>[] = [];

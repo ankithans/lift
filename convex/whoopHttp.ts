@@ -1,8 +1,9 @@
 import { httpAction, env } from './_generated/server';
 import { internal } from './_generated/api';
-import { sha256Hex } from './tokens';
+import { sha256Hex } from './lib/crypto';
 import { verifySignature } from './whoop/signature';
 import { API, TOKEN, object, parseTokens, request, WhoopError } from './whoop/api';
+import { fail } from './lib/util';
 
 export const callback = httpAction(async (ctx, req) => {
   const url = new URL(req.url);
@@ -37,7 +38,7 @@ export const callback = httpAction(async (ctx, req) => {
       const profile = object(
         await request(`${API}/user/profile/basic`, { headers: { Authorization: `Bearer ${tokens.accessToken}` } }),
       );
-      if (typeof profile.user_id !== 'number') throw new Error('Missing WHOOP user ID.');
+      if (typeof profile.user_id !== 'number') fail('WHOOP did not say which account this is. Try connecting again.');
       stage = 'store';
       await ctx.runMutation(internal.whoopStore.install, {
         userId: state.userId,

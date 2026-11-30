@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import { internalMutation, internalQuery } from './_generated/server';
 import { TOOL_BY_NAME, TOOLS } from './tools/registry';
 import { objectSchema, runMutationCommand, validateArgs } from './lib/commands';
+import { fail } from './lib/util';
 
 export function toolListing() {
   return TOOLS.map((t) => ({
@@ -40,9 +41,9 @@ export const runQueryTool = internalQuery({
   args: { userId: v.id('users'), tool: v.string(), args: v.any() },
   handler: async (ctx, { userId, tool, args }) => {
     const cmd = TOOL_BY_NAME.get(tool);
-    if (!cmd || cmd.kind !== 'query') throw new Error(`Unknown query tool ${tool}`);
+    if (!cmd || cmd.kind !== 'query') fail(`There is no query tool named ${tool}.`);
     const err = validateArgs(cmd.args, args ?? {});
-    if (err) throw new Error(err);
+    if (err) fail(err);
     return await cmd.run(ctx, { userId, actor: 'agent' }, args ?? {});
   },
 });
@@ -51,9 +52,9 @@ export const runMutationTool = internalMutation({
   args: { userId: v.id('users'), actorName: v.string(), tool: v.string(), args: v.any() },
   handler: async (ctx, { userId, actorName, tool, args }) => {
     const cmd = TOOL_BY_NAME.get(tool);
-    if (!cmd || cmd.kind !== 'mutation') throw new Error(`Unknown mutation tool ${tool}`);
+    if (!cmd || cmd.kind !== 'mutation') fail(`There is no mutation tool named ${tool}.`);
     const err = validateArgs(cmd.args, args ?? {});
-    if (err) throw new Error(err);
+    if (err) fail(err);
     return await runMutationCommand(ctx, cmd, { userId, actor: 'agent', actorName }, args ?? {});
   },
 });

@@ -27,6 +27,28 @@ export const trackingMode = v.union(
   v.literal('weighted_bodyweight'), // added kg × reps
 );
 
+export const exerciseKind = v.union(
+  v.literal('compound'),
+  v.literal('accessory'),
+  v.literal('warmup'),
+  v.literal('rehab'),
+  v.literal('prehab'),
+  v.literal('mobility'),
+  v.literal('cardio'),
+  v.literal('core'),
+  v.literal('abs'),
+  v.literal('custom'),
+);
+
+export const bodyMetricKind = v.union(
+  v.literal('weight'),
+  v.literal('bodyFat'),
+  v.literal('waist'),
+  v.literal('chest'),
+  v.literal('arm'),
+  v.literal('thigh'),
+);
+
 export const actor = v.union(v.literal('user'), v.literal('agent'), v.literal('import'), v.literal('system'));
 
 export default defineSchema({
@@ -61,7 +83,7 @@ export default defineSchema({
     secondaryGroups: v.array(v.string()),
     categories: v.array(v.string()), // library filters: "Chest", "Cardio", "Rehab: Knee"…
     equipment: v.array(v.string()),
-    kind: v.string(), // compound | accessory | warmup | rehab | cardio | core | mobility…
+    kind: exerciseKind,
     movement: v.optional(v.string()),
     tracking: trackingMode,
     unilateral: v.boolean(),
@@ -210,7 +232,7 @@ export default defineSchema({
 
   bodyMetrics: defineTable({
     userId: v.id('users'),
-    kind: v.string(), // weight | bodyFat | waist …
+    kind: bodyMetricKind,
     value: v.number(),
     unit: v.string(),
     measuredAt: v.number(),

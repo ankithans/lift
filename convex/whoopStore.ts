@@ -5,6 +5,7 @@ import { components, internal } from './_generated/api';
 import { internalMutation } from './_generated/server';
 import { requestCalendarSync } from './calendar/trigger';
 import { record, job, kind } from './whoop/model';
+import { fail } from './lib/util';
 
 const limits = new RateLimiter(components.rateLimiter, {
   whoopMinute: { kind: 'token bucket', rate: 75, period: MINUTE, capacity: 1 },
@@ -55,14 +56,14 @@ export const install = internalMutation({
       .withIndex('by_whoopUserId', (q) => q.eq('whoopUserId', args.whoopUserId))
       .unique();
     if (linked && linked.userId !== args.userId)
-      throw new Error('This WHOOP account is already connected to another Lift account.');
+      fail('This WHOOP account is already connected to another Lift account.');
     const old = await ctx.db
       .query('whoopConnections')
       .withIndex('by_userId', (q) => q.eq('userId', args.userId))
       .unique();
     // Reconnect invalidates every old worker. Require explicit disconnect before switching sensor accounts.
-    if (old && old.whoopUserId !== args.whoopUserId) throw new Error('Disconnect your previous WHOOP account first.');
-    if (old?.status === 'disconnecting') throw new Error('Disconnect is still finishing. Try again shortly.');
+    if (old && old.whoopUserId !== args.whoopUserId) fail('Disconnect your previous WHOOP account first.');
+    if (old?.status === 'disconnecting') fail('Disconnect is still finishing. Try again shortly.');
     if (old) await ctx.db.delete(old._id);
     await ctx.db.insert('whoopConnections', {
       ...args,

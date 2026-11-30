@@ -3,6 +3,7 @@ import type { Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx } from './_generated/server';
 import { ensureProfileFor } from './core/profile';
 import { insertCompletedWorkout, rebuildPrs, recomputeExerciseStats } from './core/workouts';
+import { fail } from './lib/util';
 
 /** Exactly one account must own the email; refuse ambiguous matches. */
 async function userByEmail(ctx: MutationCtx, email: string) {
@@ -10,7 +11,7 @@ async function userByEmail(ctx: MutationCtx, email: string) {
     .query('users')
     .withIndex('email', (q) => q.eq('email', email))
     .take(2);
-  if (users.length > 1) throw new Error(`Multiple accounts use ${email}; resolve by user id.`);
+  if (users.length > 1) fail(`Multiple accounts use ${email}; resolve by user id.`);
   return users[0] ?? null;
 }
 
@@ -67,7 +68,7 @@ export const importHistory = internalMutation({
   },
   handler: async (ctx, args) => {
     const user = await userByEmail(ctx, args.email);
-    if (!user) throw new Error(`No user with email ${args.email}. Sign in to Lift once first.`);
+    if (!user) fail(`No user with email ${args.email}. Sign in to Lift once first.`);
     const userId = user._id;
     const profile = await ensureProfileFor(ctx, userId);
 
@@ -181,7 +182,7 @@ export const rebuildStats = internalMutation({
   args: { email: v.string() },
   handler: async (ctx, { email }) => {
     const user = await userByEmail(ctx, email);
-    if (!user) throw new Error('No such user');
+    if (!user) fail('No such user');
     return await rebuild(ctx, user._id);
   },
 });

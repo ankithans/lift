@@ -1,9 +1,9 @@
 import { v, type Infer } from 'convex/values';
-import { action, type ActionCtx } from './_generated/server';
-import type { Id } from './_generated/dataModel';
-import { internal } from './_generated/api';
-import { libraryPage, type LibraryPage, type MusicItem } from './music/model';
-import { arr, obj, owner, problem, providerRequest, ProviderError, safeError, str } from './music/api';
+import type { ActionCtx } from '../_generated/server';
+import type { Id } from '../_generated/dataModel';
+import { internal } from '../_generated/api';
+import type { LibraryPage, MusicItem } from './model';
+import { arr, obj, owner, problem, providerRequest, ProviderError, safeError, str } from './api';
 
 export function youtubeItem(raw: unknown, playlist: boolean): MusicItem | null {
   const r = obj(raw),
@@ -19,23 +19,17 @@ export function youtubeItem(raw: unknown, playlist: boolean): MusicItem | null {
     kind: playlist ? 'playlist' : 'track',
   };
 }
-export const libraryArgs = v.object({
+export const youtubeLibraryArgs = v.object({
   collection: v.union(v.literal('liked'), v.literal('playlists'), v.literal('playlist')),
   playlistId: v.optional(v.string()),
   cursor: v.optional(v.string()),
 });
-export const library = action({
-  args: libraryArgs.fields,
-  returns: libraryPage,
-  handler: (ctx, a): Promise<LibraryPage> => youtubeLibrary(ctx, a),
-});
-/** `as` is the user an agent acts for; otherwise the signed-in user. */
 export async function youtubeLibrary(
   ctx: ActionCtx,
-  a: Infer<typeof libraryArgs>,
-  as?: Id<'users'>,
+  a: Infer<typeof youtubeLibraryArgs>,
+  userId: Id<'users'>,
 ): Promise<LibraryPage> {
-  const c = await owner(ctx, 'youtube', as);
+  const c = await owner(ctx, 'youtube', userId);
   if (
     (a.cursor && (a.cursor.length > 512 || !/^[\w=.-]+$/.test(a.cursor))) ||
     (a.playlistId && !/^[\w-]{2,100}$/.test(a.playlistId)) ||

@@ -3,7 +3,7 @@ import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
-import { sha256Hex } from './tokens';
+import { sha256Hex } from './lib/crypto';
 
 const modules = import.meta.glob('./**/*.ts');
 afterEach(() => {

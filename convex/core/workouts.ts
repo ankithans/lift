@@ -15,8 +15,10 @@ import {
   round1,
   setScore,
   type Ctx,
+  exerciseSummaryV,
 } from '../lib/util';
 import { getProfile } from './profile';
+import schema from '../schema';
 
 // ---------------------------------------------------------------------------
 // Reading
@@ -80,6 +82,34 @@ export const getActiveWorkout = defineQuery({
   description:
     "The workout in progress (if any) with every exercise, its sets (weight kg, reps, rir, done) and the previous session's sets for reference.",
   args: {},
+  returns: v.union(
+    v.null(),
+    schema.doc('workouts').extend({
+      programDayTitle: v.union(v.null(), v.string()),
+      exercises: v.array(
+        schema.doc('workoutExercises').extend({
+          exercise: exerciseSummaryV,
+          sets: v.array(schema.doc('sets')),
+          previous: v.array(
+            v.object({
+              reps: v.optional(v.number()),
+              durationSec: v.optional(v.number()),
+              weightKg: v.optional(v.number()),
+              rir: v.optional(v.number()),
+            }),
+          ),
+          best: v.union(
+            v.null(),
+            v.object({
+              e1rmKg: v.union(v.null(), v.number()),
+              weightKg: v.union(v.null(), v.number()),
+              reps: v.union(v.null(), v.number()),
+            }),
+          ),
+        }),
+      ),
+    }),
+  ),
   run: async (ctx, { userId }) => {
     const w = await findActive(ctx, userId);
     return w ? await loadWorkout(ctx, w) : null;
@@ -90,6 +120,31 @@ export const getWorkout = defineQuery({
   name: 'get_workout',
   description: 'Full detail of one workout (active or completed) including all sets.',
   args: { workoutId: v.id('workouts') },
+  returns: schema.doc('workouts').extend({
+    programDayTitle: v.union(v.null(), v.string()),
+    exercises: v.array(
+      schema.doc('workoutExercises').extend({
+        exercise: exerciseSummaryV,
+        sets: v.array(schema.doc('sets')),
+        previous: v.array(
+          v.object({
+            reps: v.optional(v.number()),
+            durationSec: v.optional(v.number()),
+            weightKg: v.optional(v.number()),
+            rir: v.optional(v.number()),
+          }),
+        ),
+        best: v.union(
+          v.null(),
+          v.object({
+            e1rmKg: v.union(v.null(), v.number()),
+            weightKg: v.union(v.null(), v.number()),
+            reps: v.union(v.null(), v.number()),
+          }),
+        ),
+      }),
+    ),
+  }),
   run: async (ctx, { userId }, { workoutId }) => loadWorkout(ctx, await own(ctx, userId, 'workouts', workoutId)),
 });
 
@@ -98,6 +153,18 @@ export const listWorkouts = defineQuery({
   description:
     'Completed workouts, newest first, paginated. Each has title, start/finish time and stats (duration, sets, reps, volume kg, PRs).',
   args: { paginationOpts: paginationOptsValidator },
+  returns: v.object({
+    page: v.array(
+      schema.doc('workouts').extend({
+        exerciseCount: v.number(),
+        exercises: v.array(v.object({ name: v.string(), thumbnailUrl: v.union(v.null(), v.string()) })),
+      }),
+    ),
+    isDone: v.boolean(),
+    continueCursor: v.string(),
+    splitCursor: v.optional(v.union(v.null(), v.string())),
+    pageStatus: v.optional(v.union(v.null(), v.literal('SplitRecommended'), v.literal('SplitRequired'))),
+  }),
   run: async (ctx, { userId }, { paginationOpts }) => {
     const page = await ctx.db
       .query('workouts')
@@ -164,10 +231,12 @@ async function insertExercise(
 
 export const startWorkout = defineMutation({
   name: 'start_workout',
+  syncsCalendar: true,
   description:
     'Start a workout. Pass programDayId to start a planned day (pre-fills its exercises and sets), or nothing for an empty workout. Fails if a workout is already in progress.',
   args: { programDayId: v.optional(v.id('programDays')), title: v.optional(v.string()) },
   audit: true,
+  returns: v.id('workouts'),
   run: async (ctx, { userId, actor }, { programDayId, title }) => {
     const existing = await findActive(ctx, userId);
     if (existing) {
@@ -346,6 +415,7 @@ export const updateSet = defineMutation({
     durationSec: nullableNumber,
     kind: v.optional(setKind),
   },
+  returns: v.null(),
   run: async (ctx, { userId }, { setId, kind, ...values }) => {
     const set = await own(ctx, userId, 'sets', setId);
     await ctx.db.patch(set._id, { ...cleanValues(values), ...(kind ? { kind } : {}) });
@@ -366,6 +436,7 @@ export const completeSet = defineMutation({
     rir: nullableNumber,
     durationSec: nullableNumber,
   },
+  returns: v.object({ isPr: v.boolean(), restSec: v.number() }),
   run: async (ctx, { userId }, { setId, ...values }) => {
     const set = await own(ctx, userId, 'sets', setId);
     const workout = (await ctx.db.get(set.workoutId))!;
@@ -398,6 +469,7 @@ export const uncompleteSet = defineMutation({
   name: 'uncomplete_set',
   description: 'Mark a done set as not done.',
   args: { setId: v.id('sets') },
+  returns: v.null(),
   run: async (ctx, { userId }, { setId }) => {
     const set = await own(ctx, userId, 'sets', setId);
     await ctx.db.patch(set._id, { done: false, doneAt: undefined, isPr: false });
@@ -421,6 +493,7 @@ export const addSet = defineMutation({
   name: 'add_set',
   description: 'Append a set to an exercise in a workout.',
   args: { workoutExerciseId: v.id('workoutExercises'), kind: v.optional(setKind) },
+  returns: v.id('sets'),
   run: async (ctx, { userId }, { workoutExerciseId, kind }) => {
     const we = await own(ctx, userId, 'workoutExercises', workoutExerciseId);
     const sets = await setsOf(ctx, we._id);
@@ -442,6 +515,7 @@ export const removeSet = defineMutation({
   name: 'remove_set',
   description: 'Delete a set.',
   args: { setId: v.id('sets') },
+  returns: v.null(),
   run: async (ctx, { userId }, { setId }) => {
     const set = await own(ctx, userId, 'sets', setId);
     await ctx.db.delete(set._id);
@@ -466,6 +540,7 @@ export const addWorkoutExercise = defineMutation({
     afterWorkoutExerciseId: v.optional(v.id('workoutExercises')),
   },
   audit: true,
+  returns: v.id('workoutExercises'),
   run: async (ctx, { userId }, args) => {
     const workout = await own(ctx, userId, 'workouts', args.workoutId);
     const exercise = await readableExercise(ctx, userId, args.exerciseId);
@@ -496,6 +571,7 @@ export const removeWorkoutExercise = defineMutation({
   description: 'Remove an exercise (and its sets) from a workout.',
   args: { workoutExerciseId: v.id('workoutExercises') },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { workoutExerciseId }) => {
     const we = await own(ctx, userId, 'workoutExercises', workoutExerciseId);
     for (const s of await setsOf(ctx, we._id)) await ctx.db.delete(s._id);
@@ -513,6 +589,7 @@ export const swapWorkoutExercise = defineMutation({
   description: 'Replace an exercise in a workout with another, keeping its sets (values are cleared on not-done sets).',
   args: { workoutExerciseId: v.id('workoutExercises'), exerciseId: v.id('exercises') },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { workoutExerciseId, exerciseId }) => {
     const we = await own(ctx, userId, 'workoutExercises', workoutExerciseId);
     const exercise = await readableExercise(ctx, userId, exerciseId);
@@ -551,6 +628,7 @@ export const updateWorkoutExercise = defineMutation({
     /** Join this exercise and the next one into a superset (one atomic step). */
     linkNext: v.optional(v.boolean()),
   },
+  returns: v.null(),
   run: async (ctx, { userId }, { workoutExerciseId, position, linkNext, ...patch }) => {
     const we = await own(ctx, userId, 'workoutExercises', workoutExerciseId);
     if (linkNext) {
@@ -587,6 +665,7 @@ export const setRest = defineMutation({
   description:
     'Control the rest timer of the active workout: `addSec` to extend/shorten (negative), or `skip` to end it.',
   args: { workoutId: v.id('workouts'), addSec: v.optional(v.number()), skip: v.optional(v.boolean()) },
+  returns: v.null(),
   run: async (ctx, { userId }, { workoutId, addSec, skip }) => {
     const w = await own(ctx, userId, 'workouts', workoutId);
     if (skip || !w.restEndsAt) {
@@ -726,10 +805,12 @@ export async function finalizeWorkout(ctx: MutationCtx, workout: Doc<'workouts'>
 
 export const finishWorkout = defineMutation({
   name: 'finish_workout',
+  syncsCalendar: true,
   description:
     'Finish the active workout: drops sets that were not done, records PRs and stats. Returns the workout id.',
   args: { workoutId: v.id('workouts'), notes: v.optional(v.string()) },
   audit: true,
+  returns: v.id('workouts'),
   run: async (ctx, { userId }, { workoutId, notes }) => {
     const workout = await own(ctx, userId, 'workouts', workoutId);
     if (workout.status === 'completed') return workout._id; // retried after a lost response
@@ -742,9 +823,11 @@ export const finishWorkout = defineMutation({
 
 export const discardWorkout = defineMutation({
   name: 'delete_workout',
+  syncsCalendar: true,
   description: 'Delete a workout (active or completed) and all its sets. Irreversible.',
   args: { workoutId: v.id('workouts') },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { workoutId }) => {
     const workout = await own(ctx, userId, 'workouts', workoutId);
     const sets = await ctx.db
@@ -763,6 +846,7 @@ export const discardWorkout = defineMutation({
 
 export const updateWorkout = defineMutation({
   name: 'update_workout',
+  syncsCalendar: true,
   description: "Edit a workout's title, notes, or start/finish times (epoch ms).",
   args: {
     workoutId: v.id('workouts'),
@@ -771,6 +855,7 @@ export const updateWorkout = defineMutation({
     startedAt: v.optional(v.number()),
     finishedAt: v.optional(v.number()),
   },
+  returns: v.null(),
   run: async (ctx, { userId }, { workoutId, ...patch }) => {
     const workout = await own(ctx, userId, 'workouts', workoutId);
     await ctx.db.patch(workout._id, patch);
@@ -879,10 +964,12 @@ export async function insertCompletedWorkout(
 
 export const logWorkout = defineMutation({
   name: 'log_workout',
+  syncsCalendar: true,
   description:
     'Record an already-completed workout in one call (e.g. from memory or another app). Exercise ids come from search_exercises. Weights in kg.',
   args: { workout: workoutInput },
   audit: true,
+  returns: v.id('workouts'),
   run: async (ctx, { userId, actor }, { workout }) => insertCompletedWorkout(ctx, userId, workout, actor),
   summarize: (a) => `Logged workout “${a.workout.title}”`,
 });

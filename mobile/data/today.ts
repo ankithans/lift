@@ -102,7 +102,7 @@ export const sources: Pick<
 
   // WHOOP's readiness for the date: recovery, sleep and strain (none when it isn't linked).
   todayWhoop: ([date, rev]) =>
-    read(rev, api.native.whoopSummary, { from: addDays(date, -1), to: date }, (w) => {
+    read(rev, api.whoop.summary, { from: addDays(date, -1), to: date }, (w) => {
       const d = w.days.find((x) => x.date === date) ?? null;
       const n = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : -1);
       return {
@@ -121,7 +121,7 @@ export const sources: Pick<
 
   // The display screen (a wall or TV view of the plan) and what the remote has it showing.
   todayScreenLink: ([rev]) =>
-    read(rev, api.native.screenLink, {}, (l) => ({
+    read(rev, api.screen.myLink, {}, (l) => ({
       has: !!l,
       url: l?.url ?? '',
       mode: l?.mode ?? '',

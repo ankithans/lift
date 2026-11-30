@@ -35,7 +35,7 @@ test('the remote drives the screen; the screen checks in; bad tokens see nothing
     noteUntil: until,
     dim: true,
   });
-  const meta = await t.query(api.screen.meta, { token });
+  const meta = await t.query(api.screenView.meta, { token });
   expect(meta?.control).toMatchObject({
     mode: 'week',
     cycleSec: 60,
@@ -48,25 +48,25 @@ test('the remote drives the screen; the screen checks in; bad tokens see nothing
   expect(meta?.timezone).toBe('Asia/Kolkata');
 
   await user.mutation(api.screen.control, { fullscreen: true, reload: true });
-  const c2 = (await t.query(api.screen.meta, { token }))?.control;
+  const c2 = (await t.query(api.screenView.meta, { token }))?.control;
   expect(c2?.fullscreen).toBe(true);
   expect(c2?.reloadAt).toBeGreaterThan(0);
 
-  await t.mutation(api.screen.heartbeat, { token, mode: 'week', fullscreen: true });
+  await t.mutation(api.screenView.heartbeat, { token, mode: 'week', fullscreen: true });
   const link = await user.query(api.screen.myLink, {});
   expect(link?.seenMode).toBe('week');
   expect(link?.seenAt).toBeGreaterThan(0);
   expect(link?.seenFullscreen).toBe(true);
 
   await user.mutation(api.screen.control, { note: null, cycleSec: null });
-  expect((await t.query(api.screen.meta, { token }))?.control).toMatchObject({
+  expect((await t.query(api.screenView.meta, { token }))?.control).toMatchObject({
     note: null,
     noteTone: null,
     noteUntil: null,
     cycleSec: null,
   });
 
-  expect(await t.query(api.screen.meta, { token: 'wrongTokenButLongEnough_000' })).toBeNull();
+  expect(await t.query(api.screenView.meta, { token: 'wrongTokenButLongEnough_000' })).toBeNull();
   await user.mutation(api.screen.revokeLink, {});
-  expect(await t.query(api.screen.meta, { token })).toBeNull();
+  expect(await t.query(api.screenView.meta, { token })).toBeNull();
 });

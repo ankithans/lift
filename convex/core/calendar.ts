@@ -4,10 +4,14 @@
  * results. The sync (convex/calendarSync.ts) diffs `buildPlan` against what it
  * last wrote, so any change anywhere just requests a sync.
  */
+import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import { internal } from '../_generated/api';
+import type { ActionCtx } from '../_generated/server';
+import { googleConfig, SCOPES } from '../calendar/google';
 import { requestCalendarSync } from '../calendar/trigger';
-import { defineMutation, defineQuery } from '../lib/commands';
+import { defineAction, defineMutation, defineQuery } from '../lib/commands';
+import { oauthState } from '../lib/crypto';
 import { localDate } from '../lib/time';
 import { exerciseLoader, fail, type Ctx } from '../lib/util';
 import {
@@ -27,6 +31,7 @@ import type { Block } from '../planner/model';
 import { loadAreas, resolveRange, timezoneOf, trainingByDate, withTraining } from './planner';
 import { loadDayDetail } from './programs';
 import { getProfile } from './profile';
+import { calendarStatus } from '../calendar/model';
 
 const HOUR = 3600_000;
 const appUrl = () => (process.env.SITE_URL ?? 'https://lift.ankithans.com').replace(/\/$/, '');
@@ -278,6 +283,14 @@ export const getCalendarSync = defineQuery({
   description:
     'Google Calendar sync status: connected or not, the Google account, last sync and any error. The planner and workouts are mirrored to the primary calendar, one event per block, coloured by area.',
   args: {},
+  returns: v.object({
+    connected: v.boolean(),
+    status: v.union(calendarStatus, v.null()),
+    email: v.union(v.null(), v.string()),
+    lastSyncedAt: v.union(v.null(), v.number()),
+    syncing: v.boolean(),
+    error: v.union(v.null(), v.string()),
+  }),
   run: async (ctx, { userId }) => {
     const c = await getConnection(ctx, userId);
     return {
@@ -295,6 +308,7 @@ export const syncCalendar = defineMutation({
   name: 'sync_calendar',
   description: 'Bring Google Calendar up to date now (Lift also syncs on every change and every hour).',
   args: {},
+  returns: v.null(),
   run: async (ctx, { userId }) => {
     const c = await getConnection(ctx, userId);
     if (!c) fail('Google Calendar is not connected. The user can connect it in Lift → Settings.');
@@ -313,6 +327,7 @@ export const disconnectCalendar = defineMutation({
     'Stop syncing to Google Calendar: removes upcoming Lift events from the calendar, then forgets the Google connection. Past events stay. Confirm with the user first.',
   args: {},
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }) => {
     const c = await getConnection(ctx, userId);
     if (!c) return null;
@@ -321,4 +336,52 @@ export const disconnectCalendar = defineMutation({
     return null;
   },
   summarize: () => 'Disconnected Google Calendar',
+});
+
+/** Start the Google OAuth flow for `userId`; returns the URL to open. Defaults to the signed-in Google account. */
+export async function calendarConnectUrl(
+  ctx: ActionCtx,
+  userId: Id<'users'>,
+  args: { returnTo: string; timezone?: string },
+): Promise<string> {
+  const cfg = googleConfig();
+  const app = new URL(cfg.appUrl);
+  const target = new URL(args.returnTo);
+  if (app.origin !== target.origin) fail('That return address is not part of Lift.');
+  const { state, stateHash } = await oauthState();
+  const email: string | null = await ctx.runMutation(internal.calendar.saveState, {
+    userId,
+    stateHash,
+    returnTo: `${app.origin}${target.pathname}`,
+    timezone: args.timezone,
+  });
+  const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  url.search = new URLSearchParams({
+    client_id: cfg.clientId,
+    redirect_uri: cfg.redirect,
+    response_type: 'code',
+    scope: SCOPES,
+    access_type: 'offline',
+    prompt: 'consent',
+    include_granted_scopes: 'true',
+    state,
+    ...(email ? { login_hint: email } : {}),
+  }).toString();
+  return url.toString();
+}
+
+export const connectCalendar = defineAction({
+  name: 'connect_google_calendar',
+  description:
+    "Link (or re-link) the user's Google Calendar so the planner's blocks are mirrored there. Returns a URL the USER must open in their browser to approve access. `timezone` is an IANA zone (the device's); `returnTo` is the Lift page to come back to (default Settings).",
+  args: { timezone: v.optional(v.string()), returnTo: v.optional(v.string()) },
+  returns: v.object({ url: v.string(), note: v.string() }),
+  run: async (ctx, { userId }, args) => ({
+    url: await calendarConnectUrl(ctx, userId, {
+      returnTo: args.returnTo ?? `${appUrl()}/settings`,
+      timezone: args.timezone,
+    }),
+    note: 'Open this link to approve Google Calendar access.',
+  }),
+  summarize: () => 'Created a Google Calendar connect link',
 });

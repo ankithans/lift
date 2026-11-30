@@ -5,8 +5,16 @@ import { env, type ActionCtx, type MutationCtx, type QueryCtx } from '../_genera
 import { defineAction, defineMutation, defineQuery } from '../lib/commands';
 import { isDate, localDate, tzOffsetMs } from '../lib/time';
 import { fail } from '../lib/util';
-import { sha256Hex } from '../tokens';
-import { dateKey, matchingWorkout, type WhoopDay, type WhoopWeek } from '../whoop/model';
+import { oauthState } from '../lib/crypto';
+import {
+  activity,
+  dateKey,
+  matchingWorkout,
+  weekResult,
+  type WhoopDay,
+  type WhoopWeek,
+  scoreState,
+} from '../whoop/model';
 import { getProfile } from './profile';
 
 export const WHOOP_SCOPES =
@@ -40,7 +48,7 @@ export async function loadWhoopDays(
     .withIndex('by_userId_and_startAt', (q) => q.eq('userId', userId).gte('startAt', from).lt('startAt', end))
     .take(2000);
   if (todayAt !== undefined && (todayAt < from || todayAt >= end)) {
-    if (!Number.isFinite(todayAt)) throw new Error('Invalid date.');
+    if (!Number.isFinite(todayAt)) fail('todayAt must be a time in milliseconds.');
     records.push(
       ...(await ctx.db
         .query('whoopRecords')
@@ -141,12 +149,8 @@ export async function whoopConnectUrl(ctx: ActionCtx, userId: Id<'users'>, retur
   const target = new URL(returnTo);
   const app = new URL(env.WHOOP_APP_URL ?? 'http://localhost:3027');
   if (target.origin !== app.origin) fail('This app address is not registered for WHOOP.');
-  const state = [...crypto.getRandomValues(new Uint8Array(32))].map((n) => n.toString(16).padStart(2, '0')).join('');
-  await ctx.runMutation(internal.whoopStore.saveState, {
-    userId,
-    stateHash: await sha256Hex(state),
-    returnTo: `${app.origin}/`,
-  });
+  const { state, stateHash } = await oauthState();
+  await ctx.runMutation(internal.whoopStore.saveState, { userId, stateHash, returnTo: `${app.origin}/` });
   const url = new URL('https://api.prod.whoop.com/oauth/oauth2/auth');
   url.search = new URLSearchParams({
     client_id: env.WHOOP_CLIENT_ID,
@@ -236,6 +240,60 @@ export const getWhoop = defineQuery({
   description:
     "WHOOP data synced into Lift, one row per local date: recovery %, HRV (ms), resting HR, SpO2, skin temp, day strain, sleep (performance %, hours, stages), and the day's activities (sport, start, minutes, strain, HR, zones; liftWorkoutId when it matches a logged Lift workout). `from`/`to` are local dates YYYY-MM-DD (inclusive, at most 31 days); default is the last 7 days. Use it to judge readiness before planning or adjusting a workout. `status` is 'disconnected' when WHOOP isn't linked.",
   args: { from: v.optional(v.string()), to: v.optional(v.string()) },
+  returns: v.object({
+    status: v.union(
+      v.literal('connected'),
+      v.literal('syncing'),
+      v.literal('reconnect'),
+      v.literal('error'),
+      v.literal('disconnecting'),
+      v.literal('disconnected'),
+    ),
+    timezone: v.string(),
+    lastSyncedAt: v.union(v.null(), v.number()),
+    error: v.union(v.null(), v.string()),
+    days: v.array(
+      v.object({
+        date: v.string(),
+        recovery: v.union(v.null(), v.number()),
+        hrvMs: v.union(v.null(), v.number()),
+        restingHr: v.union(v.null(), v.number()),
+        spo2: v.union(v.null(), v.number()),
+        skinTempC: v.union(v.null(), v.number()),
+        calibrating: v.boolean(),
+        recoveryState: v.union(scoreState, v.null()),
+        strain: v.union(v.null(), v.number()),
+        kilojoule: v.union(v.null(), v.number()),
+        sleepPerformance: v.union(v.null(), v.number()),
+        sleepHours: v.union(v.null(), v.number()),
+        sleepStagesHours: v.union(
+          v.null(),
+          v.object({
+            light: v.union(v.null(), v.number()),
+            deep: v.union(v.null(), v.number()),
+            rem: v.union(v.null(), v.number()),
+            awake: v.union(v.null(), v.number()),
+          }),
+        ),
+        respiratoryRate: v.union(v.null(), v.number()),
+        sleepState: v.union(scoreState, v.null()),
+        activities: v.array(
+          v.object({
+            sport: v.string(),
+            start: v.string(),
+            minutes: v.union(v.null(), v.number()),
+            strain: v.union(v.null(), v.number()),
+            avgHr: v.union(v.null(), v.number()),
+            maxHr: v.union(v.null(), v.number()),
+            kilojoule: v.union(v.null(), v.number()),
+            zonesMin: v.union(v.null(), v.array(v.number())),
+            scoreState,
+            liftWorkoutId: v.union(v.null(), v.id('workouts')),
+          }),
+        ),
+      }),
+    ),
+  }),
   run: async (ctx, { userId }, args) => {
     const profile = await getProfile(ctx, userId);
     const timezone = profile?.timezone ?? 'UTC';
@@ -257,11 +315,48 @@ export const getWhoop = defineQuery({
   },
 });
 
+export const getWhoopWeek = defineQuery({
+  name: 'get_whoop_week',
+  description:
+    "WHOOP readings for one week as the app charts them: each local day's raw metrics and activities, an 8-day trend, and today's. `start`/`end` are epoch ms, at most 8 days apart.",
+  args: { start: v.number(), end: v.number(), timezone: v.string(), todayAt: v.optional(v.number()) },
+  returns: weekResult,
+  forAgents: false,
+  run: async (ctx, { userId }, { start, end, timezone, todayAt }) => {
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || end - start > 8 * DAY_MS)
+      fail('Choose one week.');
+    return await loadWhoopDays(ctx, userId, { start, end, timezone, todayAt });
+  },
+});
+
+export const getWhoopWorkoutRecords = defineQuery({
+  name: 'get_whoop_workout_records',
+  description: 'The raw WHOOP activities matched to one Lift workout, as the app shows them.',
+  args: { workoutId: v.id('workouts') },
+  returns: v.array(activity),
+  forAgents: false,
+  run: async (ctx, { userId }, { workoutId }) => await whoopForWorkout(ctx, userId, workoutId),
+});
+
 export const getWhoopForWorkout = defineQuery({
   name: 'get_whoop_for_workout',
   description:
     'The WHOOP activity recorded during a Lift workout (strain, heart rate, zones, calories), if WHOOP tracked it.',
   args: { workoutId: v.id('workouts') },
+  returns: v.array(
+    v.object({
+      sport: v.string(),
+      start: v.string(),
+      minutes: v.union(v.null(), v.number()),
+      strain: v.union(v.null(), v.number()),
+      avgHr: v.union(v.null(), v.number()),
+      maxHr: v.union(v.null(), v.number()),
+      kilojoule: v.union(v.null(), v.number()),
+      zonesMin: v.union(v.null(), v.array(v.number())),
+      scoreState,
+      liftWorkoutId: v.union(v.null(), v.id('workouts')),
+    }),
+  ),
   run: async (ctx, { userId }, { workoutId }) => {
     const profile = await getProfile(ctx, userId);
     return (await whoopForWorkout(ctx, userId, workoutId)).map((a) => activityView(a, profile?.timezone ?? 'UTC'));
@@ -273,6 +368,7 @@ export const syncWhoop = defineMutation({
   description:
     'Ask WHOOP for the latest data now (normally it syncs on its own). Data arrives within a minute; call get_whoop again after.',
   args: {},
+  returns: v.null(),
   run: async (ctx, { userId }) => {
     const c = await liveConnection(ctx, userId);
     if (!c) fail('WHOOP is not connected. Use connect_whoop to link it.');
@@ -287,6 +383,7 @@ export const connectWhoop = defineAction({
   description:
     "Link (or re-link) the user's WHOOP account. Returns a URL the USER must open in their browser to approve access; it expires in 10 minutes. Nothing is linked until they approve.",
   args: {},
+  returns: v.object({ url: v.string(), note: v.string() }),
   run: async (ctx, { userId }) => {
     const app = env.WHOOP_APP_URL;
     if (!app) fail('WHOOP connection is not configured yet.');
@@ -301,6 +398,7 @@ export const disconnectWhoopTool = defineMutation({
     'Unlink WHOOP and erase the WHOOP data synced into Lift. Only do this when the user explicitly asks; they can reconnect later with connect_whoop, which re-downloads recent history.',
   args: {},
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }) => {
     await disconnectWhoop(ctx, userId);
     return null;

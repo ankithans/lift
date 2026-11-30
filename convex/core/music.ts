@@ -1,11 +1,23 @@
 import { ConvexError, v } from 'convex/values';
+import { internal } from '../_generated/api';
+import type { Id } from '../_generated/dataModel';
+import type { ActionCtx } from '../_generated/server';
 import { defineAction, defineMutation, defineQuery } from '../lib/commands';
-import { config } from '../music/api';
-import { provider } from '../music/model';
-import { musicConnectUrl } from '../music';
+import { oauthState } from '../lib/crypto';
+import { config, problem, SPOTIFY_SCOPES, YOUTUBE_SCOPE } from '../music/api';
+import { provider, type Provider, libraryPage, musicItem } from '../music/model';
+import {
+  sdkTokenResult,
+  spotifyControl,
+  spotifyControlArgs,
+  spotifyDevices,
+  spotifyLibrary,
+  spotifyPlayback,
+  spotifyQueue,
+  spotifySdkToken,
+} from '../music/spotify';
+import { youtubeLibrary } from '../music/youtube';
 import { disconnectMusic, musicConnectionsOf } from '../musicStore';
-import { controlArgs, spotifyControl, spotifyDevices, spotifyLibrary, spotifyPlayback, spotifyQueue } from '../spotify';
-import { youtubeLibrary } from '../youtube';
 
 /** Provider error codes, spelled out for an agent. */
 const MESSAGES: Record<string, string> = {
@@ -23,16 +35,53 @@ const MESSAGES: Record<string, string> = {
   INVALID_RETURN: 'Invalid return address.',
 };
 
-/** Run a provider call and turn its terse error codes into sentences. */
+/** Run a provider call and say its terse error code in a sentence, keeping the code for the app. */
 async function explained<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (e) {
     const data = e instanceof ConvexError ? e.data : null;
     const code = typeof data === 'string' ? data : typeof data?.code === 'string' ? (data.code as string) : null;
-    if (code) throw new ConvexError(MESSAGES[code] ?? `Music service error: ${code}`);
-    throw e;
+    if (!code || !/^[A-Z_]+$/.test(code)) throw e;
+    const reason = typeof data?.reason === 'string' ? { reason: data.reason as string } : {};
+    throw new ConvexError({ code, message: MESSAGES[code] ?? `Music service error: ${code}`, ...reason });
   }
+}
+
+/** Start a Spotify / YouTube OAuth flow for `userId`; returns the URL the user opens. */
+async function musicConnectUrl(
+  ctx: ActionCtx,
+  userId: Id<'users'>,
+  args: { provider: Provider; returnTo: string },
+): Promise<string> {
+  const cfg = config(args.provider);
+  const app = new URL(cfg.appUrl),
+    target = new URL(args.returnTo);
+  if (app.origin !== target.origin || !['/', '/workout', '/settings'].includes(target.pathname))
+    return problem('INVALID_RETURN');
+  const { state, stateHash } = await oauthState();
+  await ctx.runMutation(internal.musicStore.saveState, {
+    userId,
+    provider: args.provider,
+    stateHash,
+    returnTo: `${app.origin}${target.pathname}`,
+  });
+  const url = new URL(
+    args.provider === 'spotify'
+      ? 'https://accounts.spotify.com/authorize'
+      : 'https://accounts.google.com/o/oauth2/v2/auth',
+  );
+  url.search = new URLSearchParams({
+    client_id: cfg.clientId,
+    redirect_uri: cfg.redirect,
+    response_type: 'code',
+    state,
+    scope: args.provider === 'spotify' ? SPOTIFY_SCOPES : YOUTUBE_SCOPE,
+    ...(args.provider === 'youtube'
+      ? { access_type: 'offline', prompt: 'consent', include_granted_scopes: 'false' }
+      : {}),
+  }).toString();
+  return url.toString();
 }
 
 export const getMusicConnections = defineQuery({
@@ -40,19 +89,27 @@ export const getMusicConnections = defineQuery({
   description:
     'Which music services the user has linked to Lift (spotify, youtube), whether each needs reconnecting, and whether Spotify has Premium (needed for playback control). YouTube is read-only: its music plays inside the Lift app, not through these tools.',
   args: {},
+  returns: v.array(
+    v.object({
+      provider,
+      status: v.union(v.literal('connected'), v.literal('reconnect')),
+      premium: v.optional(v.boolean()),
+    }),
+  ),
   run: async (ctx, { userId }) => await musicConnectionsOf(ctx, userId),
 });
 
 export const connectMusic = defineAction({
   name: 'connect_music',
   description:
-    'Link Spotify or YouTube to Lift. Returns a URL the USER must open in their browser to approve access; it expires in 10 minutes. Nothing is linked until they approve.',
-  args: { provider },
+    'Link Spotify or YouTube to Lift. Returns a URL the USER must open in their browser to approve access; it expires in 10 minutes. Nothing is linked until they approve. `returnTo` is the Lift page to come back to (its home, workout or settings; default home).',
+  args: { provider, returnTo: v.optional(v.string()) },
+  returns: v.object({ url: v.string(), note: v.string() }),
   run: async (ctx, { userId }, args) =>
     explained(async () => ({
       url: await musicConnectUrl(ctx, userId, {
         provider: args.provider,
-        returnTo: `${new URL(config(args.provider).appUrl).origin}/`,
+        returnTo: args.returnTo ?? `${new URL(config(args.provider).appUrl).origin}/`,
       }),
       note: `Open this link to approve ${args.provider === 'spotify' ? 'Spotify' : 'YouTube'} access.`,
     })),
@@ -64,6 +121,7 @@ export const disconnectMusicTool = defineMutation({
   description: 'Unlink Spotify or YouTube from Lift. Only when the user asks; they can reconnect with connect_music.',
   args: { provider },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, args) => {
     await disconnectMusic(ctx, userId, args.provider);
     return null;
@@ -88,6 +146,7 @@ export const browseMusic = defineAction({
     cursor: v.optional(v.string()),
   },
   readOnly: true,
+  returns: libraryPage,
   run: async (ctx, { userId }, a) =>
     explained(async () => {
       const page = { collection: a.collection, playlistId: a.playlistId, cursor: a.cursor };
@@ -103,6 +162,15 @@ export const getSpotifyPlayback = defineAction({
   description: "What Spotify is playing now: track, device, progress, and whether it's playing.",
   args: {},
   readOnly: true,
+  returns: v.object({
+    item: v.optional(musicItem),
+    device: v.optional(v.string()),
+    deviceId: v.optional(v.string()),
+    playing: v.boolean(),
+    progressMs: v.number(),
+    durationMs: v.number(),
+    restricted: v.boolean(),
+  }),
   run: async (ctx, { userId }) => explained(() => spotifyPlayback(ctx, userId)),
 });
 
@@ -111,6 +179,9 @@ export const listSpotifyDevices = defineAction({
   description: "The user's available Spotify devices (phone, computer, speakers) with ids for control_spotify.",
   args: {},
   readOnly: true,
+  returns: v.array(
+    v.object({ id: v.string(), type: v.string(), name: v.string(), active: v.boolean(), restricted: v.boolean() }),
+  ),
   run: async (ctx, { userId }) => explained(() => spotifyDevices(ctx, userId)),
 });
 
@@ -119,6 +190,7 @@ export const getSpotifyQueue = defineAction({
   description: "The next tracks in the user's Spotify queue (up to 50).",
   args: {},
   readOnly: true,
+  returns: v.array(musicItem),
   run: async (ctx, { userId }) => explained(() => spotifyQueue(ctx, userId)),
 });
 
@@ -126,7 +198,18 @@ export const controlSpotify = defineAction({
   name: 'control_spotify',
   description:
     'Control Spotify playback (needs Premium and an active device). `command`: play, pause, next, previous, or transfer (move playback to `deviceId`). For play, optionally pass `contextUri` (spotify:playlist:… or spotify:album:…) or `uris` (up to 50 spotify:track:…), not both; without either it resumes. `deviceId` (from list_spotify_devices) targets a device.',
-  args: controlArgs.fields,
+  args: spotifyControlArgs.fields,
+  returns: v.null(),
   run: async (ctx, { userId }, a) => explained(() => spotifyControl(ctx, a, userId)),
   summarize: (a) => `Spotify: ${a.command}`,
+});
+
+export const getSpotifySdkToken = defineAction({
+  name: 'get_spotify_sdk_token',
+  description: "A short-lived Spotify access token for the app's in-browser player. Never for agents.",
+  args: {},
+  returns: sdkTokenResult,
+  forAgents: false,
+  readOnly: true,
+  run: async (ctx, { userId }) => explained(() => spotifySdkToken(ctx, userId)),
 });

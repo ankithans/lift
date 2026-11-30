@@ -1,4 +1,3 @@
-import { getAuthUserId } from '@convex-dev/auth/server';
 import { ConvexError } from 'convex/values';
 import { internal } from '../_generated/api';
 import { env, type ActionCtx } from '../_generated/server';
@@ -68,8 +67,7 @@ export async function request(url: string, init: RequestInit = {}) {
 }
 export function parseTokens(raw: unknown, requireRefresh: boolean) {
   const r = obj(raw);
-  if (!str(r.access_token) || num(r.expires_in) <= 0 || (requireRefresh && !str(r.refresh_token)))
-    throw new Error('Invalid token response');
+  if (!str(r.access_token) || num(r.expires_in) <= 0 || (requireRefresh && !str(r.refresh_token))) return null;
   return {
     accessToken: str(r.access_token),
     refreshToken: str(r.refresh_token) || undefined,
@@ -77,10 +75,7 @@ export function parseTokens(raw: unknown, requireRefresh: boolean) {
     scope: str(r.scope),
   };
 }
-/** The caller's live connection. `as` is the user an agent acts for; otherwise the signed-in user. */
-export async function owner(ctx: ActionCtx, p: Provider, as?: Id<'users'>): Promise<Doc<'musicConnections'>> {
-  const userId = as ?? (await getAuthUserId(ctx));
-  if (!userId) return problem('SIGN_IN');
+export async function owner(ctx: ActionCtx, p: Provider, userId: Id<'users'>): Promise<Doc<'musicConnections'>> {
   return await ctx.runMutation(internal.musicStore.authorize, { userId, provider: p });
 }
 export async function token(ctx: ActionCtx, original: Doc<'musicConnections'>): Promise<string> {
@@ -112,6 +107,10 @@ export async function token(ctx: ActionCtx, original: Doc<'musicConnections'>): 
           }),
           false,
         );
+        if (!t) {
+          await ctx.runMutation(internal.musicStore.mark, { connectionId: c._id, revoked: true });
+          return problem('RECONNECT');
+        }
         if (
           !(await ctx.runMutation(internal.musicStore.finishRefresh, {
             connectionId: c._id,

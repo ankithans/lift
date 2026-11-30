@@ -1,6 +1,7 @@
-import { ConvexError } from 'convex/values';
+import { ConvexError, v, type Infer } from 'convex/values';
 import type { Doc, Id, TableNames } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { trackingMode } from '../schema';
 
 export type Ctx = QueryCtx | MutationCtx;
 
@@ -59,7 +60,21 @@ export function orphanedGroups<T extends { _id: string; group?: string }>(rows: 
   return rows.filter((r, i) => r.group && rows[i - 1]?.group !== r.group && rows[i + 1]?.group !== r.group);
 }
 
-export function exerciseSummary(e: Doc<'exercises'>) {
+export const exerciseSummaryV = v.object({
+  _id: v.id('exercises'),
+  slug: v.string(),
+  name: v.string(),
+  thumbnailUrl: v.union(v.string(), v.null()),
+  primaryGroups: v.array(v.string()),
+  secondaryGroups: v.array(v.string()),
+  equipment: v.array(v.string()),
+  tracking: trackingMode,
+  unilateral: v.boolean(),
+  hasVideo: v.boolean(),
+});
+export type ExerciseSummary = Infer<typeof exerciseSummaryV>;
+
+export function exerciseSummary(e: Doc<'exercises'>): ExerciseSummary {
   return {
     _id: e._id,
     slug: e.slug,
@@ -73,7 +88,6 @@ export function exerciseSummary(e: Doc<'exercises'>) {
     hasVideo: Boolean(e.videoUrl),
   };
 }
-export type ExerciseSummary = ReturnType<typeof exerciseSummary>;
 
 /** Cache exercise reads within one function invocation. */
 export function exerciseLoader(ctx: Ctx) {

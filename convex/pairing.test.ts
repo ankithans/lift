@@ -37,7 +37,7 @@ test('a device pairs: start, approve on the web, sign in once as that person', a
   expect(await t.query(api.pairing.status, { secret: started.secret })).toBe('pending');
   expect((await signIn(t, started.secret)).tokens).toBeNull();
   // Signed out, the page learns nothing; signed in, it sees the device (and lowercase codes work).
-  expect(await t.query(api.pairing.lookup, { code: started.code })).toBeNull();
+  await expect(t.query(api.pairing.lookup, { code: started.code })).rejects.toThrow('Not signed in');
   expect(await user.query(api.pairing.lookup, { code: started.code.toLowerCase().replace('-', ' ') })).toMatchObject({
     deviceName: 'iPhone 18 Pro',
     approved: false,
@@ -71,7 +71,7 @@ test('a wrong secret redeems nothing, a bad code is refused, another person cann
   expect(await t.mutation(internal.pairing.redeem, { secret: `${secret.slice(0, -2)}xx` })).toBeNull();
   expect(await t.query(api.pairing.status, { secret: 'short' })).toBe('expired');
   await expect(user.mutation(api.pairing.approve, { code: 'nope' })).rejects.toThrow(/8-character code/);
-  await expect(t.mutation(api.pairing.approve, { code })).rejects.toThrow(/Sign in/);
+  await expect(t.mutation(api.pairing.approve, { code })).rejects.toThrow('Not signed in');
 
   const otherId = await t.run((ctx) => ctx.db.insert('users', { name: 'Someone else' }));
   const other = t.withIdentity({ subject: `${otherId}|other` });

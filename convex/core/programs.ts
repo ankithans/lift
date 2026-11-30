@@ -3,10 +3,20 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import { TEMPLATES } from '../data/templates';
 import { defineMutation, defineQuery } from '../lib/commands';
-import { exerciseLoader, exerciseSummary, fail, orphanedGroups, own, readableExercise, type Ctx } from '../lib/util';
+import {
+  exerciseLoader,
+  exerciseSummary,
+  fail,
+  orphanedGroups,
+  own,
+  readableExercise,
+  type Ctx,
+  exerciseSummaryV,
+} from '../lib/util';
 import { isDate, localDate, weekBoundaries } from '../lib/time';
 import { getProfile } from './profile';
 import { statsFor } from './workouts';
+import schema from '../schema';
 
 const WORK_SEC_PER_SET = 45;
 
@@ -101,6 +111,37 @@ export const getActiveProgram = defineQuery({
   description:
     "Get the user's active training program: every day (weekday 0=Sun..6=Sat, workout or rest) with its exercises, sets, rep range, rest and superset group.",
   args: {},
+  returns: v.union(
+    v.null(),
+    schema.doc('programs').extend({
+      days: v.array(
+        schema.doc('programDays').extend({
+          estimatedMinutes: v.number(),
+          totalSets: v.number(),
+          exercises: v.array(
+            schema.doc('programExercises').extend({
+              exercise: exerciseSummaryV,
+              last: v.union(
+                v.null(),
+                v.object({
+                  sets: v.array(
+                    v.object({
+                      reps: v.optional(v.number()),
+                      durationSec: v.optional(v.number()),
+                      weightKg: v.optional(v.number()),
+                      rir: v.optional(v.number()),
+                    }),
+                  ),
+                  at: v.union(v.null(), v.number()),
+                }),
+              ),
+            }),
+          ),
+          targets: v.array(v.object({ group: v.string(), share: v.number() })),
+        }),
+      ),
+    }),
+  ),
   run: async (ctx, { userId }) => {
     const program = await activeProgram(ctx, userId);
     if (!program) return null;
@@ -113,6 +154,30 @@ export const getProgramDay = defineQuery({
   name: 'get_program_day',
   description: 'Get one program day (planned workout) with exercises, targets and estimated duration.',
   args: { dayId: v.id('programDays') },
+  returns: schema.doc('programDays').extend({
+    estimatedMinutes: v.number(),
+    totalSets: v.number(),
+    exercises: v.array(
+      schema.doc('programExercises').extend({
+        exercise: exerciseSummaryV,
+        last: v.union(
+          v.null(),
+          v.object({
+            sets: v.array(
+              v.object({
+                reps: v.optional(v.number()),
+                durationSec: v.optional(v.number()),
+                weightKg: v.optional(v.number()),
+                rir: v.optional(v.number()),
+              }),
+            ),
+            at: v.union(v.null(), v.number()),
+          }),
+        ),
+      }),
+    ),
+    targets: v.array(v.object({ group: v.string(), share: v.number() })),
+  }),
   run: async (ctx, { userId }, { dayId }) => loadDayDetail(ctx, await own(ctx, userId, 'programDays', dayId)),
 });
 
@@ -121,6 +186,50 @@ export const getWeek = defineQuery({
   description:
     "The weekly schedule with status per day (done, missed, today, upcoming, rest, active), each planned day with its title, exercise count and estimated minutes (use get_program_day for its exercises). A day whose plan was changed for that date only (override_day) has `usual` set to the normal weekly day and `planned.date` set. Omit arguments for the current week in the user's time zone. Optional `boundaries`: 8 epoch-ms local midnights (each day of the week plus the next); `now`: epoch ms.",
   args: { boundaries: v.optional(v.array(v.number())), now: v.optional(v.number()) },
+  returns: v.object({
+    program: v.union(
+      v.null(),
+      v.object({
+        _id: v.id('programs'),
+        name: v.string(),
+        goal: v.optional(v.string()),
+        level: v.optional(v.string()),
+      }),
+    ),
+    days: v.array(
+      v.object({
+        start: v.number(),
+        date: v.string(),
+        weekday: v.number(),
+        isToday: v.boolean(),
+        status: v.union(
+          v.literal('done'),
+          v.literal('rest'),
+          v.literal('active'),
+          v.literal('missed'),
+          v.literal('today'),
+          v.literal('upcoming'),
+        ),
+        planned: v.union(
+          v.null(),
+          schema
+            .doc('programDays')
+            .extend({ estimatedMinutes: v.number(), totalSets: v.number(), exerciseCount: v.number() }),
+        ),
+        usual: v.union(
+          v.null(),
+          v.object({
+            _id: v.id('programDays'),
+            title: v.string(),
+            kind: v.union(v.literal('workout'), v.literal('rest')),
+          }),
+          v.object({ _id: v.null(), title: v.string(), kind: v.literal('rest') }),
+        ),
+        workout: v.union(v.null(), schema.doc('workouts')),
+        extras: v.array(schema.doc('workouts')),
+      }),
+    ),
+  }),
   run: async (ctx, { userId }, args) => {
     const now = args.now ?? Date.now();
     const profile = await getProfile(ctx, userId);
@@ -250,6 +359,24 @@ export const listTemplates = defineQuery({
   name: 'list_program_templates',
   description: 'List built-in program templates a user can start.',
   args: {},
+  returns: v.array(
+    v.object({
+      key: v.string(),
+      name: v.string(),
+      goal: v.string(),
+      level: v.string(),
+      description: v.string(),
+      daysPerWeek: v.number(),
+      days: v.array(
+        v.object({
+          title: v.string(),
+          weekday: v.union(v.null(), v.number()),
+          kind: v.union(v.literal('workout'), v.literal('rest')),
+          exercises: v.number(),
+        }),
+      ),
+    }),
+  ),
   run: async () =>
     TEMPLATES.map((t) => ({
       key: t.key,
@@ -264,9 +391,11 @@ export const listTemplates = defineQuery({
 
 export const startProgram = defineMutation({
   name: 'start_program_from_template',
+  syncsCalendar: true,
   description: 'Create a program from a template and make it the active program.',
   args: { template: v.string() },
   audit: true,
+  returns: v.id('programs'),
   run: async (ctx, { userId }, { template }) => {
     const programId = await createProgramFromTemplate(ctx, userId, template);
     await setActiveProgram(ctx, userId, programId);
@@ -277,10 +406,12 @@ export const startProgram = defineMutation({
 
 export const createEmptyProgram = defineMutation({
   name: 'create_program',
+  syncsCalendar: true,
   description:
     'Create an empty 7-day program (all rest days) and make it active. Use add_program_exercise / update_program_day to fill it.',
   args: { name: v.string() },
   audit: true,
+  returns: v.id('programs'),
   run: async (ctx, { userId }, { name }) => {
     const programId = await ctx.db.insert('programs', { userId, name, source: 'custom' });
     for (let weekday = 0; weekday < 7; weekday++) {
@@ -314,9 +445,11 @@ async function normalizeDayGroups(ctx: MutationCtx, dayId: Id<'programDays'>) {
 
 export const renameProgram = defineMutation({
   name: 'rename_program',
+  syncsCalendar: true,
   description: 'Rename the active program (or a specific program by id).',
   args: { name: v.string(), programId: v.optional(v.id('programs')) },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { name, programId }) => {
     const id = programId ?? (await activeProgram(ctx, userId))?._id;
     if (!id) fail('No program');
@@ -331,6 +464,7 @@ export const renameProgram = defineMutation({
 
 export const updateDay = defineMutation({
   name: 'update_program_day',
+  syncsCalendar: true,
   description:
     'Rename a program day, move it to another weekday (0=Sun..6=Sat), or switch it between workout and rest.',
   args: {
@@ -341,6 +475,7 @@ export const updateDay = defineMutation({
     notes: v.optional(v.string()),
   },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { dayId, title, weekday, kind, notes }) => {
     const day = await own(ctx, userId, 'programDays', dayId);
     if (day.date !== undefined && weekday !== undefined)
@@ -366,10 +501,12 @@ export const updateDay = defineMutation({
 
 export const arrangeWeek = defineMutation({
   name: 'arrange_week',
+  syncsCalendar: true,
   description:
     'Rearrange the weekly schedule in one go. `slots` maps each weekday (0=Sun..6=Sat) to a program day id, or null to leave that weekday free (rest). Every day of the active program listed here moves to its new weekday; days not listed keep theirs unless their weekday is taken.',
   args: { slots: v.array(v.object({ weekday: v.number(), dayId: v.union(v.id('programDays'), v.null()) })) },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { slots }) => {
     if (slots.length === 0 || slots.length > 7) fail('slots must cover 1–7 weekdays');
     const weekdays = new Set<number>();
@@ -407,6 +544,7 @@ export const arrangeWeek = defineMutation({
 
 export const addSlot = defineMutation({
   name: 'add_program_exercise',
+  syncsCalendar: true,
   description: 'Add an exercise to a program day. Defaults come from the exercise when sets/reps/rest are omitted.',
   args: {
     dayId: v.id('programDays'),
@@ -419,6 +557,7 @@ export const addSlot = defineMutation({
     position: v.optional(v.number()),
   },
   audit: true,
+  returns: v.id('programExercises'),
   run: async (ctx, { userId }, args) => {
     const day = await own(ctx, userId, 'programDays', args.dayId);
     const exercise = await readableExercise(ctx, userId, args.exerciseId);
@@ -444,6 +583,7 @@ export const addSlot = defineMutation({
 
 export const updateSlot = defineMutation({
   name: 'update_program_exercise',
+  syncsCalendar: true,
   description:
     'Change sets, rep range, rest, target RIR, notes or superset group of a planned exercise. Pass group null to unlink a superset.',
   args: {
@@ -459,6 +599,7 @@ export const updateSlot = defineMutation({
     linkNext: v.optional(v.boolean()),
   },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { slotId, linkNext, ...patch }) => {
     const slot = await own(ctx, userId, 'programExercises', slotId);
     if (linkNext) {
@@ -489,9 +630,11 @@ export const updateSlot = defineMutation({
 
 export const removeSlot = defineMutation({
   name: 'remove_program_exercise',
+  syncsCalendar: true,
   description: 'Remove an exercise from a program day.',
   args: { slotId: v.id('programExercises') },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { slotId }) => {
     const slot = await own(ctx, userId, 'programExercises', slotId);
     await ctx.db.delete(slot._id);
@@ -504,9 +647,11 @@ export const removeSlot = defineMutation({
 
 export const swapSlot = defineMutation({
   name: 'swap_program_exercise',
+  syncsCalendar: true,
   description: 'Replace the exercise in a planned slot, keeping sets/reps/rest.',
   args: { slotId: v.id('programExercises'), exerciseId: v.id('exercises') },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { slotId, exerciseId }) => {
     const slot = await own(ctx, userId, 'programExercises', slotId);
     const exercise = await readableExercise(ctx, userId, exerciseId);
@@ -518,9 +663,11 @@ export const swapSlot = defineMutation({
 
 export const moveSlot = defineMutation({
   name: 'move_program_exercise',
+  syncsCalendar: true,
   description: 'Move a planned exercise to a new 0-based position within its day.',
   args: { slotId: v.id('programExercises'), position: v.number() },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { slotId, position }) => {
     const slot = await own(ctx, userId, 'programExercises', slotId);
     const slots = (await reindexDay(ctx, slot.programDayId)).filter((s) => s._id !== slot._id);
@@ -546,6 +693,7 @@ async function oneOffOn(ctx: Ctx, programId: Id<'programs'>, date: string) {
 
 export const overrideDay = defineMutation({
   name: 'override_day',
+  syncsCalendar: true,
   description:
     "Change the plan for ONE date only (e.g. 'just this week'), without touching the weekly program. Creates a one-off day on `date` (the user's local date, YYYY-MM-DD) that replaces that weekday's usual plan for that date; next week is unaffected. Its exercises are copied from `fromDayId` (any day of the program), or from the day normally planned on that weekday. `rest: true` makes the date a rest day instead. Returns the one-off day's id: edit it with add_program_exercise / remove_program_exercise / update_program_exercise / move_program_exercise / swap_program_exercise / update_program_day (title), and start it with start_workout. If the date already has a one-off day, it is returned unchanged (clear_day_override first to start over).",
   args: {
@@ -555,6 +703,7 @@ export const overrideDay = defineMutation({
     rest: v.optional(v.boolean()),
   },
   audit: true,
+  returns: v.id('programDays'),
   run: async (ctx, { userId }, { date, fromDayId, title, rest }) => {
     if (!isDate(date)) fail('date must be YYYY-MM-DD');
     const program = await activeProgram(ctx, userId);
@@ -608,10 +757,12 @@ export const overrideDay = defineMutation({
 
 export const clearOverride = defineMutation({
   name: 'clear_day_override',
+  syncsCalendar: true,
   description:
     'Undo override_day: remove the one-off plan on `date` (YYYY-MM-DD) so the usual weekly day applies again. Refused if a workout was already started or logged from it.',
   args: { date: v.string() },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { date }) => {
     if (!isDate(date)) fail('date must be YYYY-MM-DD');
     const program = await activeProgram(ctx, userId);
