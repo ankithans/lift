@@ -16,6 +16,40 @@ export const blockStatus = v.union(v.literal('planned'), v.literal('done'), v.li
 export const dayMode = v.union(v.literal('normal'), v.literal('minimum'), v.literal('off'));
 export type DayMode = Infer<typeof dayMode>;
 
+export const screenMode = v.union(
+  v.literal('clock'),
+  v.literal('day'),
+  v.literal('week'),
+  v.literal('health'),
+  v.literal('recovery'),
+  v.literal('sleep'),
+  v.literal('strain'),
+  v.literal('trends'),
+  v.literal('training'),
+  v.literal('focus'),
+);
+export type ScreenMode = Infer<typeof screenMode>;
+export const SCREEN_MODES: ScreenMode[] = [
+  'clock',
+  'day',
+  'week',
+  'health',
+  'recovery',
+  'sleep',
+  'strain',
+  'trends',
+  'training',
+  'focus',
+];
+export const screenTheme = v.union(v.literal('auto'), v.literal('dark'), v.literal('light'));
+export const noteTone = v.union(
+  v.literal('focus'),
+  v.literal('call'),
+  v.literal('gym'),
+  v.literal('dnd'),
+  v.literal('custom'),
+);
+
 export const todo = v.object({ text: v.string(), done: v.boolean() });
 
 /** One block on a date. `key` is the rhythm block id it came from, or a random id for one-offs. */
@@ -76,16 +110,17 @@ export const plannerTables = {
     token: v.string(),
     createdAt: v.number(),
     /** Remote control from the app: what the screen shows. */
-    mode: v.optional(v.union(v.literal('clock'), v.literal('day'), v.literal('week'))),
+    mode: v.optional(screenMode),
     /** Rotate views every N seconds; undefined = stay. */
     cycleSec: v.optional(v.number()),
+    cycleModes: v.optional(v.array(screenMode)),
     dim: v.optional(v.boolean()),
+    brightness: v.optional(v.number()),
+    theme: v.optional(screenTheme),
     /** A line shown big across the screen ("Deep work till 10"). */
     note: v.optional(v.string()),
     /** What kind of note: sets its colour and icon on the screen. */
-    noteTone: v.optional(
-      v.union(v.literal('focus'), v.literal('call'), v.literal('gym'), v.literal('dnd'), v.literal('custom')),
-    ),
+    noteTone: v.optional(noteTone),
     /** When the note was put up, and when it ends by itself (undefined = until cleared). */
     noteSince: v.optional(v.number()),
     noteUntil: v.optional(v.number()),
@@ -99,6 +134,8 @@ export const plannerTables = {
     seenAt: v.optional(v.number()),
     seenMode: v.optional(v.string()),
     seenFullscreen: v.optional(v.boolean()),
+    hostSeenAt: v.optional(v.number()),
+    hostBrightness: v.optional(v.number()),
   })
     .index('by_token', ['token'])
     .index('by_userId', ['userId']),

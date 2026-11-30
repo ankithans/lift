@@ -47,7 +47,14 @@ function walk(dir) {
   }
   return out;
 }
-const all = [...walk('convex'), ...walk('src'), ...walk('mobile'), ...walk('tools'), ...walk('shared')];
+const all = [
+  ...walk('convex'),
+  ...walk('src'),
+  ...walk('mobile'),
+  ...walk('tools'),
+  ...walk('shared'),
+  ...walk('screen-host'),
+];
 const is = (prefix) => (f) => f.startsWith(prefix);
 const test = (f) => /\.test\.ts$/.test(f);
 const backend = all.filter((f) => is('convex/')(f) && !test(f));

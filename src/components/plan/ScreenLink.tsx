@@ -1,16 +1,14 @@
 import { useAction, useMutation, useQuery } from 'convex/react'
 import {
   ChevronRight,
-  Clock3,
   Copy,
   ExternalLink,
-  LayoutList,
   Maximize,
   Minimize,
   MonitorSmartphone,
   RefreshCw,
   RotateCw,
-  Rows3,
+  Sun,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
@@ -18,16 +16,11 @@ import { Sheet } from '#/components/Sheet'
 import { tap } from '#/lib/haptics'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
-import { Toggle } from './fields'
+import { HOST_FRESH_MS, SCREEN_MODES, SCREEN_THEMES, type ScreenMode } from '#/components/screen/modes'
 import { alpha, clock, duration } from './colors'
 import { NOTE_TONES, noteActive, type NoteTone } from './screenNotes'
 
-type Mode = 'clock' | 'day' | 'week'
-const MODES: { id: Mode; label: string; icon: typeof Clock3 }[] = [
-  { id: 'clock', label: 'Clock', icon: Clock3 },
-  { id: 'day', label: 'Day', icon: LayoutList },
-  { id: 'week', label: 'Week', icon: Rows3 },
-]
+const LEVELS = [10, 30, 60, 100]
 const ROTATE: { value: number | null; label: string }[] = [
   { value: null, label: 'Off' },
   { value: 30, label: '30s' },
@@ -156,23 +149,27 @@ function ScreenSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
             </span>
           </div>
 
-          <h3 className="mb-2 mt-5 text-[13px] font-[550] text-muted">Show</h3>
-          <div className="grid grid-cols-3 gap-2">
-            {MODES.map(({ id, label, icon: Icon }) => {
-              const on = showing === id
-              return (
-                <button
-                  key={id}
-                  onClick={() => void send({ mode: id })}
-                  aria-pressed={on}
-                  className={`press flex h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl text-[14px] font-[600] ${on ? 'bg-ink text-black' : 'bg-raised text-ink'}`}
-                >
-                  <Icon className="size-5" />
-                  {label}
-                </button>
-              )
-            })}
-          </div>
+          {(['plan', 'body'] as const).map((group) => (
+            <div key={group}>
+              <h3 className="mb-2 mt-5 text-sm font-[550] text-muted">{group === 'plan' ? 'Your day' : 'Your body'}</h3>
+              <div className="grid grid-cols-3 gap-2">
+                {SCREEN_MODES.filter((m) => m.group === group).map(({ id, label, icon: Icon }) => {
+                  const on = showing === id
+                  return (
+                    <button
+                      key={id}
+                      onClick={() => void send({ mode: id })}
+                      aria-pressed={on}
+                      className={`press flex h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl text-[14px] font-[600] ${on ? 'bg-ink text-black' : 'bg-raised text-ink'}`}
+                    >
+                      <Icon className="size-5" />
+                      {label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
 
           <div className="mt-2 grid grid-cols-2 gap-2">
             <button
@@ -191,12 +188,12 @@ function ScreenSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
             </button>
           </div>
           {link.fullscreen && live && !link.seenFullscreen && (
-            <p className="mt-2 text-[12.5px] leading-[18px] text-subtle">
+            <p className="mt-2 text-xs leading-[18px] text-subtle">
               The screen is asking for one tap or keypress: browsers only go full screen from a touch on that device.
             </p>
           )}
 
-          <h3 className="mb-2 mt-5 text-[13px] font-[550] text-muted">Rotate views</h3>
+          <h3 className="mb-2 mt-5 text-sm font-[550] text-muted">Rotate views</h3>
           <div className="grid grid-cols-4 gap-2">
             {ROTATE.map((r) => (
               <button
@@ -209,18 +206,30 @@ function ScreenSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
               </button>
             ))}
           </div>
+          {link.cycleSec !== null && <CyclePicker modes={link.cycleModes} send={send} />}
 
-          <h3 className="mb-2 mt-6 text-[13px] font-[550] text-muted">Status on the screen</h3>
-          <NoteComposer link={link} send={send} />
+          <h3 className="mb-2 mt-6 text-sm font-[550] text-muted">Brightness</h3>
+          <Brightness link={link} now={now} send={send} />
 
-          <div className="mt-4 border-y border-line">
-            <Toggle
-              on={link.dim}
-              onChange={(dim) => void send({ dim })}
-              label="Dim the screen"
-              hint="For the evening, or when you're not looking at it"
-            />
+          <h3 className="mb-2 mt-6 text-sm font-[550] text-muted">Theme</h3>
+          <div className="grid grid-cols-3 gap-2">
+            {SCREEN_THEMES.map((th) => (
+              <button
+                key={th.id}
+                onClick={() => void send({ theme: th.id })}
+                className="chip h-10 justify-center"
+                data-on={link.theme === th.id}
+              >
+                {th.label}
+              </button>
+            ))}
           </div>
+          {link.theme === 'auto' && (
+            <p className="mt-2 text-xs leading-[18px] text-subtle">Light from 7:00 to 19:00, dark at night.</p>
+          )}
+
+          <h3 className="mb-2 mt-6 text-sm font-[550] text-muted">Status on the screen</h3>
+          <NoteComposer link={link} send={send} />
 
           <button
             onClick={() => setManage((m) => !m)}
@@ -289,19 +298,77 @@ const LENGTHS: { min: number | null; label: string }[] = [
 ]
 
 type LinkState = NonNullable<ReturnType<typeof useQuery<typeof api.screen.myLink>>>
+type Send = (p: Parameters<ReturnType<typeof useMutation<typeof api.screen.control>>>[0]) => Promise<void>
+
+function CyclePicker({ modes, send }: { modes: ScreenMode[]; send: Send }) {
+  const toggle = (id: ScreenMode) => {
+    const next = modes.includes(id) ? modes.filter((m) => m !== id) : [...modes, id]
+    if (next.length) void send({ cycleModes: SCREEN_MODES.map((m) => m.id).filter((m) => next.includes(m)) })
+  }
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      {SCREEN_MODES.map((m) => (
+        <button key={m.id} className="chip h-9" data-on={modes.includes(m.id)} onClick={() => toggle(m.id)}>
+          {m.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Brightness({ link, now, send }: { link: LinkState; now: number; send: Send }) {
+  const [drag, setDrag] = useState<{ value: number; from: number | null } | null>(null)
+  const hosted = link.hostSeenAt !== null && now - link.hostSeenAt < HOST_FRESH_MS
+  const set = link.brightness ?? (hosted ? link.hostBrightness : null) ?? 100
+  const value = drag && drag.from === link.brightness ? drag.value : set
+  const commit = () => {
+    if (drag && drag.value !== set) void send({ brightness: drag.value })
+  }
+  return (
+    <div className="rounded-2xl bg-raised p-3">
+      <div className="flex items-center gap-3">
+        <Sun aria-hidden className="size-4 shrink-0 text-muted" />
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={value}
+          aria-label="Screen brightness"
+          className="h-10 flex-1 accent-[var(--color-ink)]"
+          onChange={(e) => setDrag({ value: Number(e.target.value), from: link.brightness })}
+          onPointerUp={commit}
+          onKeyUp={commit}
+        />
+        <span className="num w-10 text-right text-base font-[600]">{value}</span>
+      </div>
+      <div className="mt-2 grid grid-cols-4 gap-2">
+        {LEVELS.map((l) => (
+          <button
+            key={l}
+            className="chip h-9 justify-center"
+            data-on={value === l}
+            onClick={() => void send({ brightness: l })}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-xs leading-[18px] text-subtle">
+        {hosted
+          ? `Sets the monitor's own backlight. It reports ${link.hostBrightness ?? '?'}.`
+          : 'No screen host on this monitor, so the screen dims itself instead.'}
+      </p>
+    </div>
+  )
+}
 
 /**
  * Put a status on the wall screen: pick a kind (deep work, call, gym, do not
  * disturb or your own words), how long it stays up, then send. While one is up,
  * it shows as the screen shows it, with +30 min and Clear.
  */
-function NoteComposer({
-  link,
-  send,
-}: {
-  link: LinkState
-  send: (p: Parameters<ReturnType<typeof useMutation<typeof api.screen.control>>>[0]) => Promise<void>
-}) {
+function NoteComposer({ link, send }: { link: LinkState; send: Send }) {
   const now = useNow(15_000)
   const [tone, setTone] = useState<NoteTone | null>(null)
   const [text, setText] = useState('')

@@ -176,7 +176,7 @@ function Screen() {
   useEffect(() => {
     if (!control || !control.at || control.at === applied.current) return
     applied.current = control.at
-    if (control.mode) setMode(control.mode)
+    if (control.mode === 'clock' || control.mode === 'day' || control.mode === 'week') setMode(control.mode)
   }, [control, setMode])
 
   // Rotation for a wall: from the remote, or ?cycle=60 in the link.
@@ -294,7 +294,7 @@ function Screen() {
       )}
       <div
         className="flex h-full flex-col transition-opacity duration-[2000ms]"
-        style={{ opacity: control?.dim ? 0.32 : 1 }}
+        style={{ opacity: control?.brightness == null ? 1 : Math.max(0.15, control.brightness / 100) }}
       >
         {noteOn && <NoteBand note={control!} now={now} timeZone={tz} height={bandH} />}
         <div

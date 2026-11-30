@@ -1,0 +1,14 @@
+[Unit]
+Description=Lift display screen host (monitor brightness from the remote)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=%h/.config/lift-screen-host.env
+WorkingDirectory=%h/lift-screen-host
+ExecStart=/usr/bin/node host.mjs
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

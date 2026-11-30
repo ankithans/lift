@@ -1,0 +1,14 @@
+{
+  "name": "lift-screen-host",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "convex": "1.47.0"
+  },
+  "scripts": {
+    "start": "node host.mjs"
+  }
+}
