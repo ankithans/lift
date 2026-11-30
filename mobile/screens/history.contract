@@ -27,12 +27,12 @@ shape HistoryMonth
   count: number
   rows: HistoryRow[]
 
+// `pages`: how many pages this answer holds; `more`: whether an older page is left.
 shape HistoryList
   months: HistoryMonth[]
   shown: number
+  pages: number
   more: bool
-  from: string
-  to: string
 
 // A row's WHOOP marks: the strain WHOOP matched to the session and that day's recovery (-1: none).
 shape HistoryMark
@@ -161,35 +161,37 @@ component HistoryScreens
     rev: number
     shown: bool
     done: bool
-    changed: action
     open: action
     back: action
   view
     if route == "history"
-      HistoryListScreen(me=me, today=today, rev=rev, changed=changed, open=open)
+      HistoryListScreen(me=me, today=today, rev=rev, shown=shown, open=open)
     else if route == "session"
-      HistorySessionScreen(id=id, entry=entry, done=done, me=me, rev=rev, changed=changed, open=open, back=back)
+      HistorySessionScreen(id=id, entry=entry, done=done, me=me, rev=rev, open=open, back=back)
 
-// The list: month groups of finished sessions, 20 at first, 30 more each time the end comes near.
+// The list: month groups of finished sessions, a page of 20 at first and 30 more each time the end
+// comes near. `pages` goes with the request, not in its arguments, so the rows shown stay current
+// while the next page is on its way; the pages already shown are live queries the source reads
+// again without asking Lift, and only the new page is asked for.
 component HistoryListScreen
   props
     me: Account
     today: string
     rev: number
-    changed: action
+    shown: bool
     open: action
-  state count = 20
-  resource list = historyList(count, me.unit, rev) as shape HistoryList else empty(months=[], shown=0, more=false, from="", to="")
-  resource marks = historyMarks(list.from, list.to, rev) when list.from != "" as shape HistoryMark[] else empty()
-  derive loadingMore = pending(list) and list.shown < count and list.shown > 0
+  state pages = 1
+  resource list = historyList(me.unit, rev) with pages when shown as shape HistoryList else empty(months=[], shown=0, pages=0, more=false)
+  resource marks = historyMarks(list.months.map(m => m.key).join(" "), rev) when shown and list.shown > 0 as shape HistoryMark[] else empty()
+  derive loadingMore = list.pages < pages and not failed(list)
   action more
-    if list.more and not pending(list)
-      count = list.shown + 30
+    if list.more and list.pages >= pages
+      pages = list.pages + 1
   action nearEnd(e: IntersectionObserverEntry)
-    if e.isIntersecting and list.more and not pending(list)
-      count = list.shown + 30
+    if e.isIntersecting and list.more and list.pages >= pages
+      pages = list.pages + 1
   action retry
-    changed()
+    refresh list
   action settings
     open("/settings")
   action train
@@ -199,9 +201,10 @@ component HistoryListScreen
       row height=56 padding="0 16px" align-items="center" justify-content="flex-end"
         Avatar(initial=me.firstName.slice(0, 1), press=settings)
       PageTitle(eyebrow="", title="History")
-      if not current(list) and failed(list)
+      // Back on this tab, the rows it last showed stay up while they are asked for again.
+      if not current(list) and list.shown == 0 and failed(list)
         ErrorLine(message=(match failure(list) { case some(f) => f.message, case none => "" }), retry=retry)
-      else if not current(list)
+      else if not current(list) and list.shown == 0
         HistorySkeleton(rows=6)
       else if list.months.length == 0
         Empty(icon="symbol:icon.history", title="No workouts yet", message="Completed sessions appear here.")
@@ -220,9 +223,9 @@ component HistoryListScreen
             column padding="8px 16px 0 16px"
               if loadingMore
                 HistorySkeleton(rows=2)
-              else
+              else if not failed(list)
                 SecondaryButton(label="Load more", icon="", press=more, disabled=false, tid="history-more")
-          if failed(list) and current(list)
+          if failed(list)
             ErrorLine(message=(match failure(list) { case some(f) => f.message, case none => "" }), retry=retry)
 
 // One finished session: its day, title, PRs, numbers, WHOOP marks and the exercises' photos.
@@ -257,8 +260,7 @@ component HistoryRowView
             row flex=1 min-width=0 align-items="center" overflow="hidden"
               for t, i in r.thumbs key=t.key
                 // The exercise photos are shot on white, as the web shows them.
-                // exact-accept lower-colour-one-scheme
-                column background-color="#ffffff" width=28 height=28 border-radius=14 margin-left=(i == 0 ? 0 : -8) border-width=1.5
+                column background-color="photo" width=28 height=28 border-radius=14 margin-left=(i == 0 ? 0 : -8) border-width=1.5
                   border-style="solid" border-color="line.strong" overflow="hidden" flex-shrink=0 align-items="center" justify-content="center"
                   image t.src alt="" width=25 height=25 border-radius=13 object-fit="cover"
               if r.extra > 0
@@ -434,7 +436,7 @@ component HistoryTextField
       text label font="-exact-footnote" font-weight=600 letter-spacing="0.06em" color="muted"
       input appearance="none" value=value input=edit change=commit placeholder=placeholder aria-label=label testId=tid enterkeyhint="done"
         height=(big ? 52 : 48) padding="0 14px" border-radius=14 background-color="raised" color="ink" border-width=0
-        font-size=(big ? 20 : 16) font-weight=(big ? 650 : 450) font-family="Inter"
+        font-size=(big ? "1.25rem" : "1rem") font-weight=(big ? 650 : 450) font-family="Inter"
 
 // WHOOP's reading of a session: the sport, strain and minutes; open for heart rate and zones.
 component HistoryActivityCard
@@ -479,7 +481,6 @@ component HistorySessionScreen
     done: bool
     me: Account
     rev: number
-    changed: action
     open: action
     back: action
   state editing = false
@@ -492,20 +493,28 @@ component HistorySessionScreen
   state aimedId = ""
   state aimedName = ""
   state editError = ""
+  // Which sheet's last reply to show: a sheet opened again starts without the last one's reason.
+  state deleteTried = false
+  state removeTried = false
+  state addTried = false
   resource session = historySession(id, me.unit, rev) when id != "" as shape HistorySession
   resource whoop = historyWhoop(id, rev) when id != "" as shape HistoryActivity[] else empty()
-  mutation setSaved as shape Reply queue refreshes session then afterSetSaved
-  mutation edited as shape Reply queue refreshes session then afterEdit
+  mutation setSaved as shape Reply queue then afterSetSaved
+  mutation edited as shape Reply queue then afterEdit
+  mutation removedExercise as shape Reply then afterRemoveExercise
+  mutation addedExercise as shape Reply then afterAddExercise
   mutation deleted as shape Reply then afterDelete
   derive w = session
   derive optsId = `history-opts-${entry}`
   derive delId = `history-delete-${entry}`
   derive rmId = `history-remove-${entry}`
   derive pickId = `history-pick-${entry}`
-  derive deleteError = match deleted { case some(r) => r.error, case none => "" }
+  derive deleteError = (deleteTried and not pending(deleted)) ? (match deleted { case some(r) => r.error, case none => "" }) : ""
+  derive removeError = (removeTried and not pending(removedExercise)) ? (match removedExercise { case some(r) => r.error, case none => "" }) : ""
+  derive addError = (addTried and not pending(addedExercise)) ? (match addedExercise { case some(r) => r.error, case none => "" }) : ""
 
   action retry
-    changed()
+    refresh session
   action showOptions
     showModal(optsId)
   action closeOptions
@@ -523,22 +532,22 @@ component HistorySessionScreen
     drafts = []
   action askDelete
     close(optsId)
+    deleteTried = false
     showModal(delId)
   action closeDelete
     close(delId)
   action confirmDelete
-    send deleted = historyDelete(id)
+    if not pending(deleted)
+      deleteTried = true
+      send deleted = historyDelete(id)
+  // Back to the list only once Lift has deleted it; a refusal stays in the sheet with its reason.
   action afterDelete
-    match deleted
-      case some(r)
-        if r.ok
-          close(delId)
-          changed()
-          back()
-      case none
-        editError = editError
+    if match deleted { case some(r) => r.ok, case none => false }
+      close(delId)
+      back()
 
-  // A set's field: typed text is kept until its save lands; an unchanged value saves nothing.
+  // A set's field: typed text is kept until its save lands, and kept after a refusal, beside the
+  // reason; an unchanged value saves nothing.
   action editDraft(key: string, v: string)
     drafts = drafts.filter(d => d.key != key).concat([HistoryDraft(key=key, text=v)])
   action commitSet(setId: string, field: string, saved: string, v: string)
@@ -551,49 +560,60 @@ component HistorySessionScreen
   action afterSetSaved
     let landed = match first(committing) { case some(k) => k, case none => "" }
     committing = committing.slice(1)
-    drafts = drafts.filter(d => d.key != landed)
     match setSaved
       case some(r)
-        if not r.ok
+        if r.ok
+          drafts = drafts.filter(d => d.key != landed)
+        else
           editError = r.error
       case none
         editError = editError
-    changed()
   action afterEdit
     match edited
       case some(r)
         editError = r.ok ? "" : r.error
       case none
         editError = editError
-    changed()
 
   action cycleKind(setId: string, kind: string)
     send edited = historySetKind(setId, historyNextKind(kind))
   action removeSet(setId: string)
     send edited = historyRemoveSet(setId)
   action addSet(weId: string)
-    send edited = historyAddSet(id, weId)
+    send edited = historyAddSet(id, weId, rev)
   action askRemoveExercise(weId: string, name: string)
     aimedId = weId
     aimedName = name
+    removeTried = false
     showModal(rmId)
   action closeRemove
     close(rmId)
   action confirmRemove
-    close(rmId)
-    send edited = historyRemoveExercise(aimedId)
+    if not pending(removedExercise)
+      removeTried = true
+      send removedExercise = historyRemoveExercise(aimedId)
+  action afterRemoveExercise
+    if match removedExercise { case some(r) => r.ok, case none => false }
+      close(rmId)
   action showPicker
+    addTried = false
     showModal(pickId)
   action closePicker
     close(pickId)
   action addExercise(exerciseId: string)
-    close(pickId)
-    send edited = historyAddExercise(id, exerciseId)
+    if not pending(addedExercise)
+      addTried = true
+      send addedExercise = historyAddExercise(id, exerciseId, rev)
+  action afterAddExercise
+    if match addedExercise { case some(r) => r.ok, case none => false }
+      close(pickId)
 
   action editTitle(v: string)
     titleDraft = v
   action commitTitle(v: string)
-    if v.trim() != "" and v.trim() != w.title
+    if v.trim() == ""
+      editError = "A workout needs a title."
+    else if v.trim() != w.title
       send edited = historyRename(id, v.trim(), w.notes)
   action editNotes(v: string)
     notesDraft = v
@@ -771,8 +791,8 @@ component HistorySessionScreen
         HistorySheet(sid=delId, title="Delete this workout?", close=closeDelete)
           column gap=20 padding-bottom=8
             text "It will be removed from history and PRs recalculated. This can’t be undone." font="-exact-subheadline" line-height=1.5 color="muted"
-            if deleteError != "" and not pending(deleted)
-              text deleteError font-size="0.875rem" color="danger" role="alert"
+            if deleteError != ""
+              text deleteError font-size="0.875rem" color="danger" role="alert" testId="delete-error"
             row gap=10
               button appearance="none" press=closeDelete testId="delete-cancel" flex=1 height=52 border-radius=26 background-color="raised"
                 text "Cancel" font="-exact-callout" font-weight=600 color="ink"
@@ -782,10 +802,15 @@ component HistorySessionScreen
         HistorySheet(sid=rmId, title=`Remove ${aimedName}?`, close=closeRemove)
           column gap=20 padding-bottom=8
             text "Its sets go with it, and PRs are recalculated." font="-exact-subheadline" line-height=1.5 color="muted"
+            if removeError != ""
+              text removeError font-size="0.875rem" color="danger" role="alert" testId="remove-error"
             row gap=10
               button appearance="none" press=closeRemove testId="remove-cancel" flex=1 height=52 border-radius=26 background-color="raised"
                 text "Cancel" font="-exact-callout" font-weight=600 color="ink"
-              button appearance="none" press=confirmRemove testId="remove-confirm" flex=1 height=52 border-radius=26 background-color="danger.dim"
-                text "Remove" font="-exact-callout" font-weight=650 color="danger"
+              button appearance="none" press=confirmRemove disabled=pending(removedExercise) testId="remove-confirm" flex=1 height=52 border-radius=26
+                background-color="danger.dim" opacity=(pending(removedExercise) ? 0.6 : 1)
+                text (pending(removedExercise) ? "Removing…" : "Remove") font="-exact-callout" font-weight=650 color="danger"
         HistoryTallSheet(sid=pickId, title="Add exercise", close=closePicker)
+          if addError != ""
+            text addError padding="16px 20px 0 20px" font-size="0.875rem" color="danger" role="alert" testId="add-exercise-error"
           ExercisePicker(rev=rev, title="Add exercise", pick=addExercise, cancel=closePicker)
