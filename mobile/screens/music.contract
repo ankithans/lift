@@ -113,6 +113,8 @@ component MusicControl
     me: Account
     now: number
     rev: number
+    // Its screen is on top: Spotify is asked only then, never from a hidden tab.
+    shown: bool
   // The source the person chose; "" follows what is connected (Spotify first).
   state chosen = ""
   state collection = "liked"
@@ -168,7 +170,7 @@ component MusicControl
 
   // Spotify's playback: asked while the chip or the sheet shows (the page in front), every 15
   // seconds and a moment after a command. Spotify's queue follows the same asks while it is open.
-  derive polling = spotifyOn and src == "spotify" and now > 0 and screen.visibilityState != "hidden"
+  derive polling = shown and spotifyOn and src == "spotify" and now > 0 and screen.visibilityState != "hidden"
   resource pb = musicPlayback(askedAt) when polling and askedAt > 0 as shape MusicPlayback else empty(ok=true)
   resource lib = musicBrowse(src, collection, playlistId, pages, collection == "queue" ? askedAt : 0) when sheetOpen and connected and not (src == "youtube" and collection == "queue") as shape MusicPage else empty(loaded=false)
   resource devs = musicDevices(deviceAsk) when deviceOpen and spotifyOn as shape MusicDevices else empty(ok=true)
@@ -180,7 +182,7 @@ component MusicControl
     every(15000, ask)
   task settle when polling and settles > 0 key=settles
     after(1200, ask)
-  task probeEvery when probing and noDevice and spotifyOn and screen.visibilityState != "hidden"
+  task probeEvery when shown and probing and noDevice and spotifyOn and screen.visibilityState != "hidden"
     every(3000, probeAgain)
   task probeEnd when probing key=probeRound
     after(20000, endProbe)

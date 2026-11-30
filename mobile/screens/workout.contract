@@ -27,6 +27,8 @@ component WorkoutScreen
     rev: number
     // The socket is open: what waits in the outbox can be sent.
     connected: bool
+    // This screen is on top: the music chip asks Spotify only then.
+    shown: bool
     open: action
     back: action
 
@@ -579,7 +581,7 @@ component WorkoutScreen
             text "Go to Train" font="-exact-callout" font-weight=650 color="accent.ink"
       else
         WorkoutHeader(title=wk.title, clock=(now > 0 ? wClock((now - wk.startedAt) / 1000) : "0:00"), done=doneN, total=totalN, offline=offline,
-          waiting=waiting, queued=wk.queued, gold=gold, me=me, now=now, rev=rev, back=back, finish=openSheet("finish", "", ""))
+          waiting=waiting, queued=wk.queued, gold=gold, me=me, now=now, rev=rev, shown=shown, back=back, finish=openSheet("finish", "", ""))
         scroll id="ws-scroll" flex=1 min-height=0 testId="workout-scroll"
           column padding=(kOpen ? "12px 12px 470px 12px" : "12px 12px 170px 12px") gap=12 max-width=680 width="100%" margin="0 auto" box-sizing="border-box"
             if wk.count == 0
@@ -674,6 +676,7 @@ component WorkoutHeader
     me: Account
     now: number
     rev: number
+    shown: bool
     back: action
     finish: action
   view
@@ -699,7 +702,7 @@ component WorkoutHeader
                 aria-label="Saving. Lift had a problem; sets are kept and sent again."
                 image "symbol:icon.refresh-cw" color="warning" font-size="0.75rem"
                 text "Saving" font="-exact-caption1" font-weight=600 color="warning" white-space="nowrap"
-        MusicControl(me=me, now=now, rev=rev)
+        MusicControl(me=me, now=now, rev=rev, shown=shown)
         button appearance="none" press=finish testId="finish" height=44 padding="0 18px" border-radius=22 background-color="accent.fill"
           display="flex" align-items="center" margin-right=4
           :active

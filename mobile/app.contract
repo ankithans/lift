@@ -154,9 +154,6 @@ component Mobile
   action calm
     wait = 1
     waited = 0
-  // Migration bridge: queries are live, so a write needs no refresh. Deleted with its last caller.
-  action changed
-    waited = waited
 
   // Navigation, for every screen: a link's href arrives at `follow`; `open` pushes a location.
   action follow(url: string)
@@ -276,7 +273,7 @@ component Mobile
                     TrainScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
                       me=me, now=now, today=today, rev=live.rev, active=active, shown=(nav.tab == "train"), open=open, back=back)
                   if ready and e.name.startsWith("workout")
-                    WorkoutScreen(entry=e.id, me=me, now=now, today=today, rev=live.rev, connected=connected, open=open, back=back)
+                    WorkoutScreen(entry=e.id, me=me, now=now, today=today, rev=live.rev, connected=connected, shown=(top(nav).id == e.id), open=open, back=back)
                   if ready and (e.name.startsWith("library") or e.name.startsWith("exercise"))
                     LibraryScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, rev=live.rev, open=open, back=back)
                   if ready and e.name.startsWith("progress")
