@@ -63,7 +63,6 @@ const session = (signedIn: boolean, error = ''): SessionReply => ({ signedIn, er
 export const sources: Pick<
   Sources,
   | 'live'
-  | 'accountDeviceZone'
   | 'accountSetZone'
   | 'accountStored'
   | 'accountResume'
@@ -77,14 +76,6 @@ export const sources: Pick<
   // The socket: one, at the root. Its `rev` rises whenever a query's answer may have changed.
   live: () => cx.live(),
 
-  // The device's own time zone, which the profile follows (travel, DST rules), as the web's does.
-  accountDeviceZone: () => {
-    try {
-      return { zone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? '' };
-    } catch {
-      return { zone: '' };
-    }
-  },
   accountSetZone: async ([zone]) => replyOf(mutate(api.profile.update, { timezone: zone })),
 
   // Whether this device holds a session, before anything is asked of Lift: offline, the app opens

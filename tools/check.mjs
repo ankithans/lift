@@ -275,6 +275,12 @@ rule(
   'call read/mutate/act/write from mobile/data/core.ts, which type the call and word its failure',
 );
 rule(
+  'device-facts',
+  mobileData,
+  (l) => /resolvedOptions\(\)\.(timeZone|locale)|getTimezoneOffset\(|navigator\.language/.test(l),
+  "read the device's zone and locale from exactTime() (time.timeZone, time.locale) in the contract, which tests pin; the platform's own answer follows the machine that runs them",
+);
+rule(
   'safe-default',
   ['mobile/data/core.ts'],
   (l) => /LIFT_CONVEX \?\?/.test(l) && !/127\.0\.0\.1/.test(l),

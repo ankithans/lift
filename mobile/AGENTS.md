@@ -90,6 +90,7 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 |---|---|
 | A file is at most 1,500 lines | `../tools/check.mjs` file-length |
 | Lift is reached only through `data/core.ts` (no `fetch`, no `cx.*` elsewhere) | check.mjs one-door |
+| The device's zone and locale come from `exactTime()` (`time.timeZone`), never the platform's `Intl` in `data/`, so a test's `time-zone` holds on any machine | check.mjs device-facts |
 | Calls are typed: no `any` (check.mjs no-any); casts only fall (no-cast ratchet) | check.mjs; TypeScript in the build |
 | `data/api.gen.ts` matches `convex/` | check.mjs (runs `tools/api.mjs --check`); CI |
 | Sources are prefixed by area | check.mjs source-prefix |

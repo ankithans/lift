@@ -47,9 +47,6 @@ shape Session
   signedIn: bool
   error: string
 
-shape DeviceZone
-  zone: string
-
 // Whether this device holds a session at all, before Lift is asked.
 shape Stored
   has: bool
@@ -57,6 +54,7 @@ shape Stored
 shape Time
   epochAtZero: number
   utcOffset: number
+  timeZone: string
 
 shape Page
   platform: string
