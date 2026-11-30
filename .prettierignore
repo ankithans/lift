@@ -22,3 +22,4 @@ bun.lock
 public/
 worker-configuration.d.ts
 mobile/.vscode/
+spec/lean/lake-manifest.json
