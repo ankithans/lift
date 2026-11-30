@@ -50,9 +50,9 @@ describe('music ownership and OAuth', () => {
     expect(result).toEqual([{ provider: 'spotify', status: 'connected' }]);
     expect(JSON.stringify(result)).not.toMatch(/Token|server-/);
     expect(await stranger.query(api.musicStore.connections, {})).toEqual([]);
-    expect(await t.query(api.musicStore.connections, {})).toEqual([]);
+    await expect(t.query(api.musicStore.connections, {})).rejects.toThrow('Not signed in');
     await expect(stranger.action(api.spotify.sdkToken, {})).rejects.toThrow('RECONNECT');
-    await expect(t.action(api.spotify.playback, {})).rejects.toThrow('SIGN_IN');
+    await expect(t.action(api.spotify.playback, {})).rejects.toThrow('Not signed in');
     expect((await owner.action(api.spotify.sdkToken, {})).accessToken).toBe('server-access');
   });
   test('state is provider-bound, single-use, expires and disconnect fences callback installation', async () => {
@@ -314,8 +314,8 @@ describe('music refresh and cache fencing', () => {
   });
 });
 test('provider parsers tolerate absent product/refresh fields and preserve identity', () => {
-  expect(parseTokens({ access_token: 'x', expires_in: 3600 }, false).refreshToken).toBeUndefined();
-  expect(() => parseTokens({ access_token: 'x', expires_in: 0 }, false)).toThrow();
+  expect(parseTokens({ access_token: 'x', expires_in: 3600 }, false)?.refreshToken).toBeUndefined();
+  expect(parseTokens({ access_token: 'x', expires_in: 0 }, false)).toBeNull();
   expect(spotifyItem({ id: 'track', name: 'Track', artists: [{ name: 'Artist' }] })?.subtitle).toBe('Artist');
   expect(youtubeItem({ snippet: { title: 'Deleted video', resourceId: { videoId: 'x' } } }, false)).toBeNull();
 });

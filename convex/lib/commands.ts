@@ -13,7 +13,7 @@ import type { RegisteredAction, RegisteredMutation, RegisteredQuery } from 'conv
 import type { GenericValidator, ObjectType, PropertyValidators } from 'convex/values';
 import type { Id } from '../_generated/dataModel';
 import { action, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from '../_generated/server';
-import { fail } from './util';
+import { requireUser } from './auth';
 import { CALENDAR_TRIGGERS, requestCalendarSync } from '../calendar/trigger';
 
 export type Actor = 'user' | 'agent' | 'import' | 'system';
@@ -73,12 +73,6 @@ export function defineAction<A extends PropertyValidators, R>(
   return { kind: 'action', ...spec };
 }
 
-export async function requireUserId(ctx: QueryCtx | MutationCtx) {
-  const userId = await getAuthUserId(ctx);
-  if (!userId) fail('Not signed in');
-  return userId;
-}
-
 /**
  * Public query for the signed-in user. When signed out it resolves to null at
  * runtime; the app never renders signed-in screens then, so it is typed as R.
@@ -99,7 +93,7 @@ export function userMutation<A extends PropertyValidators, R>(cmd: MutationComma
   return mutation({
     args: cmd.args as PropertyValidators,
     handler: async (ctx: MutationCtx, args: ObjectType<A>): Promise<R> => {
-      const userId = await requireUserId(ctx);
+      const userId = await requireUser(ctx);
       return runMutationCommand(ctx, cmd, { userId, actor: 'user' }, args);
     },
   } as never) as RegisteredMutation<'public', ObjectType<A>, Promise<R>>;
@@ -113,8 +107,7 @@ export function userAction<A extends PropertyValidators, R>(cmd: ActionCommand<A
   return action({
     args: cmd.args as PropertyValidators,
     handler: async (ctx: ActionCtx, args: ObjectType<A>): Promise<R> => {
-      const userId = await getAuthUserId(ctx);
-      if (!userId) fail('Not signed in');
+      const userId = await requireUser(ctx);
       return cmd.run(ctx, { userId, actor: 'user' }, args);
     },
   } as never) as RegisteredAction<'public', ObjectType<A>, Promise<R>>;

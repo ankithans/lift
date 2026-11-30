@@ -3,7 +3,6 @@
  * opened by a secret link (/screen/<token>) with no sign-in. The token is a
  * capability, like a calendar's secret iCal address: regenerate it to revoke.
  */
-import { getAuthUserId } from '@convex-dev/auth/server';
 import { ConvexError, v, type ObjectType } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
@@ -11,6 +10,7 @@ import { action, internalMutation, mutation, query, type MutationCtx, type Query
 import { latestRecovery } from './core/calendar';
 import { getDay, getWeek } from './core/planner';
 import { getProfile } from './core/profile';
+import { requireUser } from './lib/auth';
 
 async function ownerOf(ctx: QueryCtx, token: string) {
   if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) return null;
@@ -52,8 +52,7 @@ export async function screenLinkOf(ctx: QueryCtx, userId: Id<'users'>) {
 export const myLink = query({
   args: {},
   handler: async (ctx) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) return null;
+    const userId = await requireUser(ctx);
     return await screenLinkOf(ctx, userId);
   },
 });
@@ -108,8 +107,7 @@ export const control = mutation({
   args: controlArgs,
   returns: v.null(),
   handler: async (ctx, a) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new ConvexError('Not signed in');
+    const userId = await requireUser(ctx);
     await controlScreen(ctx, userId, a);
     return null;
   },
@@ -142,8 +140,7 @@ export const createLink = action({
   args: {},
   returns: v.string(),
   handler: async (ctx): Promise<string> => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new ConvexError('Not signed in');
+    const userId = await requireUser(ctx);
     const bytes = crypto.getRandomValues(new Uint8Array(24));
     const token = btoa(String.fromCharCode(...bytes))
       .replace(/\+/g, '-')
@@ -172,8 +169,7 @@ export const revokeLink = mutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new ConvexError('Not signed in');
+    const userId = await requireUser(ctx);
     for (const old of await ctx.db
       .query('screenLinks')
       .withIndex('by_userId', (q) => q.eq('userId', userId))

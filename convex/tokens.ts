@@ -1,8 +1,9 @@
-import { getAuthUserId } from '@convex-dev/auth/server';
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import { action, internalMutation, mutation, query } from './_generated/server';
 import { activeTokens } from './core/tokens';
+import { requireUser } from './lib/auth';
+import { fail } from './lib/util';
 
 export async function sha256Hex(text: string) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -22,8 +23,7 @@ export function randomToken() {
 export const create = action({
   args: { name: v.string() },
   handler: async (ctx, { name }): Promise<{ token: string }> => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error('Not signed in');
+    const userId = await requireUser(ctx);
     const token = randomToken();
     await ctx.runMutation(internal.tokens.store, {
       userId,
@@ -46,8 +46,7 @@ export const store = internalMutation({
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) return [];
+    const userId = await requireUser(ctx);
     return await activeTokens(ctx, userId);
   },
 });
@@ -55,9 +54,9 @@ export const list = query({
 export const revoke = mutation({
   args: { tokenId: v.id('apiTokens') },
   handler: async (ctx, { tokenId }) => {
-    const userId = await getAuthUserId(ctx);
+    const userId = await requireUser(ctx);
     const token = await ctx.db.get(tokenId);
-    if (!userId || !token || token.userId !== userId) throw new Error('Not found');
+    if (!token || token.userId !== userId) fail('Token not found');
     await ctx.db.patch(tokenId, { revokedAt: Date.now() });
     return null;
   },

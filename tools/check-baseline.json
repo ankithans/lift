@@ -1,6 +1,5 @@
 {
   "command-returns": 90,
-  "convex-error": 38,
   "eslint:no-empty": 2,
   "eslint:no-restricted-imports": 21,
   "eslint:no-useless-assignment": 1,
@@ -19,7 +18,6 @@
   "no-port-note": 77,
   "no-sleep": 3,
   "no-swallow": 9,
-  "one-auth": 19,
   "one-door-backend": 30,
   "one-source-units": 6,
   "type-px": 4,

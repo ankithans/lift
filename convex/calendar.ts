@@ -1,5 +1,4 @@
 /** Google Calendar: connecting (OAuth) and the app-facing endpoints. */
-import { getAuthUserId } from '@convex-dev/auth/server';
 import { RateLimiter, MINUTE } from '@convex-dev/rate-limiter';
 import { ConvexError, v } from 'convex/values';
 import { components, internal } from './_generated/api';
@@ -11,6 +10,7 @@ import { requestCalendarSync } from './calendar/trigger';
 import * as c from './core/calendar';
 import { userMutation, userQuery } from './lib/commands';
 import { sha256Hex } from './tokens';
+import { requireUser } from './lib/auth';
 
 const limits = new RateLimiter(components.rateLimiter, {
   calendarConnect: { kind: 'token bucket', rate: 5, period: MINUTE, capacity: 3 },
@@ -24,8 +24,7 @@ export const connect = action({
   args: { returnTo: v.string(), timezone: v.optional(v.string()) },
   returns: v.string(),
   handler: async (ctx, args): Promise<string> => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new ConvexError('SIGN_IN');
+    const userId = await requireUser(ctx);
     return await calendarConnectUrl(ctx, userId, args);
   },
 });

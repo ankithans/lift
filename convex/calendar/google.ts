@@ -1,5 +1,6 @@
 /** Google OAuth + Calendar API plumbing for calendar sync. */
 import { env } from '../_generated/server';
+import { fail } from '../lib/util';
 
 export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 export const SCOPES = `openid email ${CALENDAR_SCOPE}`;
@@ -15,7 +16,7 @@ export function googleConfig() {
   const secret = env.GCAL_CLIENT_SECRET ?? env.YOUTUBE_CLIENT_SECRET;
   const appUrl = env.GCAL_APP_URL ?? env.YOUTUBE_APP_URL;
   const redirect = env.GCAL_REDIRECT_URI ?? env.YOUTUBE_REDIRECT_URI ?? `${env.CONVEX_SITE_URL}/youtube/callback`;
-  if (!clientId || !secret || !appUrl) throw new Error('Google Calendar is not configured');
+  if (!clientId || !secret || !appUrl) fail('Google Calendar is not configured on the server.');
   return { clientId, secret, appUrl, redirect };
 }
 
@@ -56,7 +57,7 @@ export function parseTokens(raw: unknown) {
   const r = obj(raw);
   const accessToken = str(r.access_token);
   const expiresIn = typeof r.expires_in === 'number' ? r.expires_in : 0;
-  if (!accessToken || expiresIn <= 0) throw new Error('Invalid token response');
+  if (!accessToken || expiresIn <= 0) fail('Google sent back no usable access. Reconnect Google Calendar.');
   return {
     accessToken,
     refreshToken: str(r.refresh_token) || undefined,

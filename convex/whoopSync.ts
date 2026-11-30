@@ -3,6 +3,7 @@ import { internal } from './_generated/api';
 import { internalAction, env } from './_generated/server';
 import { API, TOKEN, WhoopError, object, parseRecord, parseTokens, request } from './whoop/api';
 import type { SensorRecord } from './whoop/model';
+import { fail } from './lib/util';
 
 const resources = ['cycle', 'recovery', 'activity/sleep', 'activity/workout'];
 const kinds = ['cycle', 'recovery', 'sleep', 'workout'] as const;
@@ -25,10 +26,9 @@ export const page = internalAction({
     };
     let token = c.accessToken;
     const refresh = async () => {
-      if (!env.WHOOP_CLIENT_ID || !env.WHOOP_CLIENT_SECRET) throw new Error('WHOOP credentials are not configured.');
+      if (!env.WHOOP_CLIENT_ID || !env.WHOOP_CLIENT_SECRET) fail('WHOOP credentials are not configured.');
       await budget();
-      if (!(await ctx.runMutation(internal.whoopStore.beginRefresh, claim)))
-        throw new Error('WHOOP sync was superseded.');
+      if (!(await ctx.runMutation(internal.whoopStore.beginRefresh, claim))) fail('WHOOP sync was superseded.');
       const t = parseTokens(
         await request(TOKEN, {
           method: 'POST',
@@ -49,7 +49,7 @@ export const page = internalAction({
           expiresAt: t.expiresAt,
         }))
       )
-        throw new Error('WHOOP connection changed during refresh.');
+        fail('WHOOP connection changed during refresh.');
       token = t.accessToken;
     };
     const get = async (url: string) => {
@@ -87,7 +87,7 @@ export const page = internalAction({
             t.phase === 0 ? 'sleep' : t.phase === 1 ? 'cycle' : 'recovery',
             await get(`${API}/${path}`),
           );
-          if (t.phase === 0 && !result.cycleId) throw new Error('WHOOP sleep has no cycle.');
+          if (t.phase === 0 && !result.cycleId) fail('WHOOP sleep has no cycle.');
           const next =
             t.phase < 2
               ? { ...task, target: { ...t, phase: t.phase + 1, cycleId: t.cycleId ?? result.cycleId } }
@@ -115,11 +115,10 @@ export const page = internalAction({
         ...(task.nextToken ? { nextToken: task.nextToken } : {}),
       }).toString();
       const payload = object(await get(url.toString()));
-      if (!Array.isArray(payload.records) || payload.records.length > 25)
-        throw new Error('WHOOP returned an invalid page.');
+      if (!Array.isArray(payload.records) || payload.records.length > 25) fail('WHOOP returned an invalid page.');
       const records: SensorRecord[] = payload.records.map((r) => parseRecord(kinds[task.resource], r));
       const nextToken = typeof payload.next_token === 'string' && payload.next_token ? payload.next_token : undefined;
-      if (nextToken && nextToken === task.nextToken) throw new Error('WHOOP repeated a pagination cursor.');
+      if (nextToken && nextToken === task.nextToken) fail('WHOOP repeated a pagination cursor.');
       const nextJob = nextToken
         ? { ...task, nextToken }
         : task.resource < 3

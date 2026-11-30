@@ -132,18 +132,17 @@ ratchet(
 );
 
 // The backend speaks to people in words: a plain Error reaches the app as "Server Error" (cba86cc).
-ratchet(
+rule(
   'convex-error',
-  hits(backend, (l) => /\bthrow new Error\(/.test(l)),
-  'throw fail("what went wrong, in the person\'s words") from convex/lib/util.ts',
+  backend,
+  (l) => /\bthrow new Error\(/.test(l),
+  'a plain Error reaches the app as "Server Error" (cba86cc): throw fail("what went wrong, in the person\'s words") from convex/lib/util.ts',
 );
-ratchet(
+rule(
   'one-auth',
-  hits(
-    backend.filter((f) => !/convex\/lib\/(commands|auth)\.ts$/.test(f) && f !== 'convex/auth.ts'),
-    (l) => /\bgetAuthUserId\(/.test(l),
-  ),
-  "take the person from the command's caller, or requireUser(ctx) from convex/lib/auth.ts",
+  backend.filter((f) => !/convex\/lib\/(commands|auth)\.ts$/.test(f) && f !== 'convex/auth.ts'),
+  (l) => /\bgetAuthUserId\(/.test(l),
+  'take the person from the command\'s caller, or requireUser(ctx) from convex/lib/auth.ts, which words "Not signed in" once',
 );
 
 // One door per feature: a public function is a command (convex/lib/commands.ts), so the web, the

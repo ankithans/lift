@@ -10,13 +10,13 @@
  * The code alone never signs anyone in: only the secret's holder can redeem it, only after a
  * signed-in person approved that code, and only once. Every pairing ends ten minutes after it started.
  */
-import { getAuthUserId } from '@convex-dev/auth/server';
 import { MINUTE, RateLimiter } from '@convex-dev/rate-limiter';
 import { ConvexError, v } from 'convex/values';
 import { components, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { action, internalMutation, mutation, query, type MutationCtx } from './_generated/server';
 import { sha256Hex } from './tokens';
+import { requireUser } from './lib/auth';
 
 export const PAIRING_TTL_MS = 10 * MINUTE;
 // No 0/O, 1/I/L: the code is read off one screen and typed into another.
@@ -143,9 +143,9 @@ export const lookup = query({
     }),
   ),
   handler: async (ctx, { code }) => {
-    const userId = await getAuthUserId(ctx);
+    const userId = await requireUser(ctx);
     const normal = normalizeCode(code);
-    if (!userId || !normal) return null;
+    if (!normal) return null;
     const row = await ctx.db
       .query('devicePairings')
       .withIndex('by_code', (q) => q.eq('code', normal))
@@ -183,8 +183,7 @@ export const approve = mutation({
   args: { code: v.string() },
   returns: v.object({ deviceName: v.string() }),
   handler: async (ctx, { code }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new ConvexError('Sign in first.');
+    const userId = await requireUser(ctx);
     return await approveAs(ctx, code, userId);
   },
 });

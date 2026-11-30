@@ -9,6 +9,7 @@ import { sha256Hex } from './tokens';
 
 import { callback as whoopCallback, webhook as whoopWebhook } from './whoopHttp';
 import { gcalCallback, spotifyCallback, youtubeCallback } from './musicHttp';
+import { fail } from './lib/util';
 
 const http = httpRouter();
 http.route({ path: '/spotify/callback', method: 'GET', handler: spotifyCallback });
@@ -111,7 +112,7 @@ async function handle(
         } else {
           // Actions call external services, so they run here (in this action) rather than in a transaction.
           const err = validateArgs(tool.args, args);
-          if (err) throw new Error(err);
+          if (err) fail(err);
           result = await tool.run(
             ctx,
             { userId: caller.userId as never, actor: 'agent', actorName: caller.name },

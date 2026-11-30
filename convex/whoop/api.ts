@@ -1,4 +1,5 @@
 import type { SensorRecord } from './model';
+import { fail } from '../lib/util';
 export const API = 'https://api.prod.whoop.com/developer/v2';
 export const TOKEN = 'https://api.prod.whoop.com/oauth/oauth2/token';
 export class WhoopError extends Error {
@@ -10,15 +11,14 @@ export class WhoopError extends Error {
   }
 }
 export function object(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new Error('WHOOP returned an invalid response.');
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail('WHOOP returned an invalid response.');
   return value as Record<string, unknown>;
 }
 const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 const str = (value: unknown) => (typeof value === 'string' ? value : undefined);
 const timestamp = (value: unknown) => {
   const n = Date.parse(String(value));
-  if (!Number.isFinite(n)) throw new Error('WHOOP returned an invalid date.');
+  if (!Number.isFinite(n)) fail('WHOOP returned an invalid date.');
   return n;
 };
 export async function request(url: string, init: RequestInit) {
@@ -47,7 +47,7 @@ export function parseTokens(value: unknown) {
     typeof r.expires_in !== 'number' ||
     r.expires_in <= 0
   )
-    throw new Error('WHOOP did not return rotating tokens.');
+    fail('WHOOP did not return rotating tokens.');
   return {
     accessToken: r.access_token,
     refreshToken: r.refresh_token,
@@ -59,10 +59,8 @@ export function parseRecord(kind: SensorRecord['kind'], value: unknown): SensorR
   const r = object(value),
     s = r.score ? object(r.score) : {};
   const externalId = kind === 'recovery' ? r.cycle_id : r.id;
-  if (typeof externalId !== 'string' && typeof externalId !== 'number')
-    throw new Error('WHOOP record is missing an ID.');
-  if (!['SCORED', 'PENDING_SCORE', 'UNSCORABLE'].includes(String(r.score_state)))
-    throw new Error('Unknown WHOOP score state.');
+  if (typeof externalId !== 'string' && typeof externalId !== 'number') fail('WHOOP record is missing an ID.');
+  if (!['SCORED', 'PENDING_SCORE', 'UNSCORABLE'].includes(String(r.score_state))) fail('Unknown WHOOP score state.');
   const metrics: SensorRecord['metrics'] = {};
   const fields: Record<string, keyof SensorRecord['metrics']> = {
     recovery_score: 'recovery',

@@ -1,4 +1,3 @@
-import { getAuthUserId } from '@convex-dev/auth/server';
 import { RateLimiter, MINUTE, DAY } from '@convex-dev/rate-limiter';
 import { ConvexError, v } from 'convex/values';
 import { components, internal } from './_generated/api';
@@ -6,6 +5,7 @@ import { internalMutation, internalQuery, mutation, query, type MutationCtx, typ
 import type { Id } from './_generated/dataModel';
 import schema from './schema';
 import { libraryPage, provider, tokenFields } from './music/model';
+import { requireUser } from './lib/auth';
 
 const limits = new RateLimiter(components.rateLimiter, {
   request: { kind: 'token bucket', rate: 60, period: MINUTE, capacity: 15 },
@@ -28,8 +28,7 @@ export const connections = query({
     }),
   ),
   handler: async (ctx) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) return [];
+    const userId = await requireUser(ctx);
     return await musicConnectionsOf(ctx, userId);
   },
 });
@@ -110,8 +109,7 @@ export const disconnect = mutation({
   args: { provider },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) return fail('SIGN_IN');
+    const userId = await requireUser(ctx);
     await disconnectMusic(ctx, userId, args.provider);
     return null;
   },

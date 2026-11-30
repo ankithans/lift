@@ -1,4 +1,3 @@
-import { getAuthUserId } from '@convex-dev/auth/server';
 import { v } from 'convex/values';
 import { action, type ActionCtx } from './_generated/server';
 import type { Id } from './_generated/dataModel';
@@ -7,13 +6,13 @@ import { internal } from './_generated/api';
 import { provider } from './music/model';
 import { config, problem, SPOTIFY_SCOPES, YOUTUBE_SCOPE } from './music/api';
 import { sha256Hex } from './tokens';
+import { requireUser } from './lib/auth';
 
 export const connect = action({
   args: { provider, returnTo: v.string() },
   returns: v.string(),
   handler: async (ctx, args): Promise<string> => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) return problem('SIGN_IN');
+    const userId = await requireUser(ctx);
     return await musicConnectUrl(ctx, userId, args);
   },
 });
