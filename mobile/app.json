@@ -1281,6 +1281,53 @@
         "link": "/progress?view=weight",
         "inline": "80.8 kg · −1.6"
       }
+    },
+    {
+      "kind": "clock",
+      "title": "Clock",
+      "description": "Your day as a 24-hour clock: the blocks around the dial and a hand at now.",
+      "families": ["systemSmall", "systemMedium", "systemLarge", "accessoryCircular"],
+      "component": "ClockWidget",
+      "props": "ClockProps",
+      "refresh": "widgetsClock",
+      "preview": {
+        "state": "now",
+        "n": 630,
+        "midnight": 0,
+        "blocks": [
+          {
+            "key": "a",
+            "start": 420,
+            "end": 480,
+            "area": 2
+          },
+          {
+            "key": "b",
+            "start": 540,
+            "end": 750,
+            "area": 7
+          },
+          {
+            "key": "c",
+            "start": 750,
+            "end": 810,
+            "area": 5
+          },
+          {
+            "key": "d",
+            "start": 1050,
+            "end": 1140,
+            "area": 2
+          }
+        ],
+        "title": "Deep work",
+        "area": 7,
+        "left": "2h left",
+        "next": "12:30 Lunch",
+        "nextArea": 5,
+        "after": "",
+        "link": "/"
+      }
     }
   ],
   "controls": [

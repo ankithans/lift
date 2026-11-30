@@ -4,6 +4,7 @@ import { addDays, api, isBake, midnightOf, read, refusal, write, ymd } from './c
 import { fmtDuration, fmtSet, fmtVolume, fmtWeight, toDisplayWeight, unitOf, type Unit } from './history.ts';
 import { readinessTimeline, sleepTimeline, weightTimeline } from './widget-health.ts';
 import {
+  clockTimeline,
   nowNextTimeline,
   regionOf,
   sessionTimeline,
@@ -301,6 +302,7 @@ export const sources: Pick<
   | 'widgetsWeight'
   | 'widgetsStartToday'
   | 'widgetsBlockDone'
+  | 'widgetsClock'
 > = {
   widgetsSync: async ([rev, today, unitName, weekStartsOn, platform], _store, storage) => {
     const unit = unitOf(unitName);
@@ -354,4 +356,5 @@ export const sources: Pick<
     if (!block) return refusal('No block is running now.');
     return write(api.planner.updateBlock, { date: today, key: block.key, status: 'done' });
   },
+  widgetsClock: async ([date], _store, storage) => clockTimeline(await load(storage), date),
 };

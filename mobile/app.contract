@@ -21,7 +21,7 @@ use SettingsScreens from "./screens/settings.contract"
 use WorkoutActivity, LiveState, WorkoutLive, LiftReminders from "./screens/workout-live.contract"
 use WorkoutDone from "./screens/workout-parts.contract"
 use notificationclick, NotificationEvent from "@exact/notifications"
-use NowNextWidget, DayPlanWidget, NowNextProps, SessionProps, ReadinessProps, WeekProps, SleepProps, WeightProps from "./widgets.contract"
+use NowNextWidget, DayPlanWidget, NowNextProps, SessionProps, ReadinessProps, WeekProps, SleepProps, WeightProps, ClockWidget, ClockProps from "./widgets.contract"
 use SessionWidget, WorkoutPlanWidget, WeekWidget from "./widgets-training.contract"
 use ReadinessWidget, SleepWidget, WeightWidget from "./widgets-health.contract"
 

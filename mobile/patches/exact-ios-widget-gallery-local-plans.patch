@@ -1,0 +1,89 @@
+diff --git i/host/apple/Sources/ExactKit/WidgetGallery.swift w/host/apple/Sources/ExactKit/WidgetGallery.swift
+index 2c0000556..c98f48431 100644
+--- i/host/apple/Sources/ExactKit/WidgetGallery.swift
++++ w/host/apple/Sources/ExactKit/WidgetGallery.swift
+@@ -106,7 +106,7 @@ final class WidgetPreview: ObservableObject {
+         guard let family = SnapshotEnvironment.Family(rawValue: variant.family) else {
+             throw ExactFailure(description: "invalid widget family: \(variant.family)")
+         }
+-        guard let plan = entry.assets.bytes("plans/\(entry.kind).plan") else {
++        guard let plan = WidgetGallery.planBytes("plans/\(entry.kind).plan", assets: entry.assets) else {
+             throw ExactFailure(description: "missing widget plan: \(entry.kind); rebuild the app")
+         }
+         let place = appSession.launchPlace
+@@ -233,7 +233,7 @@ final class ActivityPreview {
+     init(_ entry: ActivityEntry, appSession: ExactSession, scheme: String = "light", state supplied: [String: Any]? = nil) throws {
+         self.entry = entry; self.scheme = scheme
+         clock = appSession.now(); epochAtZero = appSession.dateNow().epoch; suppliedState = supplied
+-        guard let plan = entry.assets.bytes("plans/\(entry.kind).plan") else {
++        guard let plan = WidgetGallery.planBytes("plans/\(entry.kind).plan", assets: entry.assets) else {
+             throw ExactFailure(description: "missing activity plan: \(entry.kind); rebuild the app")
+         }
+         let place = appSession.launchPlace
+@@ -502,8 +502,18 @@ private struct WidgetGalleryView: View {
+ 
+ enum WidgetGallery {
+     static var entries: [WidgetEntry] { entries(in: ExactApp.shared.resolver) }
++    /// A widget or activity plan file: the local bake's beside `EXACT_PLAN`
++    /// (a drive's plan-only edit) before the installed bundle's, which are
++    /// the last native build's.
++    static func planBytes(_ name: String, assets: AssetResolver) -> Data? {
++        if let path = ExactEnv.environment["EXACT_PLAN"],
++           let bytes = FileManager.default.contents(atPath: URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent(name).path) {
++            return bytes
++        }
++        return assets.bytes(name)
++    }
+     static func entries(in assets: AssetResolver) -> [WidgetEntry] {
+-        guard let data = assets.bytes("plans/widgets.json"),
++        guard let data = planBytes("plans/widgets.json", assets: assets),
+               let values = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+         #if os(watchOS)
+         let familyKey = "watchFamilies"
+@@ -531,7 +541,7 @@ enum WidgetGallery {
+         }
+     }
+     static func activities(in assets: AssetResolver) -> [ActivityEntry] {
+-        guard let data = assets.bytes("plans/activities.json"),
++        guard let data = planBytes("plans/activities.json", assets: assets),
+               let values = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+         return values.compactMap { value in
+             guard let kind = value["kind"] as? String, let preview = value["preview"] as? [String: Any] else { return nil }
+diff --git i/host/apple/assets.mjs w/host/apple/assets.mjs
+index a7beaf3d7..41adecdc8 100644
+--- i/host/apple/assets.mjs
++++ w/host/apple/assets.mjs
+@@ -823,13 +823,14 @@ export function simulatorAssetRoot(installed, source, stage) {
+   return stage;
+ }
+ 
+-/** ExactDevelopmentPlan reads the plan, its JavaScript pair and Rust replacements beside it. Copy those bytes
+- * outside protected user folders for each drive, including a bake selected after a plan-only edit. */
++/** ExactDevelopmentPlan reads the plan, its JavaScript pair and Rust replacements beside it, and the widget
++ * gallery its widget and activity plans. Copy those bytes outside protected user folders for each drive,
++ * including a bake selected after a plan-only edit. */
+ export function simulatorPlanPath(source, stage) {
+   const root = dirname(resolve(source));
+   mkdirSync(stage, { recursive: true });
+   copyFileSync(source, resolve(stage, basename(source)));
+-  for (const name of ['app.module.json', 'app.hbc', 'rust']) {
++  for (const name of ['app.module.json', 'app.hbc', 'rust', 'plans', 'activities']) {
+     if (existsSync(resolve(root, name)))
+       cpSync(resolve(root, name), resolve(stage, name), { recursive: true, dereference: true });
+   }
+diff --git i/scripts/app-apple.test.mjs w/scripts/app-apple.test.mjs
+index 47e1690aa..de702c978 100644
+--- i/scripts/app-apple.test.mjs
++++ w/scripts/app-apple.test.mjs
+@@ -51,8 +51,9 @@ test('simulator plans stage the initial generation and a later plan-only edit wi
+   const source = resolve(dir, 'Desktop/app/target/clients/ios/plan');
+   try {
+     for (const generation of ['initial', 'edited']) {
+-      mkdirSync(resolve(source, 'rust/native'), { recursive: true });
+-      const files = ['app.plan', 'app.module.json', 'app.hbc', 'rust/native/app.dylib', 'rust/native/app.module.json'];
++      for (const sub of ['rust/native', 'plans', 'activities']) mkdirSync(resolve(source, sub), { recursive: true });
++      const files = ['app.plan', 'app.module.json', 'app.hbc', 'rust/native/app.dylib', 'rust/native/app.module.json',
++        'plans/widgets.json', 'plans/clock.plan', 'activities/workout.json'];
+       for (const name of files) writeFileSync(resolve(source, name), `${generation}:${name}`);
+       const stage = resolve(dir, `drive-${generation}/plan`);
+       assert.equal(simulatorPlanPath(resolve(source, 'app.plan'), stage), resolve(stage, 'app.plan'));
