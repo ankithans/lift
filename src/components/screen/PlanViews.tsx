@@ -32,19 +32,21 @@ export function FocusView({ data, t }: { data: ViewData; t: Zoned }) {
   const textMax = h * 0.5
   const ring = wide ? u * 80 : Math.max(u * 30, Math.min(u * 86, h - Math.min(textSize.h, textMax) - gap))
   const timer = (
-    <Ring size={ring} value={now ? done : 0} color={color} thickness={0.045}>
-      {left !== null && (
-        <Num value={`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`} size={ring * 0.24} />
-      )}
-      <div className="text-muted" style={{ fontSize: ring * 0.045, marginTop: ring * 0.02 }}>
-        {now ? `left · until ${hm(now.end)}` : next ? `until ${next.title}` : 'nothing planned'}
-      </div>
-    </Ring>
+    <div data-ticking className="shrink-0">
+      <Ring size={ring} value={now ? done : 0} color={color} thickness={0.045}>
+        {left !== null && (
+          <Num value={`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`} size={ring * 0.24} />
+        )}
+        <div className="text-muted" style={{ fontSize: ring * 0.045, marginTop: ring * 0.02 }}>
+          {now ? `left · until ${hm(now.end)}` : next ? `until ${next.title}` : 'nothing planned'}
+        </div>
+      </Ring>
+    </div>
   )
   const text = (
     <div
       ref={textRef}
-      className={`min-w-0 ${wide ? 'flex-1' : 'w-full overflow-hidden'}`}
+      className={`min-w-0 ${wide ? 'flex-1' : 'w-full shrink-0 overflow-hidden'}`}
       style={wide ? undefined : { maxHeight: textMax }}
     >
       <Label color={now ? color : undefined}>
