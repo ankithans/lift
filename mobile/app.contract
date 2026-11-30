@@ -82,6 +82,8 @@ component Mobile
   state notifySent: string[] = [] persist
   state forgetting = false
   state forgetTags: string[] = []
+  state intent = ""
+  state intentData = ""
   state pairing = false
   state signinError = ""
   // The socket's reconnect backoff (the convex recipe's), in seconds.
@@ -112,7 +114,7 @@ component Mobile
   mutation signedOut as shape Reply then afterSignOut
   mutation zoned as shape Reply
   mutation kicked as shape Reply then afterKick
-  mutation restMore as shape WorkoutDone
+  mutation restMore as shape WorkoutDone then afterRest
   mutation blockDone as shape Reply
   state pressed = ""
   derive pairCode = match paired { case some(p) => p.code, case none => "" }
@@ -154,6 +156,8 @@ component Mobile
     after(1, finishPair)
   task pairExpired when pairing and pairStatus.status == "expired"
     after(1, expirePair)
+  task notifiedAct when ready and connected and intent != ""
+    after(1, runIntent)
 
   action step
     now = time.epochAtZero + performanceNow()
@@ -191,17 +195,31 @@ component Mobile
     let d = match e.data { case some(v) => v, case none => "" }
     match e.action
       case some(a)
-        if a == "start"
-          send kicked = trainStart(d)
-        else if a == "rest30" and d != ""
-          send restMore = workoutRest(d, 30, false)
+        if a == "start" or (a == "rest30" and d != "")
+          intent = a
+          intentData = d
       case none
         signinError = signinError
+  action runIntent
+    if intent == "start"
+      send kicked = trainStart(intentData)
+    else
+      send restMore = workoutRest(intentData, 30, false)
+    intent = ""
   action afterKick
     match kicked
       case some(r)
         if r.ok
           nav = go(select(nav, "train"), "/workout")
+        else
+          nav = go(select(nav, "train"), intentData != "" ? path("day", intentData) : "/train")
+      case none
+        signinError = signinError
+  action afterRest
+    match restMore
+      case some(r)
+        if not r.ok
+          nav = go(nav, "/workout")
       case none
         signinError = signinError
   action setNotify(key: string, on: bool)
