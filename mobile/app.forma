@@ -44,6 +44,8 @@ theme
   area.c9 = light-dark(#3f51b5, #7c8cf0)
   area.c10 = light-dark(#0b8043, #3fae6e)
   area.c11 = light-dark(#d50000, #ff5a5a)
+  // Behind a video (YouTube's player in the music chip and sheet): black in both schemes.
+  video = light-dark(#000000, #000000)
 
 icons
   icon.activity = icon(svg "icons/activity.svg")

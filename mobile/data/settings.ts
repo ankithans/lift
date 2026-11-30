@@ -1,124 +1,123 @@
-// Settings's data: the profile and its preferences, AI access tokens, WHOOP and Google Calendar,
-// each answered from Lift's MCP tools (convex/core/*.ts). Times come back as epoch ms: the view
-// words them against its clock (the data module never reads one).
+// Settings's data: the profile and its preferences, AI access tokens, WHOOP, Google Calendar and
+// the display screen. Reads are live queries; connecting WHOOP, Google or a screen link is an
+// action (it mints a link on Lift's server). Times come back as epoch ms: the view words them
+// against its clock (the data module never reads one).
+import type { FunctionArgs } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
-import { CONVEX, isBake, legacyTool, legacyWrite, legacyWriteWith } from './core.ts';
-
-type ProfileT = {
-  name?: string | null; email?: string | null; image?: string | null;
-  profile?: {
-    displayName?: string; unit?: string; weekStartsOn?: number; defaultRestSec?: number;
-    clockFace?: string; screenFace?: string; activeProgramId?: string | null;
-  } | null;
-};
+import type { Id } from './api.gen.ts';
+import { act, api, CONVEX, explain, isBake, read, refusal, replyOf, write, type Reply } from './core.ts';
 
 const PROD = 'wss://ardent-butterfly-982.convex.cloud';
 /** The public MCP endpoint agents connect to (the web proxies it at lift.ankithans.com/mcp). */
 const MCP_URL = CONVEX === PROD ? 'https://lift.ankithans.com/mcp' : `${CONVEX.replace(/^wss?:/, 'https:').replace('.convex.cloud', '.convex.site')}/mcp`;
 const WEB = 'https://lift.ankithans.com';
 
+type Link = Result<'settingsWhoopConnect'>;
+/** A link the person opens to approve access, or the reason there is none ("" when Lift gave none). */
+async function linkOf(pending: Promise<{ url: string }>, words: (error: string) => string): Promise<Link> {
+  try {
+    const { url } = await pending;
+    return url ? { ok: true, error: '', url } : { ok: false, error: words(''), url: '' };
+  } catch (e) {
+    if (isBake(e)) throw e;
+    const why = explain(e);
+    return { ok: false, error: words(why.code === 'server' ? '' : why.message), url: '' };
+  }
+}
+
+type ScreenControl = FunctionArgs<typeof api.native.screenControl>;
+const MODES = ['clock', 'day', 'week'] as const;
+const TONES = ['focus', 'call', 'gym', 'dnd', 'custom'] as const;
+const oneOf = <T extends string>(list: readonly T[], value: string): T | undefined => list.find((x) => x === value);
+
 export const sources: Pick<
   Sources,
-  | 'settingsProfile' | 'settingsSave' | 'settingsTokens' | 'settingsRevoke'
+  | 'settingsProfile' | 'settingsProgram' | 'settingsSave' | 'settingsTokens' | 'settingsRevoke'
   | 'settingsWhoop' | 'settingsWhoopConnect' | 'settingsWhoopSync' | 'settingsWhoopDisconnect'
   | 'settingsCalendar' | 'settingsCalendarSync' | 'settingsCalendarDisconnect' | 'settingsCalendarConnect'
   | 'settingsScreen' | 'settingsScreenCreate' | 'settingsScreenRevoke' | 'settingsScreenControl' | 'settingsScreenNote'
 > = {
-  settingsProfile: async (_args, store) => {
-    const me = await legacyTool<ProfileT>(store, 'get_profile');
-    const p = me.profile ?? {};
-    let program = '';
-    if (p.activeProgramId) {
-      try {
-        program = (await legacyTool<{ name?: string } | null>(store, 'get_program'))?.name ?? '';
-      } catch (e) {
-        if (isBake(e)) throw e;
-      }
-    }
-    const out: Result<'settingsProfile'> = {
-      name: p.displayName || me.name || '',
-      email: me.email ?? '',
-      image: me.image ?? '',
-      unit: p.unit ?? 'kg',
-      weekStartsOn: p.weekStartsOn ?? 1,
-      restSec: p.defaultRestSec ?? 120,
-      clockFace: p.clockFace || 'classic',
-      screenFace: p.screenFace || 'classic',
-      program,
-      mcpUrl: MCP_URL,
-      web: WEB,
-    };
-    return out;
-  },
+  settingsProfile: ([rev]) =>
+    read(rev, api.profile.me, {}, (me) => {
+      const p = me?.profile;
+      return {
+        name: p?.displayName || me?.name || '',
+        email: me?.email ?? '',
+        image: me?.image ?? '',
+        unit: p?.unit ?? 'kg',
+        weekStartsOn: p?.weekStartsOn ?? 1,
+        restSec: p?.defaultRestSec ?? 120,
+        clockFace: p?.clockFace || 'classic',
+        screenFace: p?.screenFace || 'classic',
+        mcpUrl: MCP_URL,
+        web: WEB,
+      };
+    }),
+
+  settingsProgram: ([rev]) => read(rev, api.programs.active, {}, (p) => ({ name: p?.name ?? '' })),
 
   // One preference: displayName, unit, clockFace, screenFace as text; weekStartsOn,
   // defaultRestSec as numbers.
-  settingsSave: async ([key, value], store) => {
-    const numeric = key === 'weekStartsOn' || key === 'defaultRestSec';
-    if (key === 'displayName' && !value.trim()) return { ok: false, error: 'Your name can’t be empty.' };
-    return legacyWrite(store, 'update_profile', { [key]: numeric ? Number(value) : key === 'displayName' ? value.trim() : value });
+  settingsSave: async ([key, value]): Promise<Reply> => {
+    switch (key) {
+      case 'displayName':
+        return value.trim() ? write(api.profile.update, { displayName: value.trim() }) : refusal('Your name can’t be empty.');
+      case 'unit':
+        return value === 'kg' || value === 'lb' ? write(api.profile.update, { unit: value }) : refusal('The unit is kg or lb.');
+      case 'weekStartsOn':
+        return write(api.profile.update, { weekStartsOn: Number(value) });
+      case 'defaultRestSec':
+        return write(api.profile.update, { defaultRestSec: Number(value) });
+      case 'clockFace':
+        return write(api.profile.update, { clockFace: value });
+      case 'screenFace':
+        return write(api.profile.update, { screenFace: value });
+      default:
+        return refusal('Lift can’t change that here.');
+    }
   },
 
-  settingsTokens: async (_args, store) => {
-    type T = { _id: string; name: string; prefix: string; createdAt: number; lastUsedAt?: number | null };
-    const listed = await legacyTool<T[] | { tokens: T[] }>(store, 'list_api_tokens');
-    const tokens = Array.isArray(listed) ? listed : listed.tokens ?? [];
-    return tokens.map((t) => ({
+  // Every token this person has made on the web. This device holds a session, not a token.
+  settingsTokens: ([rev]) =>
+    read(rev, api.native.tokensList, {}, (tokens) => tokens.map((t) => ({
       id: t._id,
       name: t.name,
       prefix: t.prefix,
       createdAt: Math.round(t.createdAt),
       lastUsedAt: t.lastUsedAt ? Math.round(t.lastUsedAt) : 0,
-      mine: false,
-    }));
-  },
+    }))),
 
-  settingsRevoke: async ([id], store) => legacyWrite(store, 'revoke_api_token', { tokenId: id }),
+  settingsRevoke: ([id]) => write(api.native.tokensRevoke, { tokenId: id as Id<'apiTokens'> }),
 
   // `today` is the person's local date, YYYY-MM-DD (WHOOP's status rides on its readings).
-  settingsWhoop: async ([today], store) => {
-    const w = await legacyTool<{ status?: string; lastSyncedAt?: number | null; error?: string | null }>(store, 'get_whoop', { from: today, to: today });
-    return { status: w.status ?? 'disconnected', lastSyncedAt: w.lastSyncedAt ?? 0, error: w.error ?? '' };
-  },
-  settingsWhoopConnect: async (_args, store) => {
-    const r = await legacyWriteWith<string | { url: string }>(store, 'connect_whoop', {});
-    if (!r.ok) {
-      return { ok: false, error: /not configured/i.test(r.error) ? 'WHOOP setup is still being completed. Try again shortly.' : r.error, url: '' };
-    }
-    const url = typeof r.value === 'string' ? r.value : r.value?.url ?? '';
-    return url ? { ok: true, error: '', url } : { ok: false, error: 'Could not open WHOOP. Try again shortly.', url: '' };
-  },
-  settingsWhoopSync: async (_args, store) => legacyWrite(store, 'sync_whoop', {}),
-  settingsWhoopDisconnect: async (_args, store) => legacyWrite(store, 'disconnect_whoop', {}),
+  settingsWhoop: ([today, rev]) =>
+    read(rev, api.native.whoopSummary, { from: today, to: today }, (w) => ({
+      status: w.status, lastSyncedAt: w.lastSyncedAt ?? 0, error: w.error ?? '',
+    })),
+  settingsWhoopConnect: () =>
+    linkOf(act(api.native.whoopConnect, {}), (error) =>
+      !error ? 'Could not open WHOOP. Try again shortly.' : /not configured/i.test(error) ? 'WHOOP setup is still being completed. Try again shortly.' : error),
+  settingsWhoopSync: () => write(api.native.whoopSync, {}),
+  settingsWhoopDisconnect: () => write(api.native.whoopDisconnect, {}),
 
-  settingsCalendar: async (_args, store) => {
-    const c = await legacyTool<{ connected?: boolean; email?: string | null; status?: string; syncing?: boolean; lastSyncedAt?: number | null; error?: string | null }>(store, 'get_calendar_sync');
-    return {
-      connected: !!c.connected,
+  settingsCalendar: ([rev]) =>
+    read(rev, api.calendar.status, {}, (c) => ({
+      connected: c.connected,
       email: c.email ?? '',
       status: c.status ?? (c.connected ? 'connected' : 'disconnected'),
-      syncing: !!c.syncing,
+      syncing: c.syncing,
       lastSyncedAt: c.lastSyncedAt ?? 0,
       error: c.error ?? '',
-    };
-  },
-  settingsCalendarConnect: async ([timezone], store) => {
-    const r = await legacyWriteWith<{ url?: string }>(store, 'connect_google_calendar', timezone ? { timezone } : {});
-    if (!r.ok) return { ok: false, error: r.error || 'Could not open Google. Try again shortly.', url: '' };
-    return r.value?.url ? { ok: true, error: '', url: r.value.url } : { ok: false, error: 'Could not open Google. Try again shortly.', url: '' };
-  },
-  settingsCalendarSync: async (_args, store) => legacyWrite(store, 'sync_calendar', {}),
-  settingsCalendarDisconnect: async (_args, store) => legacyWrite(store, 'disconnect_google_calendar', {}),
+    })),
+  settingsCalendarConnect: ([timezone]) =>
+    linkOf(act(api.native.calendarConnect, timezone ? { timezone } : {}), (error) => error || 'Could not open Google. Try again shortly.'),
+  settingsCalendarSync: () => write(api.calendar.syncNow, {}),
+  settingsCalendarDisconnect: () => write(api.calendar.disconnect, {}),
 
   // The display screen (the web's ScreenLinkRow): its link and what the remote has it showing.
   // Absent values are "" / 0 (mode "" = cycling, cycleSec 0 = no rotation, noteUntil 0 = until cleared).
-  settingsScreen: async (_args, store) => {
-    type L = {
-      url: string; mode?: string | null; cycleSec?: number | null; dim?: boolean; note?: string | null; noteTone?: string | null;
-      noteUntil?: number | null; fullscreen?: boolean; seenAt?: number | null; seenMode?: string | null; seenFullscreen?: boolean;
-    } | null;
-    const l = await legacyTool<L>(store, 'get_screen_link');
-    return {
+  settingsScreen: ([rev]) =>
+    read(rev, api.native.screenLink, {}, (l) => ({
       has: !!l,
       url: l?.url ?? '',
       mode: l?.mode ?? '',
@@ -131,18 +130,26 @@ export const sources: Pick<
       seenAt: l?.seenAt ?? 0,
       seenMode: l?.seenMode ?? '',
       seenFullscreen: !!l?.seenFullscreen,
-    };
-  },
-  settingsScreenCreate: async (_args, store) => legacyWrite(store, 'create_screen_link', {}),
-  settingsScreenRevoke: async (_args, store) => legacyWrite(store, 'revoke_screen_link', {}),
+    })),
+  settingsScreenCreate: () => replyOf(act(api.native.screenLinkCreate, {})),
+  settingsScreenRevoke: () => write(api.native.screenLinkRevoke, {}),
   // One remote change: mode (clock|day|week), cycleSec ("" stops rotating), dim, fullscreen, reload.
-  settingsScreenControl: async ([key, value], store) => {
-    const arg = key === 'mode' ? value
-      : key === 'cycleSec' ? (value === '' ? null : Number(value))
-      : value === 'true';
-    return legacyWrite(store, 'control_screen', { [key]: arg });
+  settingsScreenControl: async ([key, value]) => {
+    let args: ScreenControl;
+    if (key === 'mode') {
+      const mode = oneOf(MODES, value);
+      if (!mode) return refusal('The screen shows the clock, the day or the week.');
+      args = { mode };
+    } else if (key === 'cycleSec') args = { cycleSec: value === '' ? null : Number(value) };
+    else if (key === 'dim') args = { dim: value === 'true' };
+    else if (key === 'fullscreen') args = { fullscreen: value === 'true' };
+    else if (key === 'reload') args = { reload: true };
+    else return refusal('Lift can’t change that on the screen.');
+    return write(api.native.screenControl, args);
   },
   // The status note: "" clears it; `until` is epoch ms, 0 for until cleared.
-  settingsScreenNote: async ([note, tone, until], store) =>
-    legacyWrite(store, 'control_screen', note.trim() ? { note: note.trim(), noteTone: tone || 'custom', noteUntil: until > 0 ? until : null } : { note: null }),
+  settingsScreenNote: ([note, tone, until]) =>
+    write(api.native.screenControl, note.trim()
+      ? { note: note.trim(), noteTone: oneOf(TONES, tone) ?? 'custom', noteUntil: until > 0 ? until : null }
+      : { note: null }),
 };

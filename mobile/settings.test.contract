@@ -1,0 +1,173 @@
+// Settings against Lift's real backend, in memory (server.ts): run with
+// LIFT_CONVEX=ws://127.0.0.1:<port> bun exact.mjs test web settings.test.contract.
+// Each test signs Ann in (an onboarded person with a program) and opens Settings from Today.
+
+test "the weight unit saves, shows, and follows a change made on the web"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  expect text "settings-unit-shown" == "Kilograms"
+  tap "settings-unit-lb"
+  clock data
+  expect text "settings-unit-shown" == "Pounds"
+  expect tree missing "settings-save-error"
+  request POST "/test/call" {"path": "profile:update", "kind": "mutation", "args": {"unit": "kg"}} as ann
+  clock data
+  expect text "settings-unit-shown" == "Kilograms"
+
+test "an empty name is refused with its reason and keeps the field; a real one saves"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  expect text "settings-name" == "Ann"
+  tap "settings-profile"
+  clock settle
+  type "settings-name-field" "   "
+  type "settings-name-field" key "Enter"
+  clock data
+  expect text "settings-name-error" == "Your name can’t be empty."
+  expect text "settings-name-field" == "   "
+  expect tree has "settings-name-save"
+  type "settings-name-field" "Ann Lee"
+  tap "settings-name-save"
+  clock data
+  clock settle
+  expect text "settings-name" == "Ann Lee"
+  expect tree missing "settings-name-error"
+
+test "a name changed on the web shows up live"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  expect text "settings-name" == "Ann"
+  request POST "/test/call" {"path": "profile:update", "kind": "mutation", "args": {"displayName": "Annie"}} as ann
+  clock data
+  expect text "settings-name" == "Annie"
+
+test "a token made on the web is listed, and revoking it takes it off"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-ai"
+  clock settle
+  clock data
+  expect tree has "tokens-empty"
+  request POST "/test/call" {"path": "tokens:create", "kind": "action", "args": {"name": "Claude Code"}} as ann
+  clock data
+  expect tree missing "tokens-empty"
+  tap "Revoke token Claude Code"
+  clock settle
+  expect text "revoke-title" == "Revoke “Claude Code”?"
+  tap "revoke-confirm"
+  clock data
+  clock settle
+  expect tree has "tokens-empty"
+
+test "sign out returns to the sign-in screen, and the next launch is signed out"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-signout"
+  clock settle
+  tap "settings-signout-confirm"
+  clock data
+  clock settle
+  expect tree has "sign-in"
+  expect tree missing "settings-signout-error"
+  reload
+  clock data
+  expect tree has "sign-in"
+  expect tree missing "avatar"
+
+test "connecting music or WHOOP that Lift can't reach yet says why and stays put"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "music-link-spotify"
+  clock settle
+  tap "music-link-connect"
+  clock data
+  expect text "music-link-error" == "This music connection is not configured yet."
+  expect tree has "music-link-connect"
+  tap "music-connection-close"
+  clock settle
+  tap "settings-whoop"
+  clock settle
+  clock data
+  expect text "whoop-status" == "Not connected"
+  tap "whoop-connect"
+  clock data
+  expect text "whoop-link-error" == "Could not open WHOOP. Try again shortly."
+  expect tree has "whoop-connect"

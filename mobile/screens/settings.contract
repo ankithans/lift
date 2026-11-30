@@ -3,7 +3,7 @@
 // account. Each sub-page is its own route under Today: /settings/ai, /settings/whoop,
 // /settings/calendar, /settings/clock.
 use Account, ActiveBrief, Reply from "../shapes.contract"
-use dur, PageTitle, TopBar, PrimaryButton, SecondaryButton, Tag, Empty, Loading, ErrorLine from "../parts.contract"
+use dur, PageTitle, TopBar, PrimaryButton, SecondaryButton, Empty, Loading, ErrorLine from "../parts.contract"
 use MusicConnections from "./music.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 
@@ -16,9 +16,11 @@ shape SettingsProfile
   restSec: number
   clockFace: string
   screenFace: string
-  program: string
   mcpUrl: string
   web: string
+
+shape SettingsProgram
+  name: string
 
 shape SettingsToken
   id: string
@@ -26,7 +28,6 @@ shape SettingsToken
   prefix: string
   createdAt: number
   lastUsedAt: number
-  mine: bool
 
 shape SettingsWhoop
   status: string
@@ -84,26 +85,28 @@ component SettingsScreens
     now: number
     rev: number
     appearance: string
-    changed: action
     open: action
     back: action
     setAppearance: action
+    // Sign out (the root's): `signOut(false)` ends the session on Lift too; `signOut(true)` on this
+    // phone alone, when Lift can't be reached. `signOutError` is why the last one did not happen.
     signOut: action
+    signOutError: string
   view
     column flex=1 min-height=0 testId=`route-${route}`
       if route == "settingsTokens"
-        SettingsAi(me=me, now=now, rev=rev, changed=changed, back=back, signOut=signOut)
+        SettingsAi(me=me, now=now, rev=rev, back=back)
       else if route == "settingsWhoop"
-        SettingsWhoopScreen(me=me, now=now, rev=rev, changed=changed, back=back)
+        SettingsWhoopScreen(me=me, now=now, rev=rev, back=back)
       else if route == "settingsCalendar"
-        SettingsCalendarScreen(me=me, now=now, rev=rev, changed=changed, back=back)
+        SettingsCalendarScreen(me=me, now=now, rev=rev, back=back)
       else if route == "settingsScreen"
-        SettingsScreenRemote(me=me, now=now, rev=rev, changed=changed, back=back)
+        SettingsScreenRemote(me=me, now=now, rev=rev, back=back)
       else if route == "settingsClock"
-        SettingsClock(me=me, rev=rev, changed=changed, back=back)
+        SettingsClock(me=me, rev=rev, back=back)
       else
-        SettingsHome(me=me, now=now, rev=rev, appearance=appearance, changed=changed, open=open, back=back,
-          setAppearance=setAppearance, signOut=signOut)
+        SettingsHome(me=me, now=now, rev=rev, appearance=appearance, open=open, back=back,
+          setAppearance=setAppearance, signOut=signOut, signOutError=signOutError)
 
 // --- Settings ---------------------------------------------------------------------------------
 
@@ -113,17 +116,21 @@ component SettingsHome
     now: number
     rev: number
     appearance: string
-    changed: action
     open: action
     back: action
     setAppearance: action
     signOut: action
+    signOutError: string
+  // What was just picked, shown until the live profile has it.
   state unit = ""
   state week = -1
   state rest = 0
   state nameDraft = ""
+  // Sign out was confirmed in this sheet: its outcome (the root's) is this sheet's to show.
+  state signingOut = false
   derive today = now > 0 ? formatDate(now, me.offset, "iso") : ""
   resource profile = settingsProfile(rev) as shape SettingsProfile
+  resource program = settingsProgram(rev) as shape SettingsProgram else empty(name="")
   resource whoop = settingsWhoop(today, rev) when today != "" as shape SettingsWhoop else empty(status="", lastSyncedAt=0, error="")
   resource calendar = settingsCalendar(rev) as shape SettingsCalendar else empty(connected=false, email="", status="", syncing=false, lastSyncedAt=0, error="")
   resource tokens = settingsTokens(rev) as shape SettingsToken[] else empty()
@@ -151,17 +158,12 @@ component SettingsHome
     haptic("selection")
     rest = s
     send saved = settingsSave("defaultRestSec", `${s}`)
+  // Ok or refused, the live profile is the truth once nothing else is on its way.
   action afterSave
-    match saved
-      case some(r)
-        if r.ok
-          changed()
-        else
-          unit = ""
-          week = -1
-          rest = 0
-      case none
-        unit = unit
+    if not pending(saved)
+      unit = ""
+      week = -1
+      rest = 0
   action pickAppearance(a: string)
     haptic("selection")
     setAppearance(a)
@@ -170,32 +172,37 @@ component SettingsHome
     showModal("settings-name")
   action typeName(v: string)
     nameDraft = v
+  // An empty name is the data module's to refuse, with its reason; the field keeps what was typed.
   action saveName
-    if nameDraft.trim() != "" and not pending(named)
-      send named = settingsSave("displayName", nameDraft.trim())
+    if not pending(named)
+      send named = settingsSave("displayName", nameDraft)
   action afterName
     match named
       case some(r)
         if r.ok
           close("settings-name")
-          changed()
       case none
         nameDraft = nameDraft
   action closeName
     close("settings-name")
   action askSignOut
+    signingOut = false
     showModal("settings-signout")
   action closeSignOut
     close("settings-signout")
+  // The sheet stays open until the root signs out (and Settings goes with it), or says why not.
   action confirmSignOut
-    close("settings-signout")
+    signingOut = true
     signOut(false)
+  action signOutHere
+    signingOut = true
+    signOut(true)
   action web(path: string)
     send browsed = openBrowser(url=`${profile.web}${path}`)
   action go(path: string)
     open(path)
   action retry
-    changed()
+    refresh profile
 
   view
     column flex=1 min-height=0
@@ -225,12 +232,12 @@ component SettingsHome
 
             SettingsLabel(label="Training")
             SettingsGroup()
-              SettingsRow(label="Program", value=(profile.program != "" ? profile.program : "None"), sub="", press=go("/program"), tid="settings-program", last=false)
-              SettingsField(label="Weight unit", sub="", last=false)
+              SettingsRow(label="Program", value=(not current(program) ? "…" : (program.name != "" ? program.name : "None")), sub="", press=go("/program"), tid="settings-program", last=false)
+              SettingsField(label="Weight unit", sub=(shownUnit == "lb" ? "Pounds" : "Kilograms"), tid="settings-unit-shown", last=false)
                 row role="radiogroup" aria-label="Weight unit" appearance="none" padding=3 border-radius=12 background-color="raised" gap=2
                   SettingsSeg(label="kg", on=(shownUnit == "kg"), press=pickUnit("kg"), tid="settings-unit-kg", grow=false)
                   SettingsSeg(label="lb", on=(shownUnit == "lb"), press=pickUnit("lb"), tid="settings-unit-lb", grow=false)
-              SettingsField(label="Week starts", sub="", last=false)
+              SettingsField(label="Week starts", sub="", tid="", last=false)
                 row role="radiogroup" aria-label="Week starts" appearance="none" padding=3 border-radius=12 background-color="raised" gap=2
                   SettingsSeg(label="Mon", on=(shownWeek == 1), press=pickWeek(1), tid="settings-week-1", grow=false)
                   SettingsSeg(label="Sun", on=(shownWeek == 0), press=pickWeek(0), tid="settings-week-0", grow=false)
@@ -261,7 +268,7 @@ component SettingsHome
               SettingsRow(label="AI access", value=(current(tokens) ? (tokens.length == 1 ? "1 token" : `${tokens.length} tokens`) : ""), sub="Claude, Codex and other agents",
                 press=go("/settings/ai"), tid="settings-ai", last=true)
             column padding-top=8
-              MusicConnections(me=me, rev=rev, changed=changed)
+              MusicConnections(me=me, rev=rev)
 
             SettingsLabel(label="Appearance")
             row role="radiogroup" aria-label="Appearance" appearance="none" margin="0 16px" padding=4 border-radius=16 background-color="surface" gap=4
@@ -286,19 +293,26 @@ component SettingsHome
             appearance="none" height=52 padding="0 16px" border-radius=14 background-color="raised" border-width=1 border-style="solid" border-color="line.strong"
             color="ink" font-size="1rem"
           if nameError != "" and not pending(named)
-            text nameError font-size="0.875rem" color="danger" role="alert"
+            text nameError font-size="0.875rem" color="danger" role="alert" testId="settings-name-error"
           row gap=8
             SettingsButton(label="Cancel", tone="", press=closeName, disabled=false, tid="settings-name-cancel")
             SettingsButton(label=(pending(named) ? "Saving…" : "Save"), tone="accent", press=saveName, disabled=(nameDraft.trim() == "" or pending(named)), tid="settings-name-save")
 
-      // Sign out: this device's token is revoked.
+      // Sign out: this device's session ends on Lift too. Offline, it can't, and says so: then
+      // signing out on this phone alone is offered.
       SettingsSheet(sid="settings-signout", label="Sign out?", close=closeSignOut)
         column padding="24px 20px 16px 20px" gap=8
           text "Sign out of Lift on this device?" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
-          text "This device’s access token is revoked. Your training stays in your account; sign in again any time." font="-exact-subheadline" line-height=1.45 color="muted"
+          text "This device’s session ends. Your training stays in your account; sign in again any time." font="-exact-subheadline" line-height=1.45 color="muted"
+          if signingOut and signOutError != ""
+            text signOutError font-size="0.875rem" line-height=1.45 color="danger" role="alert" testId="settings-signout-error"
           row gap=8 padding-top=12
             SettingsButton(label="Cancel", tone="", press=closeSignOut, disabled=false, tid="settings-signout-cancel")
-            SettingsButton(label="Sign out", tone="danger", press=confirmSignOut, disabled=false, tid="settings-signout-confirm")
+            SettingsButton(label=(signingOut and signOutError == "" ? "Signing out…" : (signingOut ? "Try again" : "Sign out")), tone="danger", press=confirmSignOut,
+              disabled=(signingOut and signOutError == ""), tid="settings-signout-confirm")
+          if signingOut and signOutError != ""
+            button appearance="none" press=signOutHere testId="settings-signout-local" min-height=48
+              text "Sign out on this phone only" font="-exact-subheadline" font-weight=600 color="danger"
 
 // --- AI access ----------------------------------------------------------------------------------
 
@@ -307,17 +321,14 @@ component SettingsAi
     me: Account
     now: number
     rev: number
-    changed: action
     back: action
-    signOut: action
   state aimed = ""
   state aimedName = ""
-  state aimedMine = false
   state copied = ""
   resource profile = settingsProfile(rev) as shape SettingsProfile
   resource tokens = settingsTokens(rev) as shape SettingsToken[] else empty()
   mutation revoked as shape Reply then afterRevoke
-  mutation browsed as shape BrowserResult then afterBrowse
+  mutation browsed as shape BrowserResult
   derive failCode = match failure(tokens) { case some(f) => f.code, case none => "" }
   derive revokeError = match revoked { case some(r) => r.error, case none => "" }
   derive url = profile.mcpUrl
@@ -334,18 +345,14 @@ component SettingsAi
     copyText(text)
     haptic("success")
     copied = what
-  action ask(id: string, name: string, mine: bool)
+  action ask(id: string, name: string)
     aimed = id
     aimedName = name
-    aimedMine = mine
     showModal("settings-revoke")
   action closeRevoke
     close("settings-revoke")
   action confirmRevoke
-    if aimedMine
-      close("settings-revoke")
-      signOut(false)
-    else if not pending(revoked)
+    if not pending(revoked)
       send revoked = settingsRevoke(aimed)
   action afterRevoke
     match revoked
@@ -353,15 +360,12 @@ component SettingsAi
         if r.ok
           close("settings-revoke")
           haptic("success")
-          changed()
       case none
         aimed = aimed
   action createOnWeb
     send browsed = openBrowser(url=`${profile.web}/settings`)
-  action afterBrowse
-    changed()
   action retry
-    changed()
+    refresh tokens
 
   view
     column flex=1 min-height=0
@@ -380,20 +384,18 @@ component SettingsAi
           else
             SettingsGroup()
               if tokens.length == 0
-                text "No tokens yet." font="-exact-subheadline" color="muted" padding=16
+                text "No tokens yet." font="-exact-subheadline" color="muted" padding=16 testId="tokens-empty"
               for t, i in tokens key=t.id
                 row min-height=64 padding="10px 8px 10px 16px" gap=12 align-items="center" testId=`token-${t.prefix}`
                   border-bottom-width=(i == tokens.length - 1 ? 0 : 1) border-bottom-style="solid" border-bottom-color="line"
                   column width=36 height=36 border-radius=18 background-color="raised" align-items="center" justify-content="center"
-                    image (t.mine ? "symbol:icon.smartphone" : "symbol:icon.key-round") color="muted" font-size="1.125rem"
+                    image "symbol:icon.key-round" color="muted" font-size="1.125rem"
                   column flex=1 min-width=0 gap=2
                     row gap=6 align-items="center"
-                      text t.name font="-exact-callout" color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
-                      if t.mine
-                        Tag(label="This device", tone="accent")
+                      text t.name font="-exact-callout" color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0 testId=`token-name-${t.prefix}`
                     text `${t.prefix}… · ${t.lastUsedAt > 0 ? settingsUsed(formatDay(t.lastUsedAt, now, me.offset, "day")) : "never used"}`
                       font-size="0.8125rem" color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                  button appearance="none" press=ask(t.id, t.name, t.mine) aria-label=`Revoke token ${t.name}` testId=`revoke-${t.prefix}` height=44 padding="0 10px"
+                  button appearance="none" press=ask(t.id, t.name) aria-label=`Revoke token ${t.name}` testId=`revoke-${t.prefix}` height=44 padding="0 10px"
                     text "Revoke" font="-exact-subheadline" font-weight=600 color="danger"
           // Tokens are made on the web: no agent may mint one.
           column margin="12px 16px 0 16px" padding=16 border-radius=20 background-color="surface" gap=12
@@ -416,14 +418,14 @@ component SettingsAi
 
       SettingsSheet(sid="settings-revoke", label=`Revoke “${aimedName}”?`, close=closeRevoke)
         column padding="24px 20px 16px 20px" gap=8
-          text `Revoke “${aimedName}”?` role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
-          text (aimedMine ? "This is the token this device uses: revoking it signs this device out." : "Agents using this token stop working immediately. You can create a new one any time.")
+          text `Revoke “${aimedName}”?` role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink" testId="revoke-title"
+          text "Agents using this token stop working immediately. You can create a new one any time."
             font-size="0.9375rem" line-height=1.45 color="muted"
           if revokeError != "" and not pending(revoked)
             text revokeError font-size="0.875rem" color="danger" role="alert"
           row gap=8 padding-top=12
             SettingsButton(label="Cancel", tone="", press=closeRevoke, disabled=false, tid="revoke-cancel")
-            SettingsButton(label=(aimedMine ? "Sign out" : (pending(revoked) ? "Revoking…" : "Revoke")), tone="danger", press=confirmRevoke, disabled=pending(revoked), tid="revoke-confirm")
+            SettingsButton(label=(pending(revoked) ? "Revoking…" : "Revoke"), tone="danger", press=confirmRevoke, disabled=pending(revoked), tid="revoke-confirm")
 
 component SettingsSnippet
   props
@@ -450,15 +452,14 @@ component SettingsWhoopScreen
     me: Account
     now: number
     rev: number
-    changed: action
     back: action
   derive today = now > 0 ? formatDate(now, me.offset, "iso") : ""
   resource whoop = settingsWhoop(today, rev) when today != "" as shape SettingsWhoop
   resource profile = settingsProfile(rev) as shape SettingsProfile
   mutation linked as shape SettingsLink then afterLink
-  mutation synced as shape Reply then afterSync
+  mutation synced as shape Reply
   mutation unlinked as shape Reply then afterUnlink
-  mutation browsed as shape BrowserResult then afterBrowse
+  mutation browsed as shape BrowserResult
   derive connected = whoop.status != "disconnected"
   derive failCode = match failure(whoop) { case some(f) => f.code, case none => "" }
   derive linkError = match linked { case some(r) => r.error, case none => "" }
@@ -473,13 +474,9 @@ component SettingsWhoopScreen
   action afterLink
     if linkUrl != ""
       send browsed = openBrowser(url=linkUrl)
-  action afterBrowse
-    changed()
   action sync
     if not pending(synced)
       send synced = settingsWhoopSync()
-  action afterSync
-    changed()
   action askUnlink
     showModal("settings-whoop-off")
   action closeUnlink
@@ -490,11 +487,10 @@ component SettingsWhoopScreen
   action afterUnlink
     if unlinkOk
       close("settings-whoop-off")
-      changed()
   action privacy
     send browsed = openBrowser(url=`${profile.web}/privacy`)
   action retry
-    changed()
+    refresh whoop
 
   view
     column flex=1 min-height=0
@@ -530,7 +526,7 @@ component SettingsWhoopScreen
               else
                 SecondaryButton(label=(pending(synced) ? "Syncing…" : "Sync now"), icon="symbol:icon.refresh-cw", press=sync, disabled=(pending(synced) or whoop.status == "syncing"), tid="whoop-sync")
               if linkError != "" and not pending(linked)
-                text linkError font-size="0.875rem" color="danger" role="alert" text-align="center"
+                text linkError font-size="0.875rem" color="danger" role="alert" text-align="center" testId="whoop-link-error"
               if syncReply != "" and not pending(synced)
                 text syncReply font-size="0.875rem" color="muted" role="status" text-align="center" testId="whoop-sync-reply"
               if connected
@@ -557,12 +553,11 @@ component SettingsCalendarScreen
     me: Account
     now: number
     rev: number
-    changed: action
     back: action
   resource calendar = settingsCalendar(rev) as shape SettingsCalendar
-  mutation synced as shape Reply then afterSync
+  mutation synced as shape Reply
   mutation unlinked as shape Reply then afterUnlink
-  mutation browsed as shape BrowserResult then afterBrowse
+  mutation browsed as shape BrowserResult
   mutation linked as shape SettingsLink then afterLink
   derive linkUrl = match linked { case some(r) => (r.ok ? r.url : ""), case none => "" }
   derive linkError = match linked { case some(r) => r.error, case none => "" }
@@ -570,7 +565,7 @@ component SettingsCalendarScreen
   derive syncReply = match synced { case some(r) => (r.ok ? "Syncing with Google Calendar." : r.error), case none => "" }
   derive unlinkError = match unlinked { case some(r) => r.error, case none => "" }
 
-  // Google's consent opens in the in-app browser; coming back refreshes the status.
+  // Google's consent opens in the in-app browser; the status is live, so it shows as it lands.
   action connect
     if not pending(linked)
       send linked = settingsCalendarConnect(me.timezone)
@@ -581,13 +576,9 @@ component SettingsCalendarScreen
     send browsed = openBrowser(url="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com?project=27656444172")
   action manage
     send browsed = openBrowser(url="https://myaccount.google.com/permissions")
-  action afterBrowse
-    changed()
   action sync
     if not pending(synced)
       send synced = settingsCalendarSync()
-  action afterSync
-    changed()
   action askUnlink
     showModal("settings-cal-off")
   action closeUnlink
@@ -596,15 +587,10 @@ component SettingsCalendarScreen
     if not pending(unlinked)
       send unlinked = settingsCalendarDisconnect()
   action afterUnlink
-    match unlinked
-      case some(r)
-        if r.ok
-          close("settings-cal-off")
-          changed()
-      case none
-        changed()
+    if match unlinked { case some(r) => r.ok, case none => false }
+      close("settings-cal-off")
   action retry
-    changed()
+    refresh calendar
 
   view
     column flex=1 min-height=0
@@ -672,7 +658,6 @@ component SettingsScreenRemote
     me: Account
     now: number
     rev: number
-    changed: action
     back: action
   state confirm = ""
   state manage = false
@@ -708,7 +693,6 @@ component SettingsScreenRemote
     send sent = settingsScreenControl(key, value)
   action afterChange
     confirm = ""
-    changed()
   action pickTone(t: string)
     tone = t
     noteText = settingsToneText(t)
@@ -726,7 +710,6 @@ component SettingsScreenRemote
     if noteOk
       haptic("success")
       tone = ""
-    changed()
   action extend
     send noted = settingsScreenNote(link.note, link.noteTone, max(now, link.noteUntil) + 1800000)
   action clearNote
@@ -750,7 +733,7 @@ component SettingsScreenRemote
     else
       confirm = "off"
   action retry
-    changed()
+    refresh link
 
   view
     column flex=1 min-height=0
@@ -920,7 +903,6 @@ component SettingsClock
   props
     me: Account
     rev: number
-    changed: action
     back: action
   state target = "today"
   state chosenToday = ""
@@ -940,16 +922,11 @@ component SettingsClock
     else
       chosenScreen = id
       send saved = settingsSave("screenFace", id)
+  // Ok or refused, the live profile is the truth once nothing else is on its way.
   action afterSave
-    match saved
-      case some(r)
-        if r.ok
-          changed()
-        else
-          chosenToday = ""
-          chosenScreen = ""
-      case none
-        changed()
+    if not pending(saved)
+      chosenToday = ""
+      chosenScreen = ""
 
   view
     column flex=1 min-height=0
@@ -1020,6 +997,7 @@ component SettingsField
   props
     label: string
     sub: string
+    tid: string
     last: bool
   slot
   view
@@ -1028,7 +1006,7 @@ component SettingsField
       column flex=1 min-width=0 gap=2
         text label font="-exact-callout" color="ink"
         if sub != ""
-          text sub font="-exact-footnote" color="muted"
+          text sub font="-exact-footnote" color="muted" testId=tid
       children
 
 // One segment of Lift's segmented control: ink-filled when chosen.
