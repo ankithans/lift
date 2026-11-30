@@ -292,12 +292,19 @@ component LiftReminders
   resource status = notificationStatus() as shape NotificationStatus
   resource plan = notifyPlan(today, me.unit, prefs, me.weekStartsOn, sent, rev) when today != "" as shape RemindPlan
   derive granted = status.state == "granted"
+  derive channels = match status.android { case some(a) => a.channels.map(c => `${c.id}:${c.importance}`).join(","), case none => "" }
+  derive runKey = `${plan.digest}|${channels}`
   derive stale = tags.filter(k => plan.tags.indexOf(tagOf(k)) < 0).map(k => tagOf(k))
-  task run when granted and current(plan) and doneFor != plan.digest key=`${plan.digest}-${runFor}-${cursor}-${closing}`
+  task run when granted and current(plan) and doneFor != runKey key=`${runKey}-${runFor}-${cursor}-${closing}`
     after(1, step)
+  task revoked when not granted and doneFor != ""
+    after(1, forget)
+  action forget
+    doneFor = ""
+    runFor = ""
   action step
-    if runFor != plan.digest
-      runFor = plan.digest
+    if runFor != runKey
+      runFor = runKey
       cursor = 0
       closing = 0
     else if cursor < plan.items.length
@@ -324,7 +331,7 @@ component LiftReminders
             keepSent(sentWithout(sent, t, now))
           closing = closing + 1
         case none
-          doneFor = plan.digest
+          doneFor = runKey
           keep(plan.items.map(i => remindKey(i)))
   view
     column display="none" testId="reminders"
