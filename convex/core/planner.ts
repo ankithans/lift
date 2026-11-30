@@ -248,12 +248,16 @@ export const getRhythm = defineQuery({
 // ---------------------------------------------------------------------------
 // Bending one day
 
+const cleanTodos = (todos: { text: string; done: boolean }[]) =>
+  todos.slice(0, 8).map((t) => ({ text: t.text.trim().slice(0, 140), done: t.done })).filter((t) => t.text);
+
 export const addBlock = defineMutation({
   name: 'add_block',
-  description: 'Add a one-off block to one date (start/end in minutes from local midnight). Does not change the Rhythm.',
+  description: 'Add a one-off block to one date (start/end in minutes from local midnight), with its steps (todos) if any. Does not change the Rhythm.',
   args: {
     date: dateArg, areaId: v.id('areas'), title: v.string(), start: v.number(), end: v.number(),
     intent: v.optional(v.string()), fixed: v.optional(v.boolean()), kind: v.optional(blockKind), remindMin: v.optional(v.number()),
+    todos: v.optional(v.array(todo)),
   },
   audit: true,
   run: async (ctx, { userId }, a) => {
@@ -264,6 +268,8 @@ export const addBlock = defineMutation({
       key, areaId: await checkArea(ctx, userId, a.areaId), title: cleanTitle(a.title), start, end, kind: a.kind ?? 'block', fixed: a.fixed ?? false, status: 'planned',
       ...(cleanIntent(a.intent) ? { intent: cleanIntent(a.intent) } : {}), ...(a.remindMin !== undefined ? { remindMin: a.remindMin } : {}),
     };
+    const todos = cleanTodos(a.todos ?? []);
+    if (todos.length) b.todos = todos;
     await saveBlocks(ctx, row, [...row.blocks, b]);
     return key;
   },
@@ -290,7 +296,7 @@ export const updateBlock = defineMutation({
     if (a.areaId !== undefined) next.areaId = await checkArea(ctx, userId, a.areaId);
     if (a.start !== undefined || a.end !== undefined) Object.assign(next, checkRange(a.start ?? b.start, a.end ?? b.end));
     if (a.intent !== undefined) { const i = cleanIntent(a.intent); if (i) next.intent = i; else delete next.intent; }
-    if (a.todos !== undefined) next.todos = a.todos.slice(0, 8).map((t) => ({ text: t.text.trim().slice(0, 140), done: t.done })).filter((t) => t.text);
+    if (a.todos !== undefined) next.todos = cleanTodos(a.todos);
     if (a.fixed !== undefined) next.fixed = a.fixed;
     if (a.status !== undefined) next.status = a.status;
     if (a.remindMin !== undefined) { if (a.remindMin === null) delete next.remindMin; else next.remindMin = Math.max(0, Math.min(120, a.remindMin)); }

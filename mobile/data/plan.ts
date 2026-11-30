@@ -209,38 +209,22 @@ function dayOf(d: RawDay, today: string): Result<'planDay'> {
 /** The steps last sent for a block, until its write lands. */
 const ticked = new Map<string, { todos: Todo[]; n: number }>();
 
-/** A new block's steps follow it in a second write (`addBlock` takes none). Once a block is added
- *  for a sheet, a retry after its steps failed changes that block instead of adding another. */
-const added = new Map<string, string>();
-
-async function addBlock(sheet: string, date: string, areaId: string, title: string, start: number, end: number,
+/** A new block, with its steps, in one write: a retry never adds it twice. */
+async function addBlock(date: string, areaId: string, title: string, start: number, end: number,
   intent: string, steps: Todo[], fixed: boolean, remind: number | null): Promise<Reply> {
   const name = title.trim();
   const id = announce(`Added ${name}`);
   try {
-    const made = added.get(sheet);
-    if (made && days.get(date)?.blocks.some((b) => b.key === made)) {
-      await mutate(api.planner.updateBlock, {
-        date, key: made, title: name, areaId: area(areaId), start, end, intent: intent.trim() || null, fixed, remindMin: remind, todos: steps,
-      });
-    } else {
-      const key = await mutate(api.planner.addBlock, {
-        date, areaId: area(areaId), title: name, start, end, fixed,
-        ...(intent.trim() ? { intent: intent.trim() } : {}), ...(remind === null ? {} : { remindMin: remind }),
-      });
-      added.set(sheet, key);
-      if (steps.length) await mutate(api.planner.updateBlock, { date, key, todos: steps });
-    }
-    added.delete(sheet);
+    await mutate(api.planner.addBlock, {
+      date, areaId: area(areaId), title: name, start, end, fixed,
+      ...(intent.trim() ? { intent: intent.trim() } : {}), ...(remind === null ? {} : { remindMin: remind }),
+      ...(steps.length ? { todos: steps } : {}),
+    });
     return ok;
   } catch (e) {
     if (isBake(e)) throw e;
-    const why = explain(e).message;
-    if (!added.has(sheet)) {
-      retract(id);
-      return refusal(why);
-    }
-    return refusal(`${name} is on the day, but its steps didn’t save. ${why}`);
+    retract(id);
+    return refusal(explain(e).message);
   }
 }
 
@@ -374,10 +358,10 @@ export const sources: Pick<Sources, PlanSources> = {
   },
 
   // A block's screen: a new block (no `key`), or only what changed of one, as the web does.
-  planSaveBlock: async ([sheet, date, key, title, areaId, start, end, intent, todos, fixed, remindMin, alsoRhythm]) => {
+  planSaveBlock: async ([_sheet, date, key, title, areaId, start, end, intent, todos, fixed, remindMin, alsoRhythm]) => {
     const remind = remindMin < 0 ? null : remindMin;
     const steps = todos.map((t) => ({ text: t.text.trim(), done: t.done })).filter((t) => t.text);
-    if (!key) return addBlock(`${date}/${sheet}`, date, areaId, title, start, end, intent, steps, fixed, remind);
+    if (!key) return addBlock(date, areaId, title, start, end, intent, steps, fixed, remind);
     const b = days.get(date)?.blocks.find((x) => x.key === key);
     if (!b) return refusal('That block isn’t on the day any more.');
     const patch: Parameters<typeof mutate<typeof api.planner.updateBlock>>[1] = { date, key };
