@@ -279,10 +279,10 @@ component Mobile
                     LibraryScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, rev=live.rev, changed=changed, open=open, back=back)
                   if ready and e.name.startsWith("progress")
                     ProgressScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, today=today, rev=live.rev,
-                      shown=(nav.tab == "progress"), changed=changed, open=open, back=back)
+                      shown=(nav.tab == "progress"), open=open, back=back)
                   if ready and (e.name.startsWith("history") or e.name.startsWith("session"))
                     HistoryScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=live.rev,
-                      shown=(nav.tab == "history"), done=(searchParam(e, "done") == "1"), changed=changed, open=open, back=back)
+                      shown=(nav.tab == "history"), done=(searchParam(e, "done") == "1"), open=open, back=back)
       // The bottom bar, floating: the tabs as icons in a pill (the shown one on a lighter capsule), and
       // the action button beside it: a running workout's clock (Resume), or a new block from now.
       row testId="bottombar" position="absolute" left=16 right=16 bottom="calc(12px + var(--exact-safe-area-inset-bottom))"

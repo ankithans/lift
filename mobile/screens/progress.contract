@@ -95,12 +95,11 @@ component ProgressScreens
     today: string
     rev: number
     shown: bool
-    changed: action
     open: action
     back: action
   view
     if route == "progress"
-      ProgressHome(entry=entry, me=me, now=now, today=today, rev=rev, changed=changed, open=open)
+      ProgressHome(entry=entry, me=me, now=now, today=today, rev=rev, shown=shown, open=open)
     else if route == "progressExercise"
       ProgressExerciseScreen(slug=slug, me=me, rev=rev, open=open, back=back)
 
@@ -123,7 +122,7 @@ component ProgressHome
     now: number
     today: string
     rev: number
-    changed: action
+    shown: bool
     open: action
   state view = "training"
   action training
@@ -142,9 +141,9 @@ component ProgressHome
         ProgressSegment(label="Body weight", selected=(view == "weight"), press=weight, tid="progress-weight")
       column role="tabpanel" padding-top=8 padding-bottom=32
         if view == "training"
-          ProgressTraining(entry=entry, me=me, today=today, rev=rev, changed=changed, open=open)
+          ProgressTraining(entry=entry, me=me, today=today, rev=rev, shown=shown, open=open)
         else
-          ProgressBodyWeight(entry=entry, me=me, now=now, today=today, rev=rev, changed=changed)
+          ProgressBodyWeight(entry=entry, me=me, now=now, today=today, rev=rev, shown=shown)
 
 // A number over its name (a streak, sessions, sets).
 component ProgressFigure
@@ -205,13 +204,13 @@ component ProgressTraining
     me: Account
     today: string
     rev: number
-    changed: action
+    shown: bool
     open: action
   state offset = 0
   state allMuscles = false
-  resource summary = progressSummary(today, me.weekStartsOn, me.unit, rev) when today != "" as shape ProgressSummary
-  resource week = progressWeek(today, me.weekStartsOn, offset, rev) when today != "" as shape ProgressWeek
-  resource records = progressRecords(me.unit, today, rev) when today != "" as shape ProgressRecord[] else empty()
+  resource summary = progressSummary(today, me.weekStartsOn, me.unit, rev) when shown and today != "" as shape ProgressSummary
+  resource week = progressWeek(today, me.weekStartsOn, offset, rev) when shown and today != "" as shape ProgressWeek
+  resource records = progressRecords(me.unit, today, rev) when shown and today != "" as shape ProgressRecord[] else empty()
   derive methodId = `progress-method-${entry}`
   derive recordsId = `progress-records-${entry}`
   derive shownGroups = allMuscles ? week.groups : week.groups.slice(0, 6)
@@ -233,7 +232,9 @@ component ProgressTraining
     close(recordsId)
     open(url)
   action retry
-    changed()
+    refresh summary
+    refresh week
+    refresh records
   action train
     open("/train")
   view
@@ -328,18 +329,22 @@ component ProgressBodyWeight
     now: number
     today: string
     rev: number
-    changed: action
+    shown: bool
   state draft = ""
   // The weigh-in's day: 0 today, -1 yesterday, …
   state dayOffset = 0
-  resource weights = progressWeights(me.unit, today, rev) when today != "" as shape ProgressWeights
+  // Whether the sheet has sent since it opened, so it opens again without the last reason.
+  state logTried = false
+  state removeError = ""
+  resource weights = progressWeights(me.unit, today, rev) when shown and today != "" as shape ProgressWeights
   mutation logged as shape Reply then afterLog
-  mutation removed as shape Reply queue refreshes weights then afterRemove
+  mutation removed as shape Reply queue then afterRemove
   derive logId = `progress-log-${entry}`
-  derive logError = match logged { case some(r) => r.error, case none => "" }
+  derive logError = (logTried and not pending(logged)) ? (match logged { case some(r) => r.error, case none => "" }) : ""
   action openLog
     draft = weights.latest
     dayOffset = 0
+    logTried = false
     showModal(logId)
   action closeLog
     close(logId)
@@ -351,21 +356,22 @@ component ProgressBodyWeight
     dayOffset = min(0, dayOffset + 1)
   action save
     if draft.trim() != "" and not pending(logged)
+      logTried = true
       send logged = progressLogWeight(draft.trim(), today, dayOffset, me.unit, now)
   action afterLog
-    match logged
-      case some(r)
-        if r.ok
-          close(logId)
-          changed()
-      case none
-        draft = draft
+    if match logged { case some(r) => r.ok, case none => false }
+      close(logId)
   action remove(id: string)
+    removeError = ""
     send removed = progressDeleteWeight(id)
   action afterRemove
-    changed()
+    match removed
+      case some(r)
+        removeError = r.ok ? "" : r.error
+      case none
+        removeError = removeError
   action retry
-    changed()
+    refresh weights
   view
     column gap=12 padding-top=12
       if not current(weights) and failed(weights)
@@ -384,11 +390,13 @@ component ProgressBodyWeight
           column gap=2
             text `Latest · ${weights.latestWhen}` font="-exact-footnote" color="muted"
             row align-items="baseline" gap=6
-              text weights.latest font-size=40 font-weight=650 letter-spacing="-0.03em" color="ink" font-variant-numeric="tabular-nums" testId="weight-latest-value"
+              text weights.latest font-size="2.5rem" font-weight=650 letter-spacing="-0.03em" color="ink" font-variant-numeric="tabular-nums" testId="weight-latest-value"
               text me.unit font="-exact-body" font-weight=550 color="muted"
           if weights.chart.has
             HistoryChartView(chart=weights.chart, unit="", tone="ink", readout=false, tid="weight-chart")
           PrimaryButton(label="Log weight", icon="symbol:icon.plus", press=openLog, disabled=false, tid="weight-log")
+        if removeError != ""
+          text removeError padding="0 20px" font-size="0.875rem" color="danger" role="alert" testId="weight-delete-error"
         column margin="0 16px" padding="4px 8px 4px 20px" border-radius=20 background-color="surface" role="list" aria-label="Weigh-ins"
           for r, i in weights.rows key=r.id
             row role="listitem" min-height=52 align-items="center" gap=8 border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
@@ -401,7 +409,7 @@ component ProgressBodyWeight
         column gap=12 padding-bottom=8
           row align-items="baseline" gap=8 padding="14px 20px" border-radius=18 background-color="raised"
             input appearance="none" value=draft input=editDraft submit=save inputmode="decimal" placeholder="0.0" aria-label=`Weight in ${me.unit}`
-              testId="weight-input" flex=1 min-width=0 font-size=40 font-weight=650 letter-spacing="-0.03em" color="ink" background-color="transparent"
+              testId="weight-input" flex=1 min-width=0 font-size="2.5rem" font-weight=650 letter-spacing="-0.03em" color="ink" background-color="transparent"
               border-width=0 padding=0 font-family="Inter" font-variant-numeric="tabular-nums"
             text me.unit font-size="1.125rem" font-weight=550 color="muted"
           row min-height=56 align-items="center" gap=4 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
@@ -412,7 +420,7 @@ component ProgressBodyWeight
             button appearance="none" press=dayAfter disabled=(dayOffset >= 0) aria-label="Day after" testId="weight-day-after" width=44 height=44
               border-radius=22 display="flex" align-items="center" justify-content="center" opacity=(dayOffset >= 0 ? 0.3 : 1)
               image "symbol:icon.chevron-right" color="ink" font-size="1.375rem"
-          if logError != "" and not pending(logged)
+          if logError != ""
             text logError font-size="0.875rem" color="danger" role="alert" testId="weight-error"
           column padding-top=4
             PrimaryButton(label=(pending(logged) ? "Saving…" : "Save"), icon="", press=save, disabled=(draft.trim() == "" or pending(logged)), tid="weight-save")
@@ -434,7 +442,7 @@ component ProgressExerciseScreen
   action session(id: string)
     open(`/history/${id}`)
   action retry
-    metric = metric
+    refresh x
   view
     column flex=1 min-height=0 testId="progress-exercise"
       TopBar(title="", back=back)

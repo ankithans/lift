@@ -1,0 +1,225 @@
+// History and Progress against Lift's real backend in memory (server.ts): a person signs in as
+// app.test.contract does, gets a program (POST /test/program), and writes as the web would
+// (POST /test/call). Run with LIFT_CONVEX=ws://127.0.0.1:<port> bun exact.mjs test web records.test.contract.
+size 402x874
+epoch "2026-01-10T12:00:00Z"
+time-zone "UTC"
+
+test "a finished workout shows in History, opens to its detail, and a new title saves"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Push Day", "startedAt": 1767960000000, "finishedAt": 1767963600000, "exercises": []}}} as ann
+  clock data
+  tap "tab-history"
+  clock data
+  expect tree has "history"
+  tap "Push Day"
+  clock data
+  clock settle
+  expect text "session-title" == "Push Day"
+  tap "session-edit"
+  clock data
+  type "session-title-field" "Heavy Push"
+  type "session-title-field" key "Enter"
+  clock data
+  expect tree missing "session-edit-error"
+  tap "session-edit-done"
+  clock data
+  expect text "session-title" == "Heavy Push"
+  tap "back"
+  clock data
+  clock settle
+  tap "Heavy Push"
+  clock data
+  expect text "session-title" == "Heavy Push"
+
+test "a refused edit keeps what was typed and says why; delete returns to the list once done"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Pull Day", "startedAt": 1767960000000, "finishedAt": 1767963600000, "exercises": []}}} as ann
+  clock data
+  tap "tab-history"
+  clock data
+  tap "Pull Day"
+  clock data
+  clock settle
+  tap "session-edit"
+  clock data
+  type "session-start" "25:99"
+  type "session-start" key "Enter"
+  clock data
+  expect text "session-edit-error" == "Times are 24-hour, like 07:30 or 18:45."
+  expect text "session-start" == "25:99"
+  type "session-title-field" ""
+  type "session-title-field" key "Enter"
+  clock data
+  expect text "session-edit-error" == "A workout needs a title."
+  expect text "session-title" == "Pull Day"
+  tap "session-edit-done"
+  clock data
+  tap "session-options"
+  clock settle
+  tap "opts-delete"
+  clock settle
+  tap "delete-confirm"
+  clock data
+  clock settle
+  expect tree missing "history-session"
+  expect tree has "history-train"
+
+test "a workout logged elsewhere while History is open appears there"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  tap "tab-history"
+  clock data
+  expect tree has "history-train"
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Leg Day", "startedAt": 1767960000000, "finishedAt": 1767963600000, "exercises": []}}} as ann
+  clock data
+  expect tree missing "history-train"
+  tap "Leg Day"
+  clock data
+  expect text "session-title" == "Leg Day"
+
+test "History loads the next page as the end scrolls near, keeping the first"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 21", "startedAt": 1767960000000, "finishedAt": 1767963600000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 20", "startedAt": 1767873600000, "finishedAt": 1767877200000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 19", "startedAt": 1767787200000, "finishedAt": 1767790800000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 18", "startedAt": 1767700800000, "finishedAt": 1767704400000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 17", "startedAt": 1767614400000, "finishedAt": 1767618000000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 16", "startedAt": 1767528000000, "finishedAt": 1767531600000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 15", "startedAt": 1767441600000, "finishedAt": 1767445200000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 14", "startedAt": 1767355200000, "finishedAt": 1767358800000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 13", "startedAt": 1767268800000, "finishedAt": 1767272400000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 12", "startedAt": 1767182400000, "finishedAt": 1767186000000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 11", "startedAt": 1767096000000, "finishedAt": 1767099600000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 10", "startedAt": 1767009600000, "finishedAt": 1767013200000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 09", "startedAt": 1766923200000, "finishedAt": 1766926800000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 08", "startedAt": 1766836800000, "finishedAt": 1766840400000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 07", "startedAt": 1766750400000, "finishedAt": 1766754000000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 06", "startedAt": 1766664000000, "finishedAt": 1766667600000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 05", "startedAt": 1766577600000, "finishedAt": 1766581200000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 04", "startedAt": 1766491200000, "finishedAt": 1766494800000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 03", "startedAt": 1766404800000, "finishedAt": 1766408400000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 02", "startedAt": 1766318400000, "finishedAt": 1766322000000, "exercises": []}}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 01", "startedAt": 1766232000000, "finishedAt": 1766235600000, "exercises": []}}} as ann
+  clock data
+  tap "tab-history"
+  clock data
+  expect tree has "history-more"
+  tap "history" wheel 0 4000
+  clock settle
+  clock data
+  expect tree missing "history-more"
+  tap "history" wheel 0 4000
+  clock settle
+  tap "Session 01"
+  clock data
+  expect text "session-title" == "Session 01"
+  tap "back"
+  clock data
+  clock settle
+  tap "Session 21"
+  clock data
+  expect text "session-title" == "Session 21"
+
+test "a body weight logs and shows on Progress; a bad value is refused with its reason"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  tap "tab-progress"
+  clock data
+  tap "progress-weight"
+  clock data
+  expect tree has "weight-empty"
+  tap "weight-log-first"
+  clock settle
+  type "weight-input" "abc"
+  tap "weight-save"
+  clock data
+  expect text "weight-error" == "Enter your weight, like 72.5."
+  expect text "weight-input" == "abc"
+  type "weight-input" "72.5"
+  tap "weight-save"
+  clock data
+  clock settle
+  expect text "weight-latest-value" == "72.5"
+  tap "Delete weigh-in 72.5 kg, Today"
+  clock data
+  expect tree has "weight-empty"
+
+test "Progress counts a finished workout"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Push Day", "startedAt": 1767960000000, "finishedAt": 1767963600000, "exercises": []}}} as ann
+  clock data
+  tap "tab-progress"
+  clock data
+  expect tree has "consistency"
+  expect tree missing "progress-train"

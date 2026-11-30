@@ -1,9 +1,11 @@
-// History's data: the sources screens/history.contract asks for, each answered from Lift's MCP
-// tools (list_workouts, get_workout, get_whoop, get_whoop_for_workout and the workout edits).
-// The formatting is the web's (src/lib/format.ts, src/lib/workout.ts); the line chart's geometry
-// (src/components/LineChart.tsx) lives here too, for Progress as well.
+// History's data: the sources screens/history.contract asks for, each a live query of Lift's
+// Convex functions (workouts.list, workouts.get, native.whoopSummary, native.whoopForWorkout) or
+// one of the workout edits. The formatting is the web's (src/lib/format.ts, src/lib/workout.ts);
+// the line chart's geometry (src/components/LineChart.tsx) lives here too, for Progress as well.
+import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
-import { addDays, dayKeyOf, isBake, localDay, LiftError, midnightOf, MONTHS, MONTHS_LONG, ok, pad2, parseNumber, refusal, thousands, legacyTool, WEEKDAYS, WEEKDAYS_LONG, legacyWrite, ymd,  } from './core.ts';
+import type { Id } from './api.gen.ts';
+import { addDays, api, dayKeyOf, isBake, localDay, LiftError, midnightOf, mutate, MONTHS, MONTHS_LONG, pad2, parseNumber, read, refusal, replyOf, thousands, WEEKDAYS, WEEKDAYS_LONG, write, ymd } from './core.ts';
 
 // --- Formatting, as the web's src/lib/format.ts ----------------------------------------------
 
@@ -99,18 +101,13 @@ export function buildChart(points: ChartPoint[], value: (y: number) => string, w
   };
 }
 
-// --- The workouts, as the MCP tools answer them ----------------------------------------------
+// --- The workouts, as Convex answers them ----------------------------------------------------
 
-type SetT = { _id: string; order: number; kind: string; done: boolean; isPr?: boolean; weightKg?: number | null; reps?: number | null; rir?: number | null; durationSec?: number | null };
-type WorkoutExT = {
-  _id: string; order: number; group?: string | null; notes?: string | null; repLow?: number; exerciseId: string;
-  exercise: { _id: string; name: string; slug: string; tracking: string; thumbnailUrl?: string | null } | null; sets: SetT[];
-};
-type WorkoutT = {
-  _id: string; title: string; notes?: string | null; status: string; source?: string; startedAt: number; finishedAt?: number | null;
-  stats?: { durationSec: number; sets: number; reps: number; volumeKg: number; prs: number } | null; exercises: WorkoutExT[];
-};
-type ListedT = Omit<WorkoutT, 'exercises'> & { exercises: { name: string; thumbnailUrl?: string | null }[] };
+type WorkoutT = FunctionReturnType<typeof api.workouts.get>;
+type WorkoutExT = WorkoutT['exercises'][number];
+type PageT = FunctionReturnType<typeof api.workouts.list>;
+type ActivityT = FunctionReturnType<typeof api.native.whoopForWorkout>[number];
+type WhoopT = FunctionReturnType<typeof api.native.whoopSummary>;
 
 const setLabel = (kind: string, index: number, letter: string) =>
   kind === 'warmup' ? 'W' : kind === 'drop' ? 'D' : kind === 'failure' ? 'F' : `${index + 1}${letter}`;
@@ -138,8 +135,6 @@ function statsLine(s: WorkoutT['stats'], unit: Unit) {
 const sportTitle = (s?: string | null) => { const t = (s ?? 'activity').replace(/[_-]/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
 const sportIcon = (s?: string | null) =>
   /cycl|bik/i.test(s ?? '') ? 'symbol:icon.bike' : /run|walk|hik/i.test(s ?? '') ? 'symbol:icon.footprints' : /strength|weightlift/i.test(s ?? '') ? 'symbol:icon.dumbbell' : 'symbol:icon.activity';
-type ActivityT = { avgHr?: number; maxHr?: number; kilojoule?: number; liftWorkoutId?: string | null; minutes?: number; sport?: string; start?: string; strain?: number; zonesMin?: number[] };
-type WhoopDayT = { date: string; recovery?: number; activities: ActivityT[] };
 
 /** The text typed into a time field ("7:05", "19:08", "1908") as minutes from midnight, or null. */
 function minutesOf(text: string): number | null {
@@ -149,250 +144,269 @@ function minutesOf(text: string): number | null {
   return h < 24 && min < 60 ? h * 60 + min : null;
 }
 
-async function workoutOf(store: unknown, id: string): Promise<WorkoutT | null> {
-  try {
-    return await legacyTool<WorkoutT>(store, 'get_workout', { workoutId: id });
-  } catch (e) {
-    if (isBake(e)) throw e;
-    // A deleted (or someone else's) workout is refused: the screen says it is gone.
-    if ((e as LiftError).code === 'refused') return null;
+/** `answer`'s value, or `gone` when Convex refuses it: a deleted (or someone else's) workout, an
+ *  exercise no longer in the library. Synchronous when the answer already is. */
+export function unlessGone<T>(answer: () => T | Promise<T>, gone: T): T | Promise<T> {
+  const refused = (e: unknown): T => {
+    if (!isBake(e) && e instanceof LiftError && e.code === 'refused') return gone;
     throw e;
+  };
+  try {
+    const a = answer();
+    return a instanceof Promise ? a.catch(refused) : a;
+  } catch (e) {
+    return refused(e);
   }
 }
 
-/** WHOOP's days from `from` to `to` (YYYY-MM-DD), in windows of at most 31 days, newest first. */
-async function whoopDays(store: unknown, from: string, to: string, windows = 6): Promise<WhoopDayT[]> {
-  const spans: [string, string][] = [];
-  let end = to;
-  while (spans.length < windows && end >= from) {
-    const start = addDays(end, -30) < from ? from : addDays(end, -30);
-    spans.push([start, end]);
-    end = addDays(start, -1);
+/** Each value, synchronously when every one already is (answers the socket has delivered). */
+function all<T>(values: (T | Promise<T>)[]): T[] | Promise<T[]> {
+  return values.some((v) => v instanceof Promise) ? Promise.all(values) : (values as T[]);
+}
+
+// The list's pages: 20 sessions, then 30 a page. Each page starts at the one before's end, so the
+// pages shown stay the same live queries as more load, and Convex keeps each page's range as it
+// changes (a session finished now grows the first page; nothing shifts between pages).
+const pageArgs = (index: number, cursor: string | null) => ({ paginationOpts: { numItems: index === 0 ? 20 : 30, cursor } });
+
+/** The first `wanted` pages, or fewer when the sessions end sooner. */
+function pagesOf(rev: number, wanted: number): PageT[] | Promise<PageT[]> {
+  const got: PageT[] = [];
+  let cursor: string | null = null;
+  while (got.length < wanted) {
+    const page: PageT | Promise<PageT> = read(rev, api.workouts.list, pageArgs(got.length, cursor), (p) => p);
+    if (page instanceof Promise) return pagesAfter(rev, wanted, got, page);
+    got.push(page);
+    if (page.isDone) break;
+    cursor = page.continueCursor;
   }
-  const answers = await Promise.all(spans.map(([a, b]) =>
-    legacyTool<{ days?: WhoopDayT[]; status?: string }>(store, 'get_whoop', { from: a, to: b }).catch((e) => { if (isBake(e)) throw e; return { days: [] as WhoopDayT[] }; })));
-  return answers.flatMap((r) => r.days ?? []);
+  return got;
+}
+async function pagesAfter(rev: number, wanted: number, got: PageT[], first: Promise<PageT>): Promise<PageT[]> {
+  let page = await first;
+  for (;;) {
+    got.push(page);
+    if (page.isDone || got.length >= wanted) return got;
+    page = await read(rev, api.workouts.list, pageArgs(got.length, page.continueCursor), (p) => p);
+  }
+}
+
+function listOf(pages: PageT[], unit: Unit): Result<'historyList'> {
+  const months: Result<'historyList'>['months'] = [];
+  const seen = new Set<string>();
+  let shown = 0;
+  for (const w of pages.flatMap((p) => p.page)) {
+    if (seen.has(w._id)) continue;
+    seen.add(w._id);
+    shown++;
+    const { y, m, d, weekday } = localDay(w.startedAt);
+    const key = `${y}-${pad2(m)}`;
+    let g = months[months.length - 1];
+    if (!g || g.key !== key) months.push((g = { key, label: `${MONTHS_LONG[m - 1]} ${y}`, count: 0, rows: [] }));
+    g.count++;
+    const pics = w.exercises.filter((x) => x.thumbnailUrl);
+    g.rows.push({
+      id: w._id,
+      title: w.title,
+      weekday: WEEKDAYS[weekday].toUpperCase(),
+      day: `${d}`,
+      detail: statsLine(w.stats, unit),
+      prs: w.stats?.prs ?? 0,
+      thumbs: pics.slice(0, 5).map((x, i) => ({ key: `${i}`, src: x.thumbnailUrl ?? '', name: x.name })),
+      extra: Math.max(0, pics.length - 5),
+    });
+  }
+  const last = pages[pages.length - 1];
+  return { months, shown, pages: pages.length, more: !!last && !last.isDone };
+}
+
+/** WHOOP's windows for a month ("2026-10"): the whole month, or two halves for a 31-day one, since
+ *  WHOOP's query takes at most 31 days and a month that ends daylight saving is an hour longer. */
+function monthWindows(key: string): [string, string][] {
+  const [y, m] = key.split('-').map(Number);
+  if (!y || !m) return [];
+  const first = `${y}-${pad2(m)}-01`;
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const last = addDays(first, days - 1);
+  return days < 31 ? [[first, last]] : [[first, addDays(first, 15)], [addDays(first, 16), last]];
 }
 
 function activityOf(a: ActivityT, i: number): Result<'historyWhoop'>[number] {
   const zones = a.zonesMin ?? [];
   const total = Math.max(1, zones.reduce((n, z) => n + z, 0));
-  const kcal = a.kilojoule === undefined ? '' : ` · ${thousands(a.kilojoule / 4.184)} kcal`;
+  const kcal = a.kilojoule === null ? '' : ` · ${thousands(a.kilojoule / 4.184)} kcal`;
   return {
-    key: `${a.start ?? ''}-${i}`,
+    key: `${a.start}-${i}`,
     icon: sportIcon(a.sport),
     title: sportTitle(a.sport),
-    detail: [a.minutes !== undefined ? `${a.minutes} min` : '', a.strain !== undefined ? `${a.strain.toFixed(1)} strain` : ''].filter(Boolean).join(' · '),
-    avgHr: a.avgHr !== undefined ? `${a.avgHr} bpm` : '—',
-    maxHr: a.maxHr !== undefined ? `${a.maxHr} bpm` : '—',
-    energy: a.kilojoule !== undefined ? `${thousands(a.kilojoule)} kJ${kcal}` : '—',
+    detail: [a.minutes !== null ? `${a.minutes} min` : '', a.strain !== null ? `${a.strain.toFixed(1)} strain` : ''].filter(Boolean).join(' · '),
+    avgHr: a.avgHr !== null ? `${a.avgHr} bpm` : '—',
+    maxHr: a.maxHr !== null ? `${a.maxHr} bpm` : '—',
+    energy: a.kilojoule !== null ? `${thousands(a.kilojoule)} kJ${kcal}` : '—',
     zones: zones.some((z) => z > 0) ? zones.map((z, j) => ({ key: `z${j}`, label: `Zone ${j}`, frac: z / total, minutes: `${Math.round(z)} min` })) : [],
   };
 }
 
+function marksOf(answers: WhoopT[]): Result<'historyMarks'> {
+  const out: Result<'historyMarks'> = [];
+  for (const day of answers.flatMap((r) => r.days)) {
+    for (const a of day.activities) {
+      if (a.liftWorkoutId && a.strain !== null) out.push({ id: a.liftWorkoutId, strain: a.strain.toFixed(1), recovery: day.recovery === null ? -1 : Math.round(day.recovery) });
+    }
+  }
+  return out;
+}
+
+const noSession: Result<'historySession'> = { found: false, id: '', title: '', notes: '', eyebrow: '', when: '', date: '', start: '', end: '', stats: [], prs: [], blocks: [] };
+
+function sessionOf(w: WorkoutT, unit: Unit): Result<'historySession'> {
+  const s = w.stats;
+  const exercises = [...w.exercises].sort((a, b) => a.order - b.order).map((x) => ({ ...x, sets: [...x.sets].sort((a, b) => a.order - b.order) }));
+  const { y, m, d, weekday } = localDay(w.startedAt);
+  const finished = w.finishedAt ?? null;
+  const source = w.source === 'import' ? ' · imported' : w.source === 'agent' ? ' · logged by an agent' : '';
+  return {
+    found: true,
+    id: w._id,
+    title: w.title,
+    notes: (w.notes ?? '').trim(),
+    eyebrow: `${WEEKDAYS_LONG[weekday]}, ${d} ${MONTHS_LONG[m - 1]} ${y}`,
+    when: `${clockOf(w.startedAt)}${finished ? ` – ${clockOf(finished)}` : ''}${source}`,
+    date: dayKeyOf(w.startedAt),
+    start: clockOf(w.startedAt),
+    end: finished ? clockOf(finished) : '',
+    stats: s
+      ? [
+          { key: 'duration', value: fmtDuration(s.durationSec), label: 'Duration' },
+          { key: 'sets', value: `${s.sets}`, label: 'Sets' },
+          ...(s.volumeKg > 0 ? [{ key: 'volume', value: fmtVolume(s.volumeKg, unit), label: `Volume, ${unit}` }] : []),
+        ]
+      : [],
+    prs: exercises.flatMap((x) => x.sets.filter((t) => t.isPr).map((t) => ({
+      key: t._id,
+      name: x.exercise.name,
+      text: `${fmtSet(t, x.exercise.tracking, unit)}${showsUnit(t, x.exercise.tracking) ? ` ${unit}` : ''}`,
+    }))),
+    blocks: toBlocks(exercises).map((b) => ({
+      key: b.items[0].we._id,
+      grouped: b.group !== null,
+      items: b.items.map(({ we, letter }) => {
+        const tracking = we.exercise.tracking;
+        return {
+          id: we._id,
+          slug: we.exercise.slug,
+          name: we.exercise.name,
+          thumb: we.exercise.thumbnailUrl ?? '',
+          letter,
+          notes: (we.notes ?? '').trim(),
+          weighted: tracking !== 'reps' && tracking !== 'duration',
+          timed: tracking === 'duration',
+          sets: we.sets.map((t, i) => ({
+            id: t._id,
+            label: setLabel(t.kind, we.sets.filter((o, j) => j < i && o.kind !== 'warmup').length, letter),
+            kind: t.kind,
+            done: t.done,
+            pr: t.isPr ?? false,
+            main: fmtSet(t, tracking, unit),
+            suffix: showsUnit(t, tracking) ? unit : '',
+            rir: t.rir === undefined ? '' : `${t.rir} RIR`,
+            weight: t.weightKg === undefined ? '' : fmtNum(toDisplayWeight(t.weightKg, unit)),
+            reps: t.reps === undefined ? '' : `${t.reps}`,
+            dur: t.durationSec === undefined ? '' : `${t.durationSec}`,
+            rirValue: t.rir === undefined ? '' : `${t.rir}`,
+          })),
+        };
+      }),
+    })),
+  };
+}
+
+const workoutOf = (rev: number, id: string) => read(rev, api.workouts.get, { workoutId: id as Id<'workouts'> }, (w) => w);
+const SET_KINDS = ['working', 'warmup', 'drop', 'failure'] as const;
+type SetKind = (typeof SET_KINDS)[number];
+const isSetKind = (k: string): k is SetKind => (SET_KINDS as readonly string[]).includes(k);
+
 export const sources: Pick<Sources,
   'historyList' | 'historyMarks' | 'historySession' | 'historyWhoop' | 'historySetValue' | 'historySetKind' | 'historyRemoveSet' |
   'historyAddSet' | 'historyAddExercise' | 'historyRemoveExercise' | 'historyRename' | 'historyRetime' | 'historyDelete'> = {
-  // The newest `count` finished workouts (the web pages 20, then 30 more), in month groups.
-  historyList: async ([count, unitName], store) => {
+  // The newest finished workouts, `pages` pages of them (the request's `with`), in month groups.
+  historyList: ([unitName, rev, pages]) => {
     const unit = unitOf(unitName);
-    const items: ListedT[] = [];
-    let cursor: string | null = null;
-    let done = false;
-    while (items.length < count && !done) {
-      const page: { page: ListedT[]; isDone: boolean; continueCursor: string } = await legacyTool(store, 'list_workouts', {
-        paginationOpts: { numItems: Math.min(50, count - items.length), cursor },
-      });
-      items.push(...page.page);
-      done = page.isDone;
-      cursor = page.continueCursor;
-    }
-    const months: Result<'historyList'>['months'] = [];
-    for (const w of items) {
-      const { y, m, d, weekday } = localDay(w.startedAt);
-      const key = `${y}-${pad2(m)}`;
-      let g = months[months.length - 1];
-      if (!g || g.key !== key) months.push((g = { key, label: `${MONTHS_LONG[m - 1]} ${y}`, count: 0, rows: [] }));
-      g.count++;
-      const pics = w.exercises.filter((x) => x.thumbnailUrl);
-      g.rows.push({
-        id: w._id,
-        title: w.title,
-        weekday: WEEKDAYS[weekday].toUpperCase(),
-        day: `${d}`,
-        detail: statsLine(w.stats, unit),
-        prs: w.stats?.prs ?? 0,
-        thumbs: pics.slice(0, 5).map((x, i) => ({ key: `${i}`, src: x.thumbnailUrl ?? '', name: x.name })),
-        extra: Math.max(0, pics.length - 5),
-      });
-    }
-    return {
-      months,
-      shown: items.length,
-      more: !done,
-      from: items.length ? dayKeyOf(items[items.length - 1].startedAt) : '',
-      to: items.length ? dayKeyOf(items[0].startedAt) : '',
-    };
+    const got = pagesOf(rev, Math.max(1, pages));
+    return got instanceof Promise ? got.then((p) => listOf(p, unit)) : listOf(got, unit);
   },
 
-  // WHOOP's strain for each listed session it matched, and that day's recovery.
-  historyMarks: async ([from, to], store) => {
-    if (!from || !to) return [];
-    const days = await whoopDays(store, from, to);
-    const out: Result<'historyMarks'> = [];
-    for (const day of days) {
-      for (const a of day.activities ?? []) {
-        if (a.liftWorkoutId && a.strain !== undefined) out.push({ id: a.liftWorkoutId, strain: a.strain.toFixed(1), recovery: day.recovery === undefined || day.recovery === null ? -1 : Math.round(day.recovery) });
-      }
-    }
-    return out;
+  // WHOOP's strain for each listed session it matched, and that day's recovery: a live query for
+  // each month the list shows, so a month already shown is not asked again as more pages load.
+  historyMarks: ([months, rev]) => {
+    const windows = months.split(' ').filter(Boolean).flatMap(monthWindows);
+    const answers = all(windows.map(([from, to]) => read(rev, api.native.whoopSummary, { from, to }, (r) => r)));
+    return answers instanceof Promise ? answers.then(marksOf) : marksOf(answers);
   },
 
-  historySession: async ([id, unitName], store) => {
-    const unit = unitOf(unitName);
-    const w = await workoutOf(store, id);
-    if (!w) return { found: false, id, title: '', notes: '', eyebrow: '', when: '', date: '', start: '', end: '', stats: [], prs: [], blocks: [] };
-    const s = w.stats;
-    const exercises = [...w.exercises].sort((a, b) => a.order - b.order).map((x) => ({ ...x, sets: [...x.sets].sort((a, b) => a.order - b.order) }));
-    const { y, m, d, weekday } = localDay(w.startedAt);
-    const finished = w.finishedAt ?? null;
-    const source = w.source === 'import' ? ' · imported' : w.source === 'agent' ? ' · logged by an agent' : '';
-    return {
-      found: true,
-      id: w._id,
-      title: w.title,
-      notes: (w.notes ?? '').trim(),
-      eyebrow: `${WEEKDAYS_LONG[weekday]}, ${d} ${MONTHS_LONG[m - 1]} ${y}`,
-      when: `${clockOf(w.startedAt)}${finished ? ` – ${clockOf(finished)}` : ''}${source}`,
-      date: dayKeyOf(w.startedAt),
-      start: clockOf(w.startedAt),
-      end: finished ? clockOf(finished) : '',
-      stats: s
-        ? [
-            { key: 'duration', value: fmtDuration(s.durationSec), label: 'Duration' },
-            { key: 'sets', value: `${s.sets}`, label: 'Sets' },
-            ...(s.volumeKg > 0 ? [{ key: 'volume', value: fmtVolume(s.volumeKg, unit), label: `Volume, ${unit}` }] : []),
-          ]
-        : [],
-      prs: exercises.flatMap((x) => x.sets.filter((t) => t.isPr).map((t) => ({
-        key: t._id,
-        name: x.exercise?.name ?? 'Exercise',
-        text: `${fmtSet(t, x.exercise?.tracking ?? 'weight_reps', unit)}${showsUnit(t, x.exercise?.tracking ?? '') ? ` ${unit}` : ''}`,
-      }))),
-      blocks: toBlocks(exercises).map((b) => ({
-        key: b.items[0].we._id,
-        grouped: b.group !== null,
-        items: b.items.map(({ we, letter }) => {
-          const tracking = we.exercise?.tracking ?? 'weight_reps';
-          return {
-            id: we._id,
-            slug: we.exercise?.slug ?? '',
-            name: we.exercise?.name ?? 'Exercise',
-            thumb: we.exercise?.thumbnailUrl ?? '',
-            letter,
-            notes: (we.notes ?? '').trim(),
-            weighted: tracking !== 'reps' && tracking !== 'duration',
-            timed: tracking === 'duration',
-            sets: we.sets.map((t, i) => ({
-              id: t._id,
-              label: setLabel(t.kind, we.sets.filter((o, j) => j < i && o.kind !== 'warmup').length, letter),
-              kind: t.kind,
-              done: t.done,
-              pr: t.isPr ?? false,
-              main: fmtSet(t, tracking, unit),
-              suffix: showsUnit(t, tracking) ? unit : '',
-              rir: t.rir === null || t.rir === undefined ? '' : `${t.rir} RIR`,
-              weight: t.weightKg === null || t.weightKg === undefined ? '' : fmtNum(toDisplayWeight(t.weightKg, unit)),
-              reps: t.reps === null || t.reps === undefined ? '' : `${t.reps}`,
-              dur: t.durationSec === null || t.durationSec === undefined ? '' : `${t.durationSec}`,
-              rirValue: t.rir === null || t.rir === undefined ? '' : `${t.rir}`,
-            })),
-          };
-        }),
-      })),
-    };
-  },
+  historySession: ([id, unitName, rev]) =>
+    unlessGone(() => read(rev, api.workouts.get, { workoutId: id as Id<'workouts'> }, (w) => sessionOf(w, unitOf(unitName))), { ...noSession, id }),
 
-  historyWhoop: async ([id], store) => {
-    try {
-      const list = await legacyTool<ActivityT[] | null>(store, 'get_whoop_for_workout', { workoutId: id });
-      return (list ?? []).map(activityOf);
-    } catch (e) {
-      if (isBake(e)) throw e;
-      if ((e as LiftError).code === 'refused') return [];
-      throw e;
-    }
-  },
+  historyWhoop: ([id, rev]) =>
+    unlessGone(() => read(rev, api.native.whoopForWorkout, { workoutId: id as Id<'workouts'> }, (list) => list.map(activityOf)), []),
 
   // One field of a set, as typed: weight (in the person's unit), reps, seconds or RIR; empty clears it.
-  historySetValue: async ([setId, field, text, unitName], store) => {
+  historySetValue: async ([setId, field, text, unitName]) => {
     const n = parseNumber(text);
     if (n === 'bad') return refusal('Enter a number, like 60 or 62.5.');
     if (field === 'rir' && n !== null && n > 10) return refusal('Reps in reserve is 0 to 10.');
     const whole = n === null ? null : Math.round(n);
-    const args: Record<string, unknown> = { setId };
-    if (field === 'weight') args.weightKg = n === null ? null : fromDisplayWeight(n, unitOf(unitName));
-    else if (field === 'reps') args.reps = whole;
-    else if (field === 'dur') args.durationSec = whole;
-    else if (field === 'rir') args.rir = whole;
-    else return refusal('That field can’t be changed.');
-    return legacyWrite(store, 'update_set', args);
+    const id = setId as Id<'sets'>;
+    if (field === 'weight') return write(api.workouts.updateSet, { setId: id, weightKg: n === null ? null : fromDisplayWeight(n, unitOf(unitName)) });
+    if (field === 'reps') return write(api.workouts.updateSet, { setId: id, reps: whole });
+    if (field === 'dur') return write(api.workouts.updateSet, { setId: id, durationSec: whole });
+    if (field === 'rir') return write(api.workouts.updateSet, { setId: id, rir: whole });
+    return refusal('That field can’t be changed.');
   },
-  historySetKind: async ([setId, kind], store) => legacyWrite(store, 'update_set', { setId, kind }),
-  historyRemoveSet: async ([setId], store) => legacyWrite(store, 'remove_set', { setId }),
+  historySetKind: async ([setId, kind]) => (isSetKind(kind) ? write(api.workouts.updateSet, { setId: setId as Id<'sets'>, kind }) : refusal('That isn’t a kind of set.')),
+  historyRemoveSet: async ([setId]) => write(api.workouts.removeSet, { setId: setId as Id<'sets'> }),
 
-  // A new set copies the one before it (or the rep target), done, as the web's Add set does.
-  historyAddSet: async ([workoutId, weId], store) => {
-    try {
-      const w = await workoutOf(store, workoutId);
-      const we = w?.exercises.find((x) => x._id === weId);
-      if (!we) return refusal('That exercise is no longer in this workout.');
-      const last = [...we.sets].sort((a, b) => a.order - b.order).pop();
-      const timed = we.exercise?.tracking === 'duration';
-      const id = await legacyTool<string>(store, 'add_set', { workoutExerciseId: weId });
-      await legacyTool(store, 'complete_set', {
-        setId: id,
-        weightKg: last?.weightKg ?? null,
-        reps: last?.reps ?? (timed ? null : we.repLow || 8),
-        durationSec: last?.durationSec ?? (timed ? 30 : null),
-        rir: last?.rir ?? null,
-      });
-      return ok;
-    } catch (e) {
-      if (isBake(e)) throw e;
-      return refusal((e as Error).message || 'That didn’t save. Try again.');
-    }
-  },
+  // A new set copies the one before it (or the rep target), done, as the web's Add set does. The
+  // workout is the screen's own live query, so reading it asks Lift nothing.
+  historyAddSet: async ([workoutId, weId, rev]) => replyOf((async () => {
+    const w = await workoutOf(rev, workoutId);
+    const we = w.exercises.find((x) => x._id === weId);
+    if (!we) throw new LiftError('refused', 'That exercise is no longer in this workout.');
+    const last = [...we.sets].sort((a, b) => a.order - b.order).pop();
+    const timed = we.exercise.tracking === 'duration';
+    const setId = await mutate(api.workouts.addSet, { workoutExerciseId: we._id });
+    await mutate(api.workouts.completeSet, {
+      setId,
+      weightKg: last?.weightKg ?? null,
+      reps: last?.reps ?? (timed ? null : we.repLow || 8),
+      durationSec: last?.durationSec ?? (timed ? 30 : null),
+      rir: last?.rir ?? null,
+    });
+  })()),
 
-  // An exercise added to a finished workout gets one done set to fill in.
-  historyAddExercise: async ([workoutId, exerciseId], store) => {
-    try {
-      const weId = await legacyTool<string>(store, 'add_workout_exercise', { workoutId, exerciseId, sets: 1 });
-      const w = await workoutOf(store, workoutId);
-      const we = w?.exercises.find((x) => x._id === weId);
-      const timed = we?.exercise?.tracking === 'duration';
-      for (const t of we?.sets ?? []) {
-        await legacyTool(store, 'complete_set', { setId: t._id, reps: timed ? null : we?.repLow || 8, durationSec: timed ? 30 : null });
-      }
-      return ok;
-    } catch (e) {
-      if (isBake(e)) throw e;
-      return refusal((e as Error).message || 'That didn’t save. Try again.');
+  // An exercise added to a finished workout gets one done set to fill in. A mutation's reply comes
+  // once the queries show its write, so the workout read after it holds the new exercise.
+  historyAddExercise: async ([workoutId, exerciseId, rev]) => replyOf((async () => {
+    const weId = await mutate(api.workouts.addExercise, { workoutId: workoutId as Id<'workouts'>, exerciseId: exerciseId as Id<'exercises'>, sets: 1 });
+    const w = await workoutOf(rev, workoutId);
+    const we = w.exercises.find((x) => x._id === weId);
+    const timed = we?.exercise.tracking === 'duration';
+    for (const t of we?.sets ?? []) {
+      await mutate(api.workouts.completeSet, { setId: t._id, reps: timed ? null : we?.repLow || 8, durationSec: timed ? 30 : null });
     }
-  },
-  historyRemoveExercise: async ([weId], store) => legacyWrite(store, 'remove_workout_exercise', { workoutExerciseId: weId }),
-  historyRename: async ([workoutId, title, notes], store) => legacyWrite(store, 'update_workout', { workoutId, title, notes }),
+  })()),
+  historyRemoveExercise: async ([weId]) => write(api.workouts.removeExercise, { workoutExerciseId: weId as Id<'workoutExercises'> }),
+  historyRename: async ([workoutId, title, notes]) => write(api.workouts.update, { workoutId: workoutId as Id<'workouts'>, title, notes }),
 
   // New start and finish clock times on the workout's own day; a finish before the start is the next day.
-  historyRetime: async ([workoutId, date, start, end], store) => {
+  historyRetime: async ([workoutId, date, start, end]) => {
     const a = minutesOf(start);
     const b = end.trim() === '' ? null : minutesOf(end);
     if (a === null || (end.trim() !== '' && b === null)) return refusal('Times are 24-hour, like 07:30 or 18:45.');
     const midnight = midnightOf(date);
     const startedAt = midnight + a * 60000;
-    const args: Record<string, unknown> = { workoutId, startedAt };
-    if (b !== null) args.finishedAt = midnight + b * 60000 + (b <= a ? 86400000 : 0);
-    return legacyWrite(store, 'update_workout', args);
+    const finish = b === null ? {} : { finishedAt: midnight + b * 60000 + (b <= a ? 86400000 : 0) };
+    return write(api.workouts.update, { workoutId: workoutId as Id<'workouts'>, startedAt, ...finish });
   },
-  historyDelete: async ([workoutId], store) => legacyWrite(store, 'delete_workout', { workoutId }),
+  historyDelete: async ([workoutId]) => write(api.workouts.remove, { workoutId: workoutId as Id<'workouts'> }),
 };
