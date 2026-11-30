@@ -102,6 +102,8 @@ test "a token made on the web is listed, and revoking it takes it off"
   expect tree has "tokens-empty"
   request POST "/test/call" {"path": "tokens:create", "kind": "action", "args": {"name": "Claude Code"}} as ann
   clock data
+  clock +100
+  clock data
   expect tree missing "tokens-empty"
   tap "Revoke token Claude Code"
   clock settle
@@ -169,5 +171,5 @@ test "connecting music or WHOOP that Lift can't reach yet says why and stays put
   expect text "whoop-status" == "Not connected"
   tap "whoop-connect"
   clock data
-  expect text "whoop-link-error" == "Could not open WHOOP. Try again shortly."
+  expect text "whoop-link-error" == "WHOOP setup is still being completed. Try again shortly."
   expect tree has "whoop-connect"

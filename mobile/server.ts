@@ -130,6 +130,7 @@ async function transition(s: Session, end: Partial<Version>, ids: number[] = [],
 /** After a write, every session's queries it changed, each on that session's own chain. */
 function wrote(ts: string, writer?: Session) {
   for (const other of open) other.chain = other.chain.then(() => transition(other, { ts }, [], [], other === writer));
+  return Promise.all([...open].map((s) => s.chain));
 }
 
 async function message(s: Session, m: Record<string, any>) {
@@ -192,12 +193,12 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
       const kind = (String(body.kind ?? 'mutation')) as Kind;
       const fn = ref(kind, path) as never;
       const value = kind === 'query' ? await user.query(fn, body.args as never) : kind === 'mutation' ? await user.mutation(fn, body.args as never) : await user.action(fn, body.args as never);
-      wrote(wireTs(++clock));
+      await wrote(wireTs(++clock));
       return Response.json({ value: value ?? null });
     } else {
       return Response.json({ error: `No test route ${pathname}.` }, { status: 404 });
     }
-    wrote(wireTs(++clock));
+    await wrote(wireTs(++clock));
     return Response.json({ ok: true });
   } catch (e) {
     return Response.json({ error: String((e as Error).message ?? e) }, { status: 400 });
