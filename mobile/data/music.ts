@@ -95,6 +95,12 @@ const pages = new Map<string, RawPage>();
 const cacheKey = (provider: string, collection: string, playlistId: string, cursor: string) =>
   `${provider}:${collection}:${playlistId}:${cursor}`;
 
+export function forgetMusic() {
+  pages.clear();
+  lastDevice = '';
+  lastDeviceName = '';
+}
+
 export const sources: Pick<
   Sources,
   | 'musicLinks'

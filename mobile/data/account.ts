@@ -25,6 +25,7 @@ import {
   offsetAt,
   type Reply,
 } from './core.ts';
+import { forgetMusic } from './music.ts';
 import { forgetOutbox } from './workout.ts';
 import { forgetWidgets } from './widgets.ts';
 
@@ -160,6 +161,7 @@ export const sources: Pick<
     cx.setAuth(undefined);
     keep(store, null);
     store.forget(PAIR);
+    forgetMusic();
     forgetWidgets(storage);
     await forgetOutbox(storage);
     return ok;

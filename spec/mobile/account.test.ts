@@ -2,6 +2,7 @@ import { getFunctionName, type FunctionReference } from 'convex/server';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Storage, Store } from '../../mobile/app.contract.d.ts';
 import { PAIR, SESSION, sources as account } from '../../mobile/data/account.ts';
+import { sources as music } from '../../mobile/data/music.ts';
 
 type Answer = (args: Record<string, unknown>) => unknown;
 const lift = vi.hoisted(() => ({
@@ -65,4 +66,18 @@ test('a session opened by pairing stays open when setting up the profile fails',
   expect(await account.accountPairFinish([], store, storage)).toEqual({ signedIn: true, error: '' });
   expect(kept.get(SESSION)).toBe('refresh');
   expect(lift.auth).toEqual(['jwt']);
+});
+
+test('after signing out, the next person’s music library is theirs, page after page', async () => {
+  const { store, storage } = phone();
+  let who = 'ann';
+  lift.calls.set('music:browse', (args) => ({
+    items: [{ id: `${who}-${String(args.cursor ?? 'first')}`, title: who, subtitle: '', url: '', kind: 'track' }],
+    next: args.cursor ? null : 'p2',
+  }));
+  const browse = async () => (await music.musicBrowse(['spotify', 'liked', '', 2, 0], store, storage)).items;
+  expect((await browse()).map((i) => i.id)).toEqual(['ann-first', 'ann-p2']);
+  await account.accountSignOut([true], store, storage);
+  who = 'bob';
+  expect((await browse()).map((i) => i.id)).toEqual(['bob-first', 'bob-p2']);
 });
