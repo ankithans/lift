@@ -62,6 +62,16 @@ test('a device pairs: start, approve on the web, sign in once as that person', a
   expect((await signIn(t, started.secret)).tokens).toBeNull();
 });
 
+test('a flood of made-up secrets cannot stop an approved device from signing in', async () => {
+  const { t, user, userId } = await setup();
+  const { code, secret } = await t.action(api.pairing.start, { device: 'Pixel' });
+  await user.mutation(api.pairing.approve, { code });
+  for (let i = 0; i < 40; i++) {
+    expect(await t.mutation(internal.pairing.redeem, { secret: `made-up-secret-${i}`.padEnd(43, 'x') })).toBeNull();
+  }
+  expect(await t.mutation(internal.pairing.redeem, { secret })).toEqual({ userId, deviceName: 'Pixel' });
+});
+
 test('a wrong secret redeems nothing, a bad code is refused, another person cannot take it, and pairings expire', async () => {
   const { t, user } = await setup();
   const { code, secret } = await t.action(api.pairing.start, { device: '' });
