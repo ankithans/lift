@@ -172,6 +172,8 @@ component WorkoutLive
     platform: string
     prefs: string[]
   state startedFor = ""
+  state triedFor = ""
+  state tries = 0
   state shownKey = ""
   state lastId = ""
   state endingId = ""
@@ -182,6 +184,7 @@ component WorkoutLive
   resource wk = notifyWorkout(me.unit, me.userId, floor(now / 3600000), rev) as shape LiveWorkout
   resource ended = notifyEnded(endingId, rev) when endingId != "" as shape LiveEnded
   mutation sent as shape LiveHandle
+  mutation started as shape LiveHandle then afterStart
   mutation permitted as shape NotificationStatus
   derive on = prefs.indexOf("live") >= 0
   derive openOn = prefs.indexOf("open") >= 0
@@ -193,22 +196,24 @@ component WorkoutLive
   derive key = `${wk.digest}|${resting}`
   derive live = current(wk) and wk.has
   derive startKey = `${wk.id}|${status.state}`
+  derive retries = triedFor == startKey ? tries : 0
+  derive starting = pending(sent) or pending(started)
 
   task ask when live and on and not asked and status.state == "prompt" and platform == "android"
     after(1, askOnce)
-  task begin when live and on and acts.linked and actId == "" and startedFor != startKey and not pending(sent)
-    after(1, begin)
-  task follow when live and on and actId != "" and key != shownKey and not pending(sent) key=key
+  task begin when live and on and acts.linked and actId == "" and startedFor != startKey and retries < 3 and not starting
+    after(1000, begin)
+  task follow when live and on and actId != "" and key != shownKey and not starting key=key
     after(1, follow)
   task track when live and wk.id != lastId
     after(1, track)
   task gone when current(wk) and not wk.has and lastId != "" and endingId == ""
     after(1, gone)
-  task orphan when current(wk) and not wk.has and lastId == "" and endingId == "" and actId != "" and not pending(sent)
+  task orphan when current(wk) and not wk.has and lastId == "" and endingId == "" and actId != "" and not starting
     after(1, dropActivity)
-  task off when not on and actId != "" and not pending(sent)
+  task off when not on and actId != "" and not starting
     after(1, dropActivity)
-  task wrap when endingId != "" and current(ended) and not pending(sent)
+  task wrap when endingId != "" and current(ended) and not starting
     after(1, wrapUp)
   task restSync when live and granted key=wk.restEndsAt
     after(1, syncRest)
@@ -221,9 +226,13 @@ component WorkoutLive
     asked = true
     send permitted = requestNotificationPermission()
   action begin
-    startedFor = startKey
+    tries = retries + 1
+    triedFor = startKey
     shownKey = key
-    send sent = startActivity("workout", shown)
+    send started = startActivity("workout", shown)
+  action afterStart
+    startedFor = triedFor
+    tries = 0
   action follow
     shownKey = key
     send sent = updateActivity(actId, shown, none, resting ? some(wk.restEndsAt + 600000) : none)
@@ -233,6 +242,8 @@ component WorkoutLive
     endingId = lastId
     lastId = ""
   action dropActivity
+    startedFor = ""
+    tries = 0
     send sent = endActivity(actId, wk.set, "immediate")
   action wrapUp
     if ended.finished and platform == "ios" and actId != ""
