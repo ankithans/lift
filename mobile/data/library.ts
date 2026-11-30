@@ -1,25 +1,17 @@
 // Library's data: the exercise list (search, muscle and equipment filters, recents), one
 // exercise's detail with the person's history and PRs, and creating a custom exercise. Each
-// answers screens/library.contract from Lift's MCP tools (convex/core/library.ts).
+// answers screens/library.contract from Lift's library functions (convex/core/library.ts), live.
+import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
-import { isBake, localDay, MONTHS, legacyTool, legacyWriteWith } from './core.ts';
+import { api, explain, isBake, localDay, MONTHS, mutate, read } from './core.ts';
 
-type Summary = {
-  _id: string; slug: string; name: string; thumbnailUrl?: string | null;
-  primaryGroups: string[]; categories: string[]; equipment: string[]; tracking: string; lastDoneAt?: number | null;
-};
+/** A row of the search, or of the recents (which say when each was last done). */
+type Summary = FunctionReturnType<typeof api.library.search>[number] & { lastDoneAt?: number | null };
+type Exercise = FunctionReturnType<typeof api.library.get>;
+type SetT = Exercise['sessions'][number]['sets'][number];
 type Item = Result<'librarySearch'>[number];
 type Detail = Result<'libraryExercise'>;
-
-type SetT = { weightKg: number | null; reps: number | null; durationSec: number | null; isPr?: boolean };
-type ExerciseT = {
-  _id: string; slug: string; name: string; custom?: boolean; kind?: string; tracking: string;
-  primaryGroups: string[]; secondaryGroups: string[]; equipment: string[]; thumbnailUrl?: string | null;
-  videoUrl?: string | null; steps: string[]; cues: string[];
-  muscles: { name: string; group: string; role: 'primary' | 'secondary' }[];
-  stats?: { bestE1rmKg?: number | null; totalSets?: number | null; lastDoneAt?: number | null } | null;
-  sessions: { at: number; title: string; workoutId: string; sets: SetT[] }[];
-};
+const TRACKING = ['weight_reps', 'reps', 'duration', 'weighted_bodyweight'] as const;
 
 const LB_PER_KG = 2.20462262185;
 
@@ -87,132 +79,144 @@ const TRACKING_LABEL: Record<string, string> = {
   weight_reps: 'Weight × reps', reps: 'Bodyweight reps', weighted_bodyweight: 'Bodyweight + load', duration: 'Time',
 };
 
+/** The rows as the view lists them: as searched, or A–Z with each letter's first row carrying it. */
+function rowsOf(rows: Summary[], equip: string, flat: boolean, picker: boolean): Item[] {
+  const kept = rows.filter((e) => equipmentMatches(e, equip));
+  if (flat) return kept.map((e) => item(e, '', picker));
+  let last = '';
+  return [...kept]
+    .sort((a, b) => sortKey(a.name).localeCompare(sortKey(b.name)))
+    .map((e) => {
+      const k = sortKey(e.name);
+      const l = /[a-z]/i.test(k[0] ?? '') ? k[0].toUpperCase() : '#';
+      const out = item(e, l === last ? '' : l, false);
+      last = l;
+      return out;
+    });
+}
+
 export const sources: Pick<Sources, 'librarySearch' | 'libraryExercise' | 'libraryCreate'> = {
   // `scope` is "all" or "recent"; `layout` "library" (A–Z sections) or "picker" (as searched).
-  librarySearch: async ([query, group, equip, scope, layout], store) => {
+  librarySearch: ([query, group, equip, scope, layout, rev]) => {
     const q = query.trim();
     const picker = layout === 'picker';
-    let rows: Summary[];
+    const flat = !!q || scope === 'recent' || picker;
     if (scope === 'recent') {
-      const recent = await legacyTool<Summary[]>(store, 'list_recent_exercises', { limit: 60 });
       const t = q.toLowerCase();
-      rows = recent.filter((e) => (!t || e.name.toLowerCase().includes(t)) && (!group || e.primaryGroups.includes(group) || e.categories.includes(group)));
-    } else {
-      rows = await legacyTool<Summary[]>(store, 'search_exercises', { query: q || undefined, group: group || undefined, limit: picker && !equip ? 120 : 400 });
+      return read(rev, api.library.recent, { limit: 60 }, (recent) => rowsOf(
+        recent.filter((e) => (!t || e.name.toLowerCase().includes(t)) && (!group || e.primaryGroups.includes(group) || e.categories.includes(group))),
+        equip, flat, picker));
     }
-    rows = rows.filter((e) => equipmentMatches(e, equip));
-    if (q || scope === 'recent' || picker) return rows.map((e) => item(e, '', picker));
-    // A–Z: the first row of each letter carries it, so the view draws its header.
-    let last = '';
-    return [...rows]
-      .sort((a, b) => sortKey(a.name).localeCompare(sortKey(b.name)))
-      .map((e) => {
-        const k = sortKey(e.name);
-        const l = /[a-z]/i.test(k[0] ?? '') ? k[0].toUpperCase() : '#';
-        const out = item(e, l === last ? '' : l, false);
-        last = l;
-        return out;
-      });
+    const args = { ...(q ? { query: q } : {}), ...(group ? { group } : {}), limit: picker && !equip ? 120 : 400 };
+    return read(rev, api.library.search, args, (rows) => rowsOf(rows, equip, flat, picker));
   },
 
-  libraryExercise: async ([slug, unit], store) => {
+  libraryExercise: ([slug, unit, rev]) => {
     const byId = /^[a-z0-9]{32}$/.test(slug) && !slug.includes('-');
-    const e = await legacyTool<ExerciseT>(store, 'get_exercise', { ...(byId ? { id: slug } : { slug }), historyLimit: 30 });
-    // "All Glutes" next to "Glutes" is noise; keep the specific labels.
-    const muscles = e.muscles.filter((m, i, all) => !(m.name.startsWith('All ') && all.some((o, j) => j !== i && o.group === m.group)));
-    const primary = muscles.filter((m) => m.role === 'primary');
-    const secondary = muscles.filter((m) => m.role === 'secondary' && !primary.some((p) => p.name === m.name));
-    const steps = e.steps.map((s) => s.trim()).filter(Boolean);
-    const vid = youtubeId(e.videoUrl);
-
-    // One metric, clearly named: the heaviest working set per session (reps for bodyweight,
-    // time for holds), as the web's ExerciseBody.
-    const anyLoad = e.sessions.some((s) => s.sets.some((x) => (x.weightKg ?? 0) > 0));
-    const loaded = e.tracking === 'weight_reps' || (e.tracking === 'weighted_bodyweight' && anyLoad);
-    const rank = (x: SetT) => (e.tracking === 'duration' ? x.durationSec ?? 0 : loaded ? (x.weightKg ?? 0) * 1000 + (x.reps ?? 0) : x.reps ?? 0);
-    const value = (x: SetT | null) => (!x ? 0 : e.tracking === 'duration' ? x.durationSec ?? 0 : loaded ? weight(x.weightKg, unit) ?? 0 : x.reps ?? 0);
-    const perSession = [...e.sessions].reverse().map((s) => ({
-      at: s.at,
-      top: s.sets.reduce<SetT | null>((best, x) => (rank(x) > (best ? rank(best) : -1) ? x : best), null),
-    }));
-    const bestIdx = perSession.reduce((bi, p, i) => (value(p.top) > value(perSession[bi]?.top ?? null) ? i : bi), 0);
-    const best = perSession[bestIdx];
-    const metricUnit = e.tracking === 'duration' ? 's' : loaded ? unit : 'reps';
-
-    // The chart, drawn in a 358×150 box (the phone's content width), as the web's LineChart.
-    const pts = perSession.filter((p) => p.top).map((p) => ({ x: p.at, y: value(p.top) }));
-    const W = 358, H = 150, pad = { t: 12, r: 8, b: 12, l: 8 };
-    let line = '', area = '';
-    let dots: { key: string; x: number; y: number }[] = [];
-    if (pts.length >= 2) {
-      const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-      const minX = Math.min(...xs), maxX = Math.max(...xs);
-      let minY = Math.min(...ys), maxY = Math.max(...ys);
-      if (minY === maxY) { minY -= 1; maxY += 1; }
-      const span = maxY - minY;
-      minY -= span * 0.15; maxY += span * 0.15;
-      const sx = (x: number) => pad.l + (maxX === minX ? (W - pad.l - pad.r) / 2 : ((x - minX) / (maxX - minX)) * (W - pad.l - pad.r));
-      const sy = (y: number) => pad.t + (1 - (y - minY) / (maxY - minY)) * (H - pad.t - pad.b);
-      dots = pts.map((p, i) => ({ key: `${i}`, x: Math.round(sx(p.x) * 10) / 10, y: Math.round(sy(p.y) * 10) / 10 }));
-      line = dots.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
-      area = `${line} L${dots[dots.length - 1].x},${H} L${dots[0].x},${H} Z`;
-    }
-    const last = pts[pts.length - 1];
-
-    const out: Detail = {
-      id: e._id,
-      slug: e.slug,
-      name: e.name,
-      eyebrow: [e.primaryGroups[0] ?? '', mainEquipment(e.equipment)].filter(Boolean).join(' — '),
-      equipment: e.equipment.join(', '),
-      custom: !!e.custom || e.kind === 'custom',
-      trackingLabel: TRACKING_LABEL[e.tracking] ?? '',
-      thumb: e.thumbnailUrl ?? '',
-      video: vid ? `https://www.youtube.com/watch?v=${vid}` : '',
-      poster: vid ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : '',
-      steps,
-      cue: e.cues[0] ?? '',
-      primary: primary.map((m) => m.name).join(', '),
-      secondary: secondary.map((m) => m.name).join(', '),
-      sessionCount: e.sessions.length,
-      metricName: e.tracking === 'duration' ? 'Longest hold' : loaded ? 'Heaviest set' : 'Most reps',
-      bestText: best?.top ? setText(best.top, e.tracking, unit) : '',
-      bestDate: best?.top ? dayMonth(best.at) : '',
-      e1rm: e.stats?.bestE1rmKg && loaded ? `${num(weight(e.stats.bestE1rmKg, unit) ?? 0)}` : '',
-      unit,
-      totalSets: e.stats?.totalSets ?? 0,
-      lastDone: e.stats?.lastDoneAt ? dayMonth(e.stats.lastDoneAt) : '',
-      chartLine: line,
-      chartArea: area,
-      chartDots: dots,
-      chartFrom: pts.length >= 2 ? dayMonth(pts[0].x) : '',
-      chartTo: pts.length >= 2 ? dayMonth(last.x) : '',
-      chartLast: last ? `${num(last.y)}` : '',
-      chartUnit: metricUnit,
-      sessions: e.sessions.map((s) => ({
-        workoutId: s.workoutId,
-        date: dayMonth(s.at),
-        title: s.title,
-        sets: s.sets.map((x, i) => ({ key: `${i}`, text: setText(x, e.tracking, unit), pr: !!x.isPr })),
-      })),
-    };
-    return out;
+    return read(rev, api.library.get, { ...(byId ? { id: slug } : { slug }), historyLimit: 30 }, (e) => detailOf(e, unit));
   },
 
   // `groups` is comma-separated. Answers the new exercise's id and slug.
-  libraryCreate: async ([name, groups, tracking], store) => {
-    const made = await legacyWriteWith<string>(store, 'create_custom_exercise', {
-      name: name.trim(),
-      primaryGroups: groups ? groups.split(',').filter(Boolean) : [],
-      tracking,
-    });
-    if (!made.ok) return { ok: false, error: made.error, id: '', slug: '' };
+  libraryCreate: async ([name, groups, tracking]) => {
+    let id: string;
     try {
-      const e = await legacyTool<{ slug: string }>(store, 'get_exercise', { id: made.value, historyLimit: 1 });
-      return { ok: true, error: '', id: made.value, slug: e.slug };
+      id = await mutate(api.library.create, {
+        name: name.trim(),
+        primaryGroups: groups ? groups.split(',').filter(Boolean) : [],
+        tracking: TRACKING.find((t) => t === tracking) ?? 'weight_reps',
+      });
     } catch (e) {
       if (isBake(e)) throw e;
-      return { ok: true, error: '', id: made.value, slug: made.value };
+      return { ok: false, error: explain(e).message, id: '', slug: '' };
+    }
+    // The slug is the backend's to choose; an id opens the exercise too.
+    try {
+      return { ok: true, error: '', id, slug: await read(0, api.library.get, { id, historyLimit: 1 }, (e) => e.slug) };
+    } catch (e) {
+      if (isBake(e)) throw e;
+      return { ok: true, error: '', id, slug: id };
     }
   },
 };
+
+function detailOf(e: Exercise, unit: string): Detail {
+  // "All Glutes" next to "Glutes" is noise; keep the specific labels.
+  const muscles = e.muscles.filter((m, i, all) => !(m.name.startsWith('All ') && all.some((o, j) => j !== i && o.group === m.group)));
+  const primary = muscles.filter((m) => m.role === 'primary');
+  const secondary = muscles.filter((m) => m.role === 'secondary' && !primary.some((p) => p.name === m.name));
+  const steps = e.steps.map((s) => s.trim()).filter(Boolean);
+  const vid = youtubeId(e.videoUrl);
+
+  // One metric, clearly named: the heaviest working set per session (reps for bodyweight,
+  // time for holds), as the web's ExerciseBody.
+  const anyLoad = e.sessions.some((s) => s.sets.some((x) => (x.weightKg ?? 0) > 0));
+  const loaded = e.tracking === 'weight_reps' || (e.tracking === 'weighted_bodyweight' && anyLoad);
+  const rank = (x: SetT) => (e.tracking === 'duration' ? x.durationSec ?? 0 : loaded ? (x.weightKg ?? 0) * 1000 + (x.reps ?? 0) : x.reps ?? 0);
+  const value = (x: SetT | null) => (!x ? 0 : e.tracking === 'duration' ? x.durationSec ?? 0 : loaded ? weight(x.weightKg, unit) ?? 0 : x.reps ?? 0);
+  const perSession = [...e.sessions].reverse().map((s) => ({
+    at: s.at,
+    top: s.sets.reduce<SetT | null>((best, x) => (rank(x) > (best ? rank(best) : -1) ? x : best), null),
+  }));
+  const bestIdx = perSession.reduce((bi, p, i) => (value(p.top) > value(perSession[bi]?.top ?? null) ? i : bi), 0);
+  const best = perSession[bestIdx];
+  const metricUnit = e.tracking === 'duration' ? 's' : loaded ? unit : 'reps';
+
+  // The chart, drawn in a 358×150 box (the phone's content width), as the web's LineChart.
+  const pts = perSession.filter((p) => p.top).map((p) => ({ x: p.at, y: value(p.top) }));
+  const W = 358, H = 150, pad = { t: 12, r: 8, b: 12, l: 8 };
+  let line = '', area = '';
+  let dots: { key: string; x: number; y: number }[] = [];
+  if (pts.length >= 2) {
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    let minY = Math.min(...ys), maxY = Math.max(...ys);
+    if (minY === maxY) { minY -= 1; maxY += 1; }
+    const span = maxY - minY;
+    minY -= span * 0.15; maxY += span * 0.15;
+    const sx = (x: number) => pad.l + (maxX === minX ? (W - pad.l - pad.r) / 2 : ((x - minX) / (maxX - minX)) * (W - pad.l - pad.r));
+    const sy = (y: number) => pad.t + (1 - (y - minY) / (maxY - minY)) * (H - pad.t - pad.b);
+    dots = pts.map((p, i) => ({ key: `${i}`, x: Math.round(sx(p.x) * 10) / 10, y: Math.round(sy(p.y) * 10) / 10 }));
+    line = dots.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
+    area = `${line} L${dots[dots.length - 1].x},${H} L${dots[0].x},${H} Z`;
+  }
+  const last = pts[pts.length - 1];
+
+  const out: Detail = {
+    id: e._id,
+    slug: e.slug,
+    name: e.name,
+    eyebrow: [e.primaryGroups[0] ?? '', mainEquipment(e.equipment)].filter(Boolean).join(' — '),
+    equipment: e.equipment.join(', '),
+    custom: e.custom || e.kind === 'custom',
+    trackingLabel: TRACKING_LABEL[e.tracking] ?? '',
+    thumb: e.thumbnailUrl ?? '',
+    video: vid ? `https://www.youtube.com/watch?v=${vid}` : '',
+    poster: vid ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : '',
+    steps,
+    cue: e.cues[0] ?? '',
+    primary: primary.map((m) => m.name).join(', '),
+    secondary: secondary.map((m) => m.name).join(', '),
+    sessionCount: e.sessions.length,
+    metricName: e.tracking === 'duration' ? 'Longest hold' : loaded ? 'Heaviest set' : 'Most reps',
+    bestText: best?.top ? setText(best.top, e.tracking, unit) : '',
+    bestDate: best?.top ? dayMonth(best.at) : '',
+    e1rm: e.stats?.bestE1rmKg && loaded ? `${num(weight(e.stats.bestE1rmKg, unit) ?? 0)}` : '',
+    unit,
+    totalSets: e.stats?.totalSets ?? 0,
+    lastDone: e.stats?.lastDoneAt ? dayMonth(e.stats.lastDoneAt) : '',
+    chartLine: line,
+    chartArea: area,
+    chartDots: dots,
+    chartFrom: pts.length >= 2 ? dayMonth(pts[0].x) : '',
+    chartTo: pts.length >= 2 ? dayMonth(last.x) : '',
+    chartLast: last ? `${num(last.y)}` : '',
+    chartUnit: metricUnit,
+    sessions: e.sessions.map((s) => ({
+      workoutId: s.workoutId,
+      date: dayMonth(s.at),
+      title: s.title,
+      sets: s.sets.map((x, i) => ({ key: `${i}`, text: setText(x, e.tracking, unit), pr: !!x.isPr })),
+    })),
+  };
+  return out;
+}
