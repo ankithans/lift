@@ -107,8 +107,11 @@ async function auth(path: string, args: Record<string, Json>, identity: string |
     } | null;
     return { tokens: redeemed ? tokensFor(`${redeemed.userId}|s${++sessions}`) : null };
   }
+  const email = String((args.params as Record<string, Json> | undefined)?.email ?? '');
+  const name = /^([a-z0-9]+)@example\.com$/.exec(email)?.[1];
+  if (args.provider === 'password' && name) return { tokens: tokensFor(`${await person(name)}|s${++sessions}`) };
   throw new Error(
-    `The stand-in signs in with the device provider or a refresh token, not ${JSON.stringify(args.provider)}.`,
+    `The stand-in signs in with the device provider, a refresh token, or the password provider as <name>@example.com (a test person), not ${JSON.stringify(args.provider)} ${JSON.stringify(email)}.`,
   );
 }
 
@@ -283,6 +286,26 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
   }
 }
 
+/** Protocol: Convex's HTTP API (ConvexHttpClient), which Convex Auth's web client refreshes its token with. */
+async function httpCall(kind: Kind, request: Request): Promise<Response> {
+  const body = (await request.json()) as { path: string; args?: Json[] };
+  const token = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1];
+  const identity = token ? (subject(token) ?? null) : null;
+  const outcome = await call(kind, body.path, body.args?.[0] ?? {}, identity);
+  if (outcome.ok && kind !== 'query') await wrote(wireTs(++clock));
+  return outcome.ok
+    ? Response.json({ status: 'success', value: outcome.value, logLines: [] })
+    : Response.json(
+        {
+          status: 'error',
+          errorMessage: outcome.message,
+          logLines: [],
+          ...(outcome.data === undefined ? {} : { errorData: outcome.data }),
+        },
+        { status: 560 },
+      );
+}
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -311,6 +334,8 @@ Bun.serve<Session, never>({
     };
     if (pathname.endsWith('/sync') && bun.upgrade(request, { data: fresh })) return undefined;
     if (request.method === 'OPTIONS') return withCors(new Response(null, { status: 204 }));
+    const kind = /^\/api\/(query|mutation|action)$/.exec(pathname)?.[1] as Kind | undefined;
+    if (kind && request.method === 'POST') return withCors(await httpCall(kind, request));
     const own = await testRoute(request, pathname);
     if (own) return withCors(own);
     return withCors(

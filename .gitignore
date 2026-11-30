@@ -27,3 +27,6 @@ research/mobbin-r2/*.png
 research/mobbin-r2/*.jpg
 research/current-screens/
 research/screens-r3/
+
+# tools/verify-web.mjs: screenshots, logs, session state
+.verify/

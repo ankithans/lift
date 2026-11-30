@@ -10,6 +10,48 @@ its own guide is `mobile/AGENTS.md`), and an MCP endpoint so agents can use it (
 `npm run gate -- --fast` skips the native app's tests. A change also shows its proof: the test that
 failed before and passes now, or a screenshot of the screen it changed.
 
+## The web app: see it work
+
+`tools/verify-web.mjs` drives `src/` in headless Chromium against Lift's real backend in memory
+(`mobile/server.ts`; Vite gets `VITE_CONVEX_URL=http://127.0.0.1:<port>`), signed in as a test person
+(`<name>@example.com`). Each command prints JSON; screenshots and the session log go to `.verify/`.
+
+```sh
+node tools/verify-web.mjs help                 # every command
+node tools/verify-web.mjs seed program         # an onboarded test person (seed workout: a past session)
+node tools/verify-web.mjs signin               # through /signin, as tester@example.com
+node tools/verify-web.mjs open /train          # waits until every query and request is answered
+node tools/verify-web.mjs tap "Start Push"     # a data-testid, else a button, link or text by name
+node tools/verify-web.mjs type Email a@b.c     # a field by label or placeholder
+node tools/verify-web.mjs text                 # the screen's text; shot <name>: .verify/<name>.png
+node tools/verify-web.mjs console              # errors and warnings since the session started
+node tools/verify-web.mjs stop                 # stops only the processes the session started
+node tools/verify-web.mjs run tools/web-smoke.json --fresh   # the gate's web smoke
+```
+
+`--port <n>` picks the stand-in's port (Vite is n+1; default 3220). A change to a screen is done with
+a screenshot of it, and with `console` empty.
+
+| Route | What a person does there | Files | Backend |
+|---|---|---|---|
+| `/signin` | Sign in with Google or email | `src/routes/signin.tsx` | `auth` |
+| `/welcome` | Choose a program template and unit | `src/routes/_app/welcome.tsx` | `programs`, `profile` |
+| `/` Today | The day's clock and time blocks; set up the week | `src/routes/_app/index.tsx`, `src/components/plan/` | `planner` |
+| `/plan` | The usual week (Rhythm) and bending one day | `src/routes/_app/plan.tsx`, `src/components/plan/` | `planner`, `calendar` |
+| `/train` | Today's session, start it; the week, arrange it | `src/routes/_app/train.tsx` | `programs`, `workouts` |
+| `/day/$dayId` | Preview a program day, start it | `src/routes/_app/day.$dayId.tsx` | `programs`, `workouts` |
+| `/program` | Edit the program's days and exercises | `src/routes/_app/program.tsx`, `ExercisePicker.tsx` | `programs` |
+| `/workout` | Log sets (keypad), rest timer, swap exercises, music, finish | `src/routes/_app/workout.tsx`, `Keypad.tsx`, `src/components/music/` | `workouts` |
+| `/history`, `/history/$id` | Past sessions; edit or delete one | `src/routes/_app/history/` | `workouts` |
+| `/progress` | Week summary, muscle coverage, records, body weight | `src/routes/_app/progress.tsx`, `LineChart.tsx` | `progress` |
+| `/library`, `/library/$slug` | Browse exercises, one exercise's history | `src/routes/_app/library/`, `ExerciseDetail.tsx` | `library` |
+| `/settings` | Profile, unit, rest, clock face, display screen, calendar, WHOOP, music, API tokens | `src/routes/_app/settings.tsx`, `src/components/{calendar,whoop,music}/` | `profile`, `tokens` |
+| `/pair`, `/pair/$code` | Approve the native app's sign-in | `src/routes/_app/pair.*.tsx`, `PairDevice.tsx` | `pairing` |
+| `/screen/$token` | The wall display (no sign-in) | `src/routes/screen.$token.tsx` | `screen` |
+
+The signed-in shell (tab bar, redirects to `/signin` and `/welcome`) is `src/routes/_app.tsx` and
+`src/components/AppShell.tsx`; the Convex client is `src/lib/convex.ts`.
+
 ## Rules live in code, not in this file
 
 `tools/check.mjs` holds the rules a compiler does not enforce, each failing with the fix it wants;
