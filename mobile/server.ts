@@ -12,6 +12,7 @@
 //   POST /test/approve           approve the newest pairing as that person (the web's /pair page)
 //   POST /test/program           give that person the first program template (an onboarded user)
 //   POST /test/call {path, args} run a public function as that person (an edit from the web)
+//   POST /test/whoop {days}      connect WHOOP for that person with `days` of made-up scores to today
 import { convexTest } from 'convex-test';
 import { Glob } from 'bun';
 import { dirname, join } from 'node:path';
@@ -264,6 +265,8 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
         ref('mutation', 'programs:startFromTemplate') as never,
         { template: templates[0].key } as never,
       );
+    } else if (pathname === '/test/whoop') {
+      await seedWhoop(await person(name), Number(body.days ?? 30));
     } else if (pathname === '/test/call') {
       const path = String(body.path ?? '');
       const kind = String(body.kind ?? 'mutation') as Kind;
@@ -284,6 +287,78 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
   } catch (e) {
     return Response.json({ error: String((e as Error).message ?? e) }, { status: 400 });
   }
+}
+
+async function seedWhoop(id: Awaited<ReturnType<typeof person>>, days: number) {
+  let seed = 7;
+  const rand = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+  const today = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+  await t.run(async (ctx) => {
+    await ctx.db.insert('whoopConnections', {
+      userId: id,
+      whoopUserId: 1,
+      accessToken: 'test',
+      refreshToken: 'test',
+      expiresAt: 9e15,
+      scope: 'offline',
+      status: 'connected',
+      connectedAt: today - days * 86_400_000,
+      lastSyncedAt: Date.now(),
+    });
+    for (let i = days - 1; i >= 0; i--) {
+      const wake = today - i * 86_400_000 + 1.5 * 3_600_000;
+      const cycleId = `c${i}`;
+      const sleepMs = (5 + rand() * 3.5) * 3_600_000;
+      const base = { userId: id, cycleId, updatedAt: wake, scoreState: 'SCORED' as const };
+      await ctx.db.insert('whoopRecords', {
+        ...base,
+        kind: 'cycle',
+        externalId: cycleId,
+        startAt: wake - sleepMs,
+        metrics: { strain: Math.round((4 + rand() * 13) * 10) / 10, kilojoule: 6000 + rand() * 5000 },
+      });
+      await ctx.db.insert('whoopRecords', {
+        ...base,
+        kind: 'recovery',
+        externalId: `r${i}`,
+        startAt: wake,
+        metrics: {
+          recovery: Math.round(25 + rand() * 70),
+          hrv: Math.round((38 + rand() * 25) * 10) / 10,
+          rhr: Math.round(72 + rand() * 12),
+          spo2: Math.round((93 + rand() * 3) * 10) / 10,
+          skinTemp: Math.round((32.5 + rand() * 1.8) * 10) / 10,
+        },
+      });
+      await ctx.db.insert('whoopRecords', {
+        ...base,
+        kind: 'sleep',
+        externalId: `s${i}`,
+        sleepId: `s${i}`,
+        startAt: wake - sleepMs,
+        endAt: wake,
+        metrics: {
+          sleepPerformance: Math.round(45 + rand() * 50),
+          sleepMs,
+          deepMs: sleepMs * 0.25,
+          remMs: sleepMs * 0.24,
+          lightMs: sleepMs * 0.41,
+          awakeMs: sleepMs * 0.1,
+          respiratoryRate: Math.round((13 + rand() * 2) * 10) / 10,
+        },
+      });
+      if (i % 2 === 0)
+        await ctx.db.insert('whoopRecords', {
+          ...base,
+          kind: 'workout',
+          externalId: `w${i}`,
+          sport: i % 4 === 0 ? 'weightlifting' : 'walking',
+          startAt: wake + 8 * 3_600_000,
+          endAt: wake + 9 * 3_600_000,
+          metrics: { strain: 4 + rand() * 9, avgHr: 120, maxHr: 160, zones: [10, 20, 15, 8, 3, 0] },
+        });
+    }
+  });
 }
 
 /** Protocol: Convex's HTTP API (ConvexHttpClient), which Convex Auth's web client refreshes its token with. */

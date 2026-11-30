@@ -152,7 +152,7 @@ function ScreenSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
           {(['plan', 'body'] as const).map((group) => (
             <div key={group}>
               <h3 className="mb-2 mt-5 text-sm font-[550] text-muted">{group === 'plan' ? 'Your day' : 'Your body'}</h3>
-              <div className="grid grid-cols-3 gap-2">
+              <div className={`grid gap-2 ${group === 'plan' ? 'grid-cols-4' : 'grid-cols-3'}`}>
                 {SCREEN_MODES.filter((m) => m.group === group).map(({ id, label, icon: Icon }) => {
                   const on = showing === id
                   return (

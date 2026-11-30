@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+
+const warn = (what: string) => (e: unknown) => console.warn(`screen: ${what}:`, e)
+
+function subscribeResize(on: () => void) {
+  window.addEventListener('resize', on)
+  return () => window.removeEventListener('resize', on)
+}
+let lastSize = { w: 0, h: 0 }
+function readSize() {
+  if (lastSize.w !== window.innerWidth || lastSize.h !== window.innerHeight)
+    lastSize = { w: window.innerWidth, h: window.innerHeight }
+  return lastSize
+}
+export const useViewport = () => useSyncExternalStore(subscribeResize, readSize, () => ({ w: 1080, h: 1920 }))
+
+function subscribeFullscreen(on: () => void) {
+  document.addEventListener('fullscreenchange', on)
+  return () => document.removeEventListener('fullscreenchange', on)
+}
+export const useFullscreen = () =>
+  useSyncExternalStore(
+    subscribeFullscreen,
+    () => Boolean(document.fullscreenElement),
+    () => false,
+  )
+
+export function toggleFullscreen() {
+  const go = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+  go.catch(warn('full screen'))
+}
+
+type Lock = { release: () => Promise<void> }
+type WakeNavigator = Navigator & { wakeLock?: { request: (t: 'screen') => Promise<Lock> } }
+
+export function useWakeLock() {
+  useEffect(() => {
+    let lock: Lock | null = null
+    const nav = navigator as WakeNavigator
+    const grab = () => {
+      if (document.visibilityState === 'visible' && nav.wakeLock)
+        nav.wakeLock.request('screen').then((l) => (lock = l), warn('wake lock'))
+    }
+    grab()
+    document.addEventListener('visibilitychange', grab)
+    return () => {
+      document.removeEventListener('visibilitychange', grab)
+      lock?.release().catch(warn('wake lock release'))
+    }
+  }, [])
+}
+
+export function usePointerActive(ms: number) {
+  const [active, setActive] = useState(true)
+  useEffect(() => {
+    let timer = setTimeout(() => setActive(false), ms)
+    const poke = () => {
+      setActive(true)
+      clearTimeout(timer)
+      timer = setTimeout(() => setActive(false), ms)
+    }
+    window.addEventListener('pointermove', poke)
+    window.addEventListener('pointerdown', poke)
+    window.addEventListener('keydown', poke)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('pointermove', poke)
+      window.removeEventListener('pointerdown', poke)
+      window.removeEventListener('keydown', poke)
+    }
+  }, [ms])
+  return active
+}
+
+export function useKeys(onKey: (key: string) => void) {
+  const latest = useRef(onKey)
+  latest.current = onKey
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => latest.current(e.key.toLowerCase())
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
+}
+
+export function useEvery(ms: number, run: () => void, key: unknown) {
+  const latest = useRef(run)
+  latest.current = run
+  useEffect(() => {
+    latest.current()
+    const t = setInterval(() => latest.current(), ms)
+    return () => clearInterval(t)
+  }, [ms, key])
+}
+
+export function useReloadAfter(requestedAt: number | undefined) {
+  const loadedAt = useRef(Date.now())
+  useEffect(() => {
+    if (requestedAt && requestedAt > loadedAt.current) location.reload()
+  }, [requestedAt])
+}
+
+export function useReloadOnDeploy(buildId: string) {
+  useEffect(() => {
+    if (buildId === 'dev') return
+    const check = async () => {
+      const res = await fetch('/version.json', { cache: 'no-store' })
+      const { id } = (await res.json()) as { id?: string }
+      if (id && id !== buildId) location.reload()
+    }
+    const t = setInterval(() => void check().catch(warn('version check')), 5 * 60_000)
+    return () => clearInterval(t)
+  }, [buildId])
+}
+
+export function useFullscreenOnRequest(want: boolean, full: boolean) {
+  const wanted = useRef(want)
+  useEffect(() => {
+    if (wanted.current && !want && document.fullscreenElement) document.exitFullscreen().catch(warn('exit full screen'))
+    wanted.current = want
+  }, [want])
+  useEffect(() => {
+    if (!want || full) return
+    const go = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest('nav')) return
+      cleanup()
+      document.documentElement.requestFullscreen().catch(warn('full screen'))
+    }
+    const cleanup = () => {
+      window.removeEventListener('pointerdown', go)
+      window.removeEventListener('keydown', go)
+    }
+    window.addEventListener('pointerdown', go)
+    window.addEventListener('keydown', go)
+    return cleanup
+  }, [want, full])
+}

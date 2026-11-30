@@ -39,6 +39,89 @@
   --animate-pop: pop 320ms var(--ease-spring) both;
 }
 
+/* The display screen (src/components/screen): a 1080×1920 canvas read from across a room. */
+@theme {
+  --text-scr-hero: 320px;
+  --text-scr-hero--line-height: 0.9;
+  --text-scr-dial: 240px;
+  --text-scr-dial--line-height: 0.9;
+  --text-scr-display: 160px;
+  --text-scr-display--line-height: 0.95;
+  --text-scr-title: 88px;
+  --text-scr-title--line-height: 1.05;
+  --text-scr-body: 56px;
+  --text-scr-body--line-height: 1.15;
+  --text-scr-label: 40px;
+  --text-scr-label--line-height: 1.2;
+  --text-scr-fine: 32px;
+  --text-scr-fine--line-height: 1.2;
+}
+
+@theme inline {
+  --color-scr-bg: var(--scr-bg);
+  --color-scr-ink: var(--scr-ink);
+  --color-scr-ink-2: var(--scr-ink-2);
+  --color-scr-ink-3: var(--scr-ink-3);
+  --color-scr-rule: var(--scr-rule);
+  --color-scr-high: var(--scr-high);
+  --color-scr-mid: var(--scr-mid);
+  --color-scr-low: var(--scr-low);
+  --color-scr-strain: var(--scr-strain);
+  --color-scr-sleep: var(--scr-sleep);
+  --color-scr-better: var(--scr-better);
+  --color-scr-worse: var(--scr-worse);
+  --color-scr-night: var(--scr-night);
+}
+
+.screen-dark {
+  --scr-bg: #0b0d10;
+  --scr-ink: #edeff1;
+  --scr-ink-2: #9ba2a8;
+  --scr-ink-3: #5d646b;
+  --scr-rule: #1f2429;
+  --scr-high: #16ec06;
+  --scr-mid: #ffde00;
+  --scr-low: #ff0026;
+  --scr-strain: #0093e7;
+  --scr-sleep: #7ba1bb;
+  --scr-better: #00f19f;
+  --scr-worse: #fea722;
+  --scr-night: #6e2a1e;
+  color-scheme: dark;
+}
+.screen-light {
+  --scr-bg: #f3f1ec;
+  --scr-ink: #121416;
+  --scr-ink-2: #545a60;
+  --scr-ink-3: #8a8f94;
+  --scr-rule: #dedad2;
+  --scr-high: #12a800;
+  --scr-mid: #c99a00;
+  --scr-low: #d7001f;
+  --scr-strain: #0077be;
+  --scr-sleep: #557d99;
+  --scr-better: #00976a;
+  --scr-worse: #c26a00;
+  --scr-night: #6e2a1e;
+  color-scheme: light;
+}
+.screen-night {
+  --scr-bg: #000000;
+  --scr-ink: #6e2a1e;
+  --scr-ink-2: #4a1c14;
+  --scr-ink-3: #2e120d;
+  --scr-rule: #140806;
+  color-scheme: dark;
+}
+@keyframes scr-in {
+  from {
+    opacity: 0;
+  }
+}
+.scr-in {
+  animation: scr-in 400ms ease-out both;
+}
+
 @keyframes rise {
   from {
     opacity: 0;
