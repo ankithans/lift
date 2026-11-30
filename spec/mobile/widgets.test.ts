@@ -6,6 +6,7 @@ import { getFunctionName, type FunctionReference } from 'convex/server';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Storage, Store } from '../../mobile/app.contract.d.ts';
 import {
+  clockTimeline,
   nowNextTimeline,
   readinessTimeline,
   sessionTimeline,
@@ -174,6 +175,7 @@ describe('Now & Next', () => {
             .sort((a, b) => a.start - b.start);
           const now = MIDNIGHT + offset;
           for (const t of [
+            clockTimeline(s, now),
             nowNextTimeline(s, now),
             sessionTimeline(s, now),
             readinessTimeline(s, now),
@@ -187,6 +189,64 @@ describe('Now & Next', () => {
         },
       ),
     );
+  });
+});
+
+describe('Clock', () => {
+  const minutes = (dates: number[]) => dates.map((d) => (d - MIDNIGHT) / MIN);
+
+  test('the hand moves every five minutes for three hours, then every quarter hour, and at every boundary', () => {
+    const now = MIDNIGHT + 602 * MIN;
+    const entries = clockTimeline(snapshot(), now);
+    const at = minutes(entries.map((e) => e.date));
+    expect(at.slice(0, 5)).toEqual([602, 605, 610, 615, 620]);
+    expect(at).toContain(750);
+    expect(at).toContain(810);
+    expect(at).toContain(1050);
+    expect(at).toContain(1140);
+    const later = at.filter((m) => m > 602 + 180 && ![810, 1050, 1140, 1440].includes(m));
+    expect(later.every((m) => m % 15 === 0)).toBe(true);
+    at.forEach((m, i) => i && expect(m - at[i - 1]).toBeLessThanOrEqual(15));
+    expect(entries.map((e) => e.props.n)).toEqual(at.map((m) => m % 1440));
+  });
+
+  test('in a block: its title in its area, the minutes left, and the next; the arcs are the live blocks', () => {
+    const s = snapshot();
+    s.days[0].blocks[2].status = 'skipped';
+    const [first] = clockTimeline(s, MIDNIGHT + 600 * MIN);
+    expect(first.props).toMatchObject({
+      state: 'now',
+      n: 600,
+      midnight: MIDNIGHT,
+      title: 'Deep work',
+      area: 7,
+      left: '2h 30m left',
+      next: '17:30 Gym',
+      link: '/',
+    });
+    expect(first.props.blocks.map((b) => b.key)).toEqual(['a', 'b', 'd']);
+  });
+
+  test('between blocks it is free with the next one named; after the last, the day is done', () => {
+    const free = clockTimeline(snapshot(), MIDNIGHT + 1000 * MIN)[0].props;
+    expect(free).toMatchObject({ state: 'free', left: 'Free · next in 50m', next: 'Gym', nextArea: 7 });
+    const over = clockTimeline(snapshot(), MIDNIGHT + 1200 * MIN)[0].props;
+    expect(over).toMatchObject({ state: 'over', title: 'Day done', after: 'Tomorrow 7:00 · Wake' });
+  });
+
+  test('at midnight the dial turns to the next day and the time counts from its midnight', () => {
+    const entries = clockTimeline(snapshot(), MIDNIGHT + 1430 * MIN);
+    const midnight = entries.find((e) => e.date === MIDNIGHT + DAY);
+    expect(midnight?.props).toMatchObject({ n: 0, midnight: MIDNIGHT + DAY, state: 'free', next: 'Wake' });
+    expect(midnight?.props.blocks.map((b) => b.key)).toEqual(['e']);
+    const before = entries.find((e) => e.date === MIDNIGHT + 1435 * MIN);
+    expect(before?.props).toMatchObject({ n: 1435, midnight: MIDNIGHT });
+  });
+
+  test('past the snapshot the hand still tells the time; signed out asks to open Lift', () => {
+    const beyond = clockTimeline(snapshot(), MIDNIGHT + 3 * DAY + 90 * MIN)[0].props;
+    expect(beyond).toMatchObject({ state: 'empty', n: 90, midnight: MIDNIGHT + 3 * DAY, blocks: [] });
+    expect(clockTimeline(SIGNED_OUT, MIDNIGHT)[0].props.state).toBe('out');
   });
 });
 

@@ -3,6 +3,7 @@ import type { Sources, Storage } from '../app.contract.d.ts';
 import { addDays, api, isBake, midnightOf, read, ymd } from './core.ts';
 import { fmtDuration, fmtVolume, fmtWeight, unitOf, type Unit } from './history.ts';
 import {
+  clockTimeline,
   nowNextTimeline,
   readinessTimeline,
   sessionTimeline,
@@ -226,7 +227,7 @@ function weekStart(today: string, weekStartsOn: number) {
 
 export const sources: Pick<
   Sources,
-  'widgetsSync' | 'widgetsNowNext' | 'widgetsSession' | 'widgetsReadiness' | 'widgetsWeek'
+  'widgetsSync' | 'widgetsNowNext' | 'widgetsSession' | 'widgetsReadiness' | 'widgetsWeek' | 'widgetsClock'
 > = {
   widgetsSync: async ([rev, today, unitName, weekStartsOn, platform], _store, storage) => {
     const unit = unitOf(unitName);
@@ -261,4 +262,5 @@ export const sources: Pick<
   widgetsSession: async ([date], _store, storage) => sessionTimeline(await load(storage), date),
   widgetsReadiness: async ([date], _store, storage) => readinessTimeline(await load(storage), date),
   widgetsWeek: async ([date], _store, storage) => weekTimeline(await load(storage), date),
+  widgetsClock: async ([date], _store, storage) => clockTimeline(await load(storage), date),
 };

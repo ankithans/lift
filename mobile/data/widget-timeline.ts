@@ -84,6 +84,7 @@ export type NowNextProps = Result<'widgetsNowNext'>[number]['props'];
 export type SessionProps = Result<'widgetsSession'>[number]['props'];
 export type ReadinessProps = Result<'widgetsReadiness'>[number]['props'];
 export type WeekProps = Result<'widgetsWeek'>[number]['props'];
+export type ClockProps = Result<'widgetsClock'>[number]['props'];
 type Row = NowNextProps['next'][number];
 type Entry<P> = { date: number; props: P };
 
@@ -465,4 +466,88 @@ function weekAt(s: Snapshot, t: number): WeekProps {
 
 export function weekTimeline(s: Snapshot, now: number): Entry<WeekProps>[] {
   return timeline(now, s.week ? [s.week.end] : [], (t) => weekAt(s, t));
+}
+
+const CLOCK_NEAR = 5 * 60000;
+const CLOCK_FAR = 15 * 60000;
+const CLOCK_NEAR_SPAN = 3 * 3600000;
+const dur = (min: number) =>
+  min < 60
+    ? `${Math.round(min)}m`
+    : Math.round(min % 60) === 0
+      ? `${Math.floor(min / 60)}h`
+      : `${Math.floor(min / 60)}h ${Math.round(min % 60)}m`;
+
+function clockAt(s: Snapshot, t: number): ClockProps {
+  const i = at(s.days, t);
+  const first = s.days[0];
+  const midnight =
+    i >= 0
+      ? s.days[i].midnight
+      : first
+        ? first.midnight + Math.floor((t - first.midnight) / DAY_MS) * DAY_MS
+        : t - (t % DAY_MS);
+  const base: ClockProps = {
+    state: 'out',
+    n: (t - midnight) / 60000,
+    midnight,
+    blocks: [],
+    title: 'Open Lift',
+    area: 0,
+    left: '',
+    next: '',
+    nextArea: 0,
+    after: '',
+    link: '/',
+  };
+  if (!s.signedIn) return base;
+  if (i < 0) return { ...base, state: 'empty' };
+  const day = s.days[i];
+  const n = base.n;
+  const live = day.blocks.filter((b) => b.status !== 'skipped');
+  const blocks = live.map((b) => ({ key: b.key, start: b.start, end: b.end, area: b.area }));
+  const cur = live.find((b) => b.start <= n && b.end > n);
+  const upcoming = live.filter((b) => b.start > n);
+  const after = s.days[i + 1]?.blocks.find((b) => b.status !== 'skipped');
+  const shared = { ...base, blocks };
+  if (cur) {
+    return {
+      ...shared,
+      state: 'now',
+      title: cur.title,
+      area: cur.area,
+      left: `${dur(Math.ceil(cur.end - n))} left`,
+      next: upcoming[0] ? `${clock(upcoming[0].start)} ${upcoming[0].title}` : '',
+      nextArea: upcoming[0]?.area ?? 0,
+    };
+  }
+  if (upcoming[0]) {
+    return {
+      ...shared,
+      state: 'free',
+      title: 'Free',
+      left: `Free · next in ${dur(Math.ceil(upcoming[0].start - n))}`,
+      next: upcoming[0].title,
+      nextArea: upcoming[0].area,
+    };
+  }
+  return {
+    ...shared,
+    state: 'over',
+    title: day.mode === 'off' ? 'Day off' : live.length ? 'Day done' : 'Nothing planned',
+    after: after ? `Tomorrow ${clock(after.start)} · ${after.title}` : '',
+  };
+}
+
+export function clockTimeline(s: Snapshot, now: number): Entry<ClockProps>[] {
+  const boundaries = s.days.flatMap((d) =>
+    d.blocks.flatMap((b) => [b.start, b.end].map((m) => d.midnight + m * 60000)),
+  );
+  const steps: number[] = [];
+  for (let t = Math.floor(now / CLOCK_NEAR) * CLOCK_NEAR + CLOCK_NEAR; t < now + DAY_MS;) {
+    steps.push(t);
+    t += t < now + CLOCK_NEAR_SPAN ? CLOCK_NEAR : CLOCK_FAR;
+    if (t >= now + CLOCK_NEAR_SPAN) t = Math.ceil(t / CLOCK_FAR) * CLOCK_FAR;
+  }
+  return timeline(now, [...boundaries, ...midnights(s.days), ...steps], (t) => clockAt(s, t));
 }

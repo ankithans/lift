@@ -96,6 +96,25 @@ shape WeekProps
   muscles: WeekMuscle[]
   link: string
 
+shape ClockBlock
+  key: string
+  start: number
+  end: number
+  area: number
+
+shape ClockProps
+  state: string
+  n: number
+  midnight: number
+  blocks: ClockBlock[]
+  title: string
+  area: number
+  left: string
+  next: string
+  nextArea: number
+  after: string
+  link: string
+
 fn widgetInline(v: WidgetViewport): bool = v.height < 40 and (v.width >= 100 or v.height < 20)
 fn widgetCircular(v: WidgetViewport): bool = not widgetInline(v) and v.width < 100
 fn widgetRect(v: WidgetViewport): bool = not widgetInline(v) and not widgetCircular(v) and v.height < 100
@@ -473,3 +492,134 @@ component WeekWidget
               row height=6 border-radius=3 background-color="light-dark(#cfcfca, #383838)"
                 view width=`${round(m.frac * 100)}%` height=6 border-radius=3
                   background-color=(m.frac >= 1 ? "light-dark(#0f7a45, #b8f4d0)" : "light-dark(#5c5c60, #a3a3a3)")
+
+fn clockX(c: number, rad: number, m: number): number = c + rad * sin(m / 1440 * 6.283185307 + 3.141592654)
+fn clockY(c: number, rad: number, m: number): number = c - rad * cos(m / 1440 * 6.283185307 + 3.141592654)
+fn clockArc(c: number, rad: number, s: number, e: number): string = `M${clockX(c, rad, s).toFixed(2)} ${clockY(c, rad, s).toFixed(2)} A${rad} ${rad} 0 ${min(e, s + 1439.9) - s > 720 ? 1 : 0} 1 ${clockX(c, rad, min(e, s + 1439.9)).toFixed(2)} ${clockY(c, rad, min(e, s + 1439.9)).toFixed(2)}`
+fn clockTint(area: number): string = area == 1 ? "light-dark(#7986cb, #9aa5e0)" : (area == 2 ? "light-dark(#33b679, #4fc98f)" : (area == 3 ? "light-dark(#8e24aa, #b65fd0)" : (area == 4 ? "light-dark(#e67c73, #f0958d)" : (area == 5 ? "light-dark(#f6bf26, #f6c945)" : (area == 6 ? "light-dark(#f4511e, #ff7a4a)" : (area == 7 ? "light-dark(#039be5, #35b4f0)" : (area == 9 ? "light-dark(#3f51b5, #7c8cf0)" : (area == 10 ? "light-dark(#0b8043, #3fae6e)" : (area == 11 ? "light-dark(#d50000, #ff5a5a)" : "light-dark(#616161, #9a9a9a)")))))))))
+
+component ClockDial
+  props
+    blocks: ClockBlock[]
+    n: number
+    size: number
+    labels: bool
+  derive k = min(2.2, max(1, 260 / size))
+  derive pad = labels ? 9 * (k - 1) : 0
+  derive firstStart = match first(blocks) { case some(b) => b.start, case none => 420 }
+  derive lastEnd = match first(sortBy(blocks, b => b.end, "desc")) { case some(b) => b.end, case none => 0 }
+  derive nightFrom = max(lastEnd, 1320)
+  derive nightTo = min(firstStart, 420)
+  view
+    svg width=size height=size viewBox=`${-10 - pad} ${-10 - pad} ${360 + 2 * pad} ${360 + 2 * pad}` role="img" aria-label="Your day as a 24-hour clock"
+      circle cx=170 cy=170 r=131.75 fill="none" stroke="light-dark(#efefec, #1a1a1a)" stroke-width=25.5
+      if nightFrom < 1440 and nightTo > 0
+        path d=clockArc(170, 131.75, nightFrom, 1440 + nightTo) fill="none" stroke="light-dark(#f6f6f3, #000000)" stroke-opacity=0.55 stroke-width=25.5
+      if labels
+        for h in range(24) key=h
+          line x1=clockX(170, 150.6, h * 60) y1=clockY(170, 150.6, h * 60) x2=clockX(170, (h % 3 == 0 ? 159.4 : 154.7), h * 60) y2=clockY(170, (h % 3 == 0 ? 159.4 : 154.7), h * 60)
+            stroke=(h % 3 == 0 ? "light-dark(#8e8e93, #616166)" : "light-dark(#cfcfca, #383838)") stroke-width=(h % 3 == 0 ? 1.5 * k : k) stroke-linecap="round"
+        for h in [0, 3, 6, 9, 12, 15, 18, 21] key=h
+          text `${h}` x=clockX(170, 160 + 11.7 * k, h * 60) y=clockY(170, 160 + 11.7 * k, h * 60) text-anchor="middle" dominant-baseline="central"
+            fill="light-dark(#6e6e73, #8a8a90)" font-size=(11 * k) font-weight=600
+      for b in blocks key=b.key
+        if b.start <= n and b.end > n
+          path d=clockArc(170, 131.75, b.start + 3, max(b.start + 4, b.end - 3)) fill="none" stroke=clockTint(b.area) stroke-opacity=0.38 stroke-width=32.6
+          path d=clockArc(170, 131.75, b.start + 3, max(b.start + 3.5, min(b.end - 3, n))) fill="none" stroke=clockTint(b.area) stroke-opacity=0.22 stroke-width=44
+          path d=clockArc(170, 131.75, b.start + 3, max(b.start + 3.5, min(b.end - 3, n))) fill="none" stroke=clockTint(b.area) stroke-width=32.6
+        else
+          path d=clockArc(170, 131.75, b.start + 3, max(b.start + 4, b.end - 3)) fill="none" stroke=clockTint(b.area)
+            stroke-opacity=(b.end <= n ? 0.38 : 0.92) stroke-width=25.5
+      line x1=clockX(170, 102, n) y1=clockY(170, 102, n) x2=clockX(170, 162.5, n) y2=clockY(170, 162.5, n) stroke="light-dark(#0f7a45, #b8f4d0)" stroke-width=(2.7 * k) stroke-linecap="round"
+      circle cx=clockX(170, 162.5, n) cy=clockY(170, 162.5, n) r=(4.4 * k) fill="light-dark(#0f7a45, #b8f4d0)"
+
+component ClockCentre
+  props
+    state: string
+    midnight: number
+    title: string
+    area: number
+    left: string
+    next: string
+    nextArea: number
+    after: string
+    width: number
+    big: bool
+  view
+    column align-items="center" width=width
+      time datetime=midnight format="timer" font=(big ? "-exact-title1" : "-exact-headline") font-weight=650 font-variant-numeric="tabular-nums" color="light-dark(#111111, #f5f5f5)"
+      if big
+        if state == "now"
+          text title margin-top=4 font="-exact-subheadline" font-weight=620 line-clamp=1 color=clockTint(area)
+          text left font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+        else if state == "free"
+          text left margin-top=4 font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+          text next font="-exact-subheadline" font-weight=600 line-clamp=1 color=clockTint(nextArea)
+        else
+          text title margin-top=4 font="-exact-subheadline" font-weight=600 line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+          if after != ""
+            text after font="-exact-caption1" line-clamp=1 color="light-dark(#5c5c60, #a3a3a3)"
+
+component ClockWidget
+  props
+    state: string
+    n: number
+    midnight: number
+    blocks: ClockBlock[]
+    title: string
+    area: number
+    left: string
+    next: string
+    nextArea: number
+    after: string
+    link: string
+  inject
+    snapshot_viewport: WidgetViewport
+  derive v = snapshot_viewport
+  derive dial = widgetLarge(v) ? min(v.width, v.height - 56) : min(v.width, v.height)
+  view
+    link href=link display="flex" flex-direction="column" width=v.width height=v.height background-color=(widgetCircular(v) ? "transparent" : "light-dark(#ffffff, #101010)")
+      if widgetCircular(v)
+        ClockDial(blocks=blocks, n=n, size=dial, labels=false)
+      else if widgetSmall(v)
+        column width=v.width height=v.height align-items="center" justify-content="center" position="relative"
+          ClockDial(blocks=blocks, n=n, size=dial, labels=true)
+          column position="absolute" top=0 left=0 width=v.width height=v.height align-items="center" justify-content="center"
+            ClockCentre(state=state, midnight=midnight, title=title, area=area, left=left, next=next, nextArea=nextArea, after=after, width=dial * 0.6, big=false)
+      else if widgetLarge(v)
+        column width=v.width height=v.height align-items="center" gap=8
+          column width=dial height=dial position="relative"
+            ClockDial(blocks=blocks, n=n, size=dial, labels=true)
+            column position="absolute" top=0 left=0 width=dial height=dial align-items="center" justify-content="center"
+              ClockCentre(state=state, midnight=midnight, title=title, area=area, left=left, next=next, nextArea=nextArea, after=after, width=dial * 0.55, big=true)
+          if state == "now" and next != ""
+            row align-items="center" gap=8 width=v.width
+              text "Next" font="-exact-footnote" color="light-dark(#6e6e73, #8a8a90)"
+              WidgetArea(area=nextArea, width=3, height=14)
+              text next flex=1 min-width=0 font="-exact-footnote" font-weight=600 line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+      else
+        row width=v.width height=v.height gap=14 align-items="center"
+          column width=dial height=dial position="relative" flex-shrink=0
+            ClockDial(blocks=blocks, n=n, size=dial, labels=true)
+            column position="absolute" top=0 left=0 width=dial height=dial align-items="center" justify-content="center"
+              ClockCentre(state=state, midnight=midnight, title=title, area=area, left=left, next=next, nextArea=nextArea, after=after, width=dial * 0.6, big=false)
+          column flex=1 min-width=0 gap=2
+            if state == "now"
+              row gap=8 align-items="center"
+                WidgetArea(area=area, width=4, height=18)
+                text title flex=1 min-width=0 font="-exact-headline" line-clamp=1 color=clockTint(area)
+              text left font="-exact-subheadline" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+              if next != ""
+                row gap=6 align-items="center" margin-top=8
+                  text "Next" font="-exact-footnote" color="light-dark(#6e6e73, #8a8a90)"
+                  WidgetArea(area=nextArea, width=3, height=14)
+                  text next flex=1 min-width=0 font="-exact-footnote" font-weight=600 line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+            else if state == "free"
+              text left font="-exact-subheadline" font-variant-numeric="tabular-nums" line-clamp=1 color="light-dark(#5c5c60, #a3a3a3)"
+              row gap=8 align-items="center"
+                WidgetArea(area=nextArea, width=4, height=18)
+                text next flex=1 min-width=0 font="-exact-headline" line-clamp=1 color=clockTint(nextArea)
+            else
+              text title font="-exact-headline" line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+              if after != ""
+                text after font="-exact-subheadline" line-clamp=2 color="light-dark(#5c5c60, #a3a3a3)"

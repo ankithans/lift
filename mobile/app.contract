@@ -21,7 +21,7 @@ use SettingsScreens from "./screens/settings.contract"
 use WorkoutActivity, LiveState, WorkoutLive, LiftReminders from "./screens/workout-live.contract"
 use WorkoutDone from "./screens/workout-parts.contract"
 use notificationclick, NotificationEvent from "@exact/notifications"
-use NowNextWidget, SessionWidget, ReadinessWidget, WeekWidget, NowNextProps, SessionProps, ReadinessProps, WeekProps from "./widgets.contract"
+use NowNextWidget, SessionWidget, ReadinessWidget, WeekWidget, ClockWidget, NowNextProps, SessionProps, ReadinessProps, WeekProps, ClockProps from "./widgets.contract"
 
 font "Inter" = "assets/fonts/InterVariable.ttf"
 

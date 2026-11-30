@@ -1,0 +1,652 @@
+diff --git i/contract/cli/src/snapshot.rs w/contract/cli/src/snapshot.rs
+index 08a601a4e..f31e9958f 100644
+--- i/contract/cli/src/snapshot.rs
++++ w/contract/cli/src/snapshot.rs
+@@ -181,6 +181,16 @@ fn check(file: &File, styles: &HashSet<String>) -> Result<(), Vec<CompileError>>
+                         | "hr"
+                         | "time"
+                         | "progress"
++                        // An `svg` is drawn as a picture of its scene (LLP 1126.003 D2).
++                        | "svg"
++                        | "g"
++                        | "path"
++                        | "circle"
++                        | "ellipse"
++                        | "rect"
++                        | "line"
++                        | "polyline"
++                        | "polygon"
+                 ) {
+                     let id = if contract_lower::is_module_tag(tag) {
+                         "snapshot-native"
+diff --git i/host/android/widgets/src/main/java/dev/exact/widgets/Inflater.kt w/host/android/widgets/src/main/java/dev/exact/widgets/Inflater.kt
+index fefa414f6..3ca198cba 100644
+--- i/host/android/widgets/src/main/java/dev/exact/widgets/Inflater.kt
++++ w/host/android/widgets/src/main/java/dev/exact/widgets/Inflater.kt
+@@ -114,6 +114,17 @@ internal class Inflater(private val context: Context, private val links: Links,
+                 parent.addView(parentId, text)
+             }
+         }
++        // A picture under each scheme: the launcher picks the one its night mode shows, as it resolves colours.
++        node.raster?.let { raster ->
++            val picture = RemoteViews(pkg, R.layout.exact_widget_image)
++            place(picture, R.id.exact_widget_view, x, y, node.width, node.height)
++            picture.setIcon(R.id.exact_widget_view, "setImageIcon",
++                android.graphics.drawable.Icon.createWithData(raster.light, 0, raster.light.size),
++                android.graphics.drawable.Icon.createWithData(raster.dark, 0, raster.dark.size))
++            if (alpha < 1f) picture.setFloat(R.id.exact_widget_view, "setAlpha", alpha)
++            if (!described && node.label != null) picture.setContentDescription(R.id.exact_widget_view, node.label)
++            parent.addView(parentId, picture)
++        }
+         node.progress?.let { progress ->
+             val bar = RemoteViews(pkg, R.layout.exact_widget_progress)
+             place(bar, R.id.exact_widget_view, x, y, node.width, node.height)
+@@ -132,7 +143,7 @@ internal class Inflater(private val context: Context, private val links: Links,
+         fun collect(n: Node, ox: Float, oy: Float) {
+             val x = ox + n.x
+             val y = oy + n.y
+-            if (n.background != null || n.border != null || n.lines.isNotEmpty() || n.progress != null) {
++            if (n.background != null || n.border != null || n.lines.isNotEmpty() || n.progress != null || n.raster != null) {
+                 boxes.add(floatArrayOf(x, y, x + n.width, y + n.height))
+             }
+             n.children.forEach { collect(it, x, y) }
+diff --git i/host/android/widgets/src/main/java/dev/exact/widgets/Tree.kt w/host/android/widgets/src/main/java/dev/exact/widgets/Tree.kt
+index 1453171c9..6da1dcedd 100644
+--- i/host/android/widgets/src/main/java/dev/exact/widgets/Tree.kt
++++ w/host/android/widgets/src/main/java/dev/exact/widgets/Tree.kt
+@@ -28,6 +28,8 @@ internal class Node(
+     val time: Time?,
+     val progress: Progress?,
+     val image: Image?,
++    /** An `svg`'s scene as a picture under each scheme, which the launcher's views cannot draw as vectors. */
++    val raster: Raster?,
+     val children: List<Node>,
+ ) {
+     companion object {
+@@ -50,6 +52,7 @@ internal class Node(
+                 Progress(it.getDouble("value").toFloat(), it.getDouble("max").toFloat(), Color.parse(it.getJSONObject("color")))
+             },
+             image = o.optJSONObject("image")?.let { Image(it.optString("src"), it.optString("fit")) },
++            raster = o.optJSONObject("raster")?.let(Raster::parse),
+             children = o.optJSONArray("children").objects().map(::parse),
+         )
+     }
+@@ -115,6 +118,16 @@ internal data class Progress(val value: Float, val max: Float, val color: Color)
+ 
+ internal data class Image(val src: String, val fit: String)
+ 
++/** A picture's PNG bytes under the light scheme and the dark one. */
++internal class Raster(val light: ByteArray, val dark: ByteArray) {
++    companion object {
++        fun parse(o: JSONObject) = Raster(
++            android.util.Base64.decode(o.getString("light"), android.util.Base64.DEFAULT),
++            android.util.Base64.decode(o.getString("dark"), android.util.Base64.DEFAULT),
++        )
++    }
++}
++
+ private fun JSONObject.float(key: String): Float = optDouble(key, 0.0).toFloat()
+ 
+ private fun JSONArray?.objects(): List<JSONObject> =
+diff --git i/host/android/widgets/src/main/java/dev/exact/widgets/Widgets.kt w/host/android/widgets/src/main/java/dev/exact/widgets/Widgets.kt
+index 9e9581b27..9d4e1e3da 100644
+--- i/host/android/widgets/src/main/java/dev/exact/widgets/Widgets.kt
++++ w/host/android/widgets/src/main/java/dev/exact/widgets/Widgets.kt
+@@ -189,6 +189,8 @@ internal object Widgets {
+     private fun dir(context: Context): ByteArray {
+         android.system.Os.setenv("XDG_CACHE_HOME", context.cacheDir.absolutePath, true)
+         android.system.Os.setenv("EXACT_PACKAGE", context.packageName, true)
++        // A picture (`svg`) is painted at the launcher's density.
++        android.system.Os.setenv("EXACT_WIDGET_SCALE", context.resources.displayMetrics.density.toString(), true)
+         return context.filesDir.absolutePath.toByteArray()
+     }
+ 
+diff --git i/host/apple/Sources/ExactSnapshot/HeadlessSession.swift w/host/apple/Sources/ExactSnapshot/HeadlessSession.swift
+index 3fb8167ba..0a01ae146 100644
+--- i/host/apple/Sources/ExactSnapshot/HeadlessSession.swift
++++ w/host/apple/Sources/ExactSnapshot/HeadlessSession.swift
+@@ -85,6 +85,8 @@ public final class HeadlessSession {
+         /// A native control's title (`exact_press_face`, LLP 1069.011.000 D1), read when
+         /// the node changes: a `button` the kernel made a platform control has no text child.
+         public fileprivate(set) var controlTitle: String?
++        /// An `svg`'s whole scene (its `svg` op, LLP 1055 D4), which a snapshot paints as a picture.
++        public fileprivate(set) var svgScene: [String: Any]?
+         /// Computed on first access for this node version, then shared by snapshots.
+         public var lines: [Line] { textLines?.value.lines ?? [] }
+         public var runs: [Run] { textLines?.value.runs ?? [] }
+@@ -447,6 +449,7 @@ public final class HeadlessSession {
+             case .paragraph: nodes[op.id]?.inline = op.runs
+             case .frame: nodes[op.id]?.frame = CGRect(x: op.x, y: op.y, width: op.w, height: op.h)
+             case .fieldContent: nodes[op.id]?.content = op.contentRect
++            case .svg: nodes[op.id]?.svgScene = op.payload["scene"] as? [String: Any]
+             case .flow:
+                 nodes[op.id]?.flow = (op.payload["shapes"] as? [[String: Any]] ?? []).compactMap(TextFlowShape.init)
+             // A motion property's presentation value: `opacity` is a static
+diff --git i/host/apple/Sources/ExactSnapshot/SnapshotNode.swift w/host/apple/Sources/ExactSnapshot/SnapshotNode.swift
+index cdec680ed..decd3fbd5 100644
+--- i/host/apple/Sources/ExactSnapshot/SnapshotNode.swift
++++ w/host/apple/Sources/ExactSnapshot/SnapshotNode.swift
+@@ -25,7 +25,7 @@ struct SnapshotNodeView: View {
+         default: return inheritedPrivacy
+         }
+     }
+-    private var leaf: Bool { ["text", "time", "image"].contains(node.kind) || node.props["type"] == "progress" }
++    private var leaf: Bool { ["text", "time", "image", "svg"].contains(node.kind) || node.props["type"] == "progress" }
+     private var redactPaint: Bool { !environment.placeholder && privateContent && redaction.contains(.privacy) }
+     private var bounds: CGRect { CGRect(origin: .zero, size: node.frame.size) }
+ 
+@@ -67,6 +67,7 @@ struct SnapshotNodeView: View {
+         switch node.kind {
+         case "text", "time": SnapshotTextView(node: node, environment: environment)
+         case "image": SnapshotImageView(node: node, environment: environment)
++        case "svg": SnapshotSvgView(node: node)
+         default:
+             if node.props["type"] == "progress" {
+                 SnapshotProgressView(node: node, environment: environment)
+diff --git i/host/apple/Sources/ExactSnapshot/SnapshotSvg.swift w/host/apple/Sources/ExactSnapshot/SnapshotSvg.swift
+new file mode 100644
+index 000000000..0d3880983
+--- /dev/null
++++ w/host/apple/Sources/ExactSnapshot/SnapshotSvg.swift
+@@ -0,0 +1,239 @@
++// An `svg` in a widget (LLP 1126.003 D2): the scene the `svg` op carries
++// (host/apple/src/svg.rs, as ExactSvg's layers take it), painted with Core
++// Graphics into one picture under the widget's scheme. The extension links
++// no Core Animation scene builder, so shapes, groups, nested viewports, clips
++// and text are drawn here; a gradient, pattern, mask or filter effect is not
++// (its shape draws without it), and no animation runs in a snapshot.
++#if canImport(WidgetKit)
++import SwiftUI
++import CoreGraphics
++import CoreText
++import ExactCore
++
++@available(iOS 17.0, macOS 14.0, watchOS 10.0, visionOS 26.0, *)
++struct SnapshotSvgView: View {
++    let node: HeadlessSession.Node
++    @Environment(\.colorScheme) private var scheme
++    @Environment(\.displayScale) private var displayScale
++
++    var body: some View {
++        if let scene = node.svgScene,
++           let image = SnapshotSvg.image(scene, size: node.frame.size, scale: displayScale, dark: scheme == .dark) {
++            Image(decorative: image, scale: displayScale)
++                .resizable()
++                .frame(width: node.frame.width, height: node.frame.height)
++        } else {
++            Color.clear.frame(width: node.frame.width, height: node.frame.height)
++        }
++    }
++}
++
++package enum SnapshotSvg {
++    /// The most pixels a picture holds: a widget's whole face at 3x is under it.
++    static let maxPixels = 4_000_000
++
++    /// The scene painted at `scale` pixels a point, in the node's border box;
++    /// nil when it has no area.
++    package static func image(_ scene: [String: Any], size: CGSize, scale: CGFloat, dark: Bool) -> CGImage? {
++        let width = Int((size.width * scale).rounded(.up)), height = Int((size.height * scale).rounded(.up))
++        guard width > 0, height > 0, width * height <= maxPixels,
++              let space = CGColorSpace(name: CGColorSpace.sRGB),
++              let cg = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
++                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
++        // Y down, in points, as the scene is.
++        cg.translateBy(x: 0, y: CGFloat(height))
++        cg.scaleBy(x: scale, y: -scale)
++        let box = nums(scene["box"])
++        if box.count == 4 {
++            cg.translateBy(x: box[0], y: box[1])
++            if scene["clip"] != nil { cg.clip(to: CGRect(x: 0, y: 0, width: box[2], height: box[3])) }
++        }
++        guard let view = affine(scene["t"]) else { return cg.makeImage() }
++        cg.concatenate(view)
++        draw(scene["els"], in: cg, dark: dark)
++        return cg.makeImage()
++    }
++
++    private static func draw(_ elements: Any?, in cg: CGContext, dark: Bool) {
++        for case let e as [String: Any] in elements as? [Any] ?? [] {
++            cg.saveGState()
++            defer { cg.restoreGState() }
++            let opacity = e["o"].map(num) ?? 1
++            if opacity <= 0 { continue }
++            if let inv = affine(e["inv"]) { cg.concatenate(inv) }
++            if let tf = e["tf"] as? [String: Any] {
++                // Individual properties then the list, both about the origin (LLP 1055.000 D5).
++                let origin = nums(tf["o"])
++                let (ox, oy) = origin.count == 2 ? (origin[0], origin[1]) : (0, 0)
++                cg.translateBy(x: ox, y: oy)
++                if let i = affine(tf["i"]) { cg.concatenate(i) }
++                if let m = affine(tf["m"]) { cg.concatenate(m) }
++                cg.translateBy(x: -ox, y: -oy)
++            }
++            if let clip = e["cl"] as? [String: Any] { self.clip(clip, in: cg, shifted: nums(e["pos"])) }
++            let layered = opacity < 1
++            if layered {
++                cg.setAlpha(opacity)
++                cg.beginTransparencyLayer(auxiliaryInfo: nil)
++            }
++            if let text = e["tx"] as? [Any] {
++                self.text(text, in: cg, dark: dark)
++            } else if e["g"] != nil {
++                group(e, in: cg, dark: dark)
++            } else {
++                shape(e, in: cg, dark: dark)
++            }
++            if layered { cg.endTransparencyLayer() }
++        }
++    }
++
++    private static func group(_ e: [String: Any], in cg: CGContext, dark: Bool) {
++        let vp = nums(e["vp"])
++        if vp.count == 4 {
++            cg.translateBy(x: vp[0], y: vp[1])
++            if num(e["clip"]) != 0 { cg.clip(to: CGRect(x: 0, y: 0, width: vp[2], height: vp[3])) }
++            guard let view = affine(e["t"]) else { return }
++            cg.concatenate(view)
++        }
++        // A filtered element's own content is under `fl` (its effect is not drawn).
++        let children = (e["fl"] as? [String: Any])?["c"] ?? e["c"]
++        draw(children, in: cg, dark: dark)
++    }
++
++    private static func shape(_ e: [String: Any], in cg: CGContext, dark: Bool) {
++        let pos = nums(e["pos"])
++        if pos.count == 2 { cg.translateBy(x: pos[0], y: pos[1]) }
++        let path = self.path(e["p"])
++        if let fill = color(e["f"], dark: dark) {
++            cg.addPath(path)
++            cg.setFillColor(fill)
++            cg.fillPath(using: num(e["rule"]) == 1 ? .evenOdd : .winding)
++        }
++        let width = num(e["w"])
++        if let stroke = color(e["s"], dark: dark), width > 0 {
++            cg.addPath(path)
++            cg.setStrokeColor(stroke)
++            cg.setLineWidth(width)
++            cg.setLineCap([CGLineCap.butt, .round, .square][min(max(Int(num(e["cap"])), 0), 2)])
++            cg.setLineJoin([CGLineJoin.miter, .round, .bevel][min(max(Int(num(e["join"])), 0), 2)])
++            cg.setMiterLimit(max(1, num(e["ml"])))
++            let dash = nums(e["dash"])
++            if !dash.isEmpty { cg.setLineDash(phase: num(e["ph"]), lengths: dash) }
++            cg.strokePath()
++        }
++    }
++
++    /// `{"s":[[path, evenodd],…],"n":…}`: the union of its shapes, then the next clip.
++    private static func clip(_ clip: [String: Any], in cg: CGContext, shifted pos: [CGFloat]) {
++        if pos.count == 2 { cg.translateBy(x: pos[0], y: pos[1]) }
++        let union = CGMutablePath()
++        for case let pair as [Any] in clip["s"] as? [Any] ?? [] {
++            if let first = pair.first { union.addPath(path(first)) }
++        }
++        cg.addPath(union)
++        cg.clip()
++        if pos.count == 2 { cg.translateBy(x: -pos[0], y: -pos[1]) }
++        if let then = clip["n"] as? [String: Any] { self.clip(then, in: cg, shifted: []) }
++    }
++
++    /// Each chunk anchored by its runs' advance and set on its baseline, as ExactSvg's `SvgText` does.
++    private static func text(_ chunks: [Any], in cg: CGContext, dark: Bool) {
++        var pen = CGPoint.zero
++        for case let chunk as [String: Any] in chunks {
++            let runs = (chunk["runs"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
++            let shaped: [(CTLine, CTFont, [String: Any], CGFloat)] = runs.map { r in
++                let font = self.font(num(r["fs"]), weight: Int(num(r["fw"])), italic: num(r["it"]) != 0)
++                var attrs: [NSAttributedString.Key: Any] = [
++                    .init(kCTFontAttributeName as String): font,
++                    .init(kCTForegroundColorFromContextAttributeName as String): true,
++                ]
++                let spacing = num(r["ls"])
++                if spacing != 0 { attrs[.init(kCTKernAttributeName as String)] = spacing }
++                let line = CTLineCreateWithAttributedString(NSAttributedString(string: r["t"] as? String ?? "", attributes: attrs))
++                return (line, font, r, CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)))
++            }
++            let total = shaped.reduce(CGFloat(0)) { $0 + $1.3 + num($1.2["dx"]) }
++            let anchor: CGFloat = [0, total / 2, total][min(max(Int(num(chunk["an"])), 0), 2)]
++            var x = (chunk["x"] as? NSNumber).map { CGFloat($0.doubleValue) } ?? pen.x
++            var y = (chunk["y"] as? NSNumber).map { CGFloat($0.doubleValue) } ?? pen.y
++            x -= anchor
++            var shift: CGFloat = 0
++            if let font = shaped.first?.1 {
++                let ascent = CTFontGetAscent(font).rounded(), descent = CTFontGetDescent(font).rounded()
++                switch Int(num(chunk["bl"])) {
++                case 2: shift = CTFontGetXHeight(font) / 2
++                case 3: shift = (ascent - descent) / 2
++                case 4: shift = 0.8 * ascent
++                case 7: shift = -descent
++                case 8: shift = ascent / 2
++                default: shift = 0
++                }
++            }
++            for (line, _, r, width) in shaped {
++                x += num(r["dx"])
++                y += num(r["dy"])
++                if let fill = color(r["f"], dark: dark) {
++                    cg.saveGState()
++                    cg.setFillColor(fill)
++                    // Glyphs are y-up: flip them onto the baseline.
++                    cg.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
++                    cg.textPosition = CGPoint(x: x, y: y + shift)
++                    CTLineDraw(line, cg)
++                    cg.restoreGState()
++                }
++                x += width
++            }
++            pen = CGPoint(x: x, y: y)
++        }
++    }
++
++    private static func font(_ size: CGFloat, weight: Int, italic: Bool) -> CTFont {
++        let base = CTFontCreateUIFontForLanguage(.system, size, nil) ?? CTFontCreateWithName("Helvetica" as CFString, size, nil)
++        // CSS weight on Core Text's -1…1 scale (`UIFont.Weight`).
++        let weights: [(Int, CGFloat)] = [(100, -0.8), (200, -0.6), (300, -0.4), (400, 0), (500, 0.23), (600, 0.3), (700, 0.4), (800, 0.56), (900, 0.62)]
++        let w = weights.min { abs($0.0 - weight) < abs($1.0 - weight) }?.1 ?? 0
++        var traits: [CFString: Any] = [kCTFontWeightTrait: w]
++        if italic { traits[kCTFontSymbolicTrait] = CTFontSymbolicTraits.traitItalic.rawValue }
++        let descriptor = CTFontDescriptorCreateCopyWithAttributes(CTFontCopyFontDescriptor(base), [kCTFontTraitsAttribute: traits] as CFDictionary)
++        return CTFontCreateWithFontDescriptor(descriptor, size, nil)
++    }
++
++    /// A paint (`paint_json`): `[r,g,b,a]`, a `[light, dark]` pair, or a
++    /// tint reference with its pair; a gradient or a wide colour draws nothing here.
++    private static func color(_ v: Any?, dark: Bool) -> CGColor? {
++        if let o = v as? [String: Any] { return o["c"].flatMap { color($0, dark: dark) } }
++        guard let list = v as? [Any], !list.isEmpty else { return nil }
++        if list.first is [Any] {
++            return color(list[dark && list.count > 1 ? 1 : 0], dark: dark)
++        }
++        let c = list.map(num)
++        guard c.count == 4 else { return nil }
++        return CGColor(srgbRed: c[0] / 255, green: c[1] / 255, blue: c[2] / 255, alpha: c[3] / 255)
++    }
++
++    /// `[0,x,y, 1,x,y, 2,x1,y1,x2,y2,x,y, 3]`: move, line, cubic, close.
++    private static func path(_ v: Any?) -> CGPath {
++        let n = nums(v), p = CGMutablePath()
++        var i = 0
++        while i < n.count {
++            switch Int(n[i]) {
++            case 0 where i + 2 < n.count: p.move(to: CGPoint(x: n[i + 1], y: n[i + 2])); i += 3
++            case 1 where i + 2 < n.count: p.addLine(to: CGPoint(x: n[i + 1], y: n[i + 2])); i += 3
++            case 2 where i + 6 < n.count:
++                p.addCurve(to: CGPoint(x: n[i + 5], y: n[i + 6]), control1: CGPoint(x: n[i + 1], y: n[i + 2]), control2: CGPoint(x: n[i + 3], y: n[i + 4])); i += 7
++            case 3: p.closeSubpath(); i += 1
++            default: return p
++            }
++        }
++        return p
++    }
++
++    private static func affine(_ v: Any?) -> CGAffineTransform? {
++        let t = nums(v)
++        return t.count == 6 ? CGAffineTransform(a: t[0], b: t[1], c: t[2], d: t[3], tx: t[4], ty: t[5]) : nil
++    }
++
++    private static func num(_ v: Any?) -> CGFloat { CGFloat((v as? NSNumber)?.doubleValue ?? 0) }
++    private static func nums(_ v: Any?) -> [CGFloat] { (v as? [Any])?.map(num) ?? [] }
++}
++#endif
+diff --git i/host/painted/src/snapshot.rs w/host/painted/src/snapshot.rs
+index 6925669b3..d1613a3a4 100644
+--- i/host/painted/src/snapshot.rs
++++ w/host/painted/src/snapshot.rs
+@@ -13,8 +13,11 @@ mod jni;
+ mod tests;
+ mod tree;
+ 
++use crate::paint::{Painter, Presented, Scene};
++use crate::raster::Raster;
+ use crate::text::{Measurer, Shared, TextEngine};
+-use exact_kernel::{Kernel, Offer};
++use exact_kernel::{Kernel, Offer, ViewId};
++use std::collections::BTreeMap;
+ use exact_plan::Plan;
+ use exact_runner::{DataSource, Runner};
+ use std::path::Path;
+@@ -46,6 +49,7 @@ const ROOT_FONT_SIZE: f64 = 16.0;
+ pub struct Session<D: DataSource> {
+     runner: Runner<D>,
+     text: Shared,
++    size: (f32, f32),
+ }
+ 
+ impl<D: DataSource> Session<D> {
+@@ -97,13 +101,113 @@ impl<D: DataSource> Session<D> {
+                 .compute_layout(root, Offer::definite(size.0, size.1))
+                 .map_err(|e| format!("widget {}: layout: {e:?}", entry.kind))?;
+         }
+-        Ok(Session { runner, text })
++        Ok(Session { runner, text, size })
+     }
+ 
+-    /// The laid-out entry as D2's snapshot tree, JSON.
+-    pub fn tree(&self) -> serde_json::Value {
+-        tree::walk(self.runner.kernel(), &self.runner.roots(), &self.text)
++    /// The laid-out entry as D2's snapshot tree, JSON, each `svg` a
++    /// picture painted at `scale` device pixels a point.
++    pub fn tree(&self, scale: f32) -> serde_json::Value {
++        let roots = self.runner.roots();
++        let pictures = self.svg_pictures(&roots, scale);
++        tree::walk(self.runner.kernel(), &roots, &self.text, &pictures)
+     }
++
++    /// Each laid-out `svg` painted by this host's CPU painter, under the
++    /// light scheme and the dark one: `{"light", "dark"}` (base64 PNG,
++    /// transparent where the scene draws nothing) and its `scale`. The
++    /// launcher's views draw no vector (D2), so the scene goes as a picture.
++    fn svg_pictures(&self, roots: &[ViewId], scale: f32) -> BTreeMap<ViewId, serde_json::Value> {
++        use base64::Engine as _;
++        let kernel = self.runner.kernel();
++        let mut svgs = Vec::new();
++        let mut stack = roots.to_vec();
++        while let Some(id) = stack.pop() {
++            let Some(n) = kernel.node(id) else {
++                continue;
++            };
++            if n.style.display == exact_kernel::Display::None {
++                continue;
++            }
++            if n.node_type == exact_kernel::NodeType::Svg {
++                if n.frame.width > 0.0 && n.frame.height > 0.0 {
++                    svgs.push(id);
++                }
++                continue;
++            }
++            stack.extend(n.children());
++        }
++        let mut out = BTreeMap::new();
++        if svgs.is_empty() {
++            return out;
++        }
++        let scale = if scale.is_finite() && scale > 0.0 { scale.min(MAX_PICTURE_SCALE) } else { 1.0 };
++        let painted = |dark: bool| {
++            let scene = Scene {
++                kernel,
++                roots: &svgs,
++                hidden: &|_| false,
++                presented: &|_| Presented::IDENTITY,
++                scaled_presented: &Default::default(),
++                paths: &|_| None,
++                filters: &|_| None,
++                clips: &|_| None,
++                scroll: &BTreeMap::new(),
++                page: (0.0, 0.0),
++                images: &BTreeMap::new(),
++                focus: None,
++                selection: None,
++                caret_upstream: false,
++                pointer: None,
++                controls: &BTreeMap::new(),
++                chosen: &BTreeMap::new(),
++                menu: None,
++            };
++            let mut painter = Painter::new(self.text.clone(), scale, Box::new(Raster::transparent()));
++            painter.dark = dark;
++            painter.paint(&scene, self.size).map(|f| f.pixmap)
++        };
++        let (Ok(light), Ok(dark)) = (painted(false), painted(true)) else {
++            return out;
++        };
++        let png = |pixels: &tiny_skia::Pixmap, rect: tiny_skia::IntRect| {
++            pixels
++                .clone_rect(rect)
++                .and_then(|p| p.encode_png().ok())
++                .map(|png| base64::engine::general_purpose::STANDARD.encode(png))
++        };
++        for id in svgs {
++            let Some(n) = kernel.node(id) else {
++                continue;
++            };
++            let f = n.frame;
++            let px = |v: f32| (v * scale).round() as i32;
++            let Some(rect) = tiny_skia::IntRect::from_xywh(
++                px(f.x),
++                px(f.y),
++                px(f.width).max(1) as u32,
++                px(f.height).max(1) as u32,
++            ) else {
++                continue;
++            };
++            if let (Some(l), Some(d)) = (png(&light, rect), png(&dark, rect)) {
++                out.insert(id, serde_json::json!({ "light": l, "dark": d, "scale": scale }));
++            }
++        }
++        out
++    }
++}
++
++/// The most device pixels a point a widget's picture is painted at: past
++/// it the launcher only scales a larger bitmap down.
++const MAX_PICTURE_SCALE: f32 = 3.0;
++
++/// Device pixels a point for the widget's pictures (`svg`): the launcher's
++/// density, which the reader's process names in `EXACT_WIDGET_SCALE`.
++fn picture_scale() -> f32 {
++    std::env::var("EXACT_WIDGET_SCALE")
++        .ok()
++        .and_then(|v| v.parse::<f32>().ok())
++        .unwrap_or(2.0)
+ }
+ 
+ /// Render `entry` at each of `sizes` at `now`: `{"sizes": [{"width",
+@@ -119,7 +223,7 @@ pub fn render<D: DataSource>(
+     let mut out = Vec::with_capacity(sizes.len());
+     for &(width, height) in sizes {
+         let session = Session::boot(entry, data(), assets, (width, height), now, font_scale)?;
+-        out.push(serde_json::json!({ "width": width, "height": height, "root": session.tree() }));
++        out.push(serde_json::json!({ "width": width, "height": height, "root": session.tree(picture_scale()) }));
+     }
+     Ok(serde_json::json!({ "sizes": out }).to_string())
+ }
+diff --git i/host/painted/src/snapshot/tests.rs w/host/painted/src/snapshot/tests.rs
+index 5dbc45781..0db8b14b5 100644
+--- i/host/painted/src/snapshot/tests.rs
++++ w/host/painted/src/snapshot/tests.rs
+@@ -232,3 +232,50 @@ fn an_expired_deadline_refuses_before_booting() {
+     let err = timeline(entry, caltrain_data::Caltrain, None, 0.0, Instant::now()).unwrap_err();
+     assert!(err.contains("timed out"), "{err}");
+ }
++
++#[test]
++fn an_svg_is_a_picture_of_its_scene_under_each_scheme() {
++    use base64::Engine as _;
++    let widget = contract::Widget {
++        requires_secrets: false,
++        kind: "dial".into(),
++        title: None,
++        description: None,
++        families: vec!["systemSmall".into()],
++        watch_families: vec![],
++        component: "Dial".into(),
++        props: "Props".into(),
++        refresh: "refresh".into(),
++        preview: serde_json::json!({"title": "Now"}),
++        configuration: None,
++    };
++    let src = "shape Props\n  title: string\ncomponent Dial\n  props\n    title: string\n  view\n    column padding=10\n      text title\n      svg width=40 height=40 viewBox=\"0 0 40 40\"\n        circle cx=20 cy=20 r=15 fill=\"none\" stroke=\"light-dark(#ff0000, #00ff00)\" stroke-width=6\n        line x1=20 y1=20 x2=20 y2=2 stroke=\"#0000ff\" stroke-width=2\n";
++    let plan = contract::snapshot::compile(src, &widget).unwrap().encode();
++    let root = render_one(&plan, "dial", None, None, (158.0, 158.0));
++    let tree = root.to_string();
++    let svg = root["children"]
++        .as_array()
++        .and_then(|c| c.iter().find(|n| n.get("raster").is_some()))
++        .unwrap_or_else(|| panic!("an svg leaf: {tree}"));
++    assert_eq!((svg["w"].as_f64(), svg["h"].as_f64()), (Some(40.0), Some(40.0)), "{svg}");
++    assert!(svg.get("children").is_none(), "its elements are not boxes: {svg}");
++    let scale = svg["raster"]["scale"].as_f64().unwrap();
++    let decode = |scheme: &str| {
++        let png = base64::engine::general_purpose::STANDARD
++            .decode(svg["raster"][scheme].as_str().unwrap())
++            .unwrap();
++        tiny_skia::Pixmap::decode_png(&png).unwrap()
++    };
++    for (scheme, ring) in [("light", [255, 0, 0]), ("dark", [0, 255, 0])] {
++        let pixels = decode(scheme);
++        assert_eq!(pixels.width(), (40.0 * scale).round() as u32);
++        let at = |x: f64, y: f64| {
++            let p = pixels.pixel((x * scale) as u32, (y * scale) as u32).unwrap();
++            [p.red(), p.green(), p.blue(), p.alpha()]
++        };
++        // The ring's left edge, under this scheme; the hand; nothing in the corner.
++        assert_eq!(at(5.0, 20.0)[..3], ring, "{scheme}");
++        assert_eq!(at(20.0, 8.0), [0, 0, 255, 255], "{scheme}");
++        assert_eq!(at(1.0, 1.0)[3], 0, "{scheme}");
++    }
++}
+diff --git i/host/painted/src/snapshot/tree.rs w/host/painted/src/snapshot/tree.rs
+index fc58eedc7..35f8d1b30 100644
+--- i/host/painted/src/snapshot/tree.rs
++++ w/host/painted/src/snapshot/tree.rs
+@@ -17,10 +17,13 @@ use exact_kernel::{
+ };
+ use serde_json::{json, Map, Value};
+ 
+-pub(super) fn walk(kernel: &Kernel, roots: &[ViewId], text: &Shared) -> Value {
++/// Each `svg`'s picture (`Session::svg_pictures`), by node.
++pub(super) type Pictures = std::collections::BTreeMap<ViewId, Value>;
++
++pub(super) fn walk(kernel: &Kernel, roots: &[ViewId], text: &Shared, pictures: &Pictures) -> Value {
+     let nodes: Vec<Value> = roots
+         .iter()
+-        .filter_map(|&id| node(kernel, text, id, (0.0, 0.0)))
++        .filter_map(|&id| node(kernel, text, pictures, id, (0.0, 0.0)))
+         .collect();
+     match <[Value; 1]>::try_from(nodes) {
+         Ok([root]) => root,
+@@ -28,7 +31,13 @@ pub(super) fn walk(kernel: &Kernel, roots: &[ViewId], text: &Shared) -> Value {
+     }
+ }
+ 
+-fn node(kernel: &Kernel, text: &Shared, id: ViewId, origin: (f32, f32)) -> Option<Value> {
++fn node(
++    kernel: &Kernel,
++    text: &Shared,
++    pictures: &Pictures,
++    id: ViewId,
++    origin: (f32, f32),
++) -> Option<Value> {
+     let n = kernel.node(id)?;
+     if n.node_type == NodeType::Head {
+         return None;
+@@ -86,11 +95,18 @@ fn node(kernel: &Kernel, text: &Shared, id: ViewId, origin: (f32, f32)) -> Optio
+                 json!({ "value": p.value, "max": p.max, "color": color_json(accent) }),
+             );
+         }
++        // An `svg`'s elements are its scene, not boxes: the scene goes as
++        // a picture leaf, painted under each scheme (`"raster"`).
++        NodeType::Svg => {
++            if let Some(picture) = pictures.get(&id) {
++                out.insert("raster".into(), picture.clone());
++            }
++        }
+         _ => {
+             let children: Vec<Value> = n
+                 .children()
+                 .into_iter()
+-                .filter_map(|c| node(kernel, text, c, (f.x, f.y)))
++                .filter_map(|c| node(kernel, text, pictures, c, (f.x, f.y)))
+                 .collect();
+             if !children.is_empty() {
+                 out.insert("children".into(), Value::Array(children));
