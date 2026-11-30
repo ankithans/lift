@@ -1,15 +1,27 @@
-// Workout's data: the workout in progress (get_active_workout), shaped for screens/workout.contract,
-// and every write the live screen makes. The web's src/lib/workout.ts (suggestions, labels,
-// supersets, where the keypad goes next) is ported here, so the view only lays it out.
+// Workout's data: the workout in progress (api.workouts.active, live), shaped for
+// screens/workout.contract, and every write the live screen makes. The web's src/lib/workout.ts
+// (suggestions, labels, supersets, where the keypad goes next) is ported here, so the view only lays
+// it out.
 //
-// Set writes (update_set, complete_set, uncomplete_set) go through an outbox, as the web's
-// src/lib/outbox.ts does: each is recorded before it is sent and leaves only when Lift answers,
-// sent one at a time in the order they were made. Without a connection they wait (the screen
-// keeps showing them and says it is offline) and go out on the next read. The outbox is kept in a
-// file when the app grants it (`fs.read`/`fs.write app:/data/workout-outbox.json`), so a relaunch
-// replays it; without the grant it lives as long as the app does.
-import type { Result, Sources, Storage, Store } from '../app.contract.d.ts';
-import { isBake, LiftError, MONTHS, localDay, pad2, legacyTool } from './core.ts';
+// Set writes (updateSet, completeSet, uncompleteSet) go through an outbox, as the web's
+// src/lib/outbox.ts does: each is recorded before it is sent and leaves once Lift has answered, sent
+// one at a time in the order they were made. The outbox belongs to the person signed in (an op
+// keeps their id; another person's are dropped on load) and is kept in app:/data/workout-outbox.json,
+// so a relaunch sends what a lost connection held back. What it holds is applied to the live answer,
+// so the screen shows it while it waits.
+//
+// What a failed send does, by LiftError code: `offline` (not sent, or the connection ended before
+// Lift answered) keeps the op for when the connection returns; `server` keeps it too, and the screen
+// sends again with a backoff and says it is waiting; `refused` (the set was deleted, a value Lift
+// will not take) drops it and the reply says why. Resending is safe: each op sets values, so one that
+// ran before its answer was lost writes the same thing again.
+//
+// An op older than three days is stale, as on the web: once Lift's answer shows it is not part of
+// the workout in progress (a workout finished or deleted since), it is dropped.
+import type { FunctionArgs, FunctionReturnType } from 'convex/server';
+import type { Result, Sources, Storage } from '../app.contract.d.ts';
+import type { Id } from './api.gen.ts';
+import { api, explain, isBake, mutate, read, MONTHS, localDay, pad2 } from './core.ts';
 
 type View = Result<'workoutActive'>;
 type Ex = View['blocks'][number]['items'][number];
@@ -17,8 +29,9 @@ type SetV = Ex['sets'][number];
 type Reply = Result<'workoutLogSet'>;
 type Done = Result<'workoutEdit'>;
 type Info = Result<'workoutInfo'>;
+type Sending = { queued: number; offline: boolean; waiting: boolean };
 
-// --- The server's workout (convex/core/workouts.ts loadWorkout) --------------------------------
+// --- The server's workout (convex/core/workouts.ts loadWorkout), loosened where the outbox writes null
 
 type Tracking = 'weight_reps' | 'weighted_bodyweight' | 'reps' | 'duration' | string;
 type RawSet = {
@@ -161,9 +174,9 @@ function stepFor(we: RawEx, unit: string) {
 
 // --- Shaping it for the screen ---------------------------------------------------------------------
 
-function present(w: RawWorkout | null, unit: string, queued: number, offline: boolean): View {
+function present(w: RawWorkout | null, unit: string, sending: Sending): View {
   if (!w) {
-    return { has: false, id: '', title: '', startedAt: 0, notes: '', restEndsAt: 0, restTotal: 0, queued, offline, unit, volume: '', prCount: 0, count: 0, blocks: [] };
+    return { has: false, id: '', title: '', startedAt: 0, notes: '', restEndsAt: 0, restTotal: 0, ...sending, unit, volume: '', prCount: 0, count: 0, blocks: [] };
   }
   const exercises = w.exercises.map((x) => ({ ...x, sets: [...x.sets].sort((a, b) => a.order - b.order) }));
   const work: RawWorkout = { ...w, exercises };
@@ -271,8 +284,7 @@ function present(w: RawWorkout | null, unit: string, queued: number, offline: bo
     notes: w.notes ?? '',
     restEndsAt: w.restEndsAt ?? 0,
     restTotal: w.restTotalSec ?? 0,
-    queued,
-    offline,
+    ...sending,
     unit,
     volume: volume > 0 ? fmtVolume(volume, unit) : '',
     prCount,
@@ -283,35 +295,66 @@ function present(w: RawWorkout | null, unit: string, queued: number, offline: bo
 
 // --- The outbox -------------------------------------------------------------------------------------
 
-type OpName = 'update_set' | 'complete_set' | 'uncomplete_set';
-type Op = { id: number; name: OpName; args: Record<string, unknown>; at: number };
-type Outcome = { state: 'sent'; value: unknown } | { state: 'waiting' } | { state: 'refused'; error: string };
+type SetArgs = {
+  updateSet: FunctionArgs<typeof api.workouts.updateSet>;
+  completeSet: FunctionArgs<typeof api.workouts.completeSet>;
+  uncompleteSet: FunctionArgs<typeof api.workouts.uncompleteSet>;
+};
+type Call = { [N in keyof SetArgs]: { name: N; args: SetArgs[N] } }[keyof SetArgs];
+/** `at`: when it was made (the view's clock); `workoutId`: the workout shown then. */
+type Op = Call & { id: number; user: string; workoutId: string; at: number };
+type Outcome = { state: 'sent'; isPr: boolean } | { state: 'waiting' } | { state: 'refused'; error: string };
 
 const OUTBOX = 'app:/data/workout-outbox.json';
-let outbox: Op[] = [];
+const STALE_MS = 3 * 24 * 3600000;
+/** Whose outbox is in memory, and its file read once it has been. */
+let owner: string | null = null;
+let loading: Promise<void> = Promise.resolve();
 let loaded = false;
+let outbox: Op[] = [];
+/** Why the oldest op still waits: it reached no server, or the server failed. */
+let stuck: '' | 'offline' | 'server' = '';
 let opSeq = 0;
 let replySeq = 0;
+/** The ops a send is waiting on, and what became of them. Any other refusal is told by the next reply. */
+const awaited = new Set<number>();
 const outcomes = new Map<number, Outcome>();
+let untold: string[] = [];
 let chain: Promise<void> = Promise.resolve();
-/** The last workout Lift answered, to show (with the outbox applied) while there is no connection. */
-let last: RawWorkout | null = null;
+/** The workout in progress, as Lift last answered: the workout a new op belongs to. */
+let shownId = '';
 
-async function loadOutbox(storage: Storage) {
-  if (loaded) return;
-  loaded = true;
-  try {
-    const kept = JSON.parse(new TextDecoder().decode(await storage.fs.readFile(OUTBOX))) as Op[];
-    // Three days old is stale (a finished or deleted workout): drop it, as the web does.
-    if (Array.isArray(kept)) outbox = kept.concat(outbox);
-    opSeq = Math.max(opSeq, ...outbox.map((o) => o.id));
-  } catch (e) {
-    if (isBake(e)) throw e; // no file yet, or no grant: the outbox is this run's only
-  }
+const isOp = (o: unknown): o is Op => {
+  const op = o as Partial<Op> | null;
+  return !!op && typeof op.id === 'number' && typeof op.user === 'string' && typeof op.at === 'number' &&
+    (op.name === 'updateSet' || op.name === 'completeSet' || op.name === 'uncompleteSet') && typeof op.args?.setId === 'string';
+};
+
+/** This person's outbox, read from the file the first time it is asked for. */
+function loadOutbox(storage: Storage, user: string): Promise<void> {
+  if (owner === user) return loading;
+  owner = user;
+  loaded = false;
+  outbox = [];
+  stuck = '';
+  untold = [];
+  outcomes.clear();
+  loading = (async () => {
+    try {
+      const kept: unknown = JSON.parse(new TextDecoder().decode(await storage.fs.readFile(OUTBOX)));
+      // Another person's ops (or an older app's) are not this person's to send.
+      if (owner === user && Array.isArray(kept)) outbox = kept.filter(isOp).filter((o) => o.user === user).concat(outbox);
+      opSeq = Math.max(opSeq, ...outbox.map((o) => o.id));
+    } catch (e) {
+      if (isBake(e)) throw e; // no file yet, or no grant: the outbox is this run's only
+    }
+    if (owner === user) loaded = true;
+  })();
+  return loading;
 }
 async function saveOutbox(storage: Storage) {
   try {
-    await storage.fs.atomicWriteFile(OUTBOX, new TextEncoder().encode(JSON.stringify(outbox.slice(-200))));
+    await storage.fs.atomicWriteFile(OUTBOX, new TextEncoder().encode(JSON.stringify(outbox)));
   } catch (e) {
     if (isBake(e)) throw e;
   }
@@ -319,71 +362,112 @@ async function saveOutbox(storage: Storage) {
 
 /** Signing out: nothing this person queued is kept for the next one. */
 export async function forgetOutbox(storage: Storage) {
+  owner = null;
+  loaded = false;
   outbox = [];
-  last = null;
+  stuck = '';
+  untold = [];
   outcomes.clear();
-  loaded = true;
+  shownId = '';
   await saveOutbox(storage);
 }
 
-/** Send what waits, oldest first, one at a time. Stops at the first op the network refuses. */
-function drain(store: Store, storage: Storage): Promise<void> {
-  const run = async () => {
-    while (outbox.length) {
+function sendOp(op: Op): Promise<unknown> {
+  switch (op.name) {
+    case 'updateSet': return mutate(api.workouts.updateSet, op.args);
+    case 'completeSet': return mutate(api.workouts.completeSet, op.args);
+    case 'uncompleteSet': return mutate(api.workouts.uncompleteSet, op.args);
+  }
+}
+const refusedWords = (message: string) =>
+  /not found/i.test(message) ? 'That set was deleted, so the change to it wasn’t saved.' : message || 'That set didn’t save.';
+
+/** Send what waits, oldest first, one at a time, until one cannot be sent now. Drains take turns, each
+ *  in its own source's async turn: a send from a plain `.then` callback is refused. */
+async function drain(storage: Storage): Promise<void> {
+  const before = chain;
+  let release = () => {};
+  chain = new Promise<void>((resolve) => { release = resolve; });
+  try {
+    await before;
+    const who = owner;
+    while (outbox.length && owner === who) {
       const op = outbox[0];
       try {
-        const value = await legacyTool(store, op.name, op.args);
-        outcomes.set(op.id, { state: 'sent', value });
+        const value = await sendOp(op);
+        if (awaited.has(op.id)) outcomes.set(op.id, { state: 'sent', isPr: Boolean((value as { isPr?: boolean } | null)?.isPr) });
+        stuck = '';
       } catch (e) {
         if (isBake(e)) throw e;
-        const reason = (e as LiftError).code;
-        if (reason === 'offline') break; // wait for the connection
-        // Refused (a deleted set, a finished workout): don't retry it.
-        outcomes.set(op.id, { state: 'refused', error: (e as Error).message || 'That didn’t save.' });
+        const failure = explain(e);
+        if (failure.code !== 'refused') {
+          stuck = failure.code;
+          break;
+        }
+        const why = refusedWords(failure.message);
+        if (awaited.has(op.id)) outcomes.set(op.id, { state: 'refused', error: why });
+        else untold.push(why);
       }
       outbox = outbox.filter((o) => o.id !== op.id);
       await saveOutbox(storage);
     }
-  };
-  const next = chain.then(run, run);
-  chain = next.catch(() => undefined);
-  return next;
+    if (!outbox.length) stuck = '';
+  } finally {
+    release();
+  }
+}
+async function drainQuietly(storage: Storage) {
+  try { await drain(storage); } catch (e) { if (isBake(e)) throw e; }
 }
 
-async function send(store: Store, storage: Storage, name: OpName, args: Record<string, unknown>): Promise<Outcome> {
-  await loadOutbox(storage);
-  // `at` is the op's order only: a data module may not read the clock.
-  const op: Op = { id: ++opSeq, name, args, at: 0 };
+async function send(storage: Storage, user: string, at: number, call: Call): Promise<Outcome> {
+  await loadOutbox(storage, user);
+  const op: Op = { ...call, id: ++opSeq, user, workoutId: shownId, at };
   outbox.push(op);
+  awaited.add(op.id);
   await saveOutbox(storage);
-  try {
-    await drain(store, storage);
-  } catch (e) {
-    if (isBake(e)) throw e;
-  }
+  await drainQuietly(storage);
+  awaited.delete(op.id);
   const out = outcomes.get(op.id) ?? { state: 'waiting' as const };
   outcomes.delete(op.id);
   return out;
 }
 
-/** A queued op applied to the last answer, so the screen keeps it while offline. */
+/** Refusals of ops no send was waiting on (sent after a reconnect), for the next reply to tell. */
+function takeUntold(): string {
+  const told = [...new Set(untold)].join(' ');
+  untold = [];
+  return told;
+}
+
+/** Drops stale ops: three days old, and not for a set of the workout in progress. The file follows
+ *  at the next save. */
+function expire(w: RawWorkout | null, hour: number) {
+  if (hour <= 0 || !outbox.length) return;
+  const live = new Set(w ? w.exercises.flatMap((x) => x.sets.map((s) => s._id)) : []);
+  const cutoff = hour * 3600000 - STALE_MS;
+  outbox = outbox.filter((o) => o.at >= cutoff || live.has(o.args.setId));
+}
+
+/** The waiting ops applied to Lift's answer, so the screen shows them until Lift has them. */
 function applyOutbox(w: RawWorkout): RawWorkout {
   if (!outbox.length) return w;
   const patch = (s: RawSet): RawSet => {
     let out = s;
     for (const op of outbox) {
       if (op.args.setId !== s._id) continue;
-      const { setId: _, kind, ...values } = op.args as Record<string, number | null | string | undefined>;
       const v: Partial<RawSet> = {};
-      for (const [k, val] of Object.entries(values)) if (val !== undefined) (v as Record<string, unknown>)[k] = val;
-      if (op.name === 'complete_set') out = { ...out, ...v, done: true };
-      else if (op.name === 'uncomplete_set') out = { ...out, done: false, isPr: false };
-      else out = { ...out, ...v, ...(typeof kind === 'string' ? { kind } : {}) };
+      for (const [k, val] of Object.entries(op.args)) if (k !== 'setId' && val !== undefined) (v as Record<string, unknown>)[k] = val;
+      if (op.name === 'completeSet') out = { ...out, ...v, done: true };
+      else if (op.name === 'uncompleteSet') out = { ...out, done: false, isPr: false };
+      else out = { ...out, ...v };
     }
     return out;
   };
   return { ...w, exercises: w.exercises.map((x) => ({ ...x, sets: x.sets.map(patch) })) };
 }
+
+const sending = (): Sending => ({ queued: outbox.length, offline: outbox.length > 0 && stuck === 'offline', waiting: outbox.length > 0 && stuck === 'server' });
 
 // --- Values typed on the keypad ------------------------------------------------------------------
 
@@ -400,32 +484,33 @@ function toServer(field: string, text: string, tracking: string, unit: string): 
   return n;
 }
 const argKey = (f: string) => (f === 'weight' ? 'weightKg' : f === 'reps' ? 'reps' : f === 'rir' ? 'rir' : 'durationSec');
+const KINDS = ['working', 'warmup', 'drop', 'failure'] as const;
+const setId = (id: string) => id as Id<'sets'>;
 
-function reply(out: Outcome, setId: string, name: string): Reply {
+function reply(out: Outcome, id: string, name: string): Reply {
   const seq = ++replySeq;
-  if (out.state === 'refused') return { ok: false, error: out.error, isPr: false, setId, seq, queued: false, name };
-  if (out.state === 'waiting') return { ok: true, error: '', isPr: false, setId, seq, queued: true, name };
-  const v = out.value as { isPr?: boolean } | null;
-  return { ok: true, error: '', isPr: Boolean(v && typeof v === 'object' && v.isPr), setId, seq, queued: false, name };
+  const told = takeUntold();
+  if (out.state === 'refused') return { ok: false, error: told ? `${out.error} ${told}` : out.error, isPr: false, setId: id, seq, queued: false, name };
+  return { ok: true, error: told, isPr: out.state === 'sent' && out.isPr, setId: id, seq, queued: out.state === 'waiting', name };
 }
+const failed = (id: string, error: string): Reply => ({ ok: false, error, isPr: false, setId: id, seq: ++replySeq, queued: false, name: '' });
+const done = (message: string, id = ''): Done => ({ ok: true, error: '', message, id });
+const notDone = (error: string): Done => ({ ok: false, error, message: '', id: '' });
 
-async function edit(store: Store, name: string, args: Record<string, unknown>, message: string): Promise<Done> {
+/** A write's outcome as the screen's reply: ok, or Lift's reason. */
+async function edit(pending: Promise<unknown>, message: string): Promise<Done> {
   try {
-    const v = await legacyTool<unknown>(store, name, args);
-    return { ok: true, error: '', message, id: typeof v === 'string' ? v : '' };
+    const v = await pending;
+    return done(message, typeof v === 'string' ? v : '');
   } catch (e) {
     if (isBake(e)) throw e;
-    return { ok: false, error: (e as Error).message || 'That didn’t save. Try again.', message: '', id: '' };
+    return notDone(explain(e).message);
   }
 }
 
 // --- The exercise's sheet (the web's ExerciseDetail, as the workout opens it) ---------------------
 
-type RawInfo = {
-  name: string; tracking: Tracking; videoUrl?: string | null; thumbnailUrl?: string | null;
-  steps: string[]; cues: string[]; muscles: { group: string; name: string; role: string }[];
-  sessions: { workoutId: string; title: string; at: number; sets: { weightKg: number | null; reps: number | null; durationSec: number | null; isPr: boolean }[] }[];
-};
+type RawInfo = FunctionReturnType<typeof api.library.get>;
 const youtubeId = (url: string | null | undefined) => url?.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/)?.[1] ?? null;
 const dayMonth = (ms: number) => { const { d, m } = localDay(ms); return `${d} ${MONTHS[m - 1]}`; };
 
@@ -485,82 +570,108 @@ function presentInfo(data: RawInfo, unit: string): Info {
 
 // --- Sources -----------------------------------------------------------------------------------------
 
+// The exercise changes the screen makes, by Convex function: the screen gives each one's arguments as JSON.
+const EDITS = {
+  addExercise: api.workouts.addExercise,
+  removeExercise: api.workouts.removeExercise,
+  swapExercise: api.workouts.swapExercise,
+  updateExercise: api.workouts.updateExercise,
+};
+const isEdit = (name: string): name is keyof typeof EDITS => Object.hasOwn(EDITS, name);
+
 export const sources: Pick<Sources,
   | 'workoutActive' | 'workoutLogSet' | 'workoutEditSet' | 'workoutUnlogSet' | 'workoutSetKind' | 'workoutAddSet' | 'workoutRemoveSet'
-  | 'workoutEdit' | 'workoutRest' | 'workoutFinish' | 'workoutDiscard' | 'workoutInfo'> = {
-  // The workout in progress. Sends what the outbox holds first, so the answer includes it.
-  workoutActive: async ([unit], store, storage) => {
-    await loadOutbox(storage);
-    if (outbox.length) {
-      try { await drain(store, storage); } catch (e) { if (isBake(e)) throw e; }
-    }
-    try {
-      const w = await legacyTool<RawWorkout | null>(store, 'get_active_workout');
-      last = w;
-      return present(w ? applyOutbox(w) : null, unit, outbox.length, false);
-    } catch (e) {
-      if (isBake(e)) throw e;
-      // No connection: the last answer, with what waits to be sent, marked offline.
-      if ((e as LiftError).code === 'offline' && last) return present(applyOutbox(last), unit, outbox.length, true);
-      throw e;
-    }
+  | 'workoutFlush' | 'workoutEdit' | 'workoutRest' | 'workoutFinish' | 'workoutDiscard' | 'workoutInfo'> = {
+  // The workout in progress, live, with what waits to be sent applied. `hour` (the view's clock in
+  // hours) dates stale ops. Only the first ask waits, for the outbox's file.
+  workoutActive: ([unit, user, hour, rev], _store, storage) => {
+    const ask = () => read(rev, api.workouts.active, {}, (w) => {
+      shownId = w?._id ?? '';
+      expire(w, hour);
+      return present(w ? applyOutbox(w) : null, unit, sending());
+    });
+    return owner === user && loaded ? ask() : loadOutbox(storage, user).then(ask);
   },
 
-  workoutLogSet: async ([setId, weight, reps, rir, dur, tracking, unit, name], store, storage) => {
-    const args: Record<string, unknown> = { setId };
-    const fields = tabsFor(tracking);
+  workoutLogSet: async ([id, weight, reps, rir, dur, tracking, unit, name, user, now], _store, storage) => {
+    const args: SetArgs['completeSet'] = { setId: setId(id) };
     const texts: Record<string, string> = { weight, reps, rir, duration: dur };
-    for (const f of fields) args[argKey(f)] = toServer(f, texts[f], tracking, unit);
-    return reply(await send(store, storage, 'complete_set', args), setId, name);
+    for (const f of tabsFor(tracking)) args[argKey(f)] = toServer(f, texts[f], tracking, unit);
+    return reply(await send(storage, user, now, { name: 'completeSet', args }), id, name);
   },
 
-  workoutEditSet: async ([setId, field, text, tracking, unit], store, storage) =>
-    reply(await send(store, storage, 'update_set', { setId, [argKey(field)]: toServer(field, text, tracking, unit) }), setId, ''),
-
-  workoutUnlogSet: async ([setId], store, storage) => reply(await send(store, storage, 'uncomplete_set', { setId }), setId, ''),
-
-  workoutSetKind: async ([setId, kind], store, storage) => reply(await send(store, storage, 'update_set', { setId, kind }), setId, ''),
-
-  workoutAddSet: async ([weId], store, storage) => {
-    try { await drain(store, storage); } catch (e) { if (isBake(e)) throw e; }
-    const r = await edit(store, 'add_set', { workoutExerciseId: weId }, '');
-    return { ok: r.ok, error: r.error, isPr: false, setId: '', seq: ++replySeq, queued: false, name: '' };
+  workoutEditSet: async ([id, field, text, tracking, unit, user, now], _store, storage) => {
+    const args: SetArgs['updateSet'] = { setId: setId(id) };
+    args[argKey(field)] = toServer(field, text, tracking, unit);
+    return reply(await send(storage, user, now, { name: 'updateSet', args }), id, '');
   },
 
-  workoutRemoveSet: async ([setId], store, storage) => {
-    // A removed set's waiting edits would only be refused: drop them.
-    outbox = outbox.filter((o) => o.args.setId !== setId);
-    await saveOutbox(storage);
-    try { await drain(store, storage); } catch (e) { if (isBake(e)) throw e; }
-    const r = await edit(store, 'remove_set', { setId }, '');
-    return { ok: r.ok, error: r.error, isPr: false, setId, seq: ++replySeq, queued: false, name: '' };
+  workoutUnlogSet: async ([id, user, now], _store, storage) =>
+    reply(await send(storage, user, now, { name: 'uncompleteSet', args: { setId: setId(id) } }), id, ''),
+
+  workoutSetKind: async ([id, kind, user, now], _store, storage) => {
+    const k = KINDS.find((x) => x === kind);
+    if (!k) return failed(id, 'Not a kind of set.');
+    return reply(await send(storage, user, now, { name: 'updateSet', args: { setId: setId(id), kind: k } }), id, '');
   },
 
-  // Everything else the screen changes: one tool and its arguments (as JSON), and the toast to show.
-  workoutEdit: async ([name, argsJson, message], store) => {
-    const allowed = ['add_workout_exercise', 'remove_workout_exercise', 'swap_workout_exercise', 'update_workout_exercise'];
-    if (!allowed.includes(name)) return { ok: false, error: 'Not a workout change.', message: '', id: '' };
-    return edit(store, name, JSON.parse(argsJson) as Record<string, unknown>, message);
+  workoutAddSet: async ([weId, user], _store, storage) => {
+    await loadOutbox(storage, user);
+    await drainQuietly(storage);
+    const r = await edit(mutate(api.workouts.addSet, { workoutExerciseId: weId as Id<'workoutExercises'> }), '');
+    return r.ok ? reply({ state: 'sent', isPr: false }, '', '') : failed('', r.error);
   },
 
-  workoutRest: async ([workoutId, addSec, skip], store) =>
-    edit(store, 'set_rest_timer', skip ? { workoutId, skip: true } : { workoutId, addSec }, ''),
+  workoutRemoveSet: async ([id, user], _store, storage) => {
+    await loadOutbox(storage, user);
+    await drainQuietly(storage);
+    const r = await edit(mutate(api.workouts.removeSet, { setId: setId(id) }), '');
+    if (!r.ok) return failed(id, r.error); // its waiting edits stay: the set is still there
+    if (outbox.some((o) => o.args.setId === id)) {
+      outbox = outbox.filter((o) => o.args.setId !== id);
+      await saveOutbox(storage);
+    }
+    return reply({ state: 'sent', isPr: false }, id, '');
+  },
 
-  workoutFinish: async ([workoutId, notes], store, storage) => {
-    try { await drain(store, storage); } catch (e) { if (isBake(e)) throw e; }
-    if (outbox.length) return { ok: false, error: 'Still saving sets. Finish once you’re back online.', message: '', id: '' };
-    const r = await edit(store, 'finish_workout', notes ? { workoutId, notes } : { workoutId }, '');
-    if (r.ok) last = null;
+  // Sends what waits (the screen asks when the connection returns, and again with a backoff).
+  workoutFlush: async ([user], _store, storage) => {
+    await loadOutbox(storage, user);
+    await drainQuietly(storage);
+    return { queued: outbox.length, waiting: outbox.length > 0 && stuck === 'server', error: takeUntold() };
+  },
+
+  workoutEdit: async ([name, argsJson, message]) => {
+    if (!isEdit(name)) return notDone('Not a workout change.');
+    return edit(mutate(EDITS[name], JSON.parse(argsJson)), message);
+  },
+
+  workoutRest: async ([workoutId, addSec, skip]) => {
+    const id = workoutId as Id<'workouts'>;
+    return edit(mutate(api.workouts.rest, skip ? { workoutId: id, skip: true } : { workoutId: id, addSec }), '');
+  },
+
+  workoutFinish: async ([workoutId, notes, user], _store, storage) => {
+    await loadOutbox(storage, user);
+    await drainQuietly(storage);
+    if (outbox.some((o) => o.workoutId === workoutId)) {
+      return notDone(stuck === 'server' ? 'Lift hasn’t saved every set yet. Try again in a moment.' : 'Still saving sets. Finish once you’re back online.');
+    }
+    const id = workoutId as Id<'workouts'>;
+    const r = await edit(mutate(api.workouts.finish, notes ? { workoutId: id, notes } : { workoutId: id }), '');
     return r.ok && !r.id ? { ...r, id: workoutId } : r;
   },
 
-  workoutDiscard: async ([workoutId], store, storage) => {
-    outbox = [];
-    await saveOutbox(storage);
-    const r = await edit(store, 'delete_workout', { workoutId }, '');
-    if (r.ok) last = null;
+  workoutDiscard: async ([workoutId, user], _store, storage) => {
+    await loadOutbox(storage, user);
+    const r = await edit(mutate(api.workouts.remove, { workoutId: workoutId as Id<'workouts'> }), '');
+    // Only a workout that is gone takes its waiting sets with it.
+    if (r.ok && outbox.some((o) => o.workoutId === workoutId)) {
+      outbox = outbox.filter((o) => o.workoutId !== workoutId);
+      await saveOutbox(storage);
+    }
     return r;
   },
 
-  workoutInfo: async ([id, unit], store) => presentInfo(await legacyTool<RawInfo>(store, 'get_exercise', { id, historyLimit: 40 }), unit),
+  workoutInfo: ([id, unit, rev]) => read(rev, api.library.get, { id, historyLimit: 40 }, (data) => presentInfo(data, unit)),
 };

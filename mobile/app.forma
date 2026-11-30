@@ -44,6 +44,10 @@ theme
   area.c9 = light-dark(#3f51b5, #7c8cf0)
   area.c10 = light-dark(#0b8043, #3fae6e)
   area.c11 = light-dark(#d50000, #ff5a5a)
+  // The workout's toast, keypad and rest strip cast these; its sheet's scrim is dark in both schemes.
+  workout.shadow = light-dark(#00000047, #00000047)
+  workout.shadow.deep = light-dark(#00000059, #00000059)
+  workout.scrim = light-dark(#0000008c, #0000008c)
 
 icons
   icon.activity = icon(svg "icons/activity.svg")
