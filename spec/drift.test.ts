@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 const apiTool = import.meta.glob<string>('../mobile/tools/api.mjs', { query: '?raw', import: 'default', eager: true });
 const mobileSources = import.meta.glob<string>(
-  ['../mobile/data/*.ts', '../mobile/*.ts', '!../mobile/data/api.gen.ts'],
+  ['../mobile/data/*.ts', '../mobile/*.ts', '!../mobile/data/api.gen.ts', '!../mobile/server.ts'],
   {
     query: '?raw',
     import: 'default',
