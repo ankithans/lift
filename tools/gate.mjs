@@ -20,6 +20,8 @@ const steps = [
   ['backend types', 'npx', ['tsc', '--noEmit', '-p', 'convex'], root],
   ['web types', 'npx', ['tsc', '--noEmit', '-p', '.'], root],
   ['app build', 'bun', ['exact.mjs', 'contract', 'build', 'app.contract', '--errors-only'], mobile],
+  ['app data properties', 'npx', ['vitest', 'run', '-c', 'spec/mobile/vitest.config.ts'], root],
+  ['app data property types', 'npx', ['tsc', '--noEmit', '-p', 'spec/mobile'], root],
   ...(fast ? [] : [['app tests', 'bun', ['exact.mjs', 'test', 'web'], mobile]]),
 ];
 const failed = [];

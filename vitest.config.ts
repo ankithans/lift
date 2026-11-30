@@ -1,4 +1,8 @@
 import { defineConfig } from 'vitest/config';
 export default defineConfig({
-  test: { environment: 'edge-runtime', include: ['convex/**/*.test.ts', 'src/**/*.test.ts'] },
+  test: {
+    environment: 'edge-runtime',
+    include: ['convex/**/*.test.ts', 'src/**/*.test.ts', 'spec/**/*.test.ts'],
+    exclude: ['spec/mobile/**', '**/node_modules/**'],
+  },
 });
