@@ -26,6 +26,7 @@ import {
   type Reply,
 } from './core.ts';
 import { forgetOutbox } from './workout.ts';
+import { forgetWidgets } from './widgets.ts';
 
 export const SESSION = 'lift.session';
 export const PAIR = 'lift.pairing';
@@ -147,6 +148,7 @@ export const sources: Pick<
     cx.setAuth(undefined);
     keep(store, null);
     store.forget(PAIR);
+    forgetWidgets(storage);
     await forgetOutbox(storage);
     return ok;
   },
