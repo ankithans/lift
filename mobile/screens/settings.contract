@@ -101,7 +101,7 @@ component SettingsScreens
       else if route == "settingsCalendar"
         SettingsCalendarScreen(me=me, now=now, rev=rev, back=back)
       else if route == "settingsScreen"
-        SettingsScreenRemote(me=me, now=now, rev=rev, back=back)
+        SettingsScreenRemote(me=me, now=now, rev=rev, eyebrow="Settings", back=back)
       else if route == "settingsClock"
         SettingsClock(me=me, rev=rev, back=back)
       else
@@ -658,6 +658,8 @@ component SettingsScreenRemote
     me: Account
     now: number
     rev: number
+    // The page it opens from: Settings, or Today's shortcut.
+    eyebrow: string
     back: action
   state confirm = ""
   state manage = false
@@ -722,6 +724,8 @@ component SettingsScreenRemote
     copied = true
   action openLink
     send browsed = openBrowser(url=link.url)
+  action shareLink
+    share(url=link.url)
   action newLink
     if confirm == "new"
       send made = settingsScreenCreate()
@@ -740,7 +744,7 @@ component SettingsScreenRemote
       TopBar(title="", back=back)
       scroll flex=1 min-height=0 testId="screen-scroll"
         column padding-bottom=40
-          PageTitle(eyebrow="Settings", title="Display screen")
+          PageTitle(eyebrow=eyebrow, title="Display screen")
           if not current(link)
             if failCode != ""
               ErrorLine(message=settingsFailure(failCode), retry=retry)
@@ -859,6 +863,8 @@ component SettingsScreenRemote
                     SecondaryButton(label=(copied ? "Copied" : "Copy"), icon=(copied ? "symbol:icon.check" : "symbol:icon.copy"), press=copyLink, disabled=false, tid="screen-copy")
                   column flex=1
                     SecondaryButton(label="Open", icon="symbol:icon.external-link", press=openLink, disabled=false, tid="screen-open")
+                  column flex=1
+                    SecondaryButton(label="Share", icon="symbol:icon.link-2", press=shareLink, disabled=false, tid="screen-share")
                 text "No sign-in needed on the screen, so treat the link like a key: anyone with it can see your plan (they can’t change anything)."
                   font-size="0.8125rem" line-height=1.45 color="subtle"
                 if confirm != ""
