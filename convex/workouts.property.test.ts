@@ -40,6 +40,17 @@ const edit = fc.oneof(
   { weight: 2, arbitrary: fc.record({ op: fc.constant('remove' as const), at: pick }) },
   { weight: 2, arbitrary: fc.record({ op: fc.constant('finish' as const) }) },
   { weight: 1, arbitrary: fc.record({ op: fc.constant('discardActive' as const) }) },
+  { weight: 1, arbitrary: fc.record({ op: fc.constant('deleteCompleted' as const), at: pick }) },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      op: fc.constant('logPast' as const),
+      exercise: pick,
+      daysAgo: fc.integer({ min: 1, max: 30 }),
+      weightKg: weight,
+      reps: fc.integer({ min: 1, max: 20 }),
+    }),
+  },
   {
     weight: 3,
     arbitrary: fc.record({
@@ -110,6 +121,26 @@ async function play(f: Fixture, edits: Edit[]) {
       case 'discardActive':
         if (active) await f.user.mutation(api.workouts.remove, { workoutId: active._id });
         break;
+      case 'deleteCompleted': {
+        const completed = await f.t.run(async (ctx) =>
+          (await ctx.db.query('workouts').collect()).filter((w) => w.userId === f.me && w.status === 'completed'),
+        );
+        const w = choose(completed, e.at);
+        if (w) await f.user.mutation(api.workouts.remove, { workoutId: w._id });
+        break;
+      }
+      case 'logPast': {
+        const startedAt = T0 - e.daysAgo * DAY;
+        await f.user.mutation(api.workouts.log, {
+          workout: {
+            title: 'Backfilled',
+            startedAt,
+            finishedAt: startedAt + HOUR,
+            exercises: [{ exerciseId: choose(exercises, e.exercise)!, sets: [{ weightKg: e.weightKg, reps: e.reps }] }],
+          },
+        });
+        break;
+      }
       case 'log':
         if (!active)
           await f.user.mutation(api.workouts.log, {
@@ -160,20 +191,17 @@ async function past(f: Fixture, exerciseId: Id<'exercises'>, weightKg: number, d
 
 const prFlags = async (f: Fixture) => (await trainingState(f.t, f.me)).sets.filter((s) => s.isPr);
 
-describe('known bugs: these edits skip rebuildPrs; once fixed, make each a plain test and add its edit to `edit`', () => {
-  test.fails(
-    'logging a workout older than the history re-flags PRs in time order (the first workout is never a PR)',
-    async () => {
-      const f = await workoutFixture();
-      await past(f, f.press, 100, 2);
-      await past(f, f.press, 110, 1);
-      expect(await prFlags(f)).toHaveLength(1);
-      await past(f, f.press, 120, 3);
-      expect(await prFlags(f)).toEqual([]);
-    },
-  );
+describe('PR flags follow the history in time order', () => {
+  test('logging a workout older than the history re-flags PRs in time order (the first workout is never a PR)', async () => {
+    const f = await workoutFixture();
+    await past(f, f.press, 100, 2);
+    await past(f, f.press, 110, 1);
+    expect(await prFlags(f)).toHaveLength(1);
+    await past(f, f.press, 120, 3);
+    expect(await prFlags(f)).toEqual([]);
+  });
 
-  test.fails('deleting an earlier workout takes the PR away from the one that only beat it', async () => {
+  test('deleting an earlier workout takes the PR away from the one that only beat it', async () => {
     const f = await workoutFixture();
     const first = await past(f, f.press, 100, 2);
     const second = await past(f, f.press, 110, 1);

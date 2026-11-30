@@ -800,8 +800,22 @@ export async function finalizeWorkout(ctx: MutationCtx, workout: Doc<'workouts'>
     ...(notes !== undefined ? { notes } : {}),
     stats: await computeStats(ctx, patched),
   });
-  const exerciseIds = new Set(all.filter((s) => s.done).map((s) => s.exerciseId));
-  for (const id of exerciseIds) await recomputeExerciseStats(ctx, workout.userId, id);
+  const done = all.filter((s) => s.done);
+  for (const id of new Set(done.map((s) => s.exerciseId))) {
+    if (await laterHistory(ctx, workout, done, id)) await rebuildPrs(ctx, workout.userId, id);
+    await recomputeExerciseStats(ctx, workout.userId, id);
+  }
+}
+
+async function laterHistory(ctx: Ctx, workout: Doc<'workouts'>, sets: Doc<'sets'>[], exerciseId: Id<'exercises'>) {
+  const last = Math.max(0, ...sets.filter((s) => s.exerciseId === exerciseId).map((s) => s.doneAt ?? 0));
+  const later = await ctx.db
+    .query('sets')
+    .withIndex('by_userId_and_exerciseId_and_doneAt', (q) =>
+      q.eq('userId', workout.userId).eq('exerciseId', exerciseId).gt('doneAt', last),
+    )
+    .first();
+  return later !== null;
 }
 
 export const finishWorkout = defineMutation(access('training', 'write'), {
@@ -835,11 +849,19 @@ export const discardWorkout = defineMutation(access('training', 'write'), {
       .query('sets')
       .withIndex('by_workoutId', (q) => q.eq('workoutId', workout._id))
       .take(400);
-    const exerciseIds = new Set(sets.filter((s) => s.done).map((s) => s.exerciseId));
+    const done = sets.filter((s) => s.done);
+    const rebuild = new Set<Id<'exercises'>>();
+    if (workout.status === 'completed')
+      for (const id of new Set(done.map((s) => s.exerciseId)))
+        if (await laterHistory(ctx, workout, done, id)) rebuild.add(id);
     for (const s of sets) await ctx.db.delete(s._id);
     for (const we of await exercisesOf(ctx, workout._id)) await ctx.db.delete(we._id);
     await ctx.db.delete(workout._id);
-    if (workout.status === 'completed') for (const id of exerciseIds) await recomputeExerciseStats(ctx, userId, id);
+    if (workout.status === 'completed')
+      for (const id of new Set(done.map((s) => s.exerciseId))) {
+        if (rebuild.has(id)) await rebuildPrs(ctx, userId, id);
+        await recomputeExerciseStats(ctx, userId, id);
+      }
     return null;
   },
   summarize: () => 'Deleted workout',
