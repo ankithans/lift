@@ -106,7 +106,7 @@ component ProgressScreens
       scroll flex=1 min-height=0 testId="weigh-in"
         TopBar(title="Body weight", back=back)
         column padding-bottom=32
-          ProgressBodyWeight(entry=entry, me=me, now=now, today=today, rev=rev, shown=shown, logNow=true)
+          ProgressBodyWeight(entry=entry, me=me, now=now, today=today, rev=rev, shown=true, logNow=true)
 
 // A segmented control in Lift's look: the chosen segment raised on a panel.
 component ProgressSegment
