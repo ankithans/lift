@@ -61,6 +61,10 @@ theme
   // The glow around a bright line on the clock: white, and the mint needle's.
   glow = #ffffffcc  scheme=fixed
   accent.glow = #b8f4d0cc  scheme=fixed
+  // The workout's toast, keypad and rest strip cast these; its sheet's scrim is dark in both schemes.
+  workout.shadow = light-dark(#00000047, #00000047)
+  workout.shadow.deep = light-dark(#00000059, #00000059)
+  workout.scrim = light-dark(#0000008c, #0000008c)
 
 icons
   icon.activity = icon(svg "icons/activity.svg")

@@ -1,0 +1,180 @@
+// Workout's shapes and the reading of a set through what the screen sent (`echo`), shared by
+// screens/workout.contract, workout-keypad.contract and workout-sheet.contract.
+use pad2 from "../parts.contract"
+
+shape WorkoutSet
+  id: string
+  label: string
+  kind: string
+  done: bool
+  pr: bool
+  weight: string
+  weightSug: bool
+  reps: string
+  repsSug: bool
+  rir: string
+  dur: string
+  durSug: bool
+  prevW: string
+  prev: string
+  before: string
+  nextId: string
+  nextWe: string
+  nextField: string
+  upNext: string
+  fold: string
+  setText: string
+  prLoaded: bool
+  e1rm: string
+
+shape WorkoutEx
+  id: string
+  exerciseId: string
+  slug: string
+  name: string
+  thumb: string
+  tracking: string
+  letter: string
+  position: number
+  isLast: bool
+  notes: string
+  restSec: number
+  restText: string
+  restAfter: number
+  repsTarget: string
+  repLow: number
+  repHigh: number
+  best: string
+  bestSet: string
+  bestE1rm: string
+  weightLabel: string
+  step: number
+  softLimit: number
+  hardLimit: number
+  grouped: bool
+  nextName: string
+  fold: string
+  prs: number
+  sets: WorkoutSet[]
+
+shape WorkoutBlock
+  key: string
+  superset: bool
+  rounds: number
+  label: string
+  items: WorkoutEx[]
+
+shape WorkoutView
+  has: bool
+  id: string
+  title: string
+  startedAt: number
+  notes: string
+  restEndsAt: number
+  restTotal: number
+  // Set writes waiting to be sent; whether the last try reached no server, or met a server error.
+  queued: number
+  offline: bool
+  waiting: bool
+  unit: string
+  volume: string
+  prCount: number
+  count: number
+  blocks: WorkoutBlock[]
+
+// A set write's reply (data/workout.ts): `queued` when it waits for a connection.
+shape WorkoutReply
+  ok: bool
+  error: string
+  isPr: bool
+  setId: string
+  seq: number
+  queued: bool
+  name: string
+
+// What sending the outbox left: still waiting, a server error among it, and the refusals to tell.
+shape WorkoutFlush
+  queued: number
+  waiting: bool
+  error: string
+
+// Any other write's reply, the toast to show, and (Finish) the finished workout's id.
+shape WorkoutDone
+  ok: bool
+  error: string
+  message: string
+  id: string
+
+// What the screen sent and shows before Lift's answer has it: a set's field, done, kind or gone.
+shape WorkoutEcho
+  setId: string
+  key: string
+  value: string
+
+shape WorkoutPage
+  visibilityState: string
+
+shape WorkoutInfoSet
+  key: string
+  text: string
+  pr: bool
+
+shape WorkoutSession
+  id: string
+  date: string
+  title: string
+  sets: WorkoutInfoSet[]
+
+shape WorkoutDot
+  key: string
+  x: number
+  y: number
+
+shape WorkoutInfo
+  name: string
+  video: string
+  poster: string
+  steps: string[]
+  cue: string
+  primary: string
+  secondary: string
+  metricName: string
+  bestText: string
+  bestDate: string
+  metricUnit: string
+  line: string
+  area: string
+  dots: WorkoutDot[]
+  chartFrom: string
+  chartTo: string
+  sessions: WorkoutSession[]
+
+// --- Reading a set through what was sent ---------------------------------------------------------
+
+fn wHas(es: WorkoutEcho[], id: string, k: string): bool = es.filter(e => e.setId == id and e.key == k).length > 0
+fn wVal(es: WorkoutEcho[], id: string, k: string): string = match es.filter(e => e.setId == id and e.key == k).at(-1) { case some(e) => e.value, case none => "" }
+fn wDone(es: WorkoutEcho[], s: WorkoutSet): bool = wHas(es, s.id, "done") ? wVal(es, s.id, "done") == "1" : s.done
+fn wGone(es: WorkoutEcho[], s: WorkoutSet): bool = wHas(es, s.id, "gone")
+fn wPr(es: WorkoutEcho[], s: WorkoutSet): bool = s.pr and wDone(es, s)
+fn wKind(es: WorkoutEcho[], s: WorkoutSet): string = wHas(es, s.id, "kind") ? wVal(es, s.id, "kind") : s.kind
+fn wLabel(es: WorkoutEcho[], s: WorkoutSet): string = wKind(es, s) == s.kind ? s.label : (wKind(es, s) == "warmup" ? "W" : (wKind(es, s) == "drop" ? "D" : (wKind(es, s) == "failure" ? "F" : "•")))
+fn rawText(s: WorkoutSet, f: string): string = f == "weight" ? s.weight : (f == "reps" ? s.reps : (f == "rir" ? s.rir : s.dur))
+fn rawSug(s: WorkoutSet, f: string): bool = f == "weight" ? s.weightSug : (f == "reps" ? s.repsSug : (f == "duration" ? s.durSug : false))
+// Today's weight carries to the next set once it differs from last session's (suggestFor).
+fn wCarry(es: WorkoutEcho[], x: WorkoutEx, s: WorkoutSet): string = s.before == "" ? "" : match x.sets.filter(p => p.id == s.before).at(0) { case some(p) => (wHas(es, p.id, "weight") and wVal(es, p.id, "weight") != "" and wVal(es, p.id, "weight") != p.prevW) ? wVal(es, p.id, "weight") : "", case none => "" }
+fn wText(es: WorkoutEcho[], x: WorkoutEx, s: WorkoutSet, f: string): string = wHas(es, s.id, f) ? wVal(es, s.id, f) : ((f == "weight" and rawSug(s, f) and not wDone(es, s) and wCarry(es, x, s) != "") ? wCarry(es, x, s) : ((rawSug(s, f) and wDone(es, s)) ? "" : rawText(s, f)))
+fn wSug(es: WorkoutEcho[], s: WorkoutSet, f: string): bool = not wHas(es, s.id, f) and rawSug(s, f) and not wDone(es, s)
+
+fn wTabs(t: string): string[] = t == "reps" ? ["reps", "rir"] : (t == "duration" ? ["duration"] : ["weight", "reps", "rir"])
+fn wMain(t: string): string[] = t == "reps" ? ["reps"] : (t == "duration" ? ["duration"] : ["weight", "reps"])
+fn wFieldLabel(f: string, x: WorkoutEx): string = f == "weight" ? x.weightLabel : (f == "reps" ? "Reps" : (f == "duration" ? "Seconds" : "RIR"))
+fn wColLabel(f: string, x: WorkoutEx): string = f == "weight" ? x.weightLabel.toUpperCase() : (f == "reps" ? "REPS" : (f == "duration" ? "SEC" : "RIR"))
+fn wSpeak(f: string, x: WorkoutEx, unit: string): string = f == "weight" ? (x.tracking == "weighted_bodyweight" ? `Added ${unit}` : (unit == "lb" ? "Pounds" : "Kilograms")) : (f == "reps" ? "Reps" : (f == "rir" ? "Reps in reserve" : "Seconds"))
+// A rest or a stopwatch: seconds as "1:30" (rounded up, as the web's fmtClock).
+fn wClock(sec: number): string = sec >= 3600 ? `${floor(ceil(sec) / 3600)}:${pad2(floor(ceil(sec) / 60) % 60)}:${pad2(ceil(sec) % 60)}` : `${floor(ceil(max(0, sec)) / 60)}:${pad2(ceil(max(0, sec)) % 60)}`
+fn wDuration(ms: number): string = ms >= 3600000 ? `${floor(ms / 3600000)}h ${floor(ms / 60000) % 60}m` : (ms < 60000 ? "<1 min" : `${floor(ms / 60000)} min`)
+fn wNum(n: number): string = `${round(n * 100) / 100}`
+// A number that looks like a typo (12000 kg would be a permanent PR): what to say, or "".
+fn wOdd(x: WorkoutEx, f: string, draft: string, unit: string): string = match parseNumber(draft) { case some(n) => f == "weight" ? (n > x.hardLimit ? `That’s over ${wNum(x.hardLimit)} ${unit}. Fix the number.` : (n > x.softLimit ? `${draft} ${unit} is far above your usual. Tap again to keep it.` : "")) : (f == "reps" and n > 60 ? `${draft} reps is a lot. Tap again to keep it.` : (f == "duration" and n > 3600 ? "That’s over an hour. Tap again to keep it." : "")), case none => "" }
+fn wHard(x: WorkoutEx, f: string, draft: string): bool = match parseNumber(draft) { case some(n) => f == "weight" and n > x.hardLimit, case none => false }
+fn wRirWord(v: number): string = v == 0 ? "failure" : (v == 1 ? "one more" : (v == 2 ? "two more" : (v == 3 ? "three more" : (v == 4 ? "four more" : "easy"))))

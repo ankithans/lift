@@ -1,186 +1,22 @@
 // Workout: the workout in progress, as the web's src/routes/_app/workout.tsx logs it. Exercise
 // cards with a row per set (previous session, weight, reps, RIR, a tick), a big keypad for the
-// numbers, supersets, warm-up / drop / failure sets, inline PRs in gold, a rest timer that starts
-// when a set is ticked, the exercise menu (form & history, replace, superset, rest, note, move,
-// remove), Add exercise, Finish with its summary and Discard.
+// numbers (workout-keypad.contract), supersets, warm-up / drop / failure sets, inline PRs in gold, a
+// rest timer that starts when a set is ticked, the exercise menu (form & history, replace,
+// superset, rest, note, move, remove), Add exercise, Finish with its summary and Discard
+// (workout-sheet.contract).
 //
-// Every tick and number shows at once: the screen keeps what it sent (`echo`) over the last answer
-// until an answer includes it, and data/workout.ts sends set writes in order through an outbox
-// that waits out a lost connection.
-use Account, Reply from "../shapes.contract"
-use pad2, plural, Thumb from "../parts.contract"
+// The workout is live (api.workouts.active). Every tick and number shows at once: the screen keeps
+// what it sent (`echo`) over the answer until an answer includes it, and data/workout.ts sends set
+// writes in order through an outbox that waits out a lost connection or a failing server, and
+// applies what waits to the answer.
+use Account from "../shapes.contract"
+use Thumb from "../parts.contract"
+use WorkoutView, WorkoutEx, WorkoutSet, WorkoutEcho, WorkoutReply, WorkoutDone, WorkoutFlush, WorkoutPage, WorkoutInfo from "./workout-parts.contract"
+use wHas, wVal, wDone, wGone, wPr, wKind, wLabel, wText, wSug, wTabs, wMain, wColLabel, wSpeak, wClock, wNum, wOdd, wHard from "./workout-parts.contract"
+use WorkoutKeypad from "./workout-keypad.contract"
+use WorkoutSheet from "./workout-sheet.contract"
 use MusicControl from "./music.contract"
-use ExercisePicker from "./library.contract"
 use showNotification, closeNotification from "@exact/notifications"
-
-shape WorkoutSet
-  id: string
-  label: string
-  kind: string
-  done: bool
-  pr: bool
-  weight: string
-  weightSug: bool
-  reps: string
-  repsSug: bool
-  rir: string
-  dur: string
-  durSug: bool
-  prevW: string
-  prev: string
-  before: string
-  nextId: string
-  nextWe: string
-  nextField: string
-  upNext: string
-  fold: string
-  setText: string
-  prLoaded: bool
-  e1rm: string
-
-shape WorkoutEx
-  id: string
-  exerciseId: string
-  slug: string
-  name: string
-  thumb: string
-  tracking: string
-  letter: string
-  position: number
-  isLast: bool
-  notes: string
-  restSec: number
-  restText: string
-  restAfter: number
-  repsTarget: string
-  repLow: number
-  repHigh: number
-  best: string
-  bestSet: string
-  bestE1rm: string
-  weightLabel: string
-  step: number
-  softLimit: number
-  hardLimit: number
-  grouped: bool
-  nextName: string
-  fold: string
-  prs: number
-  sets: WorkoutSet[]
-
-shape WorkoutBlock
-  key: string
-  superset: bool
-  rounds: number
-  label: string
-  items: WorkoutEx[]
-
-shape WorkoutView
-  has: bool
-  id: string
-  title: string
-  startedAt: number
-  notes: string
-  restEndsAt: number
-  restTotal: number
-  queued: number
-  offline: bool
-  unit: string
-  volume: string
-  prCount: number
-  count: number
-  blocks: WorkoutBlock[]
-
-// A set write's reply (data/workout.ts): `queued` when it waits for a connection.
-shape WorkoutReply
-  ok: bool
-  error: string
-  isPr: bool
-  setId: string
-  seq: number
-  queued: bool
-  name: string
-
-// Any other write's reply, the toast to show, and (Finish) the finished workout's id.
-shape WorkoutDone
-  ok: bool
-  error: string
-  message: string
-  id: string
-
-// What the screen sent and shows before Lift's answer has it: a set's field, done, kind or gone.
-shape WorkoutEcho
-  setId: string
-  key: string
-  value: string
-
-shape WorkoutPage
-  visibilityState: string
-
-shape WorkoutInfoSet
-  key: string
-  text: string
-  pr: bool
-
-shape WorkoutSession
-  id: string
-  date: string
-  title: string
-  sets: WorkoutInfoSet[]
-
-shape WorkoutDot
-  key: string
-  x: number
-  y: number
-
-shape WorkoutInfo
-  name: string
-  video: string
-  poster: string
-  steps: string[]
-  cue: string
-  primary: string
-  secondary: string
-  metricName: string
-  bestText: string
-  bestDate: string
-  metricUnit: string
-  line: string
-  area: string
-  dots: WorkoutDot[]
-  chartFrom: string
-  chartTo: string
-  sessions: WorkoutSession[]
-
-// --- Reading a set through what was sent ---------------------------------------------------------
-
-fn wHas(es: WorkoutEcho[], id: string, k: string): bool = es.filter(e => e.setId == id and e.key == k).length > 0
-fn wVal(es: WorkoutEcho[], id: string, k: string): string = match es.filter(e => e.setId == id and e.key == k).at(-1) { case some(e) => e.value, case none => "" }
-fn wDone(es: WorkoutEcho[], s: WorkoutSet): bool = wHas(es, s.id, "done") ? wVal(es, s.id, "done") == "1" : s.done
-fn wGone(es: WorkoutEcho[], s: WorkoutSet): bool = wHas(es, s.id, "gone")
-fn wPr(es: WorkoutEcho[], s: WorkoutSet): bool = s.pr and wDone(es, s)
-fn wKind(es: WorkoutEcho[], s: WorkoutSet): string = wHas(es, s.id, "kind") ? wVal(es, s.id, "kind") : s.kind
-fn wLabel(es: WorkoutEcho[], s: WorkoutSet): string = wKind(es, s) == s.kind ? s.label : (wKind(es, s) == "warmup" ? "W" : (wKind(es, s) == "drop" ? "D" : (wKind(es, s) == "failure" ? "F" : "•")))
-fn rawText(s: WorkoutSet, f: string): string = f == "weight" ? s.weight : (f == "reps" ? s.reps : (f == "rir" ? s.rir : s.dur))
-fn rawSug(s: WorkoutSet, f: string): bool = f == "weight" ? s.weightSug : (f == "reps" ? s.repsSug : (f == "duration" ? s.durSug : false))
-// Today's weight carries to the next set once it differs from last session's (suggestFor).
-fn wCarry(es: WorkoutEcho[], x: WorkoutEx, s: WorkoutSet): string = s.before == "" ? "" : match x.sets.filter(p => p.id == s.before).at(0) { case some(p) => (wHas(es, p.id, "weight") and wVal(es, p.id, "weight") != "" and wVal(es, p.id, "weight") != p.prevW) ? wVal(es, p.id, "weight") : "", case none => "" }
-fn wText(es: WorkoutEcho[], x: WorkoutEx, s: WorkoutSet, f: string): string = wHas(es, s.id, f) ? wVal(es, s.id, f) : ((f == "weight" and rawSug(s, f) and not wDone(es, s) and wCarry(es, x, s) != "") ? wCarry(es, x, s) : ((rawSug(s, f) and wDone(es, s)) ? "" : rawText(s, f)))
-fn wSug(es: WorkoutEcho[], s: WorkoutSet, f: string): bool = not wHas(es, s.id, f) and rawSug(s, f) and not wDone(es, s)
-
-fn wTabs(t: string): string[] = t == "reps" ? ["reps", "rir"] : (t == "duration" ? ["duration"] : ["weight", "reps", "rir"])
-fn wMain(t: string): string[] = t == "reps" ? ["reps"] : (t == "duration" ? ["duration"] : ["weight", "reps"])
-fn wFieldLabel(f: string, x: WorkoutEx): string = f == "weight" ? x.weightLabel : (f == "reps" ? "Reps" : (f == "duration" ? "Seconds" : "RIR"))
-fn wColLabel(f: string, x: WorkoutEx): string = f == "weight" ? x.weightLabel.toUpperCase() : (f == "reps" ? "REPS" : (f == "duration" ? "SEC" : "RIR"))
-fn wSpeak(f: string, x: WorkoutEx, unit: string): string = f == "weight" ? (x.tracking == "weighted_bodyweight" ? `Added ${unit}` : (unit == "lb" ? "Pounds" : "Kilograms")) : (f == "reps" ? "Reps" : (f == "rir" ? "Reps in reserve" : "Seconds"))
-// A rest or a stopwatch: seconds as "1:30" (rounded up, as the web's fmtClock).
-fn wClock(sec: number): string = sec >= 3600 ? `${floor(ceil(sec) / 3600)}:${pad2(floor(ceil(sec) / 60) % 60)}:${pad2(ceil(sec) % 60)}` : `${floor(ceil(max(0, sec)) / 60)}:${pad2(ceil(max(0, sec)) % 60)}`
-fn wDuration(ms: number): string = ms >= 3600000 ? `${floor(ms / 3600000)}h ${floor(ms / 60000) % 60}m` : (ms < 60000 ? "<1 min" : `${floor(ms / 60000)} min`)
-fn wNum(n: number): string = `${round(n * 100) / 100}`
-// A number that looks like a typo (12000 kg would be a permanent PR): what to say, or "".
-fn wOdd(x: WorkoutEx, f: string, draft: string, unit: string): string = match parseNumber(draft) { case some(n) => f == "weight" ? (n > x.hardLimit ? `That’s over ${wNum(x.hardLimit)} ${unit}. Fix the number.` : (n > x.softLimit ? `${draft} ${unit} is far above your usual. Tap again to keep it.` : "")) : (f == "reps" and n > 60 ? `${draft} reps is a lot. Tap again to keep it.` : (f == "duration" and n > 3600 ? "That’s over an hour. Tap again to keep it." : "")), case none => "" }
-fn wHard(x: WorkoutEx, f: string, draft: string): bool = match parseNumber(draft) { case some(n) => f == "weight" and n > x.hardLimit, case none => false }
-fn wRirWord(v: number): string = v == 0 ? "failure" : (v == 1 ? "one more" : (v == 2 ? "two more" : (v == 3 ? "three more" : (v == 4 ? "four more" : "easy"))))
 
 component WorkoutScreen
   props
@@ -189,7 +25,8 @@ component WorkoutScreen
     now: number
     today: string
     rev: number
-    changed: action
+    // The socket is open: what waits in the outbox can be sent.
+    connected: bool
     open: action
     back: action
 
@@ -207,6 +44,8 @@ component WorkoutScreen
   state sWe = ""
   state sSet = ""
   state noteDraft = ""
+  // Why the sheet's last change was refused (the sheet covers the toast).
+  state sheetError = ""
   state finishNotes = ""
   state finishAt = 0
   state infoTab = "history"
@@ -229,13 +68,18 @@ component WorkoutScreen
   state tapAt = 0
   // After Add exercise: scroll to the end once the answer has this many exercises.
   state toEnd = 0
+  // Sends of the outbox that left sets waiting in a row, for the backoff.
+  state flushTries = 0
+  state flushWaited = 0
 
   resource pg = exactPage() as shape WorkoutPage
-  resource wk = workoutActive(me.unit, rev) as shape WorkoutView else empty(has=false, blocks=[], unit="kg")
+  resource wk = workoutActive(me.unit, me.userId, floor(now / 3600000), rev) as shape WorkoutView else empty(has=false, blocks=[], unit="kg")
   resource info = workoutInfo(sExercise, me.unit, rev) when sheet == "info" and sExercise != "" as shape WorkoutInfo else empty(steps=[], dots=[], sessions=[])
-  mutation saved as shape WorkoutReply parallel
+  // The outbox is this device's: a set write asks `wk` again so the answer shows what waits.
+  mutation saved as shape WorkoutReply parallel refreshes wk
+  mutation flushed as shape WorkoutFlush refreshes wk then afterFlushed
   mutation edited as shape WorkoutDone queue then afterEdited
-  mutation rested as shape WorkoutDone queue then afterEdited
+  mutation rested as shape WorkoutDone queue then afterRested
   mutation finished as shape WorkoutDone then afterFinish
   mutation discarded as shape WorkoutDone then afterDiscard
 
@@ -246,8 +90,9 @@ component WorkoutScreen
   derive totalN = allSets.filter(s => not wGone(echo, s)).length
   derive sExercise = match allEx.filter(x => x.id == sWe).at(0) { case some(x) => x.exerciseId, case none => "" }
   derive sName = match allEx.filter(x => x.id == sWe).at(0) { case some(x) => x.name, case none => "" }
-  derive offline = wk.offline or wk.queued > 0
-  derive writing = pending(saved) or pending(rested) or pending(edited)
+  derive offline = not connected or wk.offline
+  derive waiting = connected and wk.waiting
+  derive writing = pending(saved) or pending(rested) or pending(edited) or pending(flushed)
 
   // The rest timer.
   derive restEnds = restLocal != 0 ? max(0, restLocal) : wk.restEndsAt
@@ -280,12 +125,27 @@ component WorkoutScreen
     after(60, showEnd)
   task toSet when kSet != "" key=kSet
     after(80, showEditing)
-  // While sets wait for a connection, ask again now and then (each ask sends what waits).
-  task retry when wk.queued > 0
-    every(8000, poke)
+  // What waits is sent once the connection is back, and while Lift fails, again after 2, 8, 18 … 60 s.
+  task flush when connected and wk.queued > 0 and not writing
+    every(1000, flushTick)
 
-  action poke
-    changed()
+  action flushTick
+    if flushWaited + 1 >= (wk.waiting ? min(60, 2 * flushTries * flushTries) : 1)
+      flushWaited = 0
+      send flushed = workoutFlush(me.userId)
+    else
+      flushWaited = flushWaited + 1
+  action afterFlushed
+    match flushed
+      case some(r)
+        flushTries = r.queued > 0 ? flushTries + 1 : 0
+        if r.error != ""
+          say(r.error, "error", "")
+      case none
+        flushTries = 0
+
+  action retryWorkout
+    refresh wk
 
   // --- The rest timer ---
   action fireRest
@@ -319,25 +179,40 @@ component WorkoutScreen
       restLocal = 0
   action afterSaved
     seenSeq = savedSeq
-    changed()
     match saved
       case some(r)
-        if not r.ok
+        if r.error != ""
           say(r.error, "error", "")
+          // A delete that failed leaves the set there: show it again.
+          if not r.ok
+            echo = echo.filter(e => not (e.setId == r.setId and e.key == "gone"))
         else if r.isPr
           haptic("impact-heavy")
           prFlash = now
           say(`New PR · ${r.name}`, "pr", r.setId)
       case none
         seenSeq = savedSeq
+  // A sheet's change closes it once Lift has it; refused, the sheet stays, with what was typed and why.
   action afterEdited
-    changed()
     match edited
       case some(r)
         if not r.ok
+          if sheet != ""
+            sheetError = r.error
+          else
+            say(r.error, "error", "")
+        else
+          if sheet != ""
+            closeSheet()
+          if r.message != ""
+            say(r.message, "", "")
+      case none
+        seenSeq = seenSeq
+  action afterRested
+    match rested
+      case some(r)
+        if not r.ok
           say(r.error, "error", "")
-        else if r.message != ""
-          say(r.message, "", "")
       case none
         seenSeq = seenSeq
   action say(message: string, tone: string, undo: string)
@@ -368,7 +243,7 @@ component WorkoutScreen
     if kChanged
       match kEx.at(0)
         case some(x)
-          send saved = workoutEditSet(kSet, kField, kDraft, x.tracking, unit)
+          send saved = workoutEditSet(kSet, kField, kDraft, x.tracking, unit, me.userId, now)
         case none
           seenSeq = seenSeq
   action openCell(xId: string, sId: string, f: string, text: string)
@@ -475,7 +350,7 @@ component WorkoutScreen
       tapAt = performanceNow()
       if wDone(echo, s)
         echo = echo.concat([WorkoutEcho(setId=s.id, key="done", value="0")])
-        send saved = workoutUnlogSet(s.id)
+        send saved = workoutUnlogSet(s.id, me.userId, now)
         if restLocal == 0 and wk.restEndsAt > now and wk.restTotal > 0
           restLocal = -1
           closeNotification(tag="lift-rest")
@@ -508,7 +383,7 @@ component WorkoutScreen
       haptic("success")
       let logged = es.concat([WorkoutEcho(setId=s.id, key="done", value="1"), WorkoutEcho(setId=s.id, key="weight", value=w), WorkoutEcho(setId=s.id, key="reps", value=r), WorkoutEcho(setId=s.id, key="rir", value=ir), WorkoutEcho(setId=s.id, key="duration", value=d)])
       echo = logged
-      send saved = workoutLogSet(s.id, w, r, ir, d, x.tracking, unit, x.name)
+      send saved = workoutLogSet(s.id, w, r, ir, d, x.tracking, unit, x.name, me.userId, now)
       restDismissed = restFired
       if x.restAfter > 0
         restLocal = now + x.restAfter * 1000
@@ -539,7 +414,7 @@ component WorkoutScreen
     match allSets.filter(s => s.id == toastUndo).at(0)
       case some(s)
         echo = echo.concat([WorkoutEcho(setId=s.id, key="done", value="0")])
-        send saved = workoutUnlogSet(s.id)
+        send saved = workoutUnlogSet(s.id, me.userId, now)
         match allEx.filter(x => x.sets.filter(t => t.id == s.id).length > 0).at(0)
           case some(x)
             match wTabs(x.tracking).at(0)
@@ -561,19 +436,19 @@ component WorkoutScreen
 
   // --- Sets ---
   action addSet(weId: string)
-    send saved = workoutAddSet(weId)
+    send saved = workoutAddSet(weId, me.userId)
   action removeSet(setId: string)
     echo = echo.concat([WorkoutEcho(setId=setId, key="gone", value="1")])
-    send saved = workoutRemoveSet(setId)
+    send saved = workoutRemoveSet(setId, me.userId)
     if kSet == setId
       kSet = ""
   action setKind(kind: string)
     echo = echo.concat([WorkoutEcho(setId=sSet, key="kind", value=kind)])
-    send saved = workoutSetKind(sSet, kind)
+    send saved = workoutSetKind(sSet, kind, me.userId, now)
     closeSheet()
   action unlogFromSheet
     echo = echo.concat([WorkoutEcho(setId=sSet, key="done", value="0")])
-    send saved = workoutUnlogSet(sSet)
+    send saved = workoutUnlogSet(sSet, me.userId, now)
     closeSheet()
   action removeFromSheet
     removeSet(sSet)
@@ -592,6 +467,7 @@ component WorkoutScreen
       echo = echo.concat(draftEcho)
       kSet = ""
       sheet = kind
+      sheetError = ""
       sWe = weId
       sSet = setId
       infoTab = "history"
@@ -601,6 +477,7 @@ component WorkoutScreen
       showModal("ws-sheet")
   action toSheet(kind: string)
     sheet = kind
+    sheetError = ""
     if kind == "notes"
       noteDraft = match allEx.filter(x => x.id == sWe).at(0) { case some(x) => x.notes, case none => "" }
   action closeSheet
@@ -624,34 +501,35 @@ component WorkoutScreen
   action editFinishNotes(v: string)
     finishNotes = v
 
-  // --- The exercise menu ---
+  // --- The exercise menu: a Convex function of workouts and its arguments ---
   action exerciseEdit(tool: string, args: string, message: string)
+    sheetError = ""
     send edited = workoutEdit(tool, args, message)
-    closeSheet()
   action setRest(sec: number)
-    exerciseEdit("update_workout_exercise", `{"workoutExerciseId":"${sWe}","restSec":${sec}}`, "")
+    exerciseEdit("updateExercise", `{"workoutExerciseId":"${sWe}","restSec":${sec}}`, "")
   action saveNote
-    exerciseEdit("update_workout_exercise", `{"workoutExerciseId":"${sWe}","notes":${noteDraft.trim() == "" ? "null" : jsonText(noteDraft.trim())}}`, "")
+    exerciseEdit("updateExercise", `{"workoutExerciseId":"${sWe}","notes":${noteDraft.trim() == "" ? "null" : jsonText(noteDraft.trim())}}`, "")
   action pair
-    exerciseEdit("update_workout_exercise", `{"workoutExerciseId":"${sWe}","linkNext":true}`, "Superset made")
+    exerciseEdit("updateExercise", `{"workoutExerciseId":"${sWe}","linkNext":true}`, "Superset made")
   action unpair
-    exerciseEdit("update_workout_exercise", `{"workoutExerciseId":"${sWe}","group":null}`, "Superset unpaired")
+    exerciseEdit("updateExercise", `{"workoutExerciseId":"${sWe}","group":null}`, "Superset unpaired")
   action move(position: number)
-    exerciseEdit("update_workout_exercise", `{"workoutExerciseId":"${sWe}","position":${position}}`, "")
+    exerciseEdit("updateExercise", `{"workoutExerciseId":"${sWe}","position":${position}}`, "")
   action removeExercise
-    exerciseEdit("remove_workout_exercise", `{"workoutExerciseId":"${sWe}"}`, `Removed ${sName}`)
+    exerciseEdit("removeExercise", `{"workoutExerciseId":"${sWe}"}`, `Removed ${sName}`)
   action picked(exerciseId: string)
     if sheet == "swap"
-      exerciseEdit("swap_workout_exercise", `{"workoutExerciseId":"${sWe}","exerciseId":"${exerciseId}"}`, `Replaced ${sName}`)
+      exerciseEdit("swapExercise", `{"workoutExerciseId":"${sWe}","exerciseId":"${exerciseId}"}`, `Replaced ${sName}`)
     else
       haptic("success")
       toEnd = wk.count + 1
-      exerciseEdit("add_workout_exercise", `{"workoutId":"${wk.id}","exerciseId":"${exerciseId}"}`, "Exercise added")
+      exerciseEdit("addExercise", `{"workoutId":"${wk.id}","exerciseId":"${exerciseId}"}`, "Exercise added")
 
   // --- Finish and discard ---
   action finish
     finishAt = now
-    send finished = workoutFinish(wk.id, finishNotes.trim())
+    sheetError = ""
+    send finished = workoutFinish(wk.id, finishNotes.trim(), me.userId)
   action afterFinish
     match finished
       case some(r)
@@ -660,14 +538,14 @@ component WorkoutScreen
           closeNotification(tag="lift-rest")
           close("ws-sheet")
           sheet = ""
-          changed()
           open(`/history/${r.id}?done=1`)
         else
-          say(r.error, "error", "")
+          sheetError = r.error
       case none
         finishAt = 0
   action discard
-    send discarded = workoutDiscard(wk.id)
+    sheetError = ""
+    send discarded = workoutDiscard(wk.id, me.userId)
   action afterDiscard
     match discarded
       case some(r)
@@ -675,16 +553,22 @@ component WorkoutScreen
           closeNotification(tag="lift-rest")
           close("ws-sheet")
           sheet = ""
-          changed()
           back()
         else
-          say(r.error, "error", "")
+          sheetError = r.error
       case none
         finishAt = 0
 
   view
     column flex=1 min-height=0 position="relative" testId="route-workout" wakelock=(wk.has ? "screen" : "none")
-      if not wk.has and not current(wk)
+      if not wk.has and failed(wk)
+        column flex=1 align-items="center" justify-content="center" gap=8 padding=32 testId="workout-failed"
+          text "Can’t load your workout" role="heading" aria-level=1 font="-exact-title2" font-weight=700 letter-spacing="-0.02em" color="ink" text-align="center"
+          text (match failure(wk) { case some(f) => f.message, case none => "" }) font="-exact-callout" color="muted" text-align="center"
+          button appearance="none" press=retryWorkout testId="workout-retry" margin-top=16 min-height=52 padding="0 24px" border-radius=26
+            background-color="accent.fill" display="flex" align-items="center"
+            text "Try again" font="-exact-callout" font-weight=650 color="accent.ink"
+      else if not wk.has and not current(wk)
         WorkoutSkeleton()
       else if not wk.has
         column flex=1 align-items="center" justify-content="center" gap=8 padding=32 testId="workout-none"
@@ -695,7 +579,7 @@ component WorkoutScreen
             text "Go to Train" font="-exact-callout" font-weight=650 color="accent.ink"
       else
         WorkoutHeader(title=wk.title, clock=(now > 0 ? wClock((now - wk.startedAt) / 1000) : "0:00"), done=doneN, total=totalN, offline=offline,
-          gold=gold, me=me, now=now, rev=rev, changed=changed, back=back, finish=openSheet("finish", "", ""))
+          waiting=waiting, queued=wk.queued, gold=gold, me=me, now=now, rev=rev, back=back, finish=openSheet("finish", "", ""))
         scroll id="ws-scroll" flex=1 min-height=0 testId="workout-scroll"
           column padding=(kOpen ? "12px 12px 470px 12px" : "12px 12px 170px 12px") gap=12 max-width=680 width="100%" margin="0 auto" box-sizing="border-box"
             if wk.count == 0
@@ -738,7 +622,7 @@ component WorkoutScreen
         if toast != ""
           row position="absolute" top=72 left=16 right=16 min-height=52 padding="8px 8px 8px 16px" border-radius=18 gap=10 align-items="center"
             background-color=(toastTone == "pr" ? "surface" : "raised") border-width=1 border-style="solid"
-            border-color=(toastTone == "pr" ? "pr" : (toastTone == "error" ? "danger" : "line.strong")) box-shadow="0 12px 32px rgba(0, 0, 0, 0.28)"
+            border-color=(toastTone == "pr" ? "pr" : (toastTone == "error" ? "danger" : "line.strong")) box-shadow="0 12px 32px var(--workout.shadow)"
             testId="toast"
             image (toastTone == "pr" ? "symbol:icon.trophy" : (toastTone == "error" ? "symbol:icon.cloud-off" : "symbol:icon.check"))
               color=(toastTone == "pr" ? "pr" : (toastTone == "error" ? "danger" : "accent")) font-size="1.25rem"
@@ -750,7 +634,7 @@ component WorkoutScreen
         position="absolute" top=0 left=0 right=0 bottom=0 width="100%" height="100%" max-width="none" max-height="none" margin=0 padding=0
         // A scrim is dark in both schemes, as the web's sheet's is.
         // exact-accept lower-colour-one-scheme
-        border-width=0 box-sizing="border-box" background-color="rgba(0, 0, 0, 0.55)" display="flex" flex-direction="column" justify-content="flex-end"
+        border-width=0 box-sizing="border-box" background-color="workout.scrim" display="flex" flex-direction="column" justify-content="flex-end"
         ::backdrop
           background-color="transparent"
         button appearance="none" press=closeSheet aria-label="Close" flex=1 min-height=40 testId="ws-sheet-scrim"
@@ -758,7 +642,7 @@ component WorkoutScreen
           WorkoutSheet(kind=sheet, wk=wk, x=allEx.filter(x => x.id == sWe), s=allSets.filter(s => s.id == sSet), echo=echo, now=now,
             doneN=doneN, totalN=totalN, info=info, infoReady=current(info), infoTab=infoTab, infoSteps=infoSteps, infoMuscles=infoMuscles,
             noteDraft=noteDraft, finishNotes=finishNotes, finishing=pending(finished), slow=(pending(finished) and now - finishAt > 5000),
-            discarding=pending(discarded), rev=rev,
+            discarding=pending(discarded), error=sheetError, rev=rev,
             close=closeSheet, to=toSheet, setKind=setKind, unlog=unlogFromSheet, removeSet=removeFromSheet, setRest=setRest,
             editNote=editNote, saveNote=saveNote, pair=pair, unpair=unpair, move=move, removeExercise=removeExercise, picked=picked,
             setInfoTab=setInfoTab, toggleSteps=toggleSteps, toggleMuscles=toggleMuscles, watch=watch, openSession=openSession,
@@ -784,11 +668,12 @@ component WorkoutHeader
     done: number
     total: number
     offline: bool
+    waiting: bool
+    queued: number
     gold: bool
     me: Account
     now: number
     rev: number
-    changed: action
     back: action
     finish: action
   view
@@ -809,7 +694,12 @@ component WorkoutHeader
                 aria-label="Offline. Sets save when you are back online."
                 image "symbol:icon.cloud-off" color="warning" font-size="0.75rem"
                 text "Offline" font="-exact-caption1" font-weight=600 color="warning" white-space="nowrap"
-        MusicControl(me=me, now=now, rev=rev, changed=changed)
+            else if waiting
+              row align-items="center" gap=4 padding="2px 8px" border-radius=999 background-color="raised" flex-shrink=0 testId="workout-waiting"
+                aria-label="Saving. Lift had a problem; sets are kept and sent again."
+                image "symbol:icon.refresh-cw" color="warning" font-size="0.75rem"
+                text "Saving" font="-exact-caption1" font-weight=600 color="warning" white-space="nowrap"
+        MusicControl(me=me, now=now, rev=rev)
         button appearance="none" press=finish testId="finish" height=44 padding="0 18px" border-radius=22 background-color="accent.fill"
           display="flex" align-items="center" margin-right=4
           :active
@@ -818,6 +708,9 @@ component WorkoutHeader
       if offline
         row align-items="center" gap=8 padding="6px 16px" background-color="raised" testId="workout-offline-note"
           text "Sets you log are kept and save as soon as you’re back online." font="-exact-footnote" color="muted" role="status"
+      else if waiting
+        row align-items="center" gap=8 padding="6px 16px" background-color="raised" testId="workout-waiting-note"
+          text `Lift had a problem saving ${queued == 1 ? "a set" : `${queued} sets`}. ${queued == 1 ? "It’s" : "They’re"} kept and sent again in a moment.` font="-exact-footnote" color="muted" role="status"
       row height=2 background-color="line" role="progressbar" aria-label="Sets done" aria-valuemin=0 aria-valuemax=total aria-valuenow=done
         row height=2 width=(total > 0 ? `${done / total * 100}%` : "0%") background-color=(gold ? "pr" : "accent")
           transition="background-color 500ms ease-out" -exact-layout-transition="500ms ease-out"
@@ -1020,164 +913,11 @@ component WorkoutCell
       :active
         background-color=(editing ? "ink" : "pressed")
       if text != ""
-        text text font-size=(small ? 17 : 20) font-weight=(suggested ? 400 : 500) letter-spacing="-0.01em" font-variant-numeric="tabular-nums"
+        text text font-size=(small ? "1.0625rem" : "1.25rem") font-weight=(suggested ? 400 : 500) letter-spacing="-0.01em" font-variant-numeric="tabular-nums"
           color=(editing ? "canvas" : (suggested ? "muted" : "ink"))
       else
-        text (editing ? (field == "rir" ? "–" : "0") : placeholder) font-size=(placeholder.length > 2 ? 14 : 17) font-variant-numeric="tabular-nums"
+        text (editing ? (field == "rir" ? "–" : "0") : placeholder) font-size=(placeholder.length > 2 ? "0.875rem" : "1.0625rem") font-variant-numeric="tabular-nums"
           color=(editing ? "edge" : "subtle")
-
-// The keypad: which set, the rep target, the rest; a tab per field; the digits, ±step, Next / Log
-// set. RIR is six big choices in the same footprint.
-component WorkoutKeypad
-  props
-    x: WorkoutEx
-    s: WorkoutSet
-    echo: WorkoutEcho[]
-    unit: string
-    field: string
-    draft: string
-    fresh: bool
-    warning: string
-    resting: bool
-    restText: string
-    restOver: bool
-    key: action
-    bump: action
-    pick: action
-    next: action
-    rir: action
-    skipRir: action
-    log: action
-    close: action
-  derive tabs = wTabs(x.tracking)
-  derive main = wMain(x.tracking)
-  derive last = match main.at(-1) { case some(f) => f, case none => "" }
-  derive step = field == "weight" ? x.step : (field == "duration" ? 5 : 1)
-  derive repsIn = field == "reps" and draft != "" and (match parseNumber(draft) { case some(n) => n >= x.repLow, case none => false })
-  derive count = x.sets.filter(t => not wGone(echo, t)).length
-  view
-    column position="absolute" left=0 right=0 bottom=0 testId="keypad" role="region" aria-label=`Keypad, ${x.name}, set ${wLabel(echo, s)}`
-      background-color="surface" border-top-left-radius=26 border-top-right-radius=26 border-width=1 border-bottom-width=0 border-style="solid" border-color="line"
-      box-shadow="0 -20px 50px rgba(0, 0, 0, 0.35)" padding="12px 12px calc(10px + var(--exact-safe-area-inset-bottom)) 12px" gap=8
-      row align-items="center" gap=8 padding="0 4px" height=40
-        row flex=1 min-width=0 align-items="baseline" gap=6
-          text x.name font="-exact-footnote" font-weight=550 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
-          text `Set ${wLabel(echo, s)} of ${count}` font="-exact-footnote" font-weight=550 color="ink" font-variant-numeric="tabular-nums" white-space="nowrap" flex-shrink=0
-        if x.repsTarget != ""
-          row height=32 padding="0 10px" border-radius=16 align-items="center" background-color=(repsIn ? "accent.dim" : "raised")
-            text x.repsTarget font="-exact-caption1" font-weight=650 color=(repsIn ? "accent" : "muted") font-variant-numeric="tabular-nums"
-              aria-label=`${x.repsTarget} reps target`
-        if resting
-          row height=32 padding="0 10px" border-radius=16 align-items="center" gap=5 background-color="accent.dim" testId="keypad-rest"
-            image "symbol:icon.timer" color="accent" font-size="0.8125rem"
-            text restText font="-exact-footnote" font-weight=650 color="accent" font-variant-numeric="tabular-nums" aria-label=`Rest ${restText}`
-        else if restOver
-          row height=32 padding="0 10px" border-radius=16 align-items="center" gap=5 background-color="accent.fill"
-            image "symbol:icon.check" color="accent.ink" font-size="0.8125rem"
-            text "Rest done" font="-exact-footnote" font-weight=650 color="accent.ink"
-        button appearance="none" press=close aria-label="Close keypad" testId="keypad-close" width=40 height=40 border-radius=20
-          display="flex" align-items="center" justify-content="center"
-          :active
-            background-color="raised"
-          image "symbol:icon.chevron-down" color="ink" font-size="1.375rem"
-      row gap=8
-        for t in tabs key=t
-          button appearance="none" press=pick(t) aria-pressed=(t == field) testId=`keypad-tab-${t}` flex=1 min-width=0 height=60 border-radius=14
-            aria-label=`${wFieldLabel(t, x)} ${(t == field ? draft : wText(echo, x, s, t)) == "" ? "empty" : (t == field ? draft : wText(echo, x, s, t))}`
-            background-color=(t == field ? "ink" : "raised") display="flex" flex-direction="column" align-items="flex-start" justify-content="center"
-            padding="0 12px" gap=1
-            text wFieldLabel(t, x).toUpperCase() font="-exact-caption2" font-weight=650 letter-spacing="0.08em" color=(t == field ? "edge" : "subtle")
-            row align-items="center" gap=1
-              if t == field
-                text (draft == "" ? (t == "rir" ? "–" : "0") : draft) font-size="1.5rem" font-weight=650 letter-spacing="-0.02em" font-variant-numeric="tabular-nums"
-                  color=(draft == "" ? "edge" : "canvas") padding="0 3px" border-radius=5
-                  background-color=(fresh and draft != "" ? "edge" : "transparent") testId="keypad-value"
-                column width=2 height=22 border-radius=1 background-color="canvas"
-              else
-                text (wText(echo, x, s, t) == "" ? "—" : wText(echo, x, s, t)) font-size="1.5rem" font-weight=650 letter-spacing="-0.02em"
-                  font-variant-numeric="tabular-nums" color=(wText(echo, x, s, t) == "" ? "subtle" : "ink")
-      if warning != ""
-        text warning role="alert" font="-exact-footnote" font-weight=560 color="warning" padding="8px 12px" border-radius=12 background-color="raised" testId="keypad-warning"
-      if field == "rir"
-        column gap=8 height=246 testId="keypad-rir"
-          row gap=8 flex=1
-            for v in [0, 1, 2] key=v
-              WorkoutRirKey(v=v, on=(draft == `${v}`), press=rir(v))
-          row gap=8 flex=1
-            for v in [3, 4, 5] key=v
-              WorkoutRirKey(v=v, on=(draft == `${v}`), press=rir(v))
-          text "How many more good reps you could have done. Optional." font="-exact-caption1" color="muted" text-align="center"
-          row gap=8 height=58
-            button appearance="none" press=skipRir testId="keypad-rir-skip" flex=1 border-radius=14 background-color="raised"
-              display="flex" align-items="center" justify-content="center"
-              :active
-                background-color="pressed"
-              text "Skip" font="-exact-callout" font-weight=600 color="muted"
-            button appearance="none" press=log testId="keypad-log" flex=2 border-radius=14 background-color="accent.fill"
-              display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8 -exact-press-haptic="impact-medium"
-              :active
-                opacity=0.85
-              image "symbol:icon.check" color="accent.ink" font-size="1.25rem"
-              text "Log set" font="-exact-body" font-weight=650 color="accent.ink"
-      else
-        row gap=8 height=246
-          column flex=3 gap=8
-            for r in [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], [".", "0", "back"]] key=r.join("")
-              row gap=8 flex=1
-                for k in r key=k
-                  WorkoutKey(k=k, off=(k == "." and field != "weight"), press=key(k))
-          column flex=1 gap=8
-            button appearance="none" press=bump(-1) aria-label=`Minus ${step}` testId="keypad-minus" flex=1 border-radius=14 background-color="raised"
-              display="flex" flex-direction="row" align-items="center" justify-content="center" gap=2 -exact-press-haptic="selection"
-              :active
-                background-color="pressed"
-              image "symbol:icon.minus" color="muted" font-size="0.9375rem"
-              text wNum(step) font="-exact-subheadline" font-weight=560 color="muted" font-variant-numeric="tabular-nums"
-            button appearance="none" press=bump(1) aria-label=`Plus ${step}` testId="keypad-plus" flex=1 border-radius=14 background-color="raised"
-              display="flex" flex-direction="row" align-items="center" justify-content="center" gap=2 -exact-press-haptic="selection"
-              :active
-                background-color="pressed"
-              image "symbol:icon.plus" color="muted" font-size="0.9375rem"
-              text wNum(step) font="-exact-subheadline" font-weight=560 color="muted" font-variant-numeric="tabular-nums"
-            button appearance="none" press=next testId="keypad-next" flex=2 border-radius=14
-              background-color=(field == last ? "accent.fill" : "ink") display="flex" flex-direction="column" align-items="center" justify-content="center" gap=4
-              -exact-press-haptic="impact-medium"
-              :active
-                opacity=0.85
-              if field == last
-                image "symbol:icon.check" color="accent.ink" font-size="1.5rem"
-              text (field == last ? "Log set" : "Next") font="-exact-callout" font-weight=650 color=(field == last ? "accent.ink" : "canvas")
-
-component WorkoutKey
-  props
-    k: string
-    off: bool
-    press: action
-  view
-    button appearance="none" press=press disabled=off testId=`key-${k == "." ? "dot" : k}`
-      aria-label=(k == "back" ? "Delete" : (k == "." ? "Decimal point" : k)) aria-hidden=off
-      flex=1 border-radius=14 background-color="raised" display="flex" align-items="center" justify-content="center" -exact-press-haptic="selection"
-      :active
-        background-color="pressed"
-      if k == "back"
-        image "symbol:icon.delete" color="muted" font-size="1.5rem"
-      else
-        text k font-size="1.5rem" font-weight=560 color="ink" font-variant-numeric="tabular-nums" opacity=(off ? 0 : 1)
-
-component WorkoutRirKey
-  props
-    v: number
-    on: bool
-    press: action
-  view
-    button appearance="none" press=press role="radio" aria-checked=on testId=`rir-${v}` flex=1 border-radius=14
-      aria-label=(v == 0 ? "Zero reps left, failure" : `${v == 5 ? "5 or more" : `${v}`} reps left`)
-      background-color=(on ? "accent.fill" : "raised") display="flex" flex-direction="column" align-items="center" justify-content="center" gap=2
-      -exact-press-haptic="selection"
-      :active
-        background-color=(on ? "accent.fill" : "pressed")
-      text (v == 5 ? "5+" : `${v}`) font-size="1.5rem" font-weight=650 color=(on ? "accent.ink" : "ink") font-variant-numeric="tabular-nums"
-      text wRirWord(v) font="-exact-caption1" font-weight=500 color=(on ? "accent.ink" : "muted")
 
 // The rest strip over the bottom: a ring and the countdown, −15 / +15, Skip, and what is next;
 // "Rest over" for a few minutes once it ends.
@@ -1194,7 +934,7 @@ component WorkoutRest
   derive pct = total > 0 ? max(0, min(1, left / total)) : 0
   view
     column position="absolute" left=12 right=12 bottom="calc(12px + var(--exact-safe-area-inset-bottom))" testId="rest" role="region" aria-label="Rest timer"
-      border-radius=22 background-color="raised" border-width=1 border-style="solid" border-color="line.strong" box-shadow="0 16px 40px rgba(0, 0, 0, 0.35)"
+      border-radius=22 background-color="raised" border-width=1 border-style="solid" border-color="line.strong" box-shadow="0 16px 40px var(--workout.shadow.deep)"
       overflow="hidden"
       if resting
         row height=68 align-items="center" gap=4 padding="0 8px 0 12px"
@@ -1231,304 +971,3 @@ component WorkoutRest
           button appearance="none" press=dismiss aria-label="Dismiss" testId="rest-dismiss" width=44 height=44 border-radius=22
             display="flex" align-items="center" justify-content="center"
             image "symbol:icon.x" color="muted" font-size="1.25rem"
-
-// A sheet row: an icon in a circle, a label, a detail under it or a value beside it.
-component WorkoutAction
-  props
-    icon: string
-    label: string
-    detail: string
-    value: string
-    checked: bool
-    danger: bool
-    tid: string
-    press: action
-  view
-    button appearance="none" press=press testId=tid min-height=60 padding="8px 4px" border-radius=14 gap=14
-      display="flex" flex-direction="row" align-items="center" text-align="start"
-      :active
-        background-color="raised"
-      column width=40 height=40 border-radius=20 background-color=(danger ? "danger.dim" : "raised") align-items="center" justify-content="center" flex-shrink=0
-        image icon color=(danger ? "danger" : "ink") font-size="1.125rem"
-      column flex=1 min-width=0 gap=2
-        text label font="-exact-body" font-weight=500 color=(danger ? "danger" : "ink")
-        if detail != ""
-          text detail font-size="0.875rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-      if value != ""
-        text value font="-exact-subheadline" color="muted" font-variant-numeric="tabular-nums"
-      if checked
-        image "symbol:icon.check" color="accent" font-size="1.25rem" aria-label="current"
-
-// The sheets: what the bottom panel holds for each.
-component WorkoutSheet
-  props
-    kind: string
-    wk: WorkoutView
-    x: WorkoutEx[]
-    s: WorkoutSet[]
-    echo: WorkoutEcho[]
-    now: number
-    doneN: number
-    totalN: number
-    info: WorkoutInfo
-    infoReady: bool
-    infoTab: string
-    infoSteps: bool
-    infoMuscles: bool
-    noteDraft: string
-    finishNotes: string
-    finishing: bool
-    slow: bool
-    discarding: bool
-    rev: number
-    close: action
-    to: action
-    setKind: action
-    unlog: action
-    removeSet: action
-    setRest: action
-    editNote: action
-    saveNote: action
-    pair: action
-    unpair: action
-    move: action
-    removeExercise: action
-    picked: action
-    setInfoTab: action
-    toggleSteps: action
-    toggleMuscles: action
-    watch: action
-    openSession: action
-    editFinishNotes: action
-    finish: action
-    discard: action
-  derive name = match x.at(0) { case some(e) => e.name, case none => "" }
-  derive tall = kind == "info" or kind == "add" or kind == "swap"
-  derive title = kind == "exercise" ? name : (kind == "set" ? (match s.at(0) { case some(t) => `Set ${wLabel(echo, t)}`, case none => "Set" }) : (kind == "rest" ? "Rest timer" : (kind == "rir" ? "Reps in reserve" : (kind == "notes" ? "Note" : (kind == "info" ? name : (kind == "finish" ? "Finish workout?" : (kind == "discard" ? "Discard this workout?" : "")))))))
-  view
-    column background-color="surface" border-top-left-radius=26 border-top-right-radius=26 testId=`sheet-${kind}`
-      height=(tall ? "88%" : "auto") max-height="88%" box-sizing="border-box" overflow="hidden"
-      padding=(kind == "add" or kind == "swap" ? "8px 0 0 0" : "8px 20px calc(16px + var(--exact-safe-area-inset-bottom)) 20px")
-      column width=40 height=5 border-radius=3 background-color="line.strong" align-self="center" margin-bottom=8
-      if kind == "add" or kind == "swap"
-        ExercisePicker(rev=rev, title=(kind == "add" ? "Add exercise" : "Replace with"), pick=picked, cancel=close)
-      else
-        row align-items="center" gap=8 min-height=48
-          text title role="heading" aria-level=2 flex=1 min-width=0 font="-exact-title2" font-weight=650 letter-spacing="-0.02em" color="ink"
-            white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-          button appearance="none" press=close aria-label="Close" testId="sheet-close" width=40 height=40 border-radius=20
-            display="flex" align-items="center" justify-content="center" margin-right=-8
-            :active
-              background-color="raised"
-            image "symbol:icon.x" color="muted" font-size="1.25rem"
-        scroll flex=(tall ? 1 : "0 1 auto") min-height=0
-          column padding-top=8
-            if kind == "exercise"
-              for e in x key=e.id
-                WorkoutAction(icon="symbol:icon.info", label="Form & history", detail="", value="", checked=false, danger=false, tid="menu-info", press=to("info"))
-                WorkoutAction(icon="symbol:icon.repeat", label="Replace exercise", detail="Keeps your logged sets", value="", checked=false, danger=false, tid="menu-swap", press=to("swap"))
-                if e.grouped
-                  WorkoutAction(icon="symbol:icon.link-2-off", label="Unpair superset", detail="", value="", checked=false, danger=false, tid="menu-unpair", press=unpair)
-                else if e.nextName != ""
-                  WorkoutAction(icon="symbol:icon.link-2", label="Superset with next", detail=e.nextName, value="", checked=false, danger=false, tid="menu-pair", press=pair)
-                WorkoutAction(icon="symbol:icon.timer", label="Rest timer", detail=e.restText, value="", checked=false, danger=false, tid="menu-rest", press=to("rest"))
-                WorkoutAction(icon="symbol:icon.notebook-pen", label=(e.notes == "" ? "Add note" : "Edit note"), detail=e.notes, value="", checked=false, danger=false, tid="menu-note", press=to("notes"))
-                if e.position > 0
-                  WorkoutAction(icon="symbol:icon.arrow-up", label="Move up", detail="", value="", checked=false, danger=false, tid="menu-up", press=move(e.position - 1))
-                if not e.isLast
-                  WorkoutAction(icon="symbol:icon.arrow-down", label="Move down", detail="", value="", checked=false, danger=false, tid="menu-down", press=move(e.position + 1))
-                column height=1 background-color="line" margin="6px 0"
-                WorkoutAction(icon="symbol:icon.trash-2", label="Remove exercise", detail="", value="", checked=false, danger=true, tid="menu-remove", press=removeExercise)
-            if kind == "set"
-              for e in x key=e.id
-                for t in s key=t.id
-                  if wPr(echo, t)
-                    column gap=4 padding="12px 16px" margin-bottom=12 border-radius=16 background-color="pr.dim" border-left-width=2 border-left-style="solid" border-left-color="pr"
-                      row align-items="center" gap=6
-                        image "symbol:icon.medal" color="pr" font-size="0.875rem"
-                        text (t.prLoaded ? "Best estimated 1RM" : "Most reps") font="-exact-footnote" font-weight=550 color="pr"
-                      row align-items="baseline" gap=8
-                        text t.setText font="-exact-title3" font-weight=550 color="ink" font-variant-numeric="tabular-nums"
-                        if t.prLoaded
-                          text t.e1rm font-size="0.875rem" color="muted" font-variant-numeric="tabular-nums"
-                      if e.bestSet != ""
-                        text `Previous best ${e.bestSet}${t.prLoaded and e.bestE1rm != "" ? ` ${e.bestE1rm}` : ""}` font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
-                  WorkoutAction(icon="symbol:icon.dumbbell", label="Working set", detail="", value="", checked=(wKind(echo, t) == "working"), danger=false, tid="kind-working", press=setKind("working"))
-                  WorkoutAction(icon="symbol:icon.flame", label="Warm-up", detail="", value="", checked=(wKind(echo, t) == "warmup"), danger=false, tid="kind-warmup", press=setKind("warmup"))
-                  WorkoutAction(icon="symbol:icon.trending-down", label="Drop set", detail="", value="", checked=(wKind(echo, t) == "drop"), danger=false, tid="kind-drop", press=setKind("drop"))
-                  WorkoutAction(icon="symbol:icon.zap", label="To failure", detail="", value="", checked=(wKind(echo, t) == "failure"), danger=false, tid="kind-failure", press=setKind("failure"))
-                  if wDone(echo, t)
-                    WorkoutAction(icon="symbol:icon.x", label="Mark not done", detail="", value="", checked=false, danger=false, tid="set-unlog", press=unlog)
-                  column height=1 background-color="line" margin="6px 0"
-                  WorkoutAction(icon="symbol:icon.trash-2", label="Delete set", detail="", value="", checked=false, danger=true, tid="set-delete", press=removeSet)
-            if kind == "rest"
-              for e in x key=e.id
-                text `After each set of ${e.name}.` font-size="0.875rem" color="muted"
-                column gap=8 margin-top=16 padding-bottom=8
-                  for r in [[0, 30, 45, 60], [90, 120, 150, 180], [240, 300]] key=`${r.join("-")}`
-                    row gap=8
-                      for sec in r key=sec
-                        button appearance="none" press=setRest(sec) aria-pressed=(e.restSec == sec) testId=`rest-pick-${sec}` flex="0 0 calc(25% - 6px)" height=50 border-radius=14
-                          background-color=(e.restSec == sec ? "accent.fill" : "raised") display="flex" align-items="center" justify-content="center"
-                          :active
-                            opacity=0.8
-                          text (sec == 0 ? "Off" : wClock(sec)) font="-exact-callout" font-weight=600 color=(e.restSec == sec ? "accent.ink" : "ink") font-variant-numeric="tabular-nums"
-            if kind == "rir"
-              column gap=12 padding-bottom=8
-                text "How many more good reps you could have done. 0 means you couldn’t do another." font="-exact-callout" line-height=1.5 color="ink"
-                text "It’s optional. Logging it helps you see when you’re ready to add weight." font="-exact-callout" line-height=1.5 color="muted"
-            if kind == "notes"
-              column gap=12 padding-bottom=8
-                textarea appearance="none" value=noteDraft input=editNote rows=4 placeholder="Seat height 4, slow negatives…" aria-label="Note" autofocus=true
-                  testId="note-field" padding="12px 14px" border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.5 border-width=0
-                button appearance="none" press=saveNote testId="note-save" height=52 border-radius=26 background-color="accent.fill"
-                  display="flex" align-items="center" justify-content="center"
-                  text "Save note" font="-exact-callout" font-weight=650 color="accent.ink"
-            if kind == "info"
-              WorkoutInfoBody(info=info, ready=infoReady, tab=infoTab, steps=infoSteps, muscles=infoMuscles,
-                setTab=setInfoTab, toggleSteps=toggleSteps, toggleMuscles=toggleMuscles, watch=watch, openSession=openSession)
-            if kind == "finish"
-              column gap=14 padding-bottom=4
-                row gap=32
-                  column gap=2
-                    text wDuration(now - wk.startedAt) font="-exact-title3" font-weight=600 color="ink" font-variant-numeric="tabular-nums" testId="finish-duration"
-                    text "Duration" font="-exact-caption1" color="muted"
-                  column gap=2
-                    text `${doneN}` font="-exact-title3" font-weight=600 color="ink" font-variant-numeric="tabular-nums" testId="finish-sets"
-                    text "Sets" font="-exact-caption1" color="muted"
-                  if wk.volume != ""
-                    column gap=2
-                      text wk.volume font="-exact-title3" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
-                      text `Volume, ${wk.unit}` font="-exact-caption1" color="muted"
-                if wk.prCount > 0
-                  row align-items="center" gap=8
-                    image "symbol:icon.medal" color="pr" font-size="1rem"
-                    text plural(wk.prCount, "new personal record", "new personal records") font-size="0.875rem" font-weight=550 color="pr"
-                if totalN - doneN > 0
-                  text `${plural(totalN - doneN, "planned set", "planned sets")} not logged. ${totalN - doneN > 1 ? "They" : "It"}’ll be left out.` font-size="0.875rem" line-height=1.4 color="muted"
-                textarea appearance="none" value=finishNotes input=editFinishNotes rows=2 placeholder="How did it feel? (optional)" aria-label="Notes"
-                  testId="finish-notes" padding="12px 14px" border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.5 border-width=0
-                row gap=8
-                  button appearance="none" press=close testId="finish-cancel" flex=1 height=52 border-radius=26 background-color="raised"
-                    display="flex" align-items="center" justify-content="center"
-                    text "Keep going" font="-exact-callout" font-weight=600 color="ink"
-                  button appearance="none" press=finish disabled=(finishing or doneN == 0) testId="finish-confirm" flex=1 height=52 border-radius=26
-                    background-color="accent.fill" opacity=(finishing or doneN == 0 ? 0.5 : 1) display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
-                    if finishing
-                      progress aria-label="Finishing"
-                    else
-                      image "symbol:icon.check" color="accent.ink" font-size="1.125rem"
-                    text "Finish" font="-exact-callout" font-weight=650 color="accent.ink"
-                if slow or (finishing and wk.offline)
-                  text "Still saving… keep Lift open. It finishes as soon as you’re back online." font="-exact-footnote" color="warning" text-align="center"
-                if doneN == 0
-                  text "Log at least one set, or discard the workout." font="-exact-footnote" color="muted" text-align="center"
-            if kind == "discard"
-              column gap=20 padding-bottom=4
-                text (doneN == 0 ? "Nothing is logged yet." : `All ${plural(doneN, "logged set", "logged sets")} will be deleted. This can’t be undone.`) font="-exact-subheadline" line-height=1.4 color="muted"
-                row gap=8
-                  button appearance="none" press=close testId="discard-cancel" flex=1 height=52 border-radius=26 background-color="raised"
-                    display="flex" align-items="center" justify-content="center"
-                    text "Keep training" font="-exact-callout" font-weight=600 color="ink"
-                  button appearance="none" press=discard disabled=discarding testId="discard-confirm" flex=1 height=52 border-radius=26 background-color="danger.dim"
-                    display="flex" align-items="center" justify-content="center"
-                    text "Discard" font="-exact-callout" font-weight=650 color="danger"
-
-// The exercise's sheet (the web's ExerciseInfo): Form (video, technique, muscles) and History
-// (the best set, a chart of the heaviest set per session, the sessions).
-component WorkoutInfoBody
-  props
-    info: WorkoutInfo
-    ready: bool
-    tab: string
-    steps: bool
-    muscles: bool
-    setTab: action
-    toggleSteps: action
-    toggleMuscles: action
-    watch: action
-    openSession: action
-  view
-    if not ready
-      column gap=12
-        column height=44 border-radius=12 background-color="raised"
-        column height=180 border-radius=16 background-color="raised"
-    else
-      column gap=16 padding-bottom=8
-        row role="tablist" aria-label="Exercise view" padding=4 border-radius=12 background-color="raised" gap=4
-          for t in ["form", "history"] key=t
-            button role="tab" appearance="none" aria-selected=(tab == t) press=setTab(t) testId=`info-tab-${t}` flex=1 height=40 border-radius=9
-              background-color=(tab == t ? "surface" : "transparent") display="flex" align-items="center" justify-content="center"
-              text (t == "form" ? "Form" : (info.sessions.length > 0 ? `History · ${info.sessions.length}` : "History")) font-size="0.875rem" font-weight=600 color=(tab == t ? "ink" : "muted")
-        if tab == "form"
-          column gap=20
-            if info.poster != ""
-              button appearance="none" press=watch(info.video) aria-label=`Watch form video, ${info.name}` testId="info-video" position="relative" padding=0
-                border-radius=16 overflow="hidden" aspect-ratio="16 / 9" width="100%" background-color="raised"
-                image info.poster alt="" width="100%" height="100%" object-fit="cover"
-                row position="absolute" left=12 bottom=12 align-items="center" gap=8 padding="6px 14px 6px 6px" border-radius=999 background-color="ink"
-                  column width=28 height=28 border-radius=14 background-color="canvas" align-items="center" justify-content="center"
-                    image "symbol:icon.play" color="ink" font-size="0.875rem"
-                  text "Watch form" font="-exact-footnote" font-weight=600 color="canvas"
-            if info.steps.length > 0
-              column gap=12
-                text "Technique" role="heading" aria-level=3 font-size="1.125rem" font-weight=600 color="ink"
-                for st, i in (steps ? info.steps : info.steps.slice(0, 3)) key=`${i}`
-                  row gap=12
-                    text `${i + 1}` width=16 font-size="0.875rem" color="muted" font-variant-numeric="tabular-nums" padding-top=1
-                    text st flex=1 min-width=0 font="-exact-callout" line-height=1.5 color="ink" line-clamp=(steps ? 0 : 3)
-                if info.steps.length > 3
-                  button appearance="none" press=toggleSteps testId="info-steps" height=44 align-self="flex-start"
-                    text (steps ? "Show less" : "Full instructions") font-size="0.875rem" font-weight=600 color="accent"
-                if info.cue != ""
-                  text info.cue font="-exact-subheadline" line-height=1.5 color="muted"
-            if info.primary != "" or info.secondary != ""
-              column border-top-width=1 border-top-style="solid" border-top-color="line"
-                button appearance="none" press=toggleMuscles aria-expanded=muscles testId="info-muscles" min-height=64 display="flex" flex-direction="row" align-items="center" gap=12 text-align="start"
-                  column flex=1 min-width=0 gap=2
-                    text "Muscles" font="-exact-callout" font-weight=550 color="ink"
-                    if not muscles
-                      text `${info.primary}${info.secondary != "" ? ` · also ${info.secondary}` : ""}` font="-exact-footnote" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                  image (muscles ? "symbol:icon.chevron-up" : "symbol:icon.chevron-down") color="muted" font-size="1rem"
-                if muscles
-                  column gap=4 padding-bottom=12
-                    text "Primary" font="-exact-footnote" color="muted"
-                    text (info.primary == "" ? "—" : info.primary) font="-exact-subheadline" color="ink" margin-bottom=8
-                    if info.secondary != ""
-                      text "Secondary" font="-exact-footnote" color="muted"
-                      text info.secondary font="-exact-subheadline" color="ink"
-        else
-          if info.sessions.length == 0
-            column align-items="center" gap=4 padding="40px 0"
-              text "No sets logged yet" font="-exact-callout" font-weight=550 color="ink"
-              text "Your first session sets the baseline." font-size="0.875rem" color="muted"
-          else
-            column gap=4
-              if info.bestText != ""
-                row align-items="center" gap=14 padding=16 border-radius=16 background-color="pr.dim"
-                  image "symbol:icon.trophy" color="pr" font-size="1.5rem"
-                  column flex=1 min-width=0 gap=2
-                    text info.metricName font="-exact-footnote" font-weight=600 color="pr"
-                    text info.bestText font-size="1.5rem" font-weight=600 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums" testId="info-best"
-                  text info.bestDate font="-exact-footnote" color="muted"
-              if info.line != ""
-                column margin-top=12 gap=4
-                  svg width="100%" height=140 viewBox="0 0 320 120" preserveAspectRatio="none" aria-label=`${info.metricName} per session, ${info.metricUnit}`
-                    path d=info.area fill="accent.dim" stroke="none"
-                    path d=info.line fill="none" stroke="accent" stroke-width=2 stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"
-                  row justify-content="space-between"
-                    text info.chartFrom font="-exact-caption1" color="muted"
-                    text info.chartTo font="-exact-caption1" color="muted"
-              column margin-top=12
-                for se in info.sessions key=se.id
-                  button appearance="none" press=openSession(se.id) testId=`info-session-${se.id}` padding="14px 0" text-align="start"
-                    display="flex" flex-direction="column" align-items="stretch" gap=6 border-top-width=1 border-top-style="solid" border-top-color="line"
-                    row align-items="baseline"
-                      text se.date flex=1 font="-exact-body" font-weight=600 color="ink"
-                      text se.title font-size="0.875rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width="60%"
-                    row flex-wrap="wrap" column-gap=16 row-gap=4
-                      for st in se.sets key=st.key
-                        row align-items="center" gap=4
-                          if st.pr
-                            image "symbol:icon.medal" color="pr" font-size="0.8125rem" aria-label="Personal record"
-                          text st.text font="-exact-callout" color=(st.pr ? "pr" : "muted") font-variant-numeric="tabular-nums"
