@@ -60,6 +60,16 @@ export const SCOPE_WORDS: Record<Module, { area: string; read: string; write: st
     read: 'See recovery, sleep, strain and activities synced from WHOOP',
     write: 'Sync, connect or disconnect WHOOP',
   },
+  nutrition: {
+    area: 'Nutrition',
+    read: 'See your daily meals, macros, targets, supplements, caffeine and alcohol',
+    write: 'Log and edit meals, supplements, caffeine, alcohol and daily macro targets',
+  },
+  medical: {
+    area: 'Health records',
+    read: 'See your bloodwork, lab results, medical notes and injuries (every read is logged)',
+    write: 'Add, update and delete bloodwork, medical notes and injuries',
+  },
   music: {
     area: 'Music',
     read: 'See what Spotify is playing and browse your music library',

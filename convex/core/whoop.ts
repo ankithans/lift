@@ -1,7 +1,8 @@
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
-import type { Id } from '../_generated/dataModel';
+import type { Doc, Id } from '../_generated/dataModel';
 import { env, type ActionCtx, type MutationCtx, type QueryCtx } from '../_generated/server';
+import { addDays } from '../calendar/render';
 import { access } from '../lib/access';
 import { defineAction, defineMutation, defineQuery } from '../lib/commands';
 import { isDate, localDate, tzOffsetMs } from '../lib/time';
@@ -17,6 +18,33 @@ import {
   scoreState,
 } from '../whoop/model';
 import { getProfile } from './profile';
+
+function localHourOf(at: number, timezone: string): number {
+  const raw = Number(
+    new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', hourCycle: 'h23' }).format(at),
+  );
+  return Number.isFinite(raw) ? raw % 24 : 0;
+}
+
+export function whoopCycleDateKey(
+  r: Pick<Doc<'whoopRecords'>, 'kind' | 'externalId' | 'cycleId' | 'sleepId' | 'startAt' | 'endAt' | 'nap' | 'metrics'>,
+  cycles: ReadonlyMap<string, Pick<Doc<'whoopRecords'>, 'startAt'>>,
+  primarySleeps: ReadonlyMap<string, Pick<Doc<'whoopRecords'>, 'startAt' | 'endAt' | 'metrics'>>,
+  sleepById: ReadonlyMap<string, Pick<Doc<'whoopRecords'>, 'startAt' | 'endAt' | 'metrics'>>,
+  timezone: string,
+): string {
+  if (r.kind === 'workout') return dateKey(r.startAt, timezone);
+  const cid = r.cycleId ?? (r.kind === 'cycle' ? r.externalId : undefined);
+  const sleep =
+    (r.kind === 'sleep' && !r.nap ? r : undefined) ??
+    (cid ? primarySleeps.get(cid) : undefined) ??
+    (r.sleepId ? sleepById.get(r.sleepId) : undefined);
+  if (sleep?.endAt !== undefined) return dateKey(sleep.endAt, timezone);
+  if (sleep && sleep.metrics.sleepMs !== undefined) return dateKey(sleep.startAt + sleep.metrics.sleepMs, timezone);
+  const baseAt = (cid ? cycles.get(cid)?.startAt : undefined) ?? r.startAt;
+  const baseDate = dateKey(baseAt, timezone);
+  return localHourOf(baseAt, timezone) >= 18 ? addDays(baseDate, 1) : baseDate;
+}
 
 export const WHOOP_SCOPES =
   'offline read:recovery read:cycles read:sleep read:workout read:profile read:body_measurement';
@@ -46,7 +74,12 @@ export async function loadWhoopDays(
   const from = start - 8 * DAY_MS;
   const records = await ctx.db
     .query('whoopRecords')
-    .withIndex('by_userId_and_startAt', (q) => q.eq('userId', userId).gte('startAt', from).lt('startAt', end))
+    .withIndex('by_userId_and_startAt', (q) =>
+      q
+        .eq('userId', userId)
+        .gte('startAt', from - DAY_MS)
+        .lt('startAt', end),
+    )
     .take(2000);
   if (todayAt !== undefined && !Number.isFinite(todayAt)) fail('todayAt must be a time in milliseconds.');
   if (todayAt !== undefined && (todayAt < from || todayAt >= end)) {
@@ -82,12 +115,19 @@ export async function loadWhoopDays(
       a._creationTime - b._creationTime,
   );
   const cycles = new Map(ordered.filter((r) => r.kind === 'cycle').map((r) => [r.externalId, r]));
-  const groups = new Map<string, WhoopDay>();
-  // Chronological overwrite chooses the last physiological cycle when two begin on one date.
+  const primarySleeps = new Map<string, Doc<'whoopRecords'>>();
+  const sleepById = new Map<string, Doc<'whoopRecords'>>();
   for (const r of ordered) {
-    const cycle = r.cycleId ? cycles.get(r.cycleId) : undefined;
-    const at = r.kind === 'workout' ? r.startAt : (cycle?.startAt ?? r.startAt);
-    const key = dateKey(at, timezone);
+    if (r.kind !== 'sleep' || r.nap) continue;
+    sleepById.set(r.externalId, r);
+    if (r.sleepId) sleepById.set(r.sleepId, r);
+    if (!r.cycleId) continue;
+    const prev = primarySleeps.get(r.cycleId);
+    if (!prev || (r.endAt ?? 0) >= (prev.endAt ?? 0)) primarySleeps.set(r.cycleId, r);
+  }
+  const groups = new Map<string, WhoopDay>();
+  for (const r of ordered) {
+    const key = whoopCycleDateKey(r, cycles, primarySleeps, sleepById, timezone);
     const d = groups.get(key) ?? { date: key, metrics: {}, activities: [], linked: [] };
     if (r.kind === 'cycle') {
       d.metrics = { ...r.metrics };
@@ -245,7 +285,7 @@ function midnight(date: string, timezone: string | undefined) {
 export const getWhoop = defineQuery(access('health', 'read'), {
   name: 'get_whoop',
   description:
-    "WHOOP data synced into Lift, one row per local date: recovery %, HRV (ms), resting HR, SpO2, skin temp, day strain, sleep (performance %, hours, stages, bedtime and wakeTime as local HH:MM), and the day's activities (sport, start, minutes, strain, HR, zones; liftWorkoutId when it matches a logged Lift workout). `from`/`to` are local dates YYYY-MM-DD (inclusive, at most 31 days); default is the last 7 days. Use it to judge readiness before planning or adjusting a workout. `status` is 'disconnected' when WHOOP isn't linked.",
+    "WHOOP data synced into Lift, one row per local wake-up date (a cycle and recovery are attributed to the wake-up date in the person's time zone, so sleeping before midnight still lands on the morning you wake up): recovery %, HRV (ms), resting HR, SpO2, skin temp, day strain, sleep (performance %, hours, stages, bedtime and wakeTime as local HH:MM), and the day's activities (sport, start, minutes, strain, HR, zones; liftWorkoutId when it matches a logged Lift workout). `from`/`to` are local dates YYYY-MM-DD (inclusive, at most 31 days); default is the last 7 days. Use it to judge readiness before planning or adjusting a workout. `status` is 'disconnected' when WHOOP isn't linked.",
   args: { from: v.optional(v.string()), to: v.optional(v.string()) },
   returns: v.object({
     status: v.union(
@@ -305,7 +345,7 @@ export const getWhoop = defineQuery(access('health', 'read'), {
   }),
   run: async (ctx, { userId }, args) => {
     const profile = await getProfile(ctx, userId);
-    const timezone = profile?.timezone ?? 'UTC';
+    const timezone = profile?.timezone ?? 'Asia/Kolkata';
     const to = args.to ?? localDate(Date.now(), timezone);
     const from = args.from ?? new Date(Date.parse(`${to}T00:00:00Z`) - 6 * DAY_MS).toISOString().slice(0, 10);
     if (!isDate(from) || !isDate(to)) fail('from and to must be YYYY-MM-DD');
