@@ -4,7 +4,7 @@
 // todayAdd, todayAdjust, todayClose), Plan for the date it shows (planBlock, planAdjust, planClose).
 // Each closes only on an ok reply; a refusal keeps what was typed and says why.
 use Account, Reply from "../shapes.contract"
-use Loading, ErrorLine, hm, dur from "../parts.contract"
+use Loading, ErrorLine, PrimaryButton, hm, dur from "../parts.contract"
 
 // A Google Calendar connect link.
 shape PlanConnect
@@ -425,6 +425,9 @@ component PlanBlockScreen
   action startWorkout(pid: string)
     if not pending(started)
       send started = planStartWorkout(pid)
+  action setUp
+    back()
+    open("/plan")
   view
     column flex=1 min-height=0 testId="block-screen"
       if not current(day) or not current(rhythm)
@@ -433,6 +436,14 @@ component PlanBlockScreen
           ErrorLine(message="Couldn’t load this block.", retry=retry)
         else
           Loading()
+      else if creating and rhythm.areas.length == 0
+        PlanBar(title="New block", back=back, icon="x")
+        column margin="0 16px" padding=24 border-radius=24 background-color="surface" gap=8 testId="block-setup"
+          text "Set up your week first" role="heading" aria-level=2 font="-exact-title2" font-weight=650 letter-spacing="-0.02em" color="ink"
+          text "A block belongs to an area of your week, like Work or Health. Set up your usual week once and new blocks can go anywhere in it."
+            font-size="0.9375rem" line-height=1.5 color="muted"
+          column padding-top=16
+            PrimaryButton(label="Set up my week", icon="symbol:icon.calendar-range", press=setUp, disabled=false, tid="block-setup-go")
       else if creating
         PlanBlockEditor(block=PlanBlock(key="", title="", baseTitle="", session="", areaId=firstArea, areaName="", tint="area.c8",
           start=draftStart, end=min(1440, draftStart + 60), span="", kind="block", fixed=false, intent="", todos=[], status="planned",

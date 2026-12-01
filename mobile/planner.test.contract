@@ -252,6 +252,35 @@ test "a refused new area keeps its sheet open with the name and why; the usual w
   clock data
   expect tree has "rhythm-empty"
 
+test "before the week is set up, the + offers setup, and after it a new block saves"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  expect tree has "today-setup"
+  tap "fab"
+  clock data
+  expect tree has "block-setup"
+  expect tree missing "block-editor"
+  tap "block-setup-go"
+  clock data
+  tap "plan-setup"
+  clock data
+  tap "fab"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-save"
+  clock data
+  expect tree missing "block-editor"
+  expect text "plan-toast-text" == "Added Deep focus"
+
 test "an Undo that can't reach Lift keeps its Undo, which works once the connection is back"
   clock data
   tap "sign-in"
