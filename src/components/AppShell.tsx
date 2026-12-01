@@ -15,7 +15,10 @@ import {
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { api } from '../../convex/_generated/api'
 import { useMe } from '#/lib/me'
+import { useHotkey } from '#/lib/hooks/keyboard'
+import { overlayCount } from '#/lib/overlays'
 import { CaptureSheet } from './inbox/CaptureSheet'
+import { QuickAddSheet } from './plan/QuickAdd'
 import { Logo } from './Logo'
 import { Avatar } from './Avatar'
 import { WorkoutBar } from './WorkoutBar'
@@ -60,7 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const navigate = useNavigate()
   const me = useMe()
-  const [captureOpen, setCaptureOpen] = useState(false)
+  const [adding, setAdding] = useState<null | 'quick' | { text: string }>(null)
   const inboxSummary = useQuery(api.inbox.summary, {})
   const waiting = inboxSummary?.waiting ?? 0
   const fullscreen = FULLSCREEN.some((p) => pathname.startsWith(p))
@@ -68,6 +71,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const dock = Boolean(me.activeWorkout) && !fullscreen && pathname !== '/train' && !pathname.startsWith('/day/')
   const tabs = !fullscreen && !pushed
   const showFab = !fullscreen && !pathname.startsWith('/inbox')
+  useHotkey('q', !fullscreen && adding === null, () => overlayCount() === 0 && setAdding('quick'))
 
   const vars = {
     '--dock': dock ? '72px' : '0px',
@@ -85,11 +89,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button
             type="button"
             data-testid="sidebar-capture"
-            aria-label="Capture"
-            onClick={() => setCaptureOpen(true)}
+            aria-label="New"
+            aria-keyshortcuts="Q"
+            onClick={() => setAdding('quick')}
             className="btn btn-primary mt-6 h-10 w-full text-sm"
           >
-            <Plus className="size-4" /> Capture
+            <Plus className="size-4" /> New
           </button>
           <nav className="mt-4 flex flex-col gap-1" aria-label="Main">
             {TABS.map(({ to, label, icon: Icon }) => {
@@ -141,8 +146,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <button
           type="button"
           data-testid="fab-capture"
-          aria-label="Capture"
-          onClick={() => setCaptureOpen(true)}
+          aria-label="New"
+          onClick={() => setAdding('quick')}
           className="press fixed right-4 z-40 grid size-14 place-items-center rounded-[20px] bg-accent text-accent-ink shadow-lg lg:hidden"
           style={{ bottom: 'calc(var(--tabbar-h, 0px) + var(--dock, 0px) + var(--safe-bottom) + 16px)' }}
         >
@@ -179,9 +184,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
+      <QuickAddSheet open={adding === 'quick'} onClose={() => setAdding(null)} onMore={(text) => setAdding({ text })} />
       <CaptureSheet
-        open={captureOpen}
-        onClose={() => setCaptureOpen(false)}
+        open={adding !== null && adding !== 'quick'}
+        onClose={() => setAdding(null)}
+        initial={adding !== null && adding !== 'quick' ? { text: adding.text } : undefined}
         onOpenInbox={pathname === '/inbox' ? undefined : () => void navigate({ to: '/inbox' })}
       />
     </div>

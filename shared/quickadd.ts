@@ -444,3 +444,16 @@ export function quickChips(p: QuickParse, plan: QuickPlan, ctx: QuickContext, fi
   }
   return chips;
 }
+
+export function quickSummary(plan: QuickPlan, today: string) {
+  const when = quickDateLabel(plan.date, today);
+  if (plan.kind === 'block') return `Added ${plan.title} · ${when} ${quickClock(plan.start)}`;
+  return plan.dueMin === null ? 'Added to Inbox' : `Added to Inbox · due ${when} ${quickClock(plan.dueMin)}`;
+}
+
+export function quickDays(today: string, count = 8) {
+  return Array.from({ length: count }, (_, i) => quickAddDays(today, i)).map((date) => ({
+    date,
+    label: quickDateLabel(date, today),
+  }));
+}

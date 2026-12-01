@@ -101,6 +101,8 @@ component QuickAddScreen
     picker = ""
   action nudge(d: number)
     fixStart = max(0, min(1435, q.start + d))
+    if not block
+      fixKind = "task"
   action pickLength(m: number)
     fixMinutes = m
     picker = ""
@@ -140,7 +142,7 @@ component QuickAddScreen
         row flex-wrap="wrap" gap=8 role="group" aria-label="What Lift understood" testId="quick-chips"
           for c in q.chips key=c.kind
             button appearance="none" press=toggle(c.kind) testId=`quick-chip-${c.kind}` aria-expanded=(picker == c.kind)
-              height=34 padding="0 12px" border-radius=17 display="flex" flex-direction="row" align-items="center" gap=6
+              height=36 padding="0 12px" border-radius=18 display="flex" flex-direction="row" align-items="center" gap=6
               background-color=(c.warn ? "warning.dim" : (c.parsed ? "accent.dim" : "raised"))
               border-width=(picker == c.kind ? 1.5 : 0) border-style="solid" border-color="ink"
               if c.kind == "area"
@@ -184,7 +186,7 @@ component QuickAddScreen
         row gap=12 align-items="center" padding=12 border-radius=16 background-color="surface" testId="quick-setup-card"
           text "A block goes in an area of your week. Set up your week once to add blocks." flex=1 font="-exact-footnote" color="muted"
             line-height=1.4
-          button appearance="none" press=setUp testId="quick-setup" height=34 padding="0 12px" border-radius=17 background-color="accent.fill"
+          button appearance="none" press=setUp testId="quick-setup" height=36 padding="0 12px" border-radius=18 background-color="accent.fill"
             text "Set up" font="-exact-footnote" font-weight=650 color="accent.ink"
       if err != ""
         text err role="alert" font="-exact-footnote" color="danger" testId="quick-error"
@@ -196,7 +198,7 @@ component QuickOption
     press: action
     tid: string
   view
-    button appearance="none" press=press testId=tid aria-pressed=on height=34 padding="0 12px" border-radius=17
+    button appearance="none" press=press testId=tid aria-pressed=on height=36 padding="0 12px" border-radius=18
       background-color=(on ? "ink" : "raised") display="flex" align-items="center" justify-content="center"
       -exact-press-haptic="selection"
       text label font="-exact-footnote" font-weight=600 color=(on ? "canvas" : "ink") white-space="nowrap"

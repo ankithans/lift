@@ -33,7 +33,7 @@ function dueEpoch(preset: DuePreset): number | undefined {
   return d.getTime()
 }
 
-function errorText(e: unknown): string {
+export function captureErrorText(e: unknown): string {
   if (e instanceof ConvexError && typeof e.data === 'string') return e.data
   if (e instanceof Error && e.message.includes('ConvexError: '))
     return e.message.split('ConvexError: ')[1]?.split('\n')[0] ?? 'Could not capture.'
@@ -100,7 +100,7 @@ function CaptureForm({
         ms: 4500,
       })
     } catch (e) {
-      setError(errorText(e))
+      setError(captureErrorText(e))
     } finally {
       setBusy(false)
     }

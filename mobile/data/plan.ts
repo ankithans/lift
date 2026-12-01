@@ -36,10 +36,9 @@ import {
 import {
   parseQuickAdd,
   planQuickAdd,
-  quickAddDays,
   quickChips,
-  quickClock,
-  quickDateLabel,
+  quickDays,
+  quickSummary,
   type QuickFix,
   type QuickKind,
 } from './shared.gen.ts';
@@ -364,28 +363,19 @@ function quickView(
     ...(fixArea ? { areaId: fixArea } : {}),
   };
   const plan = planQuickAdd(parsed, ctx, fix);
-  const when = quickDateLabel(plan.date, today);
   return {
     title: plan.title,
     kind: plan.kind,
     date: plan.date,
-    start: plan.start,
+    start: plan.kind === 'task' && plan.dueMin !== null ? plan.dueMin : plan.start,
     end: plan.end,
     areaId: plan.areaId,
     tint: areaTint(areas.find((a) => a.id === plan.areaId)?.colorId),
     dueAt: plan.dueMin === null ? 0 : localTime(plan.date, plan.dueMin),
     chips: quickChips(parsed, plan, ctx, fix),
     read: [...new Set(parsed.tokens.map((t) => t.kind))],
-    days: Array.from({ length: 8 }, (_, i) => quickAddDays(today, i)).map((d) => ({
-      date: d,
-      label: quickDateLabel(d, today),
-    })),
-    summary:
-      plan.kind === 'block'
-        ? `Added ${plan.title} · ${when} ${quickClock(plan.start)}`
-        : plan.dueMin === null
-          ? 'Added to Inbox'
-          : `Added to Inbox · due ${when} ${quickClock(plan.dueMin)}`,
+    days: quickDays(today),
+    summary: quickSummary(plan, today),
   };
 }
 

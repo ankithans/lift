@@ -5,7 +5,9 @@ import {
   quickChips,
   quickClock,
   quickDateLabel,
+  quickDays,
   quickLength,
+  quickSummary,
   type QuickContext,
 } from './quickadd';
 
@@ -246,5 +248,25 @@ describe('labels and chips', () => {
     ]);
     const task = parseQuickAdd('pay rent fri', c);
     expect(quickChips(task, planQuickAdd(task, c), c).map((x) => x.label)).toEqual(['Task · Inbox', 'Fri', 'Due 9:00']);
+  });
+
+  it('says what was added, and offers the next eight days', () => {
+    const c = ctx();
+    const block = parseQuickAdd('gym tomorrow 7am 1h', c);
+    expect(quickSummary(planQuickAdd(block, c), c.today)).toBe('Added gym · Tomorrow 7:00');
+    const task = parseQuickAdd('pay rent fri', c);
+    expect(quickSummary(planQuickAdd(task, c), c.today)).toBe('Added to Inbox · due Fri 9:00');
+    const loose = parseQuickAdd('buy chalk', c);
+    expect(quickSummary(planQuickAdd(loose, c), c.today)).toBe('Added to Inbox');
+    expect(quickDays(c.today).map((d) => d.label)).toEqual([
+      'Today',
+      'Tomorrow',
+      'Thu',
+      'Fri',
+      'Sat',
+      'Sun',
+      'Mon',
+      'Tue 8 Dec',
+    ]);
   });
 });

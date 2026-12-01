@@ -24,6 +24,7 @@ node tools/verify-web.mjs signin               # through /signin, as tester@exam
 node tools/verify-web.mjs open /train          # waits until every query and request is answered
 node tools/verify-web.mjs tap "Start Push"     # a data-testid, else a button, link or text by name
 node tools/verify-web.mjs type Email a@b.c     # a field by label or placeholder
+node tools/verify-web.mjs swipe "Deep focus" left   # show a row's swipe actions on that side
 node tools/verify-web.mjs text                 # the screen's text; shot <name>: .verify/<name>.png
 node tools/verify-web.mjs console              # errors and warnings since the session started
 node tools/verify-web.mjs stop                 # stops only the processes the session started
@@ -38,7 +39,8 @@ a screenshot of it, and with `console` empty.
 | `/signin` | Sign in or up: Google, Apple, email with a code, password reset | `src/routes/signin.tsx`, `src/lib/apple.ts` | `auth`, `signin` |
 | `/delete-account` | How to delete the account (public); delete it, with a copy first | `src/routes/delete-account.tsx` | `account` |
 | `/welcome` | Choose a program template and unit, or skip | `src/routes/_app/welcome.tsx` | `programs`, `profile` |
-| `/` Today | The day's clock and time blocks; set up the week | `src/routes/_app/index.tsx`, `src/components/plan/` | `planner` |
+| `/` Today | The day's clock and time blocks (a row swipes to Done, Skip, Delete); set up the week | `src/routes/_app/index.tsx`, `src/components/plan/` | `planner` |
+| the + (every tab), `Q` | Quick add: one line read into a time block or an Inbox task (`docs/ux/task-flows.md`) | `src/components/plan/QuickAdd.tsx`, `shared/quickadd.ts` | `planner`, `inbox` |
 | `/plan` | The usual week (Rhythm) and bending one day | `src/routes/_app/plan.tsx`, `src/components/plan/` | `planner`, `calendar` |
 | `/train` | Today's session, start it; the week, arrange it | `src/routes/_app/train.tsx` | `programs`, `workouts` |
 | `/day/$dayId` | Preview a program day, start it | `src/routes/_app/day.$dayId.tsx` | `programs`, `workouts` |
