@@ -1,3 +1,4 @@
+import { accountClosing } from '#/components/account/goodbye'
 import { Outlet, createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useConvexAuth, useMutation, useQuery } from 'convex/react'
 import { useEffect } from 'react'
@@ -54,7 +55,7 @@ function AppLayout() {
   }, [isAuthenticated])
 
   useEffect(() => {
-    if (me && !me.profile) {
+    if (me && !me.profile && !accountClosing.now) {
       void ensure({}).then(() => update({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
     }
   }, [me, ensure, update])

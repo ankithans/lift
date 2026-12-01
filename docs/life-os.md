@@ -34,7 +34,9 @@ sources ─▶ items ─▶ modules ─▶ Daily Brief (morning) / Daily Close (
    `add_transaction`), so agents see one coherent set.
 4. **A card or feed into Today**, and its lines in the Daily Brief and Daily Close.
 5. **Export and delete coverage.** Every table is in the person's export and is erased by account
-   deletion; a source's disconnect removes its tokens and says what it keeps.
+   deletion; a source's disconnect removes its tokens and says what it keeps. A new table gets a line in
+   `OWNED` (`convex/lib/owned.ts`, an owner index) and a seeded row in `convex/account.test.ts`, which
+   fails for any table that is neither owned nor a child of an owned table.
 6. **Empty states.** First run, nothing synced yet, a source disconnected, an error: each has words
    and a next step, never a blank panel or a zero that looks like a measurement.
 7. **Native and web parity.** A feature ships in `src/` and `mobile/` together, or says in its PR
@@ -52,7 +54,8 @@ one constant per app (to be added with the first module that needs it, e.g. `src
 Money, email (inbox) and notes are **sensitive modules** (`SENSITIVE_MODULES`).
 
 - **Encrypted fields.** Amounts, counterparties, message bodies, note text and source tokens are
-  stored encrypted (`convex/lib/crypto.ts`); only the fields an index needs stay in the clear.
+  stored encrypted by the vault (`convex/lib/vault.ts`, below); only the fields an index needs stay in
+  the clear.
 - **Read-only for agents by default.** A sensitive command declares `'read'`. Letting agents write
   needs `access('money', 'write', '<why>')`: the third argument is the opt-in; the gate fails without it.
 - **Agent reads are logged.** Reading a sensitive module through MCP writes an `activity` row, like
@@ -60,3 +63,43 @@ Money, email (inbox) and notes are **sensitive modules** (`SENSITIVE_MODULES`).
 - **Least exposure.** Agents get summaries before raw records, never secrets (tokens, account
   numbers), and nothing sensitive goes into a notification, widget or wall screen without an opt-in.
 - **No new data leaves.** No sensitive field is sent to a third party, a log line or an error message.
+
+## The vault
+
+Secrets Lift keeps for a person (today: every OAuth token for WHOOP, Google Calendar, Spotify and
+YouTube) are sealed field by field with AES-256-GCM (`convex/lib/vault.ts`).
+
+- **One key per person.** Each person's data key lives in `userKeys`, wrapped (AES-GCM) by the master
+  key `LIFT_VAULT_KEY`, a deployment environment variable (base64 of 32 bytes) that is never in the
+  database. Deleting the `userKeys` row makes everything sealed for that person unreadable.
+- **Bound to its place.** A sealed value is `enc1:<iv>:<ciphertext>`; its additional data is the
+  owner and `<table>.<field>`, so a value copied to another row, field or person does not open.
+- **Sealed on write, opened on hand-off.** The internal mutations that store tokens seal them
+  (`sealTokens`); the internal queries and mutations that pass a connection to an action open them
+  (`openTokens`). Nothing sealed or opened is returned to a client.
+- **A new secret field** is added to `SECRET_FIELDS`, so the audit and the migration cover it.
+- **Operating it** (`scripts/vault.mjs`, never prints a token or the key): `key` sets
+  `LIFT_VAULT_KEY` once; `migrate` seals legacy plain-text tokens in place; `audit` counts token fields
+  still readable and exits 1 if any are (add `--prod` for production). Before the migration runs,
+  plain-text tokens still open as they are, so a deploy never breaks a connection.
+
+## Agent tokens and scopes
+
+An API token carries scopes, checked at the tool boundary (`convex/agent.ts`: `runQueryTool`,
+`runMutationTool`, and `checkScope` for actions; `tools/list` shows only what the token may call).
+
+- `all`: every tool an agent may run (the default, and every token made before scopes).
+- `<module>:read`: the module's tools that only read. `<module>:write` or `<module>:*`: all of them.
+- A command's module is its `access(module, …)`, so a new module's scopes exist the moment it ships
+  (`money:read`, `inbox:read`, `notes:*`, …). Agents still never get what `access` keeps from them.
+
+## Export and account deletion
+
+- **Export** (`export_my_data`, Settings → Export your data): one JSON document with every owned table
+  (`OWNED`), the person's rows only; OAuth tokens, token hashes and link secrets show as `[withheld]`.
+- **Delete** (`delete_account`, Settings → Delete account, confirmed by typing DELETE): Lift takes the
+  OAuth grants (fencing every sync), revokes them at WHOOP and Google (Calendar and YouTube), erases
+  every owned row, its children and the auth rows in batches, then the person. Spotify gives apps no
+  way to revoke a grant, so the result links to spotify.com/account/apps. A provider that is down does
+  not block deletion; the result says which grant to remove by hand.
+- Agents can do neither: both are `access('account', 'none')`.
