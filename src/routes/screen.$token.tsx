@@ -9,7 +9,7 @@ import { FrameProvider } from '#/components/screen/body/kit'
 import { TrainingView } from '#/components/screen/body/training'
 import { TrendsView } from '#/components/screen/body/trends'
 import { HealthView, RecoveryView, SleepView, StrainView } from '#/components/screen/body/whoop'
-import { HOST_FRESH_MS, SCREEN_MODES, isScreenMode, type ScreenMode } from '#/components/screen/modes'
+import { SCREEN_MODES, isScreenMode, screenShade, type ScreenMode } from '#/components/screen/modes'
 import {
   addDays,
   weekdayOf,
@@ -41,8 +41,9 @@ const BODY: ScreenMode[] = ['health', 'recovery', 'sleep', 'strain', 'trends']
 
 export const Route = createFileRoute('/screen/$token')({
   head: () => ({ meta: [{ title: 'Lift · Screen' }, { name: 'robots', content: 'noindex' }] }),
-  validateSearch: (s: Record<string, unknown>): { mode?: ScreenMode } => ({
+  validateSearch: (s: Record<string, unknown>): { mode?: ScreenMode; host?: boolean } => ({
     mode: isScreenMode(s.mode) ? s.mode : undefined,
+    host: s.host === 1 || s.host === '1' || s.host === true ? true : undefined,
   }),
   component: Screen,
 })
@@ -122,8 +123,7 @@ function Screen() {
   const note = control && noteActive(control, now) ? control : null
   const minute = Math.floor(now / 60_000)
   const drift = { x: ((minute * 7) % 9) - 4, y: ((minute * 5) % 7) - 3 }
-  const hosted = control?.hostSeenAt != null && now - control.hostSeenAt < HOST_FRESH_MS
-  const shade = !hosted && control?.brightness != null ? (1 - control.brightness / 100) * 0.9 : 0
+  const shade = screenShade(search.host === true, control, now)
   const classic = !night && (mode === 'clock' || mode === 'day' || mode === 'week')
   const bandH = Math.round(Math.max(84, Math.min(150, vp.h * 0.12)))
   const area = { w: vp.w, h: vp.h - (note ? bandH : 0) }

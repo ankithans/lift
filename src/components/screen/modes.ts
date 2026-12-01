@@ -37,3 +37,10 @@ export const SCREEN_THEMES: { id: ScreenTheme; label: string }[] = [
 ]
 
 export const HOST_FRESH_MS = 10 * 60_000
+
+type Dimming = { brightness: number | null; hostSeenAt: number | null }
+
+export function screenShade(onHostMonitor: boolean, control: Dimming | null | undefined, now: number) {
+  const backlit = onHostMonitor && control?.hostSeenAt != null && now - control.hostSeenAt < HOST_FRESH_MS
+  return !backlit && control?.brightness != null ? (1 - control.brightness / 100) * 0.9 : 0
+}

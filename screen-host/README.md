@@ -16,4 +16,10 @@ ssh pi 'mkdir -p ~/.config/systemd/user && cp lift-screen-host/lift-screen-host.
 ```
 
 The link is read from `~/.config/rpi-display-default-url` (what the kiosk opens) unless
-`LIFT_SCREEN_URL` is set.
+`LIFT_SCREEN_URL` is set. The kiosk opens it with `?host=1`, which marks its browser as the one on
+this monitor: that page leaves dimming to the host while the host reports, and any other browser on
+the same link (a tablet) still dims itself. On the Pi, add the marker once (it keeps any other query):
+
+```sh
+sed -i -E '/[?&]host=1/!{/[?]/!{s/$/?host=1/;b};s/$/\&host=1/}' ~/.config/rpi-display-default-url
+```
