@@ -559,14 +559,20 @@ describe('the controls (Quick Settings and Control Center)', () => {
 
   test("Start workout starts today's planned day, or an empty workout on a rest day", async () => {
     const { sources } = await import('../../mobile/data/widgets.ts');
-    const day = (planned: object | null) => (args: Record<string, unknown>) => {
-      expect(args.boundaries).toHaveLength(8);
-      return { days: [{ planned }], program: null };
+    const week = (today: object | null) => () => {
+      return {
+        program: null,
+        days: [
+          { date: '2026-11-29', planned: { _id: 'sun', kind: 'workout' } },
+          { date: '2026-11-30', planned: { _id: 'mon', kind: 'workout' } },
+          { date: '2026-12-01', planned: today },
+        ],
+      };
     };
-    answers.set('programs:week', day({ _id: 'd1', kind: 'workout' }));
-    expect(await sources.widgetsStartToday([1, '2026-11-30'], store, storage)).toEqual({ ok: true, error: '' });
-    answers.set('programs:week', day({ _id: 'd2', kind: 'rest' }));
-    await sources.widgetsStartToday([1, '2026-11-30'], store, storage);
+    answers.set('programs:week', week({ _id: 'd1', kind: 'workout' }));
+    expect(await sources.widgetsStartToday([1, '2026-12-01'], store, storage)).toEqual({ ok: true, error: '' });
+    answers.set('programs:week', week({ _id: 'd2', kind: 'rest' }));
+    await sources.widgetsStartToday([1, '2026-12-01'], store, storage);
     expect(writes).toEqual([
       { path: 'workouts:start', args: { programDayId: 'd1' } },
       { path: 'workouts:start', args: {} },
