@@ -17,16 +17,18 @@ test "capturing from + takes 2 taps plus typing, blocks duplicates, and feeds To
   clock data
   tap "fab"
   clock settle
-  type "capture-text" "Buy kettlebell chalk"
-  tap "capture-save"
+  type "quick-text" "Buy kettlebell chalk"
+  clock data
+  tap "quick-save"
   clock data
   clock settle
-  expect text "capture-toast-text" == "Captured to Inbox"
+  expect text "capture-toast-text" == "Added to Inbox"
   expect text "today-inbox-count" == "1 waiting"
   tap "fab"
   clock settle
-  type "capture-text" "  buy   KETTLEBELL chalk. "
-  tap "capture-save"
+  type "quick-text" "  buy   KETTLEBELL chalk. "
+  clock data
+  tap "quick-save"
   clock data
   clock settle
   expect text "capture-toast-text" == "Already in your inbox"

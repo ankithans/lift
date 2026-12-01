@@ -1,0 +1,213 @@
+use Account, Reply from "../shapes.contract"
+use dur from "../parts.contract"
+use PlanRhythm, planClock from "./planner.contract"
+use InboxCaptured from "./inbox.contract"
+
+shape QuickChip
+  kind: string
+  label: string
+  parsed: bool
+  warn: bool
+
+shape QuickDay
+  date: string
+  label: string
+
+shape QuickView
+  title: string
+  kind: string
+  date: string
+  start: number
+  end: number
+  areaId: string
+  tint: string
+  dueAt: number
+  chips: QuickChip[]
+  read: string[]
+  days: QuickDay[]
+  summary: string
+
+fn quickIcon(kind: string, block: bool): string = kind == "what" ? (block ? "symbol:icon.calendar-clock" : "symbol:icon.inbox") : (kind == "date" ? "symbol:icon.calendar-days" : (kind == "time" ? "symbol:icon.clock-3" : (kind == "duration" ? "symbol:icon.timer" : "symbol:icon.sparkles")))
+
+component QuickAddScreen
+  props
+    me: Account
+    now: number
+    today: string
+    rev: number
+    back: action
+    done: action
+    open: action
+  state text = ""
+  state ignore: string[] = []
+  state fixKind = ""
+  state fixDate = ""
+  state fixStart = -1
+  state fixMinutes = -1
+  state fixArea = ""
+  state picker = ""
+  state err = ""
+  derive nowMin = floor((now / 60000 + me.offset) % 1440)
+  resource rhythm = planRhythm(rev) as shape PlanRhythm else empty()
+  resource q = planQuick(text, today, nowMin, rhythm.areas, ignore, fixKind, fixDate, fixStart, fixMinutes, fixArea) as shape QuickView else empty(title="", kind="task", date="", start=0, end=0, areaId="", tint="area.c8", dueAt=0, chips=[], read=[], days=[], summary="")
+  mutation savedBlock as shape Reply then afterBlock
+  mutation savedTask as shape InboxCaptured then afterTask
+  derive block = q.kind == "block"
+  derive busy = pending(savedBlock) or pending(savedTask)
+  derive canSave = q.title.trim() != "" and not busy and (not block or q.areaId != "")
+  derive length = q.end - q.start
+
+  action edit(v: string)
+    text = v
+    err = ""
+  action save
+    if canSave
+      err = ""
+      if block
+        send savedBlock = planQuickAdd(q.title, q.date, q.start, q.end, q.areaId)
+      else
+        send savedTask = inboxCapture(q.title, "task", q.dueAt, "", "app")
+  action afterBlock
+    match savedBlock
+      case some(r)
+        if r.ok
+          haptic("success")
+          done(q.summary, `/plan/${q.date}`)
+        else
+          err = r.error
+      case none
+        err = err
+  action afterTask
+    match savedTask
+      case some(r)
+        if r.ok
+          haptic("success")
+          done(r.duplicate ? "Already in your inbox" : q.summary, "/inbox")
+        else
+          err = r.error
+      case none
+        err = err
+  action setUp
+    back()
+    open("/plan")
+  action toggle(kind: string)
+    haptic("selection")
+    picker = picker == kind ? "" : kind
+  action pickKind(k: string)
+    fixKind = k
+    picker = ""
+  action pickDate(d: string)
+    fixDate = d
+    picker = ""
+  action nudge(d: number)
+    fixStart = max(0, min(1435, q.start + d))
+  action pickLength(m: number)
+    fixMinutes = m
+    picker = ""
+  action pickArea(id: string)
+    fixArea = id
+    picker = ""
+  action keepAsText(kind: string)
+    ignore = ignore.concat([kind])
+    if kind == "date"
+      fixDate = ""
+    if kind == "time"
+      fixStart = -1
+    if kind == "duration"
+      fixMinutes = -1
+    if kind == "area"
+      fixArea = ""
+    picker = ""
+
+  view
+    column testId="quick-add" padding="14px 16px 16px 16px" gap=12 background-color="canvas"
+      row align-items="center" gap=10
+        button id="back" appearance="none" press=back aria-label="Close" testId="back" width=36 height=36 border-radius=18
+          background-color="raised" display="flex" align-items="center" justify-content="center" flex-shrink=0
+          image "symbol:icon.x" color="ink" font-size="1rem"
+        text "New" role="heading" aria-level=2 flex=1 font="-exact-headline" color="ink"
+        button appearance="none" press=save disabled=(not canSave) testId="quick-save" height=36 padding="0 16px" border-radius=18
+          background-color="accent.fill" opacity=(canSave ? 1 : 0.45) display="flex" flex-direction="row" align-items="center" gap=6
+          -exact-press-haptic="impact-light"
+          text (busy ? "Adding…" : "Add") font="-exact-subheadline" font-weight=650 color="accent.ink"
+      input appearance="none" value=text input=edit submit=save autofocus=true enterkeyhint="done" autocapitalize="sentences"
+        placeholder="gym tomorrow 7am 1h #health" aria-label="What and when" testId="quick-text"
+        height=52 padding="0 16px" border-radius=16 background-color="raised" color="ink" font="-exact-body"
+      if text.trim() == ""
+        text "Type it the way you’d say it: a time makes it a block on your day, no time makes it a task in your Inbox."
+          font="-exact-footnote" color="muted" line-height=1.4 testId="quick-hint"
+      else
+        row flex-wrap="wrap" gap=8 role="group" aria-label="What Lift understood" testId="quick-chips"
+          for c in q.chips key=c.kind
+            button appearance="none" press=toggle(c.kind) testId=`quick-chip-${c.kind}` aria-expanded=(picker == c.kind)
+              height=34 padding="0 12px" border-radius=17 display="flex" flex-direction="row" align-items="center" gap=6
+              background-color=(c.warn ? "warning.dim" : (c.parsed ? "accent.dim" : "raised"))
+              border-width=(picker == c.kind ? 1.5 : 0) border-style="solid" border-color="ink"
+              if c.kind == "area"
+                view width=10 height=10 border-radius=5 background-color=(c.warn ? "warning" : q.tint)
+              else
+                image quickIcon(c.kind, block) font-size="0.875rem" color=(c.warn ? "warning" : (c.parsed ? "accent" : "muted"))
+              text c.label font="-exact-footnote" font-weight=600 color=(c.warn ? "warning" : (c.parsed ? "accent" : "ink"))
+                white-space="nowrap" font-variant-numeric="tabular-nums" testId=`quick-chip-${c.kind}-label`
+        if picker != ""
+          column gap=8 padding=12 border-radius=16 background-color="surface" testId="quick-picker"
+            if picker == "what"
+              row gap=8 flex-wrap="wrap"
+                QuickOption(label="Time block", on=block, press=pickKind("block"), tid="quick-kind-block")
+                QuickOption(label="Task in Inbox", on=(not block), press=pickKind("task"), tid="quick-kind-task")
+            if picker == "date"
+              row gap=8 flex-wrap="wrap"
+                for d in q.days key=d.date
+                  QuickOption(label=d.label, on=(d.date == q.date and (block or q.dueAt > 0)), press=pickDate(d.date), tid=`quick-date-${d.date}`)
+                if not block
+                  QuickOption(label="No date", on=(q.dueAt == 0), press=pickDate("none"), tid="quick-date-none")
+            if picker == "time"
+              row gap=10 align-items="center"
+                QuickStep(icon="symbol:icon.minus", label="15 minutes earlier", press=nudge(-15), tid="quick-earlier")
+                text planClock(q.start) flex=1 text-align="center" font="-exact-title3" font-weight=650 color="ink"
+                  font-variant-numeric="tabular-nums" testId="quick-time"
+                QuickStep(icon="symbol:icon.plus", label="15 minutes later", press=nudge(15), tid="quick-later")
+            if picker == "duration"
+              row gap=8 flex-wrap="wrap"
+                for m in [15, 30, 45, 60, 90, 120, 180] key=m
+                  QuickOption(label=dur(m), on=(length == m), press=pickLength(m), tid=`quick-len-${m}`)
+            if picker == "area"
+              row gap=8 flex-wrap="wrap"
+                for a in rhythm.areas.filter(x => not x.archived) key=a.id
+                  QuickOption(label=a.name, on=(a.id == q.areaId), press=pickArea(a.id), tid=`quick-area-${a.id}`)
+            if q.read.includes(picker)
+              button appearance="none" press=keepAsText(picker) testId="quick-keep-text" align-self="flex-start" min-height=32
+                display="flex" flex-direction="row" align-items="center" gap=6
+                image "symbol:icon.rotate-ccw" font-size="0.8125rem" color="muted"
+                text "Keep those words in the title" font="-exact-footnote" color="muted"
+      if block and rhythm.loaded and rhythm.areas.length == 0
+        row gap=12 align-items="center" padding=12 border-radius=16 background-color="surface" testId="quick-setup-card"
+          text "A block goes in an area of your week. Set up your week once to add blocks." flex=1 font="-exact-footnote" color="muted"
+            line-height=1.4
+          button appearance="none" press=setUp testId="quick-setup" height=34 padding="0 12px" border-radius=17 background-color="accent.fill"
+            text "Set up" font="-exact-footnote" font-weight=650 color="accent.ink"
+      if err != ""
+        text err role="alert" font="-exact-footnote" color="danger" testId="quick-error"
+
+component QuickOption
+  props
+    label: string
+    on: bool
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press testId=tid aria-pressed=on height=34 padding="0 12px" border-radius=17
+      background-color=(on ? "ink" : "raised") display="flex" align-items="center" justify-content="center"
+      -exact-press-haptic="selection"
+      text label font="-exact-footnote" font-weight=600 color=(on ? "canvas" : "ink") white-space="nowrap"
+
+component QuickStep
+  props
+    icon: string
+    label: string
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press aria-label=label testId=tid width=40 height=40 border-radius=20
+      background-color="raised" display="flex" align-items="center" justify-content="center" -exact-press-haptic="selection"
+      image icon color="ink" font-size="1rem"

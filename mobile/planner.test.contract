@@ -20,6 +20,8 @@ test "a block added from Today, with a step, shows in Plan's day"
   tap "today-add"
   clock data
   type "block-title" "Deep focus"
+  expect text "block-more-summary" == "Reminder 5 min"
+  tap "block-more"
   type "todo-new" "Outline the talk"
   tap "block-save"
   clock data
@@ -267,23 +269,23 @@ test "before the week is set up, the + offers setup, and after it a new block sa
   expect tree has "today-setup"
   tap "fab"
   clock settle
-  tap "capture-block"
+  type "quick-text" "Deep focus 10am"
   clock data
-  expect tree has "block-setup"
-  expect tree missing "block-editor"
-  tap "block-setup-go"
+  expect tree has "quick-setup"
+  expect disabled "quick-save"
+  tap "quick-setup"
   clock data
   tap "plan-setup"
   clock data
   tap "fab"
   clock settle
-  tap "capture-block"
+  type "quick-text" "Deep focus 10am"
   clock data
-  type "block-title" "Deep focus"
-  tap "block-save"
+  tap "quick-save"
   clock data
-  expect tree missing "block-editor"
-  expect text "plan-toast-text" == "Added Deep focus"
+  clock settle
+  expect tree missing "quick-add"
+  expect text "capture-toast-text" == "Added Deep focus · Today 10:00"
 
 test "an Undo that can't reach Lift keeps its Undo, which works once the connection is back"
   clock data
@@ -389,3 +391,142 @@ test "a failed Undo's reason gives way to a newer change, and offers no retry ag
   expect tree missing "block-editor"
   expect text "plan-toast-text" == "Added Reading"
   expect tree missing "plan-undo"
+
+test "quick add reads a sentence into a block, and its chips fix what it read"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "fab"
+  clock settle
+  expect tree has "quick-hint"
+  type "quick-text" "Gym tomorrow 7am 1h #gym"
+  clock data
+  expect text "quick-chip-what-label" == "Time block"
+  expect text "quick-chip-date-label" == "Tomorrow"
+  expect text "quick-chip-time-label" == "7:00–8:00"
+  expect text "quick-chip-duration-label" == "1h"
+  expect text "quick-chip-area-label" == "Gym"
+  tap "quick-chip-time"
+  tap "quick-later"
+  clock data
+  expect text "quick-chip-time-label" == "7:15–8:15"
+  tap "quick-chip-duration"
+  tap "quick-len-45"
+  clock data
+  expect text "quick-chip-time-label" == "7:15–8:00"
+  expect tree missing "quick-picker"
+  tap "quick-save"
+  clock data
+  clock settle
+  expect tree missing "quick-add"
+  expect text "capture-toast-text" == "Added Gym · Tomorrow 7:15"
+  tap "capture-toast-open"
+  clock data
+  clock settle
+  tap "Gym, 7:15–8:00"
+  clock data
+  expect text "block-title" == "Gym"
+  expect text "time-span" == "7:15–8:00 · 45m"
+
+test "quick add without a time is an Inbox task, and a misread word goes back in the title"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "fab"
+  clock settle
+  type "quick-text" "Pay rent fri"
+  clock data
+  expect text "quick-chip-what-label" == "Task · Inbox"
+  expect text "quick-chip-date-label" == "Fri"
+  expect text "quick-chip-time-label" == "Due 9:00"
+  tap "quick-save"
+  clock data
+  clock settle
+  expect text "capture-toast-text" == "Added to Inbox · due Fri 9:00"
+  tap "fab"
+  clock settle
+  type "quick-text" "Sun salutation 7am"
+  clock data
+  expect text "quick-chip-date-label" == "Sun"
+  tap "quick-chip-date"
+  tap "quick-keep-text"
+  clock data
+  expect text "quick-chip-date-label" == "Tomorrow"
+  tap "quick-chip-what"
+  tap "quick-kind-task"
+  clock data
+  expect text "quick-chip-what-label" == "Task · Inbox"
+  tap "quick-save"
+  clock data
+  clock settle
+  expect text "capture-toast-text" == "Added to Inbox · due Tomorrow 7:00"
+  tap "capture-toast-open"
+  clock data
+  clock settle
+  expect text "inbox-title-0" == "Sun salutation"
+  expect text "inbox-title-1" == "Pay rent"
+
+test "a Today row swipes to Skip, Delete and Done, and each Undo puts it back"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  tap "Deep focus, 9:00–10:00" drag -170 0
+  clock settle
+  tap "Skip Deep focus today"
+  clock data
+  expect text "plan-toast-text" == "Skipped Deep focus"
+  expect tree has "today-skipped"
+  tap "plan-undo"
+  clock data
+  expect text "plan-toast-text" == "Undone"
+  expect tree missing "today-skipped"
+  tap "plan-toast-close"
+  tap "Deep focus, 9:00–10:00" drag -170 0
+  clock settle
+  tap "Delete Deep focus from today"
+  clock data
+  expect text "plan-toast-text" == "Removed Deep focus"
+  expect tree missing "today-now"
+  tap "plan-undo"
+  clock data
+  expect tree has "today-now"
+  tap "plan-toast-close"
+  tap "Deep focus, 9:00–10:00" drag 100 0
+  clock settle
+  tap "Mark Deep focus done"
+  clock data
+  expect text "plan-toast-text" == "Deep focus done"
+  expect disabled "today-now-done"
