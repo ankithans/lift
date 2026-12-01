@@ -1,6 +1,9 @@
 // Platform: the system draws widgets in its own process, without app.forma or Inter: colours are app.forma's values written out (check.mjs widget-colour), type is the system's.
 use WidgetViewport, SessionExerciseRow, SessionMarkDay, SplitSeg, WeekMuscle, WeekPr, widgetInline, widgetCircular, widgetRect, widgetAccessory, widgetSmall, widgetPlural, WidgetMeter, WeekBars, SplitBar, SplitLegend from "./widgets.contract"
 
+fn shownExercises(count: number, listed: number, fit: number): number = min(listed, count > fit ? max(1, fit - 1) : fit)
+fn moreExercises(count: number, shown: number): string = count > shown ? `+${count - shown} more` : ""
+
 component SessionActive
   props
     title: string
@@ -48,7 +51,7 @@ component SessionWidget
     label: string
     summary: string
     exercises: SessionExerciseRow[]
-    more: string
+    count: number
     week: SessionMarkDay[]
     split: SplitSeg[]
     startedAt: number
@@ -65,6 +68,8 @@ component SessionWidget
   inject
     snapshot_viewport: WidgetViewport
   derive v = snapshot_viewport
+  derive shown = shownExercises(count, exercises.length, max(1, floor((v.height - 44) / 20)))
+  derive more = moreExercises(count, shown)
   view
     link href=link display="flex" flex-direction="column" width=v.width height=v.height background-color=(widgetAccessory(v) ? "transparent" : "light-dark(#ffffff, #101010)")
       if widgetInline(v)
@@ -105,7 +110,7 @@ component SessionWidget
           row gap=14 flex=1 min-height=0
             column flex=1 min-width=0 gap=1
               if exercises.length > 0
-                for e in exercises.slice(0, max(1, floor((v.height - 44) / 20) - (more != "" ? 1 : 0))) key=e.key
+                for e in exercises.slice(0, shown) key=e.key
                   SessionExercise(e=e, dim=(state == "rest"))
                 if more != ""
                   text more font="-exact-caption1" color="light-dark(#6e6e73, #8a8a90)"
@@ -124,7 +129,7 @@ component WorkoutPlanWidget
     label: string
     summary: string
     exercises: SessionExerciseRow[]
-    more: string
+    count: number
     week: SessionMarkDay[]
     split: SplitSeg[]
     startedAt: number
@@ -141,6 +146,8 @@ component WorkoutPlanWidget
   inject
     snapshot_viewport: WidgetViewport
   derive v = snapshot_viewport
+  derive shown = shownExercises(count, exercises.length, max(1, floor((v.height - 44) / 24)))
+  derive more = moreExercises(count, shown)
   view
     column width=v.width height=v.height gap=8 background-color="light-dark(#ffffff, #101010)"
       if state == "active"
@@ -156,9 +163,11 @@ component WorkoutPlanWidget
       if exercises.length == 0 and state != "active"
         text summary font="-exact-subheadline" line-clamp=3 color="light-dark(#5c5c60, #a3a3a3)"
       column gap=2
-        for e in exercises.slice(0, max(1, floor((v.height - 44) / 24))) key=e.key
+        for e in exercises.slice(0, shown) key=e.key
           link href=e.link display="flex" flex-direction="column"
             SessionExercise(e=e, dim=(state == "rest"))
+        if state != "active" and more != ""
+          text more font="-exact-caption1" color="light-dark(#6e6e73, #8a8a90)"
       view flex=1
       if split.length > 0
         SplitLegend(split=split)

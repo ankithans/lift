@@ -73,7 +73,7 @@ shape SessionProps
   label: string
   summary: string
   exercises: SessionExerciseRow[]
-  more: string
+  count: number
   week: SessionMarkDay[]
   split: SplitSeg[]
   startedAt: number

@@ -325,6 +325,15 @@ describe('Next Session, Readiness, Training Week', () => {
     expect(rest.week.map((d) => d.mark)).toEqual(['missed', 'rest', 'plan', 'rest', 'plan', 'rest', 'plan']);
   });
 
+  test('the session carries its full exercise count, so the widget can count every row it hides', () => {
+    const s = snapshot();
+    s.sessions[0].count = 9;
+    expect(sessionTimeline(s, MIDNIGHT + 60 * MIN)[0].props).toMatchObject({
+      count: 9,
+      exercises: [{ name: 'Bench press' }],
+    });
+  });
+
   test('a workout in progress is shown above all, with its sets and a tap back into it', () => {
     const s = snapshot({
       active: {

@@ -411,7 +411,7 @@ function sessionAt(s: Snapshot, t: number): SessionProps {
     label: '',
     summary: 'Sign in to see your training',
     exercises: [],
-    more: '',
+    count: 0,
     week: [],
     split: [],
     startedAt: 0,
@@ -462,7 +462,7 @@ function sessionAt(s: Snapshot, t: number): SessionProps {
       region: e.region,
       link: e.slug ? `/library/${e.slug}` : `/day/${x.dayId}`,
     })),
-    more: x.count > x.exercises.length ? `+${x.count - x.exercises.length} more` : '',
+    count: Math.max(x.count, x.exercises.length),
     split: splitOf(x.split),
   });
   const plan = (x: SnapSession) =>
