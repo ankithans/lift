@@ -1,0 +1,282 @@
+/// <reference types="vite/client" />
+import { convexTest } from 'convex-test';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import rateLimiter from '@convex-dev/rate-limiter/test';
+import { api, internal } from './_generated/api';
+import type { Id } from './_generated/dataModel';
+import schema from './schema';
+import { sha256Hex } from './lib/crypto';
+import { fixture as bytesOf } from './money/fixtures';
+
+const modules = import.meta.glob('./**/*.ts');
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
+
+const TOKEN = 'lift_test-token-for-money';
+const TEST_KEY = btoa(String.fromCharCode(...new Uint8Array(32)));
+
+async function setup() {
+  const t = convexTest(schema, modules);
+  rateLimiter.register(t);
+  const { userId, other } = await t.run(async (ctx) => {
+    const userId = await ctx.db.insert('users', {});
+    const other = await ctx.db.insert('users', {});
+    await ctx.db.insert('apiTokens', {
+      userId,
+      name: 'Claude',
+      tokenHash: await sha256Hex(TOKEN),
+      prefix: TOKEN.slice(0, 10),
+      scopes: ['all'],
+    });
+    return { userId, other };
+  });
+  const user = t.withIdentity({ subject: `${userId}|session` });
+  const stranger = t.withIdentity({ subject: `${other}|session` });
+  const upload = (name: string, password?: string) =>
+    user.action(api.money.importStatement, {
+      fileName: name,
+      bytes: bytesOf(name).buffer,
+      ...(password ? { password } : {}),
+    });
+  return { t, user, stranger, userId, upload };
+}
+
+type T = Awaited<ReturnType<typeof setup>>['t'];
+const transactions = (t: T, userId: Id<'users'>) =>
+  t.run(
+    async (ctx) =>
+      await ctx.db
+        .query('moneyTransactions')
+        .withIndex('by_userId_and_date', (q) => q.eq('userId', userId))
+        .collect(),
+  );
+
+describe('statement import', () => {
+  test('a statement is staged, reviewed and confirmed; importing it again adds nothing', async () => {
+    const { t, user, userId, upload } = await setup();
+    const first = await upload('hdfc-nov-2026.pdf');
+    expect(first).toMatchObject({ status: 'review', error: '' });
+    const staged = await user.query(api.money.statement, { id: first.statementId });
+    expect(staged.statement).toMatchObject({
+      bank: 'HDFC Bank',
+      last4: '5678',
+      rows: 25,
+      fresh: 25,
+      duplicates: 0,
+      status: 'review',
+    });
+    expect(staged.statement.merchantCoverage).toBeGreaterThanOrEqual(95);
+    expect(staged.lines[0]).toMatchObject({ merchant: 'Swiggy', amountPaise: 45200, categoryName: 'Food delivery' });
+
+    await user.mutation(api.money.setLine, { statementId: first.statementId, order: 3, categoryKey: 'dining' });
+    await user.mutation(api.money.setLine, { statementId: first.statementId, order: 4, skip: true });
+    expect(await user.mutation(api.money.confirm, { statementId: first.statementId })).toEqual({
+      added: 24,
+      duplicates: 0,
+    });
+    let rows = await transactions(t, userId);
+    expect(rows).toHaveLength(24);
+    expect(rows.find((r) => r.merchant === 'Rahul Sharma')?.categoryKey).toBe('dining');
+    for (const r of rows) expect(Number.isSafeInteger(r.amountPaise)).toBe(true);
+    for (const r of rows) expect(`${r.narration} ${r.vpa ?? ''}`).not.toMatch(/\d{9,}/);
+
+    expect(await upload('hdfc-nov-2026.pdf')).toMatchObject({ status: 'already', statementId: first.statementId });
+    expect(await upload('hdfc-nov-2026-locked.pdf')).toMatchObject({ status: 'password' });
+    expect(await upload('hdfc-nov-2026-locked.pdf', 'nope')).toMatchObject({ status: 'wrong-password' });
+    const again = await upload('hdfc-nov-2026-locked.pdf', 'TEST1234');
+    expect(again.status).toBe('review');
+    const second = await user.query(api.money.statement, { id: again.statementId });
+    expect(second.statement).toMatchObject({ fresh: 1, duplicates: 24 });
+    expect(await user.mutation(api.money.confirm, { statementId: again.statementId })).toEqual({
+      added: 1,
+      duplicates: 24,
+    });
+    rows = await transactions(t, userId);
+    expect(rows).toHaveLength(25);
+    const stored = await t.run(async (ctx) => await ctx.db.query('moneyStatements').collect());
+    expect(JSON.stringify(stored)).not.toContain('TEST1234');
+  });
+
+  test('a UPI app’s export does not double a payment the bank statement already has', async () => {
+    const { t, user, userId, upload } = await setup();
+    const bank = await upload('hdfc-nov-2026.pdf');
+    await user.mutation(api.money.confirm, { statementId: bank.statementId });
+    const paytm = await upload('paytm-upi-nov-2026.xlsx');
+    const staged = await user.query(api.money.statement, { id: paytm.statementId });
+    expect(staged.lines.map((l) => [l.merchant, l.duplicate])).toEqual([
+      ['Swiggy', true],
+      ['Kaveri Tiffin Centre', false],
+      ['Rohan Gupta', false],
+      ['Jio', false],
+    ]);
+    await user.mutation(api.money.confirm, { statementId: paytm.statementId });
+    expect(await transactions(t, userId)).toHaveLength(28);
+  });
+
+  test('a file that is not a statement is recorded as failed, with words, not its contents', async () => {
+    const { user } = await setup();
+    const bytes = new TextEncoder().encode('secret-note,1234567890123\nnothing,here\n');
+    const r = await user.action(api.money.importStatement, {
+      fileName: 'notes-50100012345678.csv',
+      bytes: bytes.buffer,
+    });
+    expect(r.status).toBe('failed');
+    const list = await user.query(api.money.statements, {});
+    expect(list[0]).toMatchObject({ status: 'failed', fileName: 'notes-••5678.csv' });
+    expect(JSON.stringify(list)).not.toContain('secret-note');
+  });
+
+  test('discarding a staged statement adds nothing', async () => {
+    const { t, user, userId, upload } = await setup();
+    const s = await upload('kotak-nov-2026.csv');
+    await user.mutation(api.money.discard, { statementId: s.statementId });
+    expect(await transactions(t, userId)).toHaveLength(0);
+    expect(await user.query(api.money.statements, {})).toEqual([]);
+  });
+
+  test('another person cannot read or confirm my statement', async () => {
+    const { stranger, upload } = await setup();
+    const s = await upload('axis-nov-2026.csv');
+    await expect(stranger.query(api.money.statement, { id: s.statementId })).rejects.toThrow(/not found/);
+    await expect(stranger.mutation(api.money.confirm, { statementId: s.statementId })).rejects.toThrow(/not found/);
+  });
+});
+
+describe('the original file', () => {
+  test('without a key nothing raw is kept', async () => {
+    const { t, upload } = await setup();
+    await upload('sbi-nov-2026.xls');
+    const s = await t.run(async (ctx) => await ctx.db.query('moneyStatements').first());
+    expect(s?.rawFileId).toBeUndefined();
+  });
+
+  test('with a key it is kept sealed, then deleted when the window ends unless kept', async () => {
+    vi.stubEnv('MONEY_FILE_KEY', TEST_KEY);
+    const { t, user, upload } = await setup();
+    const a = await upload('sbi-nov-2026.xls');
+    const b = await upload('axis-nov-2026.csv');
+    const docs = () =>
+      t.run(async (ctx) => {
+        const out = [];
+        for (const id of [a.statementId, b.statementId]) {
+          const sid = ctx.db.normalizeId('moneyStatements', id);
+          const doc = sid ? await ctx.db.get(sid) : null;
+          if (!doc) continue;
+          const blob = doc.rawFileId ? await ctx.storage.get(doc.rawFileId) : null;
+          out.push({ doc, stored: blob ? new TextDecoder().decode(await blob.arrayBuffer()) : '' });
+        }
+        return out;
+      });
+    const [sa] = await docs();
+    expect(sa.doc.rawFileId).toBeDefined();
+    expect(sa.stored).not.toContain('Txn Date');
+    await user.mutation(api.money.confirm, { statementId: b.statementId, keepOriginal: true });
+    await t.run(async (ctx) => {
+      await ctx.db.patch(sa.doc._id, { rawDeleteAt: 1 });
+    });
+    expect(await t.mutation(internal.moneyStore.dropExpiredRaw, {})).toBe(1);
+    const [after, kept] = (await docs()).map((d) => d.doc);
+    expect(after?.rawFileId).toBeUndefined();
+    expect(kept?.rawFileId).toBeDefined();
+  });
+});
+
+describe('by hand, and the person’s own rules', () => {
+  test('a manual entry; "always" makes a merchant’s category stick for the next import', async () => {
+    const { t, user, userId, upload } = await setup();
+    const { id, categoryKey } = await user.mutation(api.money.add, {
+      date: '2026-11-20',
+      amountPaise: 12000,
+      direction: 'debit',
+      merchant: 'Chai point',
+    });
+    expect(categoryKey).toBe('other');
+    await expect(
+      user.mutation(api.money.add, { date: '2026-11-20', amountPaise: 12.5, direction: 'debit', merchant: 'x' }),
+    ).rejects.toThrow(/amount/);
+    await user.mutation(api.money.update, { id, categoryKey: 'dining', remember: true, note: 'with Asha' });
+    expect(await user.query(api.money.get, { id })).toMatchObject({
+      categoryKey: 'dining',
+      note: 'with Asha',
+      source: 'manual',
+    });
+
+    const s = await upload('axis-nov-2026.csv');
+    await user.mutation(api.money.confirm, { statementId: s.statementId });
+    const uber = (await transactions(t, userId)).find((r) => r.merchant === 'Uber');
+    await user.mutation(api.money.update, { id: uber!._id, categoryKey: 'fun', remember: true });
+    await t.run(async (ctx) => {
+      await ctx.db.insert('moneyCategoryRules', {
+        userId,
+        match: 'merchant',
+        pattern: 'swiggy',
+        categoryKey: 'dining',
+        createdAt: 1,
+      });
+    });
+    const h = await upload('hdfc-nov-2026.pdf');
+    const hdfc = await user.query(api.money.statement, { id: h.statementId });
+    expect(hdfc.lines.find((l) => l.merchant === 'Swiggy')?.categoryKey).toBe('dining');
+    expect(hdfc.lines.find((l) => l.merchant === 'Uber')?.categoryKey).toBe('fun');
+  });
+
+  test('the overview: spend, income, yesterday, the top categories and a line for Today', async () => {
+    const { user, upload } = await setup();
+    const empty = await user.query(api.money.overview, { month: '2026-11', today: '2026-11-11' });
+    expect(empty).toMatchObject({
+      hasData: false,
+      spentPaise: 0,
+      line: 'Import a bank statement to see where your money goes.',
+    });
+    const s = await upload('hdfc-nov-2026.pdf');
+    expect((await user.query(api.money.overview, { month: '2026-11', today: '2026-11-11' })).reviewCount).toBe(1);
+    await user.mutation(api.money.confirm, { statementId: s.statementId });
+    const o = await user.query(api.money.overview, { month: '2026-11', today: '2026-11-11' });
+    expect(o.hasData).toBe(true);
+    expect(o.yesterdayPaise).toBe(86400 + 45200);
+    expect(o.incomePaise).toBe(14500000 + 120000 + 21200 + 129900);
+    expect(o.top[0]).toMatchObject({ key: 'rent', paise: 2800000 });
+    expect(o.line).toBe('₹1,316 spent yesterday · ₹' + o.line.split('₹')[2]);
+    const list = await user.query(api.money.list, { month: '2026-11', search: 'swig' });
+    expect(list.items.map((i) => i.merchant)).toEqual(['Swiggy Instamart', 'Swiggy', 'Swiggy']);
+  });
+});
+
+describe('agents read money and nothing more', () => {
+  const callAs = async (t: T, name: string, args: Record<string, unknown> = {}) => {
+    const res = await t.fetch('/mcp', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    });
+    return (await res.json()) as { result?: { isError: boolean }; error?: { message: string } };
+  };
+
+  test('reads work and are logged without the data; writes are not tools', async () => {
+    const { t, user, userId, upload } = await setup();
+    const s = await upload('kotak-nov-2026.csv');
+    await user.mutation(api.money.confirm, { statementId: s.statementId });
+    expect((await callAs(t, 'list_transactions', { month: '2026-11' })).result?.isError).toBe(false);
+    for (const write of [
+      'add_transaction',
+      'update_transaction',
+      'delete_transaction',
+      'confirm_statement',
+      'import_statement',
+    ]) {
+      expect((await callAs(t, write, {})).error?.message).toMatch(/Unknown tool/);
+    }
+    const log = await t.run(
+      async (ctx) =>
+        await ctx.db
+          .query('activity')
+          .withIndex('by_userId_and_at', (q) => q.eq('userId', userId))
+          .collect(),
+    );
+    expect(log.map((l) => [l.actor, l.command, l.summary])).toEqual([
+      ['agent', 'list_transactions', 'Read money: list_transactions'],
+    ]);
+  });
+});

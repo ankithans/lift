@@ -1,0 +1,57 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Length 1192 >>
+stream
+BT /F1 14 Tf 40 560 Td (Transaction Statement for 98XXXXXX10) Tj ET
+BT /F1 9 Tf 40 542 Td (PhonePe) Tj ET
+BT /F1 9 Tf 40 520 Td (Date) Tj ET
+BT /F1 9 Tf 160 520 Td (Transaction Details) Tj ET
+BT /F1 9 Tf 480 520 Td (Type) Tj ET
+BT /F1 9 Tf 560 520 Td (Amount) Tj ET
+BT /F1 9 Tf 40 500 Td (Nov 02, 2026) Tj ET
+BT /F1 9 Tf 160 500 Td (Paid to BLINKIT) Tj ET
+BT /F1 9 Tf 480 500 Td (DEBIT) Tj ET
+BT /F1 9 Tf 560 500 Td (INR 864) Tj ET
+BT /F1 7 Tf 160 489 Td (Transaction ID T26115000000123) Tj ET
+BT /F1 9 Tf 40 470 Td (Nov 03, 2026) Tj ET
+BT /F1 9 Tf 160 470 Td (Paid to Rapido) Tj ET
+BT /F1 9 Tf 480 470 Td (DEBIT) Tj ET
+BT /F1 9 Tf 560 470 Td (INR 212) Tj ET
+BT /F1 7 Tf 160 459 Td (Transaction ID T26114700000123) Tj ET
+BT /F1 9 Tf 40 440 Td (Nov 05, 2026) Tj ET
+BT /F1 9 Tf 160 440 Td (Received from Neha Kapoor) Tj ET
+BT /F1 9 Tf 480 440 Td (CREDIT) Tj ET
+BT /F1 9 Tf 560 440 Td (INR 2,000) Tj ET
+BT /F1 7 Tf 160 429 Td (Transaction ID T26114400000123) Tj ET
+BT /F1 9 Tf 40 410 Td (Nov 07, 2026) Tj ET
+BT /F1 9 Tf 160 410 Td (Paid to Cult Fit) Tj ET
+BT /F1 9 Tf 480 410 Td (DEBIT) Tj ET
+BT /F1 9 Tf 560 410 Td (INR 1,499) Tj ET
+BT /F1 7 Tf 160 399 Td (Transaction ID T26114100000123) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000212 00000 n 
+0000001456 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1582
+%%EOF

@@ -10,11 +10,19 @@ test('every command in the registry declares its module and what agents may do w
 test('agents keep exactly the tools they had before access was declared', () => {
   const peopleOnly = COMMANDS.filter((c) => !agentMayRun(c)).map((c) => c.name);
   expect(peopleOnly.sort()).toEqual([
+    'add_transaction',
+    'confirm_statement',
     'create_api_token',
+    'delete_transaction',
+    'discard_statement',
     'ensure_profile',
     'get_spotify_sdk_token',
     'get_whoop_week',
     'get_whoop_workout_records',
+    'import_statement',
+    'keep_statement_original',
+    'set_statement_line',
+    'update_transaction',
   ]);
   expect(TOOLS.length).toBe(COMMANDS.length - peopleOnly.length);
 });

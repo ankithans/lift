@@ -7,6 +7,7 @@ import { auth } from './auth';
 import { validateArgs } from './lib/commands';
 import { TOOL_BY_NAME } from './tools/registry';
 import { sha256Hex } from './lib/crypto';
+import { SENSITIVE_MODULES } from './lib/access';
 
 import { callback as whoopCallback, webhook as whoopWebhook } from './whoopHttp';
 import { gcalCallback, spotifyCallback, youtubeCallback } from './musicHttp';
@@ -33,6 +34,7 @@ const INSTRUCTIONS = `Lift is the user's strength-training log and program, and 
 - get_week / get_program show the plan; list_workouts + get_workout show history; get_exercise shows per-exercise history and PRs.
 - get_whoop shows recovery, sleep, strain and activities (check it before planning a hard session). Music: get_music_connections, browse_music, get_spotify_playback, control_spotify. connect_whoop / connect_music return a link the user must open.
 - To change the workout for one date only ("just this week"), use override_day, then edit the returned day; never edit the weekly program for a one-off change. clear_day_override goes back to the usual plan.
+- Money is read-only for agents: get_money_overview first (amounts are integer paise, INR), then list_transactions, get_transaction, list_statements, list_money_accounts (last four digits only). Each money read is recorded in the activity log.
 - Changes you make are recorded in the activity log (list_activity) and attributed to this token.
 - Be conservative with destructive tools (delete_workout, remove_*, disconnect_*, revoke_api_token). Confirm with the user first.`;
 
@@ -119,11 +121,19 @@ async function handle(
             { userId: caller.userId as never, actor: 'agent', actorName: caller.name },
             args,
           );
+        }
+        const audit =
+          tool.kind === 'action'
+            ? (tool.summarize?.(args, result) ?? tool.name)
+            : tool.kind === 'query' && SENSITIVE_MODULES.has(tool.access.module)
+              ? `Read ${tool.access.module}: ${tool.name}`
+              : null;
+        if (audit !== null) {
           await ctx.runMutation(internal.agent.logAction, {
             userId: caller.userId as never,
             actorName: caller.name,
             command: tool.name,
-            summary: tool.summarize?.(args, result) ?? tool.name,
+            summary: audit,
           });
         }
         return {

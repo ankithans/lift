@@ -34,6 +34,7 @@ type Env = {
   readonly GCAL_CLIENT_ID: string | undefined;
   readonly GCAL_CLIENT_SECRET: string | undefined;
   readonly GCAL_REDIRECT_URI: string | undefined;
+  readonly MONEY_FILE_KEY: string | undefined;
   readonly SPOTIFY_APP_URL: string | undefined;
   readonly SPOTIFY_CLIENT_ID: string | undefined;
   readonly SPOTIFY_CLIENT_SECRET: string | undefined;
