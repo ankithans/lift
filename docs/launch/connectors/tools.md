@@ -3,7 +3,7 @@
 
 # Lift MCP tools
 
-Server: `https://lift.ankithans.com/mcp` (Streamable HTTP). 124 tools in all.
+Server: `https://lift.ankithans.com/mcp` (Streamable HTTP). 132 tools in all.
 
 ## Directory set (34 tools)
 
@@ -47,7 +47,7 @@ scopes the person allowed on the consent screen. Read-only tools need `<module>:
 | `finish_workout` | Finish workout | `training:write` |  | yes |  |  | Finish the active workout: drops sets that were not done, records PRs and stats. Returns the workout id. |
 | `log_workout` | Log completed workout | `training:write` |  |  |  |  | Record an already-completed workout in one call (e.g. from memory or another app). Exercise ids come from search_exercises. Weights in kg. |
 
-## Personal access tokens only (90 more)
+## Personal access tokens only (98 more)
 
 A token made in Lift → Settings → AI access sees these as well (power users: Claude Code, Codex, scripts).
 
@@ -58,6 +58,14 @@ A token made in Lift → Settings → AI access sees these as well (power users:
 | `disconnect_google_calendar` | Disconnect Google Calendar | `calendar:write` |  | yes | yes |  | Stop syncing to Google Calendar: removes upcoming Lift events from the calendar, then forgets the Google connection. Past events stay. Confirm with the user first. |
 | `connect_google_calendar` | Connect Google Calendar | `calendar:write` |  |  |  |  | Link (or re-link) the user's Google Calendar so the planner's blocks are mirrored there. Returns a URL the USER must open in their browser to approve access. `timezone` is an IANA zone (the device's); `returnTo` is the Lift page to come back to (default Settings). |
 | `list_connected_apps` | List connected apps | `account:read` | yes |  | yes |  | Apps connected to Lift by sign-in (OAuth), such as ChatGPT or Claude: name, what each may see and change, when it was connected and last used. |
+| `list_habits` | List habits | `habits:read` | yes |  | yes |  | The person's daily habits (non-negotiables), in Today's order: name, icon, colour, the weekdays each is due (`days`, 0 = Sunday … 6 = Saturday; the other days are its rest days), and `link` 'workout' when it checks itself off on any day a workout is logged. `includeDeleted` adds deleted ones, with the date they stopped counting (`endDate`). |
+| `get_habit_week` | Get habit week and streak | `habits:read` | yes |  | yes |  | The habit card on Today: the Monday-to-Sunday week holding `date` (YYYY-MM-DD, default today in the person's zone, IST by default), each day `done` (everything due done), `partial`, `empty`, `rest` (nothing due: rest days never break a streak) or `future`; that day's habits with whether each is due and done (`by` 'check', or 'workout' when a logged workout did it); `allDone`; and the streak of complete days up to today (today counts once it is all done). |
+| `check_habit` | Check off a habit | `habits:write` |  |  | yes |  | Check off a habit for `date` (YYYY-MM-DD, default today in the person's zone). Checking it again changes nothing. A habit linked to workouts is already done on any day a workout was logged. Returns whether the day is now all done and the streak. |
+| `uncheck_habit` | Uncheck a habit | `habits:write` |  |  | yes |  | Take back a habit's check-off for `date` (YYYY-MM-DD, default today). A habit linked to workouts stays done while a workout is logged that day: delete the workout to undo it. |
+| `create_habit` | Create habit | `habits:write` |  |  |  |  | Add a daily habit (a non-negotiable) to Today's habit card, at the end; at most 6. `days`: weekdays it is due, 0 = Sunday … 6 = Saturday (default every day; the others are rest days, which never break a streak). `link` 'workout' makes it check itself off on any day a workout is logged (its days default to the program's training days). `icon`: check, dumbbell, footprints, bike, book-open, notebook-pen, moon, sun, coffee, heart, sparkles, flame, timer, zap, music-2, activity. `colorId` "1".."11", a planner area colour. |
+| `update_habit` | Update habit | `habits:write` |  |  | yes |  | Change a habit: `name`, `icon`, `colorId`, the weekdays it is due (`days`, 0 = Sunday … 6 = Saturday), or `link` ('workout', or null to make it a plain check-off). A schedule change also re-reads past days, as the card shows them. |
+| `delete_habit` | Delete habit | `habits:write` |  | yes | yes |  | Delete a habit from today on. Past days keep it, so streaks and the week row stay as they were; a habit made today goes away entirely, with its check-offs. |
+| `reorder_habits` | Reorder habits | `habits:write` |  |  | yes |  | Put the habits in this order on Today's card: `habitIds` first to last (others keep their places after). |
 | `capture_to_inbox` | Capture to inbox | `inbox:write` |  |  |  |  | Capture a note, task or reminder into the person's Lift inbox, for them to triage later (done, schedule into the day, keep, dismiss). `text`: the first line is the title, the rest its body. `kind` note \| task \| reminder \| link (guessed when left out); `dueAt` epoch ms for a reminder; `url` a page it is about; `sourceId` your own id for the thing (a message id, a URL), so capturing it again never makes a second item. The same words captured twice while the first is still open is one item too: the reply says `duplicate: true`. |
 | `list_inbox` | List inbox items | `inbox:read` | yes |  | yes |  | The person's inbox, newest first: `view` inbox (waiting for triage, the default) \| kept (kept for later and scheduled into the plan) \| done (done and dismissed). Each item: kind, title, summary, due time, the link it is about, and the planner block it was scheduled into (date, key). |
 | `get_inbox_summary` | Get inbox summary | `inbox:read` | yes |  | yes |  | How much is waiting in the inbox (capped at 99, with `more`), how many open items are due by the end of today, and the newest three titles: what Today shows. |

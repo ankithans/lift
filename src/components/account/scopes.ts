@@ -4,6 +4,7 @@ export const AREAS = [
   { module: 'training', label: 'Training', detail: 'Program, workouts, sets, records, body weight' },
   { module: 'plan', label: 'Plan', detail: 'Today, the usual week, time blocks' },
   { module: 'inbox', label: 'Inbox', detail: 'Read inbox items and capture new notes, tasks or reminders' },
+  { module: 'habits', label: 'Habits', detail: 'Daily habits, check-offs and streaks' },
   { module: 'calendar', label: 'Google Calendar', detail: 'Sync status, sync now, connect' },
   { module: 'health', label: 'WHOOP', detail: 'Recovery, sleep, strain' },
   { module: 'nutrition', label: 'Nutrition', detail: 'Meals, macros, targets, supplements, caffeine, alcohol' },
