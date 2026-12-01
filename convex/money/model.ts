@@ -156,5 +156,7 @@ export const moneyTables = {
     balancePaise: v.optional(v.number()),
     duplicate: v.boolean(),
     skip: v.boolean(),
-  }).index('by_statementId_and_order', ['statementId', 'order']),
+  })
+    .index('by_statementId_and_order', ['statementId', 'order'])
+    .index('by_userId', ['userId']),
 };

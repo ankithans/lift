@@ -46,6 +46,13 @@ export const OWNED = {
   oauthTokens: (db, u) => db.query('oauthTokens').withIndex('by_userId', (q) => q.eq('userId', u)),
   oauthGrants: (db, u) => db.query('oauthGrants').withIndex('by_userId', (q) => q.eq('userId', u)),
   appleGrants: (db, u) => db.query('appleGrants').withIndex('by_userId', (q) => q.eq('userId', u)),
+  moneyAccounts: (db, u) => db.query('moneyAccounts').withIndex('by_userId', (q) => q.eq('userId', u)),
+  moneyCategories: (db, u) => db.query('moneyCategories').withIndex('by_userId_and_key', (q) => q.eq('userId', u)),
+  moneyCategoryRules: (db, u) => db.query('moneyCategoryRules').withIndex('by_userId', (q) => q.eq('userId', u)),
+  moneyTransactions: (db, u) => db.query('moneyTransactions').withIndex('by_userId_and_date', (q) => q.eq('userId', u)),
+  moneyStatementLines: (db, u) => db.query('moneyStatementLines').withIndex('by_userId', (q) => q.eq('userId', u)),
+  moneyStatements: (db, u) =>
+    db.query('moneyStatements').withIndex('by_userId_and_createdAt', (q) => q.eq('userId', u)),
 } satisfies Partial<Record<TableNames, Finder>>;
 export type OwnedTable = keyof typeof OWNED;
 export const OWNED_TABLES = Object.keys(OWNED) as OwnedTable[];

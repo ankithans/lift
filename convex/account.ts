@@ -153,6 +153,15 @@ async function eraseChildren(ctx: MutationCtx, userId: Id<'users'>, budget: numb
       .take(budget - deleted))
       await drop(row._id);
   }
+  // A kept statement original is a file in storage, not a row: delete it before its statement goes.
+  for (const statement of await ctx.db
+    .query('moneyStatements')
+    .withIndex('by_userId_and_createdAt', (q) => q.eq('userId', userId))
+    .take(budget - deleted)) {
+    if (!statement.rawFileId) continue;
+    await ctx.storage.delete(statement.rawFileId);
+    await ctx.db.patch(statement._id, { rawFileId: undefined, rawDeleteAt: undefined });
+  }
   const user = await ctx.db.get(userId);
   for (const identifier of [user?.email, user?.phone]) {
     if (!identifier || deleted >= budget) continue;

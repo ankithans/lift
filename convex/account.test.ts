@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
+import type { StorageActionWriter } from 'convex/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
@@ -22,7 +23,7 @@ const SHARED_TABLES: Partial<Record<TableNames, string>> = {
   oauthRequests: 'an authorization request before anyone consents: names no person, gone within minutes',
 };
 
-async function seedEveryTable(ctx: MutationCtx, userId: Id<'users'>, tag: string) {
+async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter }, userId: Id<'users'>, tag: string) {
   const ids: string[] = [userId];
   const add = <T extends string>(id: T) => (ids.push(id), id);
   const email = `${tag}@example.com`;
@@ -259,6 +260,87 @@ async function seedEveryTable(ctx: MutationCtx, userId: Id<'users'>, tag: string
       createdAt: 1,
     }),
   );
+  const moneyAccountId = add(
+    await ctx.db.insert('moneyAccounts', {
+      userId,
+      name: `${tag} savings`,
+      institution: 'hdfc',
+      kind: 'bank',
+      last4: '1234',
+      createdAt: 1,
+    }),
+  );
+  add(
+    await ctx.db.insert('moneyCategories', {
+      userId,
+      key: 'food',
+      name: 'Food',
+      kind: 'spend',
+      tint: 'orange',
+      order: 1,
+      builtIn: true,
+    }),
+  );
+  add(
+    await ctx.db.insert('moneyCategoryRules', {
+      userId,
+      match: 'merchant',
+      pattern: 'swiggy',
+      categoryKey: 'food',
+      createdAt: 1,
+    }),
+  );
+  const rawFileId = await ctx.storage.store(new Blob([`${tag} statement`]));
+  const statementId = add(
+    await ctx.db.insert('moneyStatements', {
+      userId,
+      accountId: moneyAccountId,
+      fileName: `${tag}.csv`,
+      format: 'csv',
+      institution: 'hdfc',
+      status: 'review',
+      fileHash: `${tag}-file-sha`,
+      rows: 1,
+      fresh: 1,
+      duplicates: 0,
+      merchantCoverage: 1,
+      rawFileId,
+      rawDeleteAt: 2,
+      keepRaw: true,
+      createdAt: 1,
+    }),
+  );
+  const line = {
+    date: '2026-11-01',
+    amountPaise: 100,
+    direction: 'debit' as const,
+    merchant: 'Swiggy',
+    narration: 'UPI/SWIGGY',
+    channel: 'upi' as const,
+    categoryKey: 'food',
+    dedupHash: `${tag}-dedup`,
+  };
+  add(
+    await ctx.db.insert('moneyStatementLines', {
+      userId,
+      statementId,
+      order: 0,
+      named: true,
+      duplicate: false,
+      skip: false,
+      ...line,
+    }),
+  );
+  add(
+    await ctx.db.insert('moneyTransactions', {
+      userId,
+      accountId: moneyAccountId,
+      source: 'statement',
+      statementId,
+      createdAt: 1,
+      ...line,
+    }),
+  );
   const grantId = add(
     await ctx.db.insert('oauthGrants', {
       userId,
@@ -365,6 +447,8 @@ describe('account deletion and export cover every table', () => {
     expect(left).toEqual([]);
     expect(rows.map((r) => r.id).sort()).toEqual([...bobIds].sort());
     expect(report.deleted).toBe(annIds.length);
+    const files = await t.run(async (ctx) => await ctx.db.system.query('_storage').collect());
+    expect(files).toHaveLength(1);
 
     expect(report.revoked.map((r) => [r.provider, r.outcome]).sort()).toEqual([
       ['google_calendar', 'revoked'],
