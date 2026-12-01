@@ -806,21 +806,19 @@ export async function finalizeWorkout(ctx: MutationCtx, workout: Doc<'workouts'>
     stats: await computeStats(ctx, patched),
   });
   const done = all.filter((s) => s.done);
+  const rebuild = await startedNoEarlierThanAnother(ctx, workout);
   for (const id of new Set(done.map((s) => s.exerciseId))) {
-    if (await laterHistory(ctx, workout, done, id)) await rebuildPrs(ctx, workout.userId, id);
+    if (rebuild) await rebuildPrs(ctx, workout.userId, id);
     await recomputeExerciseStats(ctx, workout.userId, id);
   }
 }
 
-async function laterHistory(ctx: Ctx, workout: Doc<'workouts'>, sets: Doc<'sets'>[], exerciseId: Id<'exercises'>) {
-  const last = Math.max(0, ...sets.filter((s) => s.exerciseId === exerciseId).map((s) => s.doneAt ?? 0));
+async function startedNoEarlierThanAnother(ctx: Ctx, workout: Doc<'workouts'>) {
   const later = await ctx.db
-    .query('sets')
-    .withIndex('by_userId_and_exerciseId_and_doneAt', (q) =>
-      q.eq('userId', workout.userId).eq('exerciseId', exerciseId).gt('doneAt', last),
-    )
-    .first();
-  return later !== null;
+    .query('workouts')
+    .withIndex('by_userId_and_startedAt', (q) => q.eq('userId', workout.userId).gte('startedAt', workout.startedAt))
+    .take(50);
+  return later.length === 50 || later.some((w) => w._id !== workout._id && w.status === 'completed');
 }
 
 export const finishWorkout = defineMutation(access('training', 'write'), {
@@ -855,16 +853,13 @@ export const discardWorkout = defineMutation(access('training', 'write'), {
       .withIndex('by_workoutId', (q) => q.eq('workoutId', workout._id))
       .take(400);
     const done = sets.filter((s) => s.done);
-    const rebuild = new Set<Id<'exercises'>>();
-    if (workout.status === 'completed')
-      for (const id of new Set(done.map((s) => s.exerciseId)))
-        if (await laterHistory(ctx, workout, done, id)) rebuild.add(id);
+    const rebuild = workout.status === 'completed' && (await startedNoEarlierThanAnother(ctx, workout));
     for (const s of sets) await ctx.db.delete(s._id);
     for (const we of await exercisesOf(ctx, workout._id)) await ctx.db.delete(we._id);
     await ctx.db.delete(workout._id);
     if (workout.status === 'completed')
       for (const id of new Set(done.map((s) => s.exerciseId))) {
-        if (rebuild.has(id)) await rebuildPrs(ctx, userId, id);
+        if (rebuild) await rebuildPrs(ctx, userId, id);
         await recomputeExerciseStats(ctx, userId, id);
       }
     return null;
