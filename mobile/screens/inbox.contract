@@ -1,0 +1,565 @@
+use Account, Reply, AgentMark from "../shapes.contract"
+use TopBar, PageTitle, PrimaryButton, SecondaryButton, Loading, ErrorLine, Empty, AgentChip, agentBy, plural from "../parts.contract"
+use SettingsSeg from "./settings.contract"
+use PlanRhythm from "./planner.contract"
+
+shape InboxSummary
+  waiting: number
+  more: bool
+  kept: number
+  dueToday: number
+  preview: string
+  has: bool
+
+shape InboxItem
+  id: string
+  kind: string
+  kindLabel: string
+  icon: string
+  title: string
+  summary: string
+  source: string
+  status: string
+  when: string
+  due: string
+  url: string
+  host: string
+  blockDate: string
+  blockKey: string
+  blockLabel: string
+
+shape InboxCaptured
+  ok: bool
+  error: string
+  duplicate: bool
+  id: string
+  kind: string
+
+shape InboxTriaged
+  ok: bool
+  error: string
+  status: string
+  was: string
+
+shape InboxScheduled
+  ok: bool
+  error: string
+  date: string
+  key: string
+  span: string
+
+fn dueEpoch(preset: string, now: number, offset: number): number = preset == "none" ? 0 : (preset == "tonight" ? ((floor((now + offset * 60000) / 86400000) * 86400000 - offset * 60000 + 64800000) > now ? (floor((now + offset * 60000) / 86400000) * 86400000 - offset * 60000 + 64800000) : (floor((now + offset * 60000) / 86400000) * 86400000 - offset * 60000 + 151200000)) : (floor((now + offset * 60000) / 86400000) * 86400000 - offset * 60000 + 118800000))
+
+keyframes inboxRise
+  from translate="0 40px" opacity=0
+  to translate="0 0" opacity=1
+
+component TodayInbox
+  props
+    rev: number
+    open: action
+  resource s = inboxSummary(rev) as shape InboxSummary else empty(waiting=0, more=false, kept=0, dueToday=0, preview="", has=false)
+  action go
+    open("/inbox")
+  view
+    if current(s)
+      button appearance="none" press=go testId="today-inbox" margin="0 0 16px 0" padding=16 border-radius=20
+        background-color="surface" border-width=1 border-style="solid" border-color="line"
+        display="flex" flex-direction="row" align-items="center" gap=14 text-align="left"
+        aria-label=(s.waiting > 0 ? `Inbox. ${s.waiting} waiting` : "Inbox clear")
+        column width=44 height=44 border-radius=14 background-color=(s.waiting > 0 ? "accent.dim" : "raised")
+          align-items="center" justify-content="center" flex-shrink=0
+          image (s.waiting > 0 ? "symbol:icon.inbox" : "symbol:icon.sparkles") font-size="1.25rem" color="accent"
+        column flex=1 min-width=0 gap=3
+          row align-items="center" gap=8 flex-wrap="wrap"
+            text (s.waiting > 0 ? "Inbox" : "Inbox clear") font="-exact-subheadline" font-weight=650 color="ink"
+            if s.waiting > 0
+              row padding="2px 8px" border-radius=999 background-color="accent.dim" testId="today-inbox-count"
+                text (s.more ? "99+ waiting" : `${s.waiting} waiting`) font="-exact-caption1" font-weight=650 color="accent" font-variant-numeric="tabular-nums"
+            if s.dueToday > 0
+              row padding="2px 8px" border-radius=999 background-color="raised" testId="today-inbox-due"
+                text `${s.dueToday} due today` font="-exact-caption1" font-weight=600 color="warning" font-variant-numeric="tabular-nums"
+          text (s.preview != "" ? s.preview : (s.kept > 0 ? plural(s.kept, "kept for later", "kept for later") : "Capture a note, task or reminder"))
+            font="-exact-footnote" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        image "symbol:icon.chevron-right" font-size="1rem" color="muted"
+
+component InboxScreens
+  props
+    route: string
+    entry: number
+    me: Account
+    now: number
+    today: string
+    rev: number
+    initText: string
+    initUrl: string
+    initSource: string
+    open: action
+    go: action
+    back: action
+    onCaptured: action
+  view
+    column flex=1 min-height=0 testId=`route-${route}`
+      if route == "inbox"
+        InboxHome(entry=entry, me=me, now=now, today=today, rev=rev, open=open, go=go, back=back)
+      else if route == "inboxCapture"
+        InboxCaptureScreen(entry=entry, me=me, now=now, today=today, initText=initText, initUrl=initUrl, initSource=initSource,
+          open=open, back=back, onCaptured=onCaptured)
+
+component InboxHome
+  props
+    entry: number
+    me: Account
+    now: number
+    today: string
+    rev: number
+    open: action
+    go: action
+    back: action
+  state tab = "inbox"
+  state toast = ""
+  state toastBad = false
+  state toastKey = 0
+  state undoId = ""
+  state undoMode = ""
+  state undoStatus = ""
+  state schedId = ""
+  state schedTitle = ""
+  state schedDate = ""
+  state schedMinutes = 30
+  state schedAreaId = ""
+  state schedError = ""
+  state lastTitle = ""
+  state lastAction = ""
+  derive tomorrow = now > 0 ? formatDate(now + 86400000, me.offset, "iso") : ""
+  derive dayAfter = now > 0 ? formatDate(now + 172800000, me.offset, "iso") : ""
+  derive schedSheetId = `inbox-schedule-${entry}`
+  resource items = inboxList(tab, today, rev) when today != "" as shape InboxItem[] else empty()
+  resource summary = inboxSummary(rev) as shape InboxSummary else empty(waiting=0, more=false, kept=0, dueToday=0, preview="", has=false)
+  resource marks = accountMarks(rev) as shape AgentMark[] else empty()
+  resource rhythm = planRhythm(rev) as shape PlanRhythm else empty()
+  mutation triaged as shape InboxTriaged then afterTriage
+  mutation scheduled as shape InboxScheduled then afterSchedule
+  mutation unscheduled as shape Reply then afterUnschedule
+  derive failMessage = match failure(items) { case some(f) => f.message, case none => "" }
+  derive activeDate = schedDate != "" ? schedDate : today
+  derive defaultArea = match first(rhythm.areas) { case some(a) => a.id, case none => "" }
+  derive activeArea = schedAreaId != "" ? schedAreaId : defaultArea
+
+  task hideToast when toast != "" key=toastKey
+    after(6000, clearToast)
+
+  action clearToast
+    toast = ""
+    undoId = ""
+    undoMode = ""
+  action setTab(v: string)
+    haptic("selection")
+    tab = v
+  action addCapture
+    go("/inbox/capture")
+  action retry
+    refresh items
+    refresh summary
+  action doTriage(item: InboxItem, to: string)
+    if not pending(triaged)
+      lastTitle = item.title
+      lastAction = to
+      undoId = item.id
+      send triaged = inboxTriage(item.id, to)
+  action afterTriage
+    match triaged
+      case some(r)
+        if r.ok
+          haptic("success")
+          let verb = lastAction == "done" ? "Done" : (lastAction == "kept" ? "Kept for later" : (lastAction == "dismissed" ? "Dismissed" : "Back in Inbox"))
+          toast = `${verb} · ${lastTitle}`
+          toastBad = false
+          toastKey = toastKey + 1
+          undoMode = "triage"
+          undoStatus = r.was == "scheduled" ? "kept" : r.was
+        else
+          toast = r.error
+          toastBad = true
+          toastKey = toastKey + 1
+          undoMode = ""
+      case none
+        undoMode = ""
+  action openSchedule(item: InboxItem)
+    schedId = item.id
+    schedTitle = item.title
+    schedDate = item.blockDate != "" ? item.blockDate : today
+    schedMinutes = 30
+    schedAreaId = ""
+    schedError = ""
+    showModal(schedSheetId)
+  action closeSchedule
+    close(schedSheetId)
+    schedId = ""
+    schedError = ""
+  action pickDate(d: string)
+    haptic("selection")
+    schedDate = d
+  action pickMinutes(m: number)
+    haptic("selection")
+    schedMinutes = m
+  action pickArea(id: string)
+    haptic("selection")
+    schedAreaId = id
+  action confirmSchedule
+    if not pending(scheduled) and schedId != ""
+      schedError = ""
+      lastTitle = schedTitle
+      undoId = schedId
+      send scheduled = inboxSchedule(schedId, activeDate, schedMinutes, activeArea)
+  action afterSchedule
+    match scheduled
+      case some(r)
+        if r.ok
+          haptic("success")
+          closeSchedule()
+          toast = `Scheduled · ${r.span}`
+          toastBad = false
+          toastKey = toastKey + 1
+          undoMode = "unschedule"
+        else
+          schedError = r.error
+      case none
+        schedError = schedError
+  action doUnschedule(item: InboxItem)
+    if not pending(unscheduled)
+      lastTitle = item.title
+      send unscheduled = inboxUnschedule(item.id)
+  action afterUnschedule
+    match unscheduled
+      case some(r)
+        toast = r.ok ? `Back in Inbox · ${lastTitle}` : r.error
+        toastBad = not r.ok
+        toastKey = toastKey + 1
+        undoMode = ""
+      case none
+        undoMode = ""
+  action runUndo
+    if undoMode == "triage" and undoId != "" and undoStatus != ""
+      let target = undoId
+      let prev = undoStatus
+      undoMode = ""
+      undoId = ""
+      lastAction = prev
+      send triaged = inboxTriage(target, prev)
+    else if undoMode == "unschedule" and undoId != ""
+      let target = undoId
+      undoMode = ""
+      undoId = ""
+      send unscheduled = inboxUnschedule(target)
+  action openBlock(date: string, key: string)
+    open(`/plan/${date}/${key}`)
+  action openPlanSetup
+    closeSchedule()
+    open("/plan")
+  action openLink(url: string)
+    if url != ""
+      openURL(url)
+
+  view
+    column flex=1 min-height=0 position="relative"
+      TopBar(title="Inbox", back=back)
+        button appearance="none" press=addCapture aria-label="Capture" testId="inbox-add" width=44 height=44 border-radius=22
+          background-color="accent.fill" display="flex" align-items="center" justify-content="center"
+          image "symbol:icon.plus" color="accent.ink" font-size="1.25rem"
+      scroll flex=1 min-height=0 testId="inbox-scroll"
+        column padding-bottom=96
+          PageTitle(eyebrow=(summary.waiting > 0 ? (summary.more ? "99+ waiting" : `${summary.waiting} waiting`) : "All clear"), title="Inbox")
+          row role="radiogroup" aria-label="Inbox views" appearance="none" margin="0 16px 16px 16px" padding=3 border-radius=12 background-color="raised" gap=2
+            SettingsSeg(label=(summary.waiting > 0 ? `Inbox (${summary.waiting})` : "Inbox"), on=(tab == "inbox"), press=setTab("inbox"), tid="inbox-tab-inbox", grow=true)
+            SettingsSeg(label=(summary.kept > 0 ? `Kept (${summary.kept})` : "Kept"), on=(tab == "kept"), press=setTab("kept"), tid="inbox-tab-kept", grow=true)
+            SettingsSeg(label="Done", on=(tab == "done"), press=setTab("done"), tid="inbox-tab-done", grow=true)
+          if failMessage != "" and items.length == 0
+            ErrorLine(message=failMessage, retry=retry)
+          else if not current(items) and items.length == 0
+            Loading()
+          else if items.length == 0
+            if tab == "inbox"
+              column margin="8px 16px 0 16px" padding="36px 24px" border-radius=24 background-color="surface"
+                border-width=1 border-style="solid" border-color="line" align-items="center" gap=12 testId="inbox-zero"
+                column width=64 height=64 border-radius=32 background-color="accent.dim" align-items="center" justify-content="center"
+                  image "symbol:icon.sparkles" font-size="1.75rem" color="accent"
+                text "Inbox zero." role="heading" aria-level=2 font="-exact-title2" font-weight=700 letter-spacing="-0.02em" color="ink" text-align="center"
+                text "Everything is triaged — enjoy the clear head. Capture anything the moment it crosses your mind."
+                  font="-exact-subheadline" color="muted" text-align="center" line-height=1.45 max-width="20rem"
+                column padding-top=8 align-self="stretch" gap=10
+                  PrimaryButton(label="Capture something", icon="symbol:icon.plus", press=addCapture, disabled=false, tid="inbox-zero-capture")
+                  if summary.kept > 0
+                    SecondaryButton(label=`View ${summary.kept} kept`, icon="", press=setTab("kept"), disabled=false, tid="inbox-zero-kept")
+            else
+              Empty(icon=(tab == "kept" ? "symbol:icon.book-open" : "symbol:icon.inbox"),
+                title=(tab == "kept" ? "Nothing kept for later" : "Nothing cleared yet"),
+                message=(tab == "kept" ? "Items you keep or schedule into your day show up here." : "Items you mark done or dismiss land here so you can bring them back."))
+          else
+            column padding="0 16px" gap=12 testId="inbox-list"
+              for item, idx in items key=item.id
+                InboxRow(item=item, idx=idx, tab=tab, by=agentBy(marks, item.id),
+                  done=doTriage(item, "done"), keep=doTriage(item, "kept"), dismiss=doTriage(item, "dismissed"),
+                  restore=doTriage(item, "inbox"), schedule=openSchedule(item), unschedule=doUnschedule(item),
+                  openBlock=openBlock(item.blockDate, item.blockKey), openLink=openLink(item.url))
+      if toast != ""
+        row position="absolute" left=16 right=16 bottom=16 min-height=52 padding="10px 14px" box-sizing="border-box"
+          border-radius=18 background-color="raised" border-width=1 border-style="solid" border-color="line.strong"
+          box-shadow="0 8px 28px var(--shadow)" align-items="center" gap=12 aria-live="polite" role="status" testId="inbox-toast"
+          text toast flex=1 min-width=0 font="-exact-subheadline" font-weight=500 color=(toastBad ? "danger" : "ink") testId="inbox-toast-text"
+          if undoMode != ""
+            button appearance="none" press=runUndo testId="inbox-undo" height=34 padding="0 12px" border-radius=17 background-color="accent.dim" flex-shrink=0
+              display="flex" align-items="center" justify-content="center"
+              text "Undo" font="-exact-subheadline" font-weight=650 color="accent"
+      dialog id=schedSheetId aria-label="Schedule into your day" cancel=closeSchedule position="absolute" top=0 left=0 right=0 bottom=0
+        width="100%" height="100%" max-width="none" max-height="none" margin=0 padding=0 border-width=0 box-sizing="border-box"
+        background-color="transparent" display="flex" flex-direction="column" justify-content="flex-end" testId="inbox-schedule-sheet"
+        button appearance="none" press=closeSchedule aria-label="Close" flex=1 min-height=48 tabindex=-1 testId="inbox-schedule-scrim"
+        column background-color="surface" border-top-left-radius=28 border-top-right-radius=28 max-height="88%"
+          padding-bottom="calc(16px + var(--exact-safe-area-inset-bottom))" animation="inboxRise 240ms cubic-bezier(.2, .8, .2, 1) both"
+          column align-items="center" padding-top=8
+            row width=36 height=5 border-radius=3 background-color="line.strong"
+          row align-items="center" gap=8 padding="8px 12px 4px 20px"
+            text "Schedule into your day" role="heading" aria-level=2 flex=1 min-width=0 font="-exact-title3" font-weight=650 color="ink"
+            button appearance="none" press=closeSchedule aria-label="Close" testId="inbox-schedule-close" width=36 height=36 border-radius=18
+              background-color="raised" display="flex" align-items="center" justify-content="center"
+              image "symbol:icon.x" color="muted" font-size="1.125rem"
+          scroll flex-shrink=1 min-height=0 padding="8px 20px 12px 20px"
+            column gap=16
+              column padding="12px 14px" border-radius=14 background-color="raised"
+                text schedTitle font="-exact-callout" font-weight=600 color="ink"
+              if rhythm.areas.length == 0
+                text "Set up your usual week in Plan first so scheduled inbox items have an area and time slot to land in."
+                  font="-exact-subheadline" color="muted" line-height=1.45
+                PrimaryButton(label="Set up my week", icon="symbol:icon.calendar-range", press=openPlanSetup, disabled=false, tid="schedule-setup")
+              else
+                column gap=8
+                  text "DAY" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+                  row gap=8
+                    InboxChoice(label="Today", on=(activeDate == today), press=pickDate(today), tid="schedule-day-today", grow=true)
+                    InboxChoice(label="Tomorrow", on=(activeDate == tomorrow), press=pickDate(tomorrow), tid="schedule-day-tomorrow", grow=true)
+                    InboxChoice(label=dayAfter.slice(5), on=(activeDate == dayAfter), press=pickDate(dayAfter), tid="schedule-day-after", grow=true)
+                column gap=8
+                  text "LENGTH" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+                  row gap=8
+                    InboxChoice(label="15m", on=(schedMinutes == 15), press=pickMinutes(15), tid="schedule-min-15", grow=true)
+                    InboxChoice(label="30m", on=(schedMinutes == 30), press=pickMinutes(30), tid="schedule-min-30", grow=true)
+                    InboxChoice(label="45m", on=(schedMinutes == 45), press=pickMinutes(45), tid="schedule-min-45", grow=true)
+                    InboxChoice(label="60m", on=(schedMinutes == 60), press=pickMinutes(60), tid="schedule-min-60", grow=true)
+                column gap=8
+                  text "AREA" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+                  row flex-wrap="wrap" gap=8
+                    for a in rhythm.areas key=a.id
+                      InboxChoice(label=a.name, on=(activeArea == a.id), press=pickArea(a.id), tid=`schedule-area-${a.id}`, grow=false)
+                if schedError != ""
+                  text schedError font="-exact-footnote" color="danger" role="alert"
+                PrimaryButton(label=(pending(scheduled) ? "Scheduling…" : "Schedule block"), icon="symbol:icon.calendar-clock",
+                  press=confirmSchedule, disabled=pending(scheduled), tid="schedule-confirm")
+
+component InboxChoice
+  props
+    label: string
+    on: bool
+    press: action
+    tid: string
+    grow: bool
+  view
+    button appearance="none" press=press testId=tid flex=(grow ? 1 : 0) height=40 padding="0 14px" border-radius=12
+      background-color=(on ? "accent.dim" : "raised") display="flex" align-items="center" justify-content="center"
+      text label font="-exact-subheadline" font-weight=600 color=(on ? "accent" : "ink") white-space="nowrap"
+
+component InboxRow
+  props
+    item: InboxItem
+    idx: number
+    tab: string
+    by: string
+    done: action
+    keep: action
+    dismiss: action
+    restore: action
+    schedule: action
+    unschedule: action
+    openBlock: action
+    openLink: action
+  view
+    if tab != "done"
+      scroll swipeContent="row" swipeLeading="swipeDone" swipeTrailing="swipeDismiss" display="flex"
+        overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory"
+        border-radius=20 testId=`inbox-row-${idx}`
+        column id="row" width="100%" flex-shrink=0 scroll-snap-align="start" box-sizing="border-box"
+          padding=16 background-color="surface" border-width=1 border-style="solid" border-color="line" border-radius=20 gap=12
+          row gap=12 align-items="flex-start"
+            column width=36 height=36 border-radius=10 background-color="raised" align-items="center" justify-content="center" flex-shrink=0
+              image item.icon font-size="1rem" color="muted"
+            column flex=1 min-width=0 gap=4
+              row gap=8 align-items="center" flex-wrap="wrap"
+                text item.title font="-exact-callout" font-weight=600 color="ink" line-height=1.35 testId=`inbox-title-${idx}`
+                AgentChip(by=by, tid=`inbox-chip-${idx}`)
+              if item.summary != ""
+                text item.summary font="-exact-footnote" color="muted" line-height=1.4
+              row gap=6 align-items="center" flex-wrap="wrap"
+                text `${item.kindLabel} · ${item.when}` font="-exact-caption1" color="subtle"
+                if item.due != ""
+                  text `· ${item.due}` font="-exact-caption1" font-weight=600 color="warning" font-variant-numeric="tabular-nums"
+                if item.host != ""
+                  button appearance="none" press=openLink testId=`inbox-link-${idx}` padding="2px 6px" border-radius=6 background-color="raised"
+                    display="flex" flex-direction="row" align-items="center" gap=4
+                    image "symbol:icon.external-link" font-size="0.75rem" color="accent"
+                    text item.host font="-exact-caption1" color="accent"
+                if item.blockLabel != ""
+                  button appearance="none" press=openBlock testId=`inbox-block-${idx}` padding="2px 8px" border-radius=999 background-color="accent.dim"
+                    display="flex" flex-direction="row" align-items="center" gap=4
+                    image "symbol:icon.calendar-clock" font-size="0.75rem" color="accent"
+                    text item.blockLabel font="-exact-caption1" font-weight=600 color="accent"
+          row gap=8 flex-wrap="wrap" align-items="center"
+            button appearance="none" press=done testId=`inbox-done-${idx}` height=34 padding="0 12px" border-radius=17
+              background-color="accent.dim" display="flex" flex-direction="row" align-items="center" gap=6
+              image "symbol:icon.check" font-size="0.875rem" color="accent"
+              text "Done" font="-exact-footnote" font-weight=650 color="accent"
+            button appearance="none" press=schedule testId=`inbox-schedule-${idx}` height=34 padding="0 12px" border-radius=17
+              background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
+              image "symbol:icon.calendar-clock" font-size="0.875rem" color="muted"
+              text (item.blockKey != "" ? "Reschedule" : "Schedule") font="-exact-footnote" font-weight=600 color="ink"
+            if tab == "inbox"
+              button appearance="none" press=keep testId=`inbox-keep-${idx}` height=34 padding="0 12px" border-radius=17
+                background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
+                image "symbol:icon.book-open" font-size="0.875rem" color="muted"
+                text "Keep" font="-exact-footnote" font-weight=600 color="ink"
+            if item.blockKey != ""
+              button appearance="none" press=unschedule testId=`inbox-unschedule-${idx}` height=34 padding="0 12px" border-radius=17
+                background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
+                image "symbol:icon.rotate-ccw" font-size="0.875rem" color="muted"
+                text "Unschedule" font="-exact-footnote" font-weight=600 color="muted"
+            button appearance="none" press=dismiss testId=`inbox-dismiss-${idx}` height=34 padding="0 10px" border-radius=17
+              margin-left="auto" display="flex" flex-direction="row" align-items="center" gap=4
+              image "symbol:icon.x" font-size="0.875rem" color="muted"
+              text "Dismiss" font="-exact-footnote" font-weight=600 color="muted"
+        button id="swipeDone" appearance="none" press=done aria-label=`Mark ${item.title} done` testId=`inbox-swipe-done-${idx}`
+          flex-shrink=0 scroll-snap-align="start" width="5rem" background-color="accent.fill"
+          display="flex" flex-direction="column" align-items="center" justify-content="center" gap=4
+          image "symbol:icon.check" color="accent.ink" font-size="1.125rem"
+          text "Done" font="-exact-caption1" font-weight=650 color="accent.ink"
+        button id="swipeDismiss" appearance="none" press=dismiss aria-label=`Dismiss ${item.title}` testId=`inbox-swipe-dismiss-${idx}`
+          flex-shrink=0 scroll-snap-align="start" width="5rem" background-color="danger"
+          display="flex" flex-direction="column" align-items="center" justify-content="center" gap=4
+          image "symbol:icon.x" color="photo.ink" font-size="1.125rem"
+          text "Dismiss" font="-exact-caption1" font-weight=650 color="photo.ink"
+    else
+      column padding=16 background-color="surface" border-width=1 border-style="solid" border-color="line" border-radius=20 gap=10 testId=`inbox-row-${idx}`
+        row gap=12 align-items="flex-start"
+          column width=36 height=36 border-radius=10 background-color="raised" align-items="center" justify-content="center" flex-shrink=0
+            image item.icon font-size="1rem" color="muted"
+          column flex=1 min-width=0 gap=4
+            row gap=8 align-items="center" flex-wrap="wrap"
+              text item.title font="-exact-callout" font-weight=600 color="muted" line-height=1.35 testId=`inbox-title-${idx}`
+              AgentChip(by=by, tid=`inbox-chip-${idx}`)
+            text `${item.kindLabel} · ${item.status == "dismissed" ? "Dismissed" : "Done"} · ${item.when}` font="-exact-caption1" color="subtle"
+        row gap=8
+          button appearance="none" press=restore testId=`inbox-restore-${idx}` height=34 padding="0 12px" border-radius=17
+            background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
+            image "symbol:icon.rotate-ccw" font-size="0.875rem" color="ink"
+            text "Move back to Inbox" font="-exact-footnote" font-weight=600 color="ink"
+
+component InboxCaptureScreen
+  props
+    entry: number
+    me: Account
+    now: number
+    today: string
+    initText: string
+    initUrl: string
+    initSource: string
+    open: action
+    back: action
+    onCaptured: action
+  state text = ""
+  state seeded = false
+  state kind = "auto"
+  state due = "none"
+  state url = ""
+  state showUrl = false
+  state err = ""
+  mutation saved as shape InboxCaptured then afterSave
+  derive effectiveText = seeded ? text : (initText != "" ? initText : text)
+  derive effectiveUrl = seeded ? url : (initUrl != "" ? initUrl : url)
+  derive urlVisible = showUrl or effectiveUrl != "" or kind == "link"
+  derive canSave = effectiveText.trim() != "" or effectiveUrl.trim() != ""
+  derive nowMin = floor((now / 60000 + me.offset) % 1440)
+
+  action editText(v: string)
+    seeded = true
+    text = v
+    err = ""
+  action editUrl(v: string)
+    seeded = true
+    url = v
+    err = ""
+  action pickKind(k: string)
+    haptic("selection")
+    kind = k
+    if k == "link"
+      showUrl = true
+  action pickDue(d: string)
+    haptic("selection")
+    due = d
+  action revealUrl
+    showUrl = true
+  action save
+    if not pending(saved) and canSave
+      err = ""
+      let body = effectiveText.trim() != "" ? effectiveText.trim() : effectiveUrl.trim()
+      let chosenKind = kind == "auto" ? "" : kind
+      let src = initSource == "share" ? "share" : "app"
+      send saved = inboxCapture(body, chosenKind, dueEpoch(due, now, me.offset), effectiveUrl.trim(), src)
+  action afterSave
+    match saved
+      case some(r)
+        if r.ok
+          haptic("success")
+          onCaptured(r.duplicate ? "Already in your inbox" : "Captured to Inbox")
+        else
+          err = r.error
+      case none
+        err = err
+  action switchToBlock
+    open(`/today/add/${min(ceil(nowMin / 15) * 15, 1425)}`)
+
+  view
+    column flex=1 min-height=0 testId="capture-screen"
+      TopBar(title=(initSource == "share" ? "Save to Inbox" : "Quick capture"), back=back)
+      scroll flex=1 min-height=0 padding="12px 16px 32px 16px"
+        column gap=16
+          textarea appearance="none" value=effectiveText input=editText rows=4 autofocus=true
+            placeholder="Note, task, reminder, or link… First line is the title." aria-label="Capture" testId="capture-text"
+            padding=16 border-radius=18 background-color="surface" border-width=1 border-style="solid" border-color="line.strong"
+            font="-exact-body" color="ink" line-height=1.45
+          if err != ""
+            text err font="-exact-footnote" color="danger" role="alert" testId="capture-error"
+          PrimaryButton(label=(pending(saved) ? "Capturing…" : "Capture"), icon="symbol:icon.check",
+            press=save, disabled=(not canSave or pending(saved)), tid="capture-save")
+          column gap=8
+            text "KIND" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+            row flex-wrap="wrap" gap=8 role="radiogroup" aria-label="Kind"
+              InboxChoice(label="Auto", on=(kind == "auto"), press=pickKind("auto"), tid="capture-kind-auto", grow=false)
+              InboxChoice(label="Note", on=(kind == "note"), press=pickKind("note"), tid="capture-kind-note", grow=false)
+              InboxChoice(label="Task", on=(kind == "task"), press=pickKind("task"), tid="capture-kind-task", grow=false)
+              InboxChoice(label="Reminder", on=(kind == "reminder"), press=pickKind("reminder"), tid="capture-kind-reminder", grow=false)
+              InboxChoice(label="Link", on=(kind == "link"), press=pickKind("link"), tid="capture-kind-link", grow=false)
+          column gap=8
+            text "DUE" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+            row flex-wrap="wrap" gap=8
+              InboxChoice(label="None", on=(due == "none"), press=pickDue("none"), tid="capture-due-none", grow=false)
+              InboxChoice(label="Tonight 18:00", on=(due == "tonight"), press=pickDue("tonight"), tid="capture-due-tonight", grow=false)
+              InboxChoice(label="Tomorrow 09:00", on=(due == "tomorrow"), press=pickDue("tomorrow"), tid="capture-due-tomorrow", grow=false)
+              if not urlVisible
+                InboxChoice(label="+ Link", on=false, press=revealUrl, tid="capture-add-link", grow=false)
+          if urlVisible
+            column gap=6
+              text "LINK URL" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+              input appearance="none" type="url" value=effectiveUrl input=editUrl placeholder="https://…"
+                aria-label="Link URL" testId="capture-url" height=48 padding="0 14px" border-radius=14
+                background-color="surface" border-width=1 border-style="solid" border-color="line" font="-exact-subheadline" color="ink"
+          column padding-top=8
+            SecondaryButton(label="Add a time block to today instead", icon="symbol:icon.calendar-clock",
+              press=switchToBlock, disabled=false, tid="capture-block")

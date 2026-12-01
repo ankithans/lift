@@ -266,6 +266,8 @@ test "before the week is set up, the + offers setup, and after it a new block sa
   clock data
   expect tree has "today-setup"
   tap "fab"
+  clock settle
+  tap "capture-block"
   clock data
   expect tree has "block-setup"
   expect tree missing "block-editor"
@@ -274,6 +276,8 @@ test "before the week is set up, the + offers setup, and after it a new block sa
   tap "plan-setup"
   clock data
   tap "fab"
+  clock settle
+  tap "capture-block"
   clock data
   type "block-title" "Deep focus"
   tap "block-save"

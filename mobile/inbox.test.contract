@@ -1,0 +1,151 @@
+size 390x844
+time-zone "Asia/Calcutta"
+epoch 1796191200000
+
+test "capturing from + takes 2 taps plus typing, blocks duplicates, and feeds Today"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "fab"
+  clock settle
+  type "capture-text" "Buy kettlebell chalk"
+  tap "capture-save"
+  clock data
+  clock settle
+  expect text "capture-toast-text" == "Captured to Inbox"
+  expect text "today-inbox-count" == "1 waiting"
+  tap "fab"
+  clock settle
+  type "capture-text" "  buy   KETTLEBELL chalk. "
+  tap "capture-save"
+  clock data
+  clock settle
+  expect text "capture-toast-text" == "Already in your inbox"
+  expect text "today-inbox-count" == "1 waiting"
+  tap "today-inbox"
+  clock settle
+  clock data
+  expect text "inbox-title-0" == "Buy kettlebell chalk"
+  expect tree missing "inbox-title-1"
+
+test "triage: Done, Keep, Dismiss, Undo, and celebratory Inbox zero"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "inbox:capture", "kind": "mutation", "args": {"text": "Order magnesium", "kind": "task"}} as ann
+  request POST "/test/call" {"path": "inbox:capture", "kind": "mutation", "args": {"text": "Read sleep paper", "kind": "note"}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-inbox"
+  clock settle
+  clock data
+  expect text "inbox-title-0" == "Read sleep paper"
+  tap "inbox-done-0"
+  clock data
+  expect text "inbox-toast-text" == "Done · Read sleep paper"
+  expect text "inbox-title-0" == "Order magnesium"
+  tap "inbox-undo"
+  clock data
+  expect text "inbox-title-0" == "Read sleep paper"
+  tap "inbox-keep-0"
+  clock data
+  expect text "inbox-toast-text" == "Kept for later · Read sleep paper"
+  tap "inbox-swipe-dismiss-0"
+  clock data
+  expect tree has "inbox-zero"
+  tap "inbox-tab-kept"
+  clock data
+  expect text "inbox-title-0" == "Read sleep paper"
+  tap "inbox-tab-done"
+  clock data
+  expect text "inbox-title-0" == "Order magnesium"
+
+test "scheduling an item creates a planner block and links the two"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  request POST "/test/call" {"path": "inbox:capture", "kind": "mutation", "args": {"text": "Book physio checkup", "kind": "task"}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-inbox"
+  clock settle
+  clock data
+  tap "inbox-schedule-0"
+  clock settle
+  tap "schedule-min-30"
+  tap "schedule-confirm"
+  clock data
+  clock settle
+  expect tree has "inbox-zero"
+  tap "inbox-tab-kept"
+  clock data
+  expect text "inbox-title-0" == "Book physio checkup"
+  expect tree has "inbox-block-0"
+  tap "inbox-unschedule-0"
+  clock data
+  tap "inbox-tab-inbox"
+  clock data
+  expect text "inbox-title-0" == "Book physio checkup"
+
+test "an agent capture carries by-Claude chip in Inbox and can be undone in What your AI did"
+  request POST "/test/program" {} as ann
+  request POST "/test/agent" {"tool": "capture_to_inbox", "args": {"text": "Review winter training block", "kind": "task"}, "agent": "Claude"} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-inbox"
+  clock settle
+  clock data
+  expect text "inbox-title-0" == "Review winter training block"
+  expect text "inbox-chip-0" == "by Claude"
+  tap "back"
+  clock settle
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-activity"
+  clock settle
+  clock data
+  expect text "activity-sentence-0-0" == "Claude added a task to your inbox"
+  tap "activity-undo-0-0"
+  clock data
+  clock data
+  expect text "activity-undone-0-0" == "Undone"
+  tap "back"
+  clock settle
+  tap "today-inbox"
+  clock settle
+  clock data
+  expect tree has "inbox-zero"
