@@ -17,3 +17,102 @@ test "signed out, the app pairs with the web and opens the person's account"
   clock +100
   clock data
   expect tree missing "signin"
+
+test "a new person creates an account with an emailed code and lands in onboarding"
+  clock data
+  tap "signin-email-start"
+  clock settle
+  tap "signin-mode"
+  type "signin-email" "Nia@Example.com"
+  type "signin-password" "lifting-123"
+  type "signin-name" "Nia"
+  tap "signin-submit"
+  clock data
+  expect text "signin-title" == "Check your email"
+  type "signin-code" "000000"
+  tap "signin-verify"
+  clock data
+  expect text "signin-error" == "That code didn’t work. Check it, or ask for a new one."
+  type "signin-code" "123456"
+  tap "signin-verify"
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  expect tree missing "signin"
+  expect tree has "onboarding-name"
+
+test "onboarding saves the goal and unit, and Skip opens Today"
+  clock data
+  tap "signin-email-start"
+  clock settle
+  type "signin-email" "omar@example.com"
+  type "signin-password" "lifting-123"
+  tap "signin-submit"
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  type "onboarding-name" "Omar"
+  tap "onboarding-next"
+  clock data
+  tap "onboarding-goal-strength"
+  tap "onboarding-unit-lb"
+  clock data
+  request POST "/test/expect" {"path": "profile:me", "args": {}, "has": {"profile": {"goal": "strength", "unit": "lb", "displayName": "Omar"}}} as omar
+  tap "onboarding-next"
+  clock data
+  expect text "onboarding-title" == "What Lift does"
+  tap "onboarding-skip"
+  clock data
+  clock +100
+  clock data
+  expect tree missing "onboarding-bar"
+  expect tree has "tab-today"
+
+test "a forgotten password is reset with a code, then the person is signed in"
+  clock data
+  tap "signin-email-start"
+  clock settle
+  tap "signin-forgot"
+  type "signin-email" "pia@example.com"
+  tap "signin-reset-send"
+  clock data
+  expect text "signin-title" == "Choose a new password"
+  type "signin-code" "123456"
+  type "signin-new-password" "a-new-password"
+  tap "signin-reset-finish"
+  clock data
+  clock +100
+  clock data
+  expect tree missing "signin"
+
+test "deleting the account erases it and returns to sign-in"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-delete-open"
+  clock settle
+  clock data
+  expect text "settings-delete-who" == "ann@example.com"
+  type "settings-delete-confirm" "delete"
+  tap "settings-delete-go"
+  clock data
+  clock +100
+  clock data
+  expect tree has "signin"
+  expect text "signin-notice" == "Your account and its data were deleted."

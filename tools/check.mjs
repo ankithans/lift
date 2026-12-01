@@ -359,6 +359,7 @@ const PREFIX = {
   'mobile/data/settings.ts': ['settings'],
   'mobile/data/music.ts': ['music'],
   'mobile/data/account.ts': ['account', 'live', 'activeBrief'],
+  'mobile/data/signin.ts': ['signin'],
   'mobile/data/notify.ts': ['notify'],
   'mobile/data/widgets.ts': ['widgets'],
 };

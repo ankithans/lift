@@ -5,6 +5,7 @@
 use Account, ActiveBrief, Reply from "../shapes.contract"
 use dur, PageTitle, TopBar, PrimaryButton, SecondaryButton, Empty, Loading, ErrorLine from "../parts.contract"
 use MusicConnections from "./music.contract"
+use SettingsDeleteAccount from "./account.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 use notificationStatus, requestNotificationPermission, NotificationStatus from "@exact/notifications"
 
@@ -17,6 +18,7 @@ shape SettingsProfile
   restSec: number
   clockFace: string
   screenFace: string
+  goal: string
   mcpUrl: string
   web: string
 
@@ -99,11 +101,17 @@ component SettingsScreens
     // phone alone, when Lift can't be reached. `signOutError` is why the last one did not happen.
     signOut: action
     signOutError: string
+    deleteAccount: action
+    deleteError: string
+    deleting: bool
     notify: string[]
     setNotify: action
+  resource profile = settingsProfile(rev) as shape SettingsProfile
   view
     column flex=1 min-height=0 testId=`route-${route}`
-      if route == "settingsTokens"
+      if route == "settingsDelete"
+        SettingsDeleteAccount(me=me, rev=rev, web=profile.web, back=back, deleteAccount=deleteAccount, deleteError=deleteError, deleting=deleting)
+      else if route == "settingsTokens"
         SettingsAi(me=me, now=now, rev=rev, back=back)
       else if route == "settingsWhoop"
         SettingsWhoopScreen(me=me, now=now, rev=rev, back=back)
@@ -319,6 +327,7 @@ component SettingsHome
             SettingsLabel(label="Account")
             SettingsGroup()
               SettingsRow(label="Privacy", value="", sub="", press=web("/privacy"), tid="settings-privacy", last=false)
+              SettingsRow(label="Delete account", value="", sub="Your data and sign-in, for good", press=go("/settings/delete"), tid="settings-delete-open", last=false)
               button appearance="none" press=askSignOut testId="settings-signout" min-height=56 padding="0 16px"
                 display="flex" flex-direction="row" align-items="center" gap=12
                 image "symbol:icon.log-out" color="danger" font-size="1.25rem"

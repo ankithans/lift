@@ -14,6 +14,7 @@ test('agents keep exactly the tools they had before access was declared', () => 
     'delete_account',
     'ensure_profile',
     'export_account',
+    'finish_onboarding',
     'get_sign_in_methods',
     'get_spotify_sdk_token',
     'get_whoop_week',

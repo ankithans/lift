@@ -12,6 +12,14 @@ export const api = {
     signOut: makeFunctionReference<'action', {}, null>('auth:signOut'),
     isAuthenticated: makeFunctionReference<'query', {}, boolean>('auth:isAuthenticated'),
   },
+  signin: {
+    nonce: makeFunctionReference<'mutation', {}, string>('signin:nonce'),
+  },
+  account: {
+    signInMethods: makeFunctionReference<'query', {}, { email: string | null; google: boolean; emailVerified: boolean; password: boolean; apple: boolean; }>('account:signInMethods'),
+    remove: makeFunctionReference<'action', { confirm: string; }, { deleted: boolean; appleRevoked: number; appleNotRevoked: number; }>('account:remove'),
+    exportData: makeFunctionReference<'action', {}, string>('account:exportData'),
+  },
   pairing: {
     start: makeFunctionReference<'action', { device: string; }, { code: string; secret: string; url: string; expiresAt: number; }>('pairing:start'),
     status: makeFunctionReference<'query', { secret: string; }, "pending" | "approved" | "expired">('pairing:status'),
@@ -21,7 +29,8 @@ export const api = {
   profile: {
     me: makeFunctionReference<'query', {}, { profile: { _id: Id<"profiles">; _creationTime: number; timezone?: string | undefined; displayName?: string | undefined; activeProgramId?: Id<"programs"> | undefined; onboardedAt?: number | undefined; bodyweightKg?: number | undefined; clockFace?: string | undefined; screenFace?: string | undefined; goal?: string | undefined; userId: Id<"users">; unit: "kg" | "lb"; weekStartsOn: number; defaultRestSec: number; } | null; email: string | null; name: string | null; userId: Id<"users">; image: string | null; activeWorkout: { title: string; startedAt: number; restEndsAt: number | null; _id: Id<"workouts">; } | null; }>('profile:me'),
     ensure: makeFunctionReference<'mutation', {}, string & { __tableName: "profiles"; }>('profile:ensure'),
-    update: makeFunctionReference<'mutation', { timezone?: string | undefined; displayName?: string | undefined; unit?: "kg" | "lb" | undefined; weekStartsOn?: number | undefined; defaultRestSec?: number | undefined; bodyweightKg?: number | undefined; clockFace?: string | undefined; screenFace?: string | undefined; }, null>('profile:update'),
+    update: makeFunctionReference<'mutation', { timezone?: string | undefined; displayName?: string | undefined; unit?: "kg" | "lb" | undefined; weekStartsOn?: number | undefined; defaultRestSec?: number | undefined; bodyweightKg?: number | undefined; clockFace?: string | undefined; screenFace?: string | undefined; goal?: string | undefined; }, null>('profile:update'),
+    finishOnboarding: makeFunctionReference<'mutation', {}, null>('profile:finishOnboarding'),
   },
   planner: {
     day: makeFunctionReference<'query', { nowMin?: number | undefined; date: string; }, { date: string; mode: "minimum" | "normal" | "off"; note: string | null; custom: boolean; blocks: { intent?: string | undefined; remindMin?: number | undefined; todos?: { done: boolean; text: string; }[] | undefined; fixed: boolean; status: "done" | "planned" | "skipped"; kind: "workout" | "block" | "ritual"; start: number; end: number; key: string; title: string; areaId: Id<"areas">; workout: { status: "active" | "completed" | "discarded" | null; rest: boolean; programDayId: Id<"programDays"> | null; workoutId: Id<"workouts"> | null; } | null; area: { name: string; colorId: string; _id: Id<"areas">; } | null; }[]; energy: number | null; closedAt: number | null; busy: { start: number; end: number; title: string; }[]; nowKey: string | null; nextKey: string | null; snapshot: { mode: "minimum" | "normal" | "off"; blocks: { intent?: string | undefined; remindMin?: number | undefined; todos?: { done: boolean; text: string; }[] | undefined; fixed: boolean; status: "done" | "planned" | "skipped"; kind: "workout" | "block" | "ritual"; start: number; end: number; key: string; title: string; areaId: Id<"areas">; }[]; }; }>('planner:day'),

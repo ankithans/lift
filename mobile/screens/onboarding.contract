@@ -1,0 +1,147 @@
+use Account, Reply from "../shapes.contract"
+use PrimaryButton from "../parts.contract"
+use TrainChoose from "./train.contract"
+use SettingsProfile from "./settings.contract"
+
+fn onboardingGoalName(g: string): string = g == "strength" ? "Get stronger" : (g == "muscle" ? "Build muscle" : (g == "fitness" ? "Get fit and healthy" : "Make training a habit"))
+fn onboardingGoalHint(g: string): string = g == "strength" ? "Heavier lifts, tracked set by set" : (g == "muscle" ? "Volume for every muscle, each week" : (g == "fitness" ? "Strength with cardio and recovery" : "A steady week you actually keep"))
+fn onboardingGoalIcon(g: string): string = g == "strength" ? "symbol:icon.dumbbell" : (g == "muscle" ? "symbol:icon.flame" : (g == "fitness" ? "symbol:icon.heart" : "symbol:icon.calendar-check-2"))
+
+component Onboarding
+  props
+    me: Account
+    rev: number
+    platform: string
+    step: number
+    setStep: action
+  state name = ""
+  state named = false
+  state goal = ""
+  state unit = ""
+  state copied = false
+  resource profile = settingsProfile(rev) as shape SettingsProfile
+  mutation saved as shape Reply queue
+  mutation skipped as shape Reply
+  derive shownName = named ? name : profile.name
+  derive shownGoal = goal != "" ? goal : profile.goal
+  derive shownUnit = unit != "" ? unit : profile.unit
+  derive skipError = match skipped { case some(r) => r.error, case none => "" }
+
+  task uncopy when copied
+    after(2000, uncopy)
+
+  action typeName(v: string)
+    named = true
+    name = v
+  action next
+    if step == 0 and named and name.trim() != ""
+      send saved = settingsSave("displayName", name)
+    setStep(min(step + 1, 4))
+  action previous
+    setStep(max(step - 1, 0))
+  action pickGoal(g: string)
+    haptic("selection")
+    goal = g
+    send saved = settingsSave("goal", g)
+  action pickUnit(u: string)
+    haptic("selection")
+    unit = u
+    send saved = settingsSave("unit", u)
+  action copyUrl
+    copyText(profile.mcpUrl)
+    copied = true
+  action uncopy
+    copied = false
+  action skip
+    haptic("success")
+    send skipped = settingsSave("onboarded", "")
+  action chosen(url: string)
+    setStep(0)
+  action noop
+    copied = copied
+
+  view
+    column flex=1 min-height=0 padding-top="var(--exact-safe-area-inset-top)" padding-bottom="var(--exact-safe-area-inset-bottom)"
+      box-sizing="border-box" background-color="canvas" testId="route-welcome"
+      row align-items="center" gap=8 height=56 padding="0 12px" testId="onboarding-bar"
+        if step > 0
+          button appearance="none" press=previous aria-label="Back" testId="onboarding-back" width=44 height=44 border-radius=22
+            background-color="raised" display="flex" align-items="center" justify-content="center"
+            image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
+        else
+          column width=44 height=44
+        row flex=1 justify-content="center" gap=6 role="progressbar" aria-label=`Step ${step + 1} of 5` aria-valuenow=(step + 1) aria-valuemin=1 aria-valuemax=5
+          for i in [0, 1, 2, 3, 4] key=i
+            column width=(i == step ? 20 : 6) height=6 border-radius=3 background-color=(i <= step ? "accent.fill" : "line.strong")
+        button appearance="none" press=skip disabled=pending(skipped) testId="onboarding-skip" min-height=44 min-width=44 padding="0 8px"
+          text (pending(skipped) ? "…" : "Skip") font="-exact-subheadline" font-weight=600 color="muted"
+      if skipError != ""
+        text skipError color="danger" font="-exact-footnote" role="alert" padding="0 20px" testId="onboarding-error"
+      if step == 4
+        TrainChoose(entry=0, me=me, rev=rev, switching=false, done=chosen, cancel=noop)
+      else
+        scroll flex=1 min-height=0
+          column max-width="35rem" width="100%" margin="0 auto" padding="24px 20px 24px 20px" box-sizing="border-box" gap=12
+            if step == 0
+              text "Welcome to Lift" role="heading" aria-level=1 font="-exact-large-title" font-weight=750 letter-spacing="-0.03em" color="ink" testId="onboarding-title"
+              text "Your training log and your day, in one place. A few quick questions and you’re in." font="-exact-body" line-height=1.45 color="muted"
+              column gap=8 padding-top=16
+                text "What should Lift call you?" font="-exact-subheadline" font-weight=600 color="ink"
+                input value=shownName input=typeName submit=next aria-label="Your first name" placeholder="First name" testId="onboarding-name"
+                  autocomplete="given-name" autocapitalize="words" maxlength=60
+                  appearance="none" height=56 padding="0 16px" border-radius=16 background-color="surface" border-width=1 border-style="solid" border-color="line.strong"
+                  color="ink" font-size="1.0625rem" box-sizing="border-box" width="100%"
+            else if step == 1
+              text "What are you training for?" role="heading" aria-level=1 font="-exact-title1" font-weight=750 letter-spacing="-0.02em" color="ink" testId="onboarding-title"
+              text "Lift shapes Today and your week around it. Change it any time." font="-exact-subheadline" line-height=1.45 color="muted"
+              column gap=10 padding-top=8 role="radiogroup" aria-label="Goal"
+                for g in ["strength", "muscle", "fitness", "habit"] key=g
+                  button appearance="none" role="radio" aria-checked=(shownGoal == g) press=pickGoal(g) testId=`onboarding-goal-${g}`
+                    min-height=68 padding="12px 16px" border-radius=18 box-sizing="border-box" width="100%"
+                    background-color=(shownGoal == g ? "accent.dim" : "surface") border-width=1.5 border-style="solid" border-color=(shownGoal == g ? "accent" : "line")
+                    display="flex" flex-direction="row" align-items="center" gap=14 text-align="start"
+                    column width=40 height=40 border-radius=20 background-color="raised" align-items="center" justify-content="center" flex-shrink=0
+                      image onboardingGoalIcon(g) color=(shownGoal == g ? "accent" : "ink") font-size="1.25rem"
+                    column flex=1 min-width=0 gap=2
+                      text onboardingGoalName(g) font="-exact-callout" font-weight=600 color="ink"
+                      text onboardingGoalHint(g) font="-exact-footnote" color="muted"
+              row align-items="center" justify-content="space-between" padding-top=16 gap=12
+                text "I lift in" font="-exact-callout" font-weight=600 color="ink"
+                row role="radiogroup" aria-label="Weight unit" padding=4 border-radius=14 background-color="surface" gap=4
+                  for u in ["kg", "lb"] key=u
+                    button appearance="none" role="radio" aria-checked=(shownUnit == u) press=pickUnit(u) testId=`onboarding-unit-${u}`
+                      min-width=64 height=40 border-radius=10 background-color=(shownUnit == u ? "ink" : "surface")
+                      text u font="-exact-callout" font-weight=650 color=(shownUnit == u ? "canvas" : "muted")
+            else if step == 2
+              text "What Lift does" role="heading" aria-level=1 font="-exact-title1" font-weight=750 letter-spacing="-0.02em" color="ink" testId="onboarding-title"
+              column gap=10 padding-top=8
+                OnboardingFeature(icon="symbol:icon.dumbbell", title="Log every set in seconds", hint="A keypad made for the gym, a rest timer, and your last numbers beside each set.")
+                OnboardingFeature(icon="symbol:icon.clock-3", title="Plan your day", hint="Today lays out your blocks with the workout in its slot. Bend a day without touching your usual week.")
+                OnboardingFeature(icon="symbol:icon.chart-no-axes-column", title="See progress", hint="Records, muscle coverage and body weight, week by week.")
+                OnboardingFeature(icon="symbol:icon.link-2", title="Bring your tools", hint="Google Calendar, WHOOP and Spotify connect from Settings whenever you like.")
+            else
+              text "Connect your AI" role="heading" aria-level=1 font="-exact-title1" font-weight=750 letter-spacing="-0.02em" color="ink" testId="onboarding-title"
+              text "Ask Claude or ChatGPT to plan a week, log a session or move a block. Add Lift to it with this address." font="-exact-subheadline" line-height=1.45 color="muted"
+              column gap=10 padding=16 border-radius=18 background-color="surface" margin-top=8
+                text profile.mcpUrl font-family="monospace" font="-exact-callout" color="ink" testId="onboarding-mcp-url" overflow-wrap="anywhere"
+                button appearance="none" press=copyUrl testId="onboarding-copy" height=44 border-radius=22 background-color="raised" padding="0 16px"
+                  display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
+                  image (copied ? "symbol:icon.check" : "symbol:icon.copy") color="ink" font-size="1rem"
+                  text (copied ? "Copied" : "Copy address") font="-exact-subheadline" font-weight=600 color="ink"
+              text "It’s also in Settings → AI access, with setup for Claude Code and Codex." font="-exact-footnote" line-height=1.45 color="muted"
+      if step < 4
+        column padding="8px 20px 16px 20px" max-width="35rem" width="100%" margin="0 auto" box-sizing="border-box"
+          PrimaryButton(label=(step == 3 ? "Choose a plan" : "Continue"), icon="", press=next, disabled=(step == 0 and shownName.trim() == ""), tid="onboarding-next")
+
+component OnboardingFeature
+  props
+    icon: string
+    title: string
+    hint: string
+  view
+    row gap=14 padding=16 border-radius=18 background-color="surface" align-items="flex-start"
+      column width=40 height=40 border-radius=20 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
+        image icon color="accent" font-size="1.25rem"
+      column flex=1 min-width=0 gap=4
+        text title font="-exact-callout" font-weight=650 color="ink"
+        text hint font="-exact-footnote" line-height=1.4 color="muted"

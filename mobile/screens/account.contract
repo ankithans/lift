@@ -1,0 +1,84 @@
+use Account from "../shapes.contract"
+use TopBar from "../parts.contract"
+use openBrowser, BrowserResult from "@exact/in-app-browser"
+
+shape AccountMethods
+  email: string
+  password: bool
+  apple: bool
+  google: bool
+
+fn accountWays(m: AccountMethods): string = [m.apple ? "Apple" : "", m.google ? "Google" : "", m.password ? "email and password" : ""].filter(w => w != "").join(", ")
+
+component SettingsDeleteAccount
+  props
+    me: Account
+    rev: number
+    web: string
+    back: action
+    deleteAccount: action
+    deleteError: string
+    deleting: bool
+  state typed = ""
+  state asked = false
+  resource methods = accountMethods(rev) as shape AccountMethods else empty(email="", password=false, apple=false, google=false)
+  mutation browsed as shape BrowserResult
+  derive confirmed = typed.trim().toUpperCase() == "DELETE"
+
+  action type(v: string)
+    typed = v
+  action confirm
+    if confirmed and not deleting
+      haptic("warning")
+      asked = true
+      deleteAccount(typed)
+  action copyFirst
+    send browsed = openBrowser(url=`${web}/delete-account`)
+
+  view
+    column flex=1 min-height=0 testId="settings-delete"
+      TopBar(title="", back=back)
+      scroll flex=1 min-height=0
+        column max-width="35rem" width="100%" margin="0 auto" padding="0 20px 32px 20px" box-sizing="border-box" gap=16
+          column gap=8
+            text "Delete your account" role="heading" aria-level=1 font="-exact-large-title" font-weight=750 letter-spacing="-0.03em" color="ink"
+            text (methods.email != "" ? `${methods.email}${accountWays(methods) != "" ? ` · signs in with ${accountWays(methods)}` : ""}` : me.email)
+              font="-exact-subheadline" color="muted" testId="settings-delete-who"
+          column gap=10 padding=16 border-radius=18 background-color="surface"
+            text "What is deleted, for good" font="-exact-callout" font-weight=650 color="ink"
+            AccountDeleteLine(text="Every workout, set, record and exercise you made")
+            AccountDeleteLine(text="Your programs, your usual week and every planned day")
+            AccountDeleteLine(text="Body weight and other measurements")
+            AccountDeleteLine(text="Connections: Google Calendar, WHOOP, Spotify, YouTube Music, and their data in Lift")
+            AccountDeleteLine(text="AI access tokens, display-screen links and this device’s sign-in")
+            AccountDeleteLine(text="Your sign-in itself: email and password, Google, and Sign in with Apple (revoked at Apple)")
+          text "Events Lift already wrote to your Google Calendar stay in that calendar. It can’t be undone: signing up again starts an empty account."
+            font="-exact-footnote" line-height=1.45 color="muted"
+          button appearance="none" press=copyFirst testId="settings-delete-export" min-height=52 border-radius=26 background-color="raised" padding="0 20px"
+            display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
+            image "symbol:icon.arrow-down" color="ink" font-size="1.125rem"
+            text "Get a copy of my data first" font="-exact-callout" font-weight=600 color="ink"
+          column gap=8 padding-top=8
+            text "Type DELETE to confirm" font="-exact-subheadline" font-weight=600 color="ink"
+            input value=typed input=type submit=confirm aria-label="Type DELETE to confirm" placeholder="DELETE" testId="settings-delete-confirm"
+              autocomplete="off" autocapitalize="characters" maxlength=12
+              appearance="none" height=56 padding="0 16px" border-radius=16 background-color="surface" border-width=1 border-style="solid"
+              border-color=(confirmed ? "danger" : "line.strong") color="ink" font-size="1.0625rem" box-sizing="border-box" width="100%"
+          if asked and deleteError != "" and not deleting
+            text deleteError font-size="0.875rem" line-height=1.45 color="danger" role="alert" testId="settings-delete-error"
+          button appearance="none" press=confirm disabled=(not confirmed or deleting) testId="settings-delete-go"
+            height=56 border-radius=28 background-color="danger" opacity=(confirmed and not deleting ? 1 : 0.45)
+            display="flex" flex-direction="row" align-items="center" justify-content="center" gap=10 padding="0 24px"
+            if deleting
+              progress aria-label="Deleting"
+            else
+              image "symbol:icon.trash-2" color="canvas" font-size="1.25rem"
+            text (deleting ? "Deleting your account…" : "Delete my account") color="canvas" font="-exact-body" font-weight=650
+
+component AccountDeleteLine
+  props
+    text: string
+  view
+    row gap=10 align-items="flex-start"
+      image "symbol:icon.x" color="danger" font-size="1rem" margin-top=2
+      text text flex=1 min-width=0 font="-exact-subheadline" line-height=1.4 color="ink"

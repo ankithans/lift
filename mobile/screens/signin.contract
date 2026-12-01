@@ -1,0 +1,274 @@
+use Reply from "../shapes.contract"
+use PrimaryButton, SecondaryButton from "../parts.contract"
+use getIdentityCapabilities, IdentityCapabilities from "@exact/sign-in"
+
+shape SignInReply
+  signedIn: bool
+  codeSent: bool
+  error: string
+
+fn signinTitle(step: string, mode: string): string = step == "code" ? "Check your email" : (step == "reset" ? "Reset your password" : (step == "newpass" ? "Choose a new password" : (mode == "signUp" ? "Create your account" : "Sign in with email")))
+
+component SignIn
+  props
+    pairing: bool
+    code: string
+    busy: bool
+    connected: bool
+    platform: string
+    error: string
+    notice: string
+    startPair: action
+    reopen: action
+    cancelPair: action
+    done: action
+  state step = "start"
+  state mode = "signIn"
+  state email = ""
+  state password = ""
+  state name = ""
+  state otp = ""
+  state newPassword = ""
+  state note = ""
+  resource ids = getIdentityCapabilities() as shape IdentityCapabilities
+  mutation prepared as shape Reply
+  mutation sent as shape SignInReply then afterSent
+  mutation provided as shape SignInReply then afterProvided
+  derive working = pending(sent) or pending(provided)
+  derive sentError = match sent { case some(r) => r.error, case none => "" }
+  derive providedError = match provided { case some(r) => r.error, case none => "" }
+  derive shownError = note != "" ? note : (step == "start" ? (providedError != "" ? providedError : error) : sentError)
+  derive apple = platform == "ios" and ids.available and ids.providers.apple.active
+  derive google = platform == "android" and ids.available and ids.providers.google.active
+
+  task prepare when connected and (apple or google) and not pending(prepared) and not pending(provided)
+    after(1, prepareNonce)
+
+  action prepareNonce
+    match prepared
+      case some(p)
+        if not p.ok
+          send prepared = signinPrepare()
+      case none
+        send prepared = signinPrepare()
+  action withApple
+    note = ""
+    send provided = signinWith("apple")
+  action withGoogle
+    note = ""
+    send provided = signinWith("google")
+  action afterProvided
+    send prepared = signinPrepare()
+    match provided
+      case some(r)
+        if r.signedIn
+          done()
+      case none
+        note = ""
+
+  action toEmail
+    note = ""
+    sent = none
+    step = "email"
+  action toStart
+    note = ""
+    sent = none
+    step = "start"
+  action toggleMode
+    note = ""
+    sent = none
+    mode = mode == "signIn" ? "signUp" : "signIn"
+  action typeEmail(v: string)
+    email = v
+  action typePassword(v: string)
+    password = v
+  action typeName(v: string)
+    name = v
+  action typeOtp(v: string)
+    otp = v
+  action typeNewPassword(v: string)
+    newPassword = v
+  action submitEmail
+    note = ""
+    if not working
+      if mode == "signUp"
+        send sent = signinCreate(email, password, name)
+      else
+        send sent = signinEmail(email, password)
+  action submitCode
+    note = ""
+    if not working
+      send sent = signinCode(email, otp)
+  action resend
+    otp = ""
+    note = "A new code is on its way."
+    if mode == "signUp"
+      send sent = signinCreate(email, password, name)
+    else
+      send sent = signinEmail(email, password)
+  action submitFirst
+    if step == "reset"
+      submitReset()
+    else
+      submitEmail()
+  action submitOtp
+    if step == "code"
+      submitCode()
+    else
+      submitNewPassword()
+  action toReset
+    note = ""
+    sent = none
+    step = "reset"
+  action submitReset
+    note = ""
+    if not working
+      send sent = signinReset(email)
+  action submitNewPassword
+    note = ""
+    if not working
+      send sent = signinNewPassword(email, otp, newPassword)
+  action afterSent
+    match sent
+      case some(r)
+        if r.signedIn
+          done()
+        else if r.codeSent and step == "reset"
+          otp = ""
+          step = "newpass"
+        else if r.codeSent and step != "code" and step != "newpass"
+          otp = ""
+          step = "code"
+      case none
+        note = note
+  action goBack
+    if step == "email"
+      toStart()
+    else if step == "newpass"
+      toReset()
+    else
+      toEmail()
+  action privacy
+    openURL("https://lift.ankithans.com/privacy")
+  action terms
+    openURL("https://lift.ankithans.com/terms")
+  action pair
+    note = ""
+    step = "start"
+    startPair()
+
+  view
+    scroll flex=1 min-height=0 testId="signin" background-color="canvas"
+      column max-width="26rem" width="100%" margin="0 auto" padding="0 24px calc(24px + var(--exact-safe-area-inset-bottom)) 24px" box-sizing="border-box" gap=16
+        if step == "start"
+          column gap=16 padding-top=88 padding-bottom=24
+            image "assets/icon-1024.png" alt="" width=64 height=64 border-radius=16
+            text "Lift" role="heading" aria-level=1 font="-exact-large-title" font-weight=750 letter-spacing="-0.03em" color="ink"
+            text "Your training and your day, wherever you are." font="-exact-body" color="muted"
+          if pairing
+            column gap=16 background-color="surface" border-radius=20 padding=20 testId="pairing"
+              text "Approve this code at lift.ankithans.com/pair" font="-exact-subheadline" color="muted"
+              text code font-size="2.5rem" font-weight=700 letter-spacing="0.12em" font-variant-numeric="tabular-nums" color="ink" testId="pair-code"
+              row gap=10 align-items="center"
+                progress aria-label="Waiting for approval"
+                text "Waiting for approval…" font="-exact-subheadline" color="muted"
+              text "Signed in on a computer instead? Open lift.ankithans.com/pair there and type the code."
+                font="-exact-footnote" color="muted" line-height=1.45
+              row gap=12 flex-wrap="wrap"
+                button appearance="none" press=reopen testId="pair-reopen" min-height=44 padding="0 16px" border-radius=22 background-color="raised"
+                  text "Open the page again" font="-exact-subheadline" font-weight=600 color="ink"
+                button appearance="none" press=cancelPair testId="pair-cancel" min-height=44 padding="0 12px"
+                  text "Cancel" font="-exact-subheadline" font-weight=600 color="muted"
+          else
+            column gap=12
+              if apple
+                exact-sign-in-button provider="apple" press=withApple testId="signin-apple" width="100%" height=52 flex-shrink=0
+              if google
+                exact-sign-in-button provider="google" press=withGoogle testId="signin-google" width="100%" height=52 flex-shrink=0
+              PrimaryButton(label="Continue with email", icon="symbol:icon.mail", press=toEmail, disabled=(not connected or working), tid="signin-email-start")
+              SecondaryButton(label=(busy ? "Starting…" : "Sign in with a code from the web"), icon="symbol:icon.smartphone", press=pair,
+                disabled=(busy or not connected), tid="sign-in")
+              if working
+                row gap=10 align-items="center" justify-content="center" padding-top=4
+                  progress aria-label="Signing in"
+                  text "Signing in…" font="-exact-subheadline" color="muted"
+              if shownError != "" and not working
+                text shownError color="danger" font="-exact-subheadline" line-height=1.45 role="alert" testId="signin-error"
+              else if notice != ""
+                text notice color="ink" font="-exact-subheadline" line-height=1.45 role="status" testId="signin-notice"
+              text (not connected ? "Connecting to Lift…" : (platform == "web" ? "In a browser, Lift stays signed in until you close or reload this page." : "New here? Continue with email to create your account in a minute."))
+                font="-exact-footnote" color="muted" line-height=1.45 testId="signin-note"
+        else
+          column gap=8 padding-top=24
+            button appearance="none" press=goBack aria-label="Back" testId="signin-back"
+              width=44 height=44 border-radius=22 background-color="raised" display="flex" align-items="center" justify-content="center" margin-bottom=16
+              image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
+            text signinTitle(step, mode) role="heading" aria-level=1 font="-exact-title1" font-weight=750 letter-spacing="-0.02em" color="ink" testId="signin-title"
+            if step == "code"
+              text `We sent a 6-digit code to ${email.trim().toLowerCase()}. It works for 15 minutes.` font="-exact-subheadline" line-height=1.45 color="muted"
+            else if step == "reset"
+              text "Enter your email and we’ll send you a code to set a new password." font="-exact-subheadline" line-height=1.45 color="muted"
+            else if step == "newpass"
+              text `Enter the code we sent to ${email.trim().toLowerCase()} and your new password.` font="-exact-subheadline" line-height=1.45 color="muted"
+            else if mode == "signUp"
+              text "One account for the app, the web and your AI assistants." font="-exact-subheadline" line-height=1.45 color="muted"
+          column gap=12 padding-top=8
+            if step == "email" or step == "reset"
+              SignInField(value=email, input=typeEmail, submit=submitFirst, label="Email", kind="email", fill="email", tid="signin-email")
+            if step == "email"
+              SignInField(value=password, input=typePassword, submit=submitEmail, label=(mode == "signUp" ? "Password (8+ characters)" : "Password"), kind="password",
+                fill=(mode == "signUp" ? "new-password" : "current-password"), tid="signin-password")
+            if step == "email" and mode == "signUp"
+              SignInField(value=name, input=typeName, submit=submitEmail, label="First name (optional)", kind="text", fill="given-name", tid="signin-name")
+            if step == "code" or step == "newpass"
+              SignInField(value=otp, input=typeOtp, submit=submitOtp, label="6-digit code", kind="code", fill="one-time-code", tid="signin-code")
+            if step == "newpass"
+              SignInField(value=newPassword, input=typeNewPassword, submit=submitNewPassword, label="New password (8+ characters)", kind="password", fill="new-password", tid="signin-new-password")
+            if shownError != "" and not working
+              text shownError color=(note != "" and sentError == "" ? "muted" : "danger") font="-exact-subheadline" line-height=1.45 role="alert" testId="signin-error"
+            if step == "email"
+              PrimaryButton(label=(working ? "One moment…" : (mode == "signUp" ? "Create account" : "Sign in")), icon="", press=submitEmail,
+                disabled=(working or email.trim() == "" or password == ""), tid="signin-submit")
+            else if step == "code"
+              PrimaryButton(label=(working ? "Checking…" : "Verify and continue"), icon="", press=submitCode, disabled=(working or otp.trim().length < 6), tid="signin-verify")
+            else if step == "reset"
+              PrimaryButton(label=(working ? "Sending…" : "Send code"), icon="", press=submitReset, disabled=(working or email.trim() == ""), tid="signin-reset-send")
+            else
+              PrimaryButton(label=(working ? "Saving…" : "Set password and sign in"), icon="", press=submitNewPassword,
+                disabled=(working or otp.trim().length < 6 or newPassword.length < 8), tid="signin-reset-finish")
+            if step == "email"
+              row justify-content="space-between" align-items="center" flex-wrap="wrap" gap=8
+                button appearance="none" press=toggleMode testId="signin-mode" min-height=44 padding="0 4px"
+                  text (mode == "signIn" ? "New to Lift? Create an account" : "Have an account? Sign in") font="-exact-subheadline" font-weight=600 color="accent"
+                if mode == "signIn"
+                  button appearance="none" press=toReset testId="signin-forgot" min-height=44 padding="0 4px"
+                    text "Forgot password?" font="-exact-subheadline" font-weight=550 color="muted"
+            if step == "code"
+              row justify-content="space-between" align-items="center" flex-wrap="wrap" gap=8
+                button appearance="none" press=resend disabled=working testId="signin-resend" min-height=44 padding="0 4px"
+                  text "Send a new code" font="-exact-subheadline" font-weight=600 color="accent"
+                button appearance="none" press=toEmail testId="signin-other-email" min-height=44 padding="0 4px"
+                  text "Use another email" font="-exact-subheadline" font-weight=550 color="muted"
+        row justify-content="center" gap=8 padding-top=12
+          button appearance="none" press=privacy testId="signin-privacy" min-height=44 padding="0 8px"
+            text "Privacy" font="-exact-footnote" color="muted"
+          button appearance="none" press=terms testId="signin-terms" min-height=44 padding="0 8px"
+            text "Terms" font="-exact-footnote" color="muted"
+
+component SignInField
+  props
+    value: string
+    input: action
+    submit: action
+    label: string
+    kind: string
+    fill: string
+    tid: string
+  view
+    input value=value input=input submit=submit aria-label=label placeholder=label testId=tid autocomplete=fill
+      type=(kind == "password" ? "password" : (kind == "email" ? "email" : "text"))
+      inputmode=(kind == "code" ? "numeric" : (kind == "email" ? "email" : "text"))
+      autocapitalize=(kind == "text" ? "words" : "none") maxlength=(kind == "code" ? 6 : 256)
+      appearance="none" height=56 padding="0 16px" border-radius=16 background-color="surface" border-width=1 border-style="solid" border-color="line.strong"
+      color="ink" font-size="1.0625rem" box-sizing="border-box" width="100%"
+      letter-spacing=(kind == "code" ? 4 : 0) font-variant-numeric=(kind == "code" ? "tabular-nums" : "normal")
