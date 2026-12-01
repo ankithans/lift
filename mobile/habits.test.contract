@@ -1,0 +1,115 @@
+size 390x844
+time-zone "Asia/Kolkata"
+epoch 1796191200000
+
+test "checking every habit fills the circle, says All done and bumps the streak; unchecking takes it all back"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Read 10 pages", "icon": "book-open", "today": "2026-12-02"}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Walk 8k steps", "icon": "footprints", "today": "2026-12-02"}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  expect text "habit-title" == "Habits"
+  expect text "habit-subtitle" == "0 of 2 done"
+  expect text "habit-streak-count" == "0"
+  expect tree has "habit-slice-1"
+  expect tree missing "habit-done-toggle"
+  tap "habit-todo-0"
+  clock data
+  clock settle
+  expect text "habit-subtitle" == "1 of 2 done"
+  expect text "habit-todo-name-0" == "Walk 8k steps"
+  expect tree missing "habit-done-0"
+  tap "habit-done-toggle"
+  clock settle
+  expect text "habit-done-name-0" == "Read 10 pages"
+  tap "habit-todo-0"
+  clock data
+  clock settle
+  expect text "habit-title" == "All done"
+  expect text "habit-subtitle" == "See you tomorrow"
+  expect text "habit-streak-count" == "1"
+  expect tree has "habit-check"
+  expect tree missing "habit-todo-0"
+  request POST "/test/expect" {"path": "habits:week", "args": {"today": "2026-12-02"}, "has": {"allDone": true, "streak": 1, "done": 2}} as ann
+  tap "habit-done-1"
+  clock data
+  clock settle
+  expect text "habit-title" == "Habits"
+  expect text "habit-subtitle" == "1 of 2 done"
+  expect text "habit-streak-count" == "0"
+  expect tree has "habit-check-hidden"
+  expect text "habit-todo-name-0" == "Walk 8k steps"
+
+test "habits are added from the card, six at most, and past four the circle is a segmented ring"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  expect text "habit-title" == "Daily non-negotiables"
+  tap "habit-add-first"
+  clock settle
+  clock data
+  tap "habits-empty-add"
+  clock settle
+  type "habit-name-input" "Meditate"
+  tap "habit-icon-sparkles"
+  tap "habit-day-toggle-5"
+  tap "habit-day-toggle-6"
+  tap "habit-save"
+  clock data
+  clock settle
+  expect text "habits-name-0" == "Meditate"
+  request POST "/test/expect" {"path": "habits:list", "args": {}, "has": {"0": {"name": "Meditate", "icon": "sparkles", "days": [1, 2, 3, 4, 5]}}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Read", "today": "2026-12-02"}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Walk", "today": "2026-12-02"}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Water", "today": "2026-12-02"}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Stretch", "today": "2026-12-02"}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Sleep by 11", "icon": "moon", "today": "2026-12-02"}} as ann
+  clock data
+  expect tree has "habits-full"
+  expect tree missing "habits-add-more"
+  tap "back"
+  clock settle
+  clock data
+  expect text "habit-subtitle" == "0 of 6 done"
+  expect tree has "habit-slice-5"
+
+test "a logged workout checks the gym habit off by itself"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Gym", "link": "workout", "days": [0, 1, 2, 3, 4, 5, 6], "today": "2026-12-02"}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Read", "today": "2026-12-02"}} as ann
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Push A", "startedAt": 1796187600000, "exercises": []}}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  expect text "habit-subtitle" == "1 of 2 done"
+  expect text "habit-todo-name-0" == "Read"
+  tap "habit-done-toggle"
+  clock settle
+  expect text "habit-done-name-0" == "Gym"
+  request POST "/test/expect" {"path": "habits:week", "args": {"today": "2026-12-02"}, "has": {"done": 1, "due": 2, "allDone": false}} as ann

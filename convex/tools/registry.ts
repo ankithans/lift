@@ -9,6 +9,7 @@ import * as activity from '../core/activity';
 import * as alerts from '../core/alerts';
 import * as calendar from '../core/calendar';
 import * as connections from '../core/connections';
+import * as habits from '../core/habits';
 import * as inbox from '../core/inbox';
 import * as library from '../core/library';
 import * as medical from '../core/medical';
@@ -33,6 +34,7 @@ export const CORE_MODULES = {
   alerts,
   calendar,
   connections,
+  habits,
   inbox,
   library,
   medical,

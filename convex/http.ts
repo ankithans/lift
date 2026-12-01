@@ -55,6 +55,7 @@ function instructions(profile: Profile) {
   if (profile === 'full') {
     lines.push(
       'More tools for this token: extend_block, swap_blocks and set_rhythm_block (set_rhythm_block changes every week); music (get_music_connections, browse_music, get_spotify_playback, control_spotify); connect_whoop and connect_music return a link the person opens to approve.',
+      'Habits (daily non-negotiables): get_habit_week shows the day’s habits, the Monday-to-Sunday week and the streak; check_habit and uncheck_habit tick one off for a date; list_habits, create_habit, update_habit, delete_habit and reorder_habits manage them. A habit linked to workouts is done on any day a workout is logged.',
     );
   }
   return lines.join('\n');

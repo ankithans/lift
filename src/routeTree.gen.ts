@@ -18,6 +18,7 @@ import { Route as SigninRouteImport } from './routes/signin'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppActivityRouteImport } from './routes/_app/activity'
+import { Route as AppHabitsRouteImport } from './routes/_app/habits'
 import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppMedicalRouteImport } from './routes/_app/medical'
 import { Route as AppNutritionRouteImport } from './routes/_app/nutrition'
@@ -90,6 +91,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppActivityRoute = AppActivityRouteImport.update({
   id: '/activity',
   path: '/activity',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHabitsRoute = AppHabitsRouteImport.update({
+  id: '/habits',
+  path: '/habits',
   getParentRoute: () => AppRoute,
 } as any)
 const AppInboxRoute = AppInboxRouteImport.update({
@@ -247,6 +253,7 @@ export interface FileRoutesByFullPath {
   '/signin': typeof SigninRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/activity': typeof AppActivityRoute
+  '/habits': typeof AppHabitsRoute
   '/inbox': typeof AppInboxRoute
   '/medical': typeof AppMedicalRoute
   '/nutrition': typeof AppNutritionRoute
@@ -285,6 +292,7 @@ export interface FileRoutesByTo {
   '/signin': typeof SigninRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/activity': typeof AppActivityRoute
+  '/habits': typeof AppHabitsRoute
   '/inbox': typeof AppInboxRoute
   '/medical': typeof AppMedicalRoute
   '/nutrition': typeof AppNutritionRoute
@@ -326,6 +334,7 @@ export interface FileRoutesById {
   '/signin': typeof SigninRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_app/activity': typeof AppActivityRoute
+  '/_app/habits': typeof AppHabitsRoute
   '/_app/inbox': typeof AppInboxRoute
   '/_app/medical': typeof AppMedicalRoute
   '/_app/nutrition': typeof AppNutritionRoute
@@ -368,6 +377,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/.well-known/$'
     | '/activity'
+    | '/habits'
     | '/inbox'
     | '/medical'
     | '/nutrition'
@@ -406,6 +416,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/.well-known/$'
     | '/activity'
+    | '/habits'
     | '/inbox'
     | '/medical'
     | '/nutrition'
@@ -446,6 +457,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/.well-known/$'
     | '/_app/activity'
+    | '/_app/habits'
     | '/_app/inbox'
     | '/_app/medical'
     | '/_app/nutrition'
@@ -557,6 +569,13 @@ declare module '@tanstack/react-router' {
       path: '/activity'
       fullPath: '/activity'
       preLoaderRoute: typeof AppActivityRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/habits': {
+      id: '/_app/habits'
+      path: '/habits'
+      fullPath: '/habits'
+      preLoaderRoute: typeof AppHabitsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/inbox': {
@@ -767,6 +786,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppActivityRoute: typeof AppActivityRoute
+  AppHabitsRoute: typeof AppHabitsRoute
   AppInboxRoute: typeof AppInboxRoute
   AppMedicalRoute: typeof AppMedicalRoute
   AppNutritionRoute: typeof AppNutritionRoute
@@ -795,6 +815,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppActivityRoute: AppActivityRoute,
+  AppHabitsRoute: AppHabitsRoute,
   AppInboxRoute: AppInboxRoute,
   AppMedicalRoute: AppMedicalRoute,
   AppNutritionRoute: AppNutritionRoute,
