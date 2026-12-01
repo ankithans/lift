@@ -34,7 +34,6 @@ type Whoop = FunctionReturnType<typeof api.whoop.summary>;
 /** A logged set, as the program's `last` and the library's sessions carry one. */
 type SetLike = { weightKg?: number | null; reps?: number | null; durationSec?: number | null };
 
-const DAY_MS = 86400000;
 const LB_PER_KG = 2.20462262185;
 const dayId = (id: string) => id as Id<'programDays'>;
 const slot = (id: string) => id as Id<'programExercises'>;
@@ -117,10 +116,10 @@ const movable = (d: WeekDay, today: string) =>
 type TrainDay = Result<'trainWeek'>['days'][number];
 function weekOf(week: Week, joinedAt: number, first: string, today: string): Result<'trainWeek'> {
   // Days before the account existed are plain, neither "missed" nor "upcoming".
-  const joinedDay = joinedAt ? midnightOf(dayKeyOf(joinedAt)) : 0;
+  const joinedDay = joinedAt ? dayKeyOf(joinedAt) : '';
   const days: TrainDay[] = week.days.map((d, index) => {
     const rest = !d.planned || d.planned.kind === 'rest';
-    const status = d.start + DAY_MS <= joinedDay && d.status !== 'done' ? 'before' : d.status;
+    const status = d.date < joinedDay && d.status !== 'done' ? 'before' : d.status;
     const stats = d.workout?.stats;
     const detail =
       d.workout && stats

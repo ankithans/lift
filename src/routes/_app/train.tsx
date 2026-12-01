@@ -61,7 +61,7 @@ function Train() {
   const joined = startOfDay(me.profile?._creationTime ?? 0)
   // Days before the account existed are plain, neither "missed" nor "upcoming".
   const fix = (w: Week | undefined): Day[] | undefined =>
-    w?.days.map((d): Day => (d.start + 86400000 <= joined && d.status !== 'done' ? { ...d, status: 'before' } : d))
+    w?.days.map((d): Day => (d.start < joined && d.status !== 'done' ? { ...d, status: 'before' } : d))
   const days = useMemo(() => fix(week), [week, joined])
   const currentDays = useMemo(() => (offset === 0 ? days : fix(thisWeek)), [offset, days, thisWeek, joined])
   const todayDay = currentDays?.find((d) => d.isToday)
@@ -281,7 +281,7 @@ function WeekSection({
   /** Done, in-progress and past days can't move: they already happened. One-off days belong to their date. */
   const movable = (i: number) => {
     const d = days[i]
-    return Boolean(d) && !d.usual && d.status !== 'done' && d.status !== 'active' && d.start + 86400000 > today
+    return Boolean(d) && !d.usual && d.status !== 'done' && d.status !== 'active' && d.start >= today
   }
 
   const commit = async (next: Day[], previous: Day[]) => {

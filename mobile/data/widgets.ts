@@ -127,7 +127,7 @@ function sessionsOf(
         midnight: d.start,
         end: midnightOf(addDays(d.date, 1)),
         weekday: d.weekday,
-        status: d.status === 'missed' && program && d.start + 86400000 <= program._creationTime ? 'before' : d.status,
+        status: d.status === 'missed' && program && d.date < dayKeyOf(program._creationTime) ? 'before' : d.status,
         rest,
         title: d.workout?.title ?? (rest ? 'Rest' : planned.title),
         dayId: rest ? '' : planned._id,

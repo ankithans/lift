@@ -301,6 +301,15 @@ rule(
   'round the whole count once and split it: hoursMinutes() (mobile/data/core.ts, src/components/plan/colors.ts), so 59.6 minutes is 1:00, not 0:60',
 );
 
+// A local day is 23 to 25 hours long: a day's end is the next day's midnight (localTime, midnightOf(addDays(…)),
+// the week's next boundary), and a day before another is compared by date (PR #1, widget-health.ts dateAt).
+rule(
+  'local-day-end',
+  code.filter((f) => !test(f)),
+  (l) => /\b(midnight|start)\s*\+\s*(DAY_MS|DAY|86400000|86_400_000)\b/.test(l) && !comment(l),
+  "a local day is 23 to 25 hours: take its end from the calendar (midnightOf(addDays(date, 1)), the snapshot's `end`, the week's next boundary) or compare dates",
+);
+
 // The native app reaches Lift through mobile/data/core.ts alone, and never production by default.
 rule(
   'one-door',

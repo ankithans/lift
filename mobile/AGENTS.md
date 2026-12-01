@@ -101,6 +101,7 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 | Type is a text style or rem, so it follows the person's text size | check.mjs type-px (a ratchet: may fall, never rise) |
 | Inside an svg, text is sized in the drawing's numbers and filled with a colour | check.mjs svg-type, svg-text-fill |
 | A time is rounded to whole minutes once, then split (`hoursMinutes`): 7:59:45 is 8:00 | check.mjs minutes-carry |
+| A local day is 23 to 25 hours: its end comes from the calendar, and days compare by date | check.mjs local-day-end |
 | A form closes only on an ok reply | the area's tests |
 | Tests and drives never reach production | the default `LIFT_CONVEX` is the local stand-in (check.mjs safe-default); production is named explicitly |
 | Every build (ios, share, android, contract build, test, CI) applies `patches/`, through one helper | app.json `before_build` runs `tools/patches.mjs`; check.mjs patches-before-build, one-patcher |
