@@ -48,6 +48,8 @@ component WorkoutScreen
   state noteDraft = ""
   // Why the sheet's last change was refused (the sheet covers the toast).
   state sheetError = ""
+  state sheetGen = 0
+  state editGens: number[] = []
   state finishNotes = ""
   state finishAt = 0
   state infoTab = "history"
@@ -198,15 +200,18 @@ component WorkoutScreen
         seenSeq = savedSeq
   // A sheet's change closes it once Lift has it; refused, the sheet stays, with what was typed and why.
   action afterEdited
+    let gen = match first(editGens) { case some(g) => g, case none => -1 }
+    editGens = editGens.slice(1)
+    let mine = sheet != "" and gen == sheetGen
     match edited
       case some(r)
         if not r.ok
-          if sheet != ""
+          if mine
             sheetError = r.error
           else
             say(r.error, "error", "")
         else
-          if sheet != ""
+          if mine
             closeSheet()
           if r.message != ""
             say(r.message, "", "")
@@ -472,6 +477,7 @@ component WorkoutScreen
       echo = echo.concat(draftEcho)
       kSet = ""
       sheet = kind
+      sheetGen = sheetGen + 1
       sheetError = ""
       sWe = weId
       sSet = setId
@@ -482,6 +488,7 @@ component WorkoutScreen
       showModal("ws-sheet")
   action toSheet(kind: string)
     sheet = kind
+    sheetGen = sheetGen + 1
     sheetError = ""
     if kind == "notes"
       noteDraft = match allEx.filter(x => x.id == sWe).at(0) { case some(x) => x.notes, case none => "" }
@@ -509,6 +516,7 @@ component WorkoutScreen
   // --- The exercise menu: a Convex function of workouts and its arguments ---
   action exerciseEdit(tool: string, args: string, message: string)
     sheetError = ""
+    editGens = editGens.concat([sheetGen])
     send edited = workoutEdit(tool, args, message)
   action setRest(sec: number)
     exerciseEdit("updateExercise", `{"workoutExerciseId":"${sWe}","restSec":${sec}}`, "")
