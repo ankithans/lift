@@ -40,8 +40,9 @@ Invariants: `NoLoss` (an edit the screen kept is run by Lift or still in the out
 `OneInFlight`, `Ordered`. Not modelled: refusals, stale ops (`expire`), sign-out (`forgetOutbox`)
 and `workoutRemoveSet`, which drop ops on purpose.
 
-`Outbox_writefail.cfg` is a finding: if a save can fail, `NoLoss` and `NewestWins` both break,
-because `saveOutbox` swallows the error. `mobile/outbox.test.ts` reproduces both (`test.fails`).
+`Outbox_writefail.cfg` keeps the old finding as teeth: if a failed save were swallowed, `NoLoss` and
+`NewestWins` would both break. The app now acknowledges an edit only once the outbox is on disk
+and refuses it otherwise; `spec/mobile/outbox.test.ts` checks both cases.
 
 ### `Pairing.tla`: signing the native app in (`convex/pairing.ts`, `convex/auth.ts`)
 
