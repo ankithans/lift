@@ -141,4 +141,9 @@ export const api = {
     deleteAccount: makeFunctionReference<'action', { confirm: string; }, { deleted: number; revoked: { provider: "spotify" | "whoop" | "youtube" | "google_calendar"; outcome: "revoked" | "already_gone" | "failed" | "manual"; manageAt: string; }[]; }>('account:deleteAccount'),
     data: makeFunctionReference<'query', {}, { programs: { n: number; more: boolean; }; tokens: number; workouts: { n: number; more: boolean; }; email: string | null; bodyMetrics: { n: number; more: boolean; }; planDays: { n: number; more: boolean; }; connections: ("spotify" | "whoop" | "youtube" | "google_calendar")[]; }>('account:data'),
   },
+  activity: {
+    feed: makeFunctionReference<'query', { before?: number | undefined; limit?: number | undefined; only?: "agents" | "all" | undefined; }, { items: { agent: boolean; at: number; sentence: string; undo: "done" | "ready" | "never" | "expired" | null; kind: "undo" | "read" | "write"; command: string; module: string | null; _id: Id<"activity">; by: string; undoUntil: number | null; reason: string | null; }[]; next: number | null; }>('activity:feed'),
+    marks: makeFunctionReference<'query', {}, { at: number; id: string; by: string; }[]>('activity:marks'),
+    undo: makeFunctionReference<'mutation', { id: Id<"activity">; }, { sentence: string; }>('activity:undo'),
+  },
 };

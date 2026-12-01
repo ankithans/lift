@@ -78,6 +78,7 @@ export const sources: Pick<
   | 'accountSignOut'
   | 'account'
   | 'activeBrief'
+  | 'accountMarks'
 > = {
   // The socket: one, at the root. Its `rev` rises whenever a query's answer may have changed.
   live: () => cx.live(),
@@ -206,6 +207,8 @@ export const sources: Pick<
       };
     });
   },
+
+  accountMarks: ([rev]) => read(rev, api.activity.marks, {}, (marks) => marks.map(({ id, by }) => ({ id, by }))),
 
   activeBrief: ([rev]) =>
     read(rev, api.workouts.active, {}, (w) => {

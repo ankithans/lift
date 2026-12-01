@@ -5,7 +5,24 @@
 import type { FunctionArgs, FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { act, api, CONVEX, explain, isBake, read, refusal, replyOf, write, type Reply } from './core.ts';
+import {
+  act,
+  addDays,
+  api,
+  clock,
+  CONVEX,
+  dayKeyOf,
+  explain,
+  isBake,
+  localDay,
+  mutate,
+  read,
+  refusal,
+  replyOf,
+  whenLabel,
+  write,
+  type Reply,
+} from './core.ts';
 
 const PROD = 'wss://ardent-butterfly-982.convex.cloud';
 /** The public MCP endpoint agents connect to (the web proxies it at lift.ankithans.com/mcp). */
@@ -38,6 +55,53 @@ export const screenHosted = (l: ScreenLink | null, minute: number) =>
   l?.hostSeenAt != null && minute * 60_000 - l.hostSeenAt < HOST_FRESH_MS;
 type Export = Result<'settingsExport'>;
 type Deleted = Result<'settingsDeleteAccount'>;
+type ActivityPage = FunctionReturnType<typeof api.activity.feed>;
+type ActivityItem = ActivityPage['items'][number];
+type ActivityDay = Result<'settingsActivity'>['days'][number];
+type Undone = Result<'settingsActivityUndo'>;
+const ACTIVITY_PAGES = 20;
+const isActivityId = (id: string): id is Id<'activity'> => id.length > 0;
+
+async function activityPages(rev: number, only: 'agents' | 'all', pages: number) {
+  const items: ActivityItem[] = [];
+  let before: number | null = null;
+  for (let page = 0; page < Math.min(Math.max(pages, 1), ACTIVITY_PAGES); page++) {
+    const answer: ActivityPage = await read(
+      rev,
+      api.activity.feed,
+      before === null ? { only } : { only, before },
+      (a) => a,
+    );
+    items.push(...answer.items);
+    before = answer.next;
+    if (before === null) break;
+  }
+  return { items, more: before !== null };
+}
+
+function activityDays(items: ActivityItem[], today: string): ActivityDay[] {
+  const days: ActivityDay[] = [];
+  for (const it of items) {
+    const key = dayKeyOf(it.at);
+    const label = key === today ? 'Today' : key === addDays(today, -1) ? 'Yesterday' : whenLabel(it.at);
+    const last = days[days.length - 1];
+    const row = {
+      id: it._id,
+      sentence: it.sentence,
+      time: clock(localDay(it.at).minutes),
+      by: it.by,
+      agent: it.agent,
+      read: it.kind === 'read',
+      undo: it.undo ?? '',
+      undoUntil: it.undoUntil ?? 0,
+      reason: it.reason ?? '',
+    };
+    if (last && last.key === key) last.items.push(row);
+    else days.push({ key, label, items: [row] });
+  }
+  return days;
+}
+
 const oneOf = <T extends string>(list: readonly T[], value: string): T | undefined => list.find((x) => x === value);
 
 export const sources: Pick<
@@ -63,6 +127,8 @@ export const sources: Pick<
   | 'settingsAccount'
   | 'settingsExport'
   | 'settingsDeleteAccount'
+  | 'settingsActivity'
+  | 'settingsActivityUndo'
 > = {
   settingsProfile: ([rev]) =>
     read(rev, api.profile.me, {}, (me) => {
@@ -254,6 +320,26 @@ export const sources: Pick<
             : why.message,
         deleted: 0,
         revoked: [],
+      };
+    }
+  },
+
+  settingsActivity: async ([rev, everything, pages, today]) => {
+    const { items, more } = await activityPages(rev, everything ? 'all' : 'agents', pages);
+    return { days: activityDays(items, today), more };
+  },
+  settingsActivityUndo: async ([id]): Promise<Undone> => {
+    if (!isActivityId(id)) return { ok: false, error: 'That change is no longer in the log.', sentence: '' };
+    try {
+      const { sentence } = await mutate(api.activity.undo, { id });
+      return { ok: true, error: '', sentence };
+    } catch (e) {
+      if (isBake(e)) throw e;
+      const why = explain(e);
+      return {
+        ok: false,
+        error: why.code === 'server' ? 'Lift couldn’t undo that. Try again.' : why.message,
+        sentence: '',
       };
     }
   },

@@ -5,8 +5,8 @@
 // (planAdjust) and closing it (planClose), which Today shares (screens/planner.contract), a Rhythm
 // block (rhythmBlock), an area (rhythmArea) and Google Calendar sync (planCalendar). Writes that
 // bend a date leave a toast with Undo.
-use Account, ActiveBrief, Reply from "../shapes.contract"
-use PageTitle, IconButton, Loading, ErrorLine, hm, dur from "../parts.contract"
+use Account, ActiveBrief, Reply, AgentMark from "../shapes.contract"
+use PageTitle, IconButton, Loading, ErrorLine, hm, dur, AgentChip, agentBy from "../parts.contract"
 use PlanConnect, PlanGrid, PlanItem, PlanDay, PlanArea, PlanRhythm, PlanRhythmBlock, PlanSync from "./planner.contract"
 use planNowMin, planClock, planSpan, planPart, planNum, planParseTime, planClamp from "./planner.contract"
 use PlanLabel, PlanToggle, PlanBar, PlanSaveBar, PlanAreaPicker, PlanTimeRange, PlanReminders, PlanToast from "./planner.contract"
@@ -96,6 +96,7 @@ component PlanScreens
 component PlanTimeline
   props
     grid: PlanGrid
+    marks: AgentMark[]
     ppm: number
     nowMin: number
     pastBefore: number
@@ -162,7 +163,7 @@ component PlanTimeline
                 text it.span font="-exact-caption2" color="subtle" font-variant-numeric="tabular-nums"
           else
             PlanBlockBox(it=it, ppm=ppm, from=grid.from, past=(it.end <= pastBefore and not it.done), current=(it.id == highlight),
-              lifted=(lifted == it.id), resizing=(lifted == it.id and mode == "resize"), shift=(lifted == it.id ? snapped : 0),
+              by=agentBy(marks, it.id), lifted=(lifted == it.id), resizing=(lifted == it.id and mode == "resize"), shift=(lifted == it.id ? snapped : 0),
               tap=tapBlock(it.id), lift=lift(it.id), pan=pan, grip=grip, release=release(it.id, it.start, it.end), drop=drop)
       if nowMin >= grid.from and nowMin <= grid.to
         view position="absolute" left=40 right=0 top=((nowMin - grid.from) * ppm) height=0 pointer-events="none" aria-hidden=true
@@ -177,6 +178,7 @@ component PlanBlockBox
     from: number
     past: bool
     current: bool
+    by: string
     lifted: bool
     resizing: bool
     shift: number
@@ -222,6 +224,10 @@ component PlanBlockBox
             image "symbol:icon.dumbbell" color=it.tint font-size="0.75rem" flex-shrink=0
           text it.title flex=1 min-width=0 font-size=(compact ? 11.5 : 12.5) font-weight=620 line-height="15px" color="ink"
             white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+          if not compact
+            AgentChip(by=by, tid=`chip-block-${it.id}`)
+          else if by != ""
+            image "symbol:icon.sparkles" color="accent" font-size="0.6875rem" flex-shrink=0 aria-label=`by ${by}`
           if compact
             text planClock(start) font-size="0.6562rem" color="muted" font-variant-numeric="tabular-nums" flex-shrink=0
           else if it.fixed
@@ -259,6 +265,7 @@ component PlanDayScreen
   derive isToday = date == today
   resource rhythm = planRhythm(rev) when shown as shape PlanRhythm else empty()
   resource day = planDay(date, today, rev) when shown and date != "" as shape PlanDay else empty()
+  resource marks = accountMarks(rev) when shown as shape AgentMark[] else empty()
   resource week = planWeek(date, today, bucket, me.weekStartsOn, rev) when shown and date != "" as shape PlanWeek else empty()
   resource sync = planSync(rev) when shown as shape PlanSync else empty(connected=true)
   mutation setup as shape Reply
@@ -368,7 +375,7 @@ component PlanDayScreen
                 image "symbol:icon.calendar-days" color="subtle" font-size="1.5rem"
                 text (day.mode == "off" ? "Day off." : "An open day") font="-exact-subheadline" font-weight=560 color="ink"
                 text (date >= today ? "Tap the calendar to add a block." : "Nothing was planned.") font="-exact-footnote" color="muted"
-            PlanTimeline(grid=day.grid, ppm=1.0, nowMin=(isToday ? nowMin : -1), pastBefore=(date < today ? 1441 : (isToday ? nowMin : -1)),
+            PlanTimeline(grid=day.grid, marks=marks, ppm=1.0, nowMin=(isToday ? nowMin : -1), pastBefore=(date < today ? 1441 : (isToday ? nowMin : -1)),
               highlight=currentKey, canAdd=(date >= today), tapBlock=openBlock, tapSlot=newAt, move=moveBlock)
             if day.skipped.length > 0
               column padding="20px 16px 0 16px" gap=8 testId="skipped"
@@ -545,6 +552,7 @@ component PlanRhythmScreen
   state hideError = false
   resource rhythm = planRhythm(rev) as shape PlanRhythm else empty()
   resource shown = planRhythmGrid(variant, weekday, rev) as shape PlanRhythmGrid else empty()
+  resource marks = accountMarks(rev) as shape AgentMark[] else empty()
   derive gridKey = `${variant}.${weekday}`
   mutation moved as shape Reply
   derive moveError = hideError or pending(moved) ? "" : match moved { case some(r) => r.error, case none => "" }
@@ -619,7 +627,7 @@ component PlanRhythmScreen
               margin="14px 16px 0 16px" padding=18 border-radius=18 border-width=1 border-style="dashed" border-color="line.strong"
               text-align="center" font-size="0.875rem" line-height=1.45 color="muted" testId="rhythm-empty"
           if shown.key != ""
-            PlanTimeline(grid=shown.grid, ppm=1.1, nowMin=-1, pastBefore=-1, highlight="", canAdd=true, tapBlock=openBlock,
+            PlanTimeline(grid=shown.grid, marks=marks, ppm=1.1, nowMin=-1, pastBefore=-1, highlight="", canAdd=true, tapBlock=openBlock,
               tapSlot=newAt, move=moveBlock)
           view height=72
       PlanToast(rev=rev, shown=true, error=moveError, dismissError=dismissError)
