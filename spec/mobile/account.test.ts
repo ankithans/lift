@@ -81,3 +81,16 @@ test('after signing out, the next person’s music library is theirs, page after
   who = 'bob';
   expect((await browse()).map((i) => i.id)).toEqual(['bob-first', 'bob-p2']);
 });
+
+test('signing out while the paired session sets up its profile leaves the phone signed out', async () => {
+  const { kept, store, storage } = phone();
+  kept.set(PAIR, 'secret');
+  let ensured: (v: unknown) => void = () => {};
+  lift.calls.set('auth:signIn', () => ({ tokens: { token: 'jwt', refreshToken: 'refresh' } }));
+  lift.calls.set('profile:ensure', () => new Promise((resolve) => (ensured = resolve)));
+  const pairing = account.accountPairFinish([], store, storage);
+  await vi.waitFor(() => expect(kept.get(SESSION)).toBe('refresh'));
+  expect(await account.accountSignOut([true], store, storage)).toEqual({ ok: true, error: '' });
+  ensured(null);
+  expect(await pairing).toEqual({ signedIn: false, error: '' });
+});

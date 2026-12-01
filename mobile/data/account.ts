@@ -143,7 +143,7 @@ export const sources: Pick<
     } catch (e) {
       if (isBake(e)) throw e;
     }
-    return session(true);
+    return session(asked === generation);
   },
 
   // End the session on Lift too, so a lost phone holds nothing that works. Offline, that can't
