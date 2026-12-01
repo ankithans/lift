@@ -335,10 +335,11 @@ component PlanToast
     dismissError: action
   state seen = ""
   state undoDismissed = false
+  state undoFor = ""
   resource notice = planNotice(rev) as shape PlanNotice else empty(id="", message="", undo=false)
   mutation undone as shape Reply
   derive showing = shown and notice.id != "" and notice.id != seen
-  derive undoError = undoDismissed or pending(undone) ? "" : match undone { case some(r) => r.error, case none => "" }
+  derive undoError = undoDismissed or pending(undone) or undoFor != notice.id ? "" : match undone { case some(r) => r.error, case none => "" }
   derive problem = error != "" ? error : undoError
   derive canUndo = notice.undo and (problem == "" or (error == "" and undoError != ""))
   task hideUndo when showing and notice.undo key=notice.id
@@ -349,6 +350,7 @@ component PlanToast
     seen = notice.id
   action undo
     undoDismissed = false
+    undoFor = notice.id
     send undone = planUndo(notice.id)
     seen = notice.id
   action close

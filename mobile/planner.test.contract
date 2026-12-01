@@ -346,3 +346,42 @@ test "Dismiss hides an Undo that failed"
   tap "plan-toast-close"
   clock data
   expect tree missing "plan-toast"
+
+test "a failed Undo's reason gives way to a newer change, and offers no retry against it"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  tap "today-now-done"
+  clock data
+  expect text "plan-toast-text" == "Deep focus done"
+  drop stream "ws://127.0.0.1"
+  tap "plan-undo"
+  clock data
+  expect text "plan-toast-text" == "Can’t reach Lift. Check your connection and try again."
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Reading"
+  tap "block-save"
+  clock data
+  expect tree missing "block-editor"
+  expect text "plan-toast-text" == "Added Reading"
+  expect tree missing "plan-undo"
