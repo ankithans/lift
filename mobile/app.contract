@@ -371,7 +371,7 @@ component Mobile
                   if ready and (e.name.startsWith("history") or e.name.startsWith("session"))
                     HistoryScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=live.rev,
                       shown=(nav.tab == "history"), done=(searchParam(e, "done") == "1"), open=open, back=back)
-      if ready and me.onboarded
+      if ready and me.onboarded and not forgetting
         WorkoutLive(me=me, now=now, rev=live.rev, platform=page.platform, prefs=notifyPrefs)
         LiftReminders(me=me, now=now, today=today, rev=live.rev, prefs=notifyPrefs, tags=notifyTags, keep=keepTags, sent=notifySent, keepSent=keepSent)
       if forgetting

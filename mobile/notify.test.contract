@@ -261,6 +261,16 @@ test "signing out takes back every reminder the account scheduled"
   clock until state notifications.length == 0 within 2000
   expect state notifyTags == []
   expect state notifySent == []
+  expect state forgetting == false
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  clock until state notifications.length == 2 within 2000
 
 test "turning off the open-workout reminder takes back the one scheduled"
   request POST "/test/program" {} as ann
