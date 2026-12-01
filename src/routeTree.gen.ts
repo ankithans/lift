@@ -42,6 +42,8 @@ import { Route as AppLibrarySlugRouteImport } from './routes/_app/library/$slug'
 import { Route as AppMoneyIndexRouteImport } from './routes/_app/money/index'
 import { Route as AppMoneyIdRouteImport } from './routes/_app/money/$id'
 import { Route as AppMoneyImportRouteImport } from './routes/_app/money/import'
+import { Route as AppNotesIndexRouteImport } from './routes/_app/notes/index'
+import { Route as AppNotesIdRouteImport } from './routes/_app/notes/$id'
 import { Route as AppPairIndexRouteImport } from './routes/_app/pair.index'
 import { Route as AppPairCodeRouteImport } from './routes/_app/pair.$code'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -211,6 +213,16 @@ const AppMoneyImportRoute = AppMoneyImportRouteImport.update({
   path: '/money/import',
   getParentRoute: () => AppRoute,
 } as any)
+const AppNotesIndexRoute = AppNotesIndexRouteImport.update({
+  id: '/notes/',
+  path: '/notes/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppNotesIdRoute = AppNotesIdRouteImport.update({
+  id: '/notes/$id',
+  path: '/notes/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPairIndexRoute = AppPairIndexRouteImport.update({
   id: '/pair/',
   path: '/pair/',
@@ -262,11 +274,13 @@ export interface FileRoutesByFullPath {
   '/library/$slug': typeof AppLibrarySlugRoute
   '/money/$id': typeof AppMoneyIdRoute
   '/money/import': typeof AppMoneyImportRoute
+  '/notes/$id': typeof AppNotesIdRoute
   '/pair/$code': typeof AppPairCodeRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/history/': typeof AppHistoryIndexRoute
   '/library/': typeof AppLibraryIndexRoute
   '/money/': typeof AppMoneyIndexRoute
+  '/notes/': typeof AppNotesIndexRoute
   '/pair/': typeof AppPairIndexRoute
   '/money/category/$key': typeof AppMoneyCategoryKeyRoute
 }
@@ -300,11 +314,13 @@ export interface FileRoutesByTo {
   '/library/$slug': typeof AppLibrarySlugRoute
   '/money/$id': typeof AppMoneyIdRoute
   '/money/import': typeof AppMoneyImportRoute
+  '/notes/$id': typeof AppNotesIdRoute
   '/pair/$code': typeof AppPairCodeRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/history': typeof AppHistoryIndexRoute
   '/library': typeof AppLibraryIndexRoute
   '/money': typeof AppMoneyIndexRoute
+  '/notes': typeof AppNotesIndexRoute
   '/pair': typeof AppPairIndexRoute
   '/money/category/$key': typeof AppMoneyCategoryKeyRoute
 }
@@ -340,11 +356,13 @@ export interface FileRoutesById {
   '/_app/library/$slug': typeof AppLibrarySlugRoute
   '/_app/money/$id': typeof AppMoneyIdRoute
   '/_app/money/import': typeof AppMoneyImportRoute
+  '/_app/notes/$id': typeof AppNotesIdRoute
   '/_app/pair/$code': typeof AppPairCodeRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/_app/history/': typeof AppHistoryIndexRoute
   '/_app/library/': typeof AppLibraryIndexRoute
   '/_app/money/': typeof AppMoneyIndexRoute
+  '/_app/notes/': typeof AppNotesIndexRoute
   '/_app/pair/': typeof AppPairIndexRoute
   '/_app/money/category/$key': typeof AppMoneyCategoryKeyRoute
 }
@@ -380,11 +398,13 @@ export interface FileRouteTypes {
     | '/library/$slug'
     | '/money/$id'
     | '/money/import'
+    | '/notes/$id'
     | '/pair/$code'
     | '/api/auth/$'
     | '/history/'
     | '/library/'
     | '/money/'
+    | '/notes/'
     | '/pair/'
     | '/money/category/$key'
   fileRoutesByTo: FileRoutesByTo
@@ -418,11 +438,13 @@ export interface FileRouteTypes {
     | '/library/$slug'
     | '/money/$id'
     | '/money/import'
+    | '/notes/$id'
     | '/pair/$code'
     | '/api/auth/$'
     | '/history'
     | '/library'
     | '/money'
+    | '/notes'
     | '/pair'
     | '/money/category/$key'
   id:
@@ -457,11 +479,13 @@ export interface FileRouteTypes {
     | '/_app/library/$slug'
     | '/_app/money/$id'
     | '/_app/money/import'
+    | '/_app/notes/$id'
     | '/_app/pair/$code'
     | '/api/auth/$'
     | '/_app/history/'
     | '/_app/library/'
     | '/_app/money/'
+    | '/_app/notes/'
     | '/_app/pair/'
     | '/_app/money/category/$key'
   fileRoutesById: FileRoutesById
@@ -715,6 +739,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMoneyImportRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/notes/': {
+      id: '/_app/notes/'
+      path: '/notes'
+      fullPath: '/notes/'
+      preLoaderRoute: typeof AppNotesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/notes/$id': {
+      id: '/_app/notes/$id'
+      path: '/notes/$id'
+      fullPath: '/notes/$id'
+      preLoaderRoute: typeof AppNotesIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/pair/': {
       id: '/_app/pair/'
       path: '/pair'
@@ -765,10 +803,12 @@ interface AppRouteChildren {
   AppLibrarySlugRoute: typeof AppLibrarySlugRoute
   AppMoneyIdRoute: typeof AppMoneyIdRoute
   AppMoneyImportRoute: typeof AppMoneyImportRoute
+  AppNotesIdRoute: typeof AppNotesIdRoute
   AppPairCodeRoute: typeof AppPairCodeRoute
   AppHistoryIndexRoute: typeof AppHistoryIndexRoute
   AppLibraryIndexRoute: typeof AppLibraryIndexRoute
   AppMoneyIndexRoute: typeof AppMoneyIndexRoute
+  AppNotesIndexRoute: typeof AppNotesIndexRoute
   AppPairIndexRoute: typeof AppPairIndexRoute
   AppMoneyCategoryKeyRoute: typeof AppMoneyCategoryKeyRoute
 }
@@ -792,10 +832,12 @@ const AppRouteChildren: AppRouteChildren = {
   AppLibrarySlugRoute: AppLibrarySlugRoute,
   AppMoneyIdRoute: AppMoneyIdRoute,
   AppMoneyImportRoute: AppMoneyImportRoute,
+  AppNotesIdRoute: AppNotesIdRoute,
   AppPairCodeRoute: AppPairCodeRoute,
   AppHistoryIndexRoute: AppHistoryIndexRoute,
   AppLibraryIndexRoute: AppLibraryIndexRoute,
   AppMoneyIndexRoute: AppMoneyIndexRoute,
+  AppNotesIndexRoute: AppNotesIndexRoute,
   AppPairIndexRoute: AppPairIndexRoute,
   AppMoneyCategoryKeyRoute: AppMoneyCategoryKeyRoute,
 }

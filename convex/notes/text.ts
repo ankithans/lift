@@ -59,7 +59,9 @@ export function snippet(text: string, query: QueryWord[], length = 140) {
     if (m && (at < 0 || m.index < at)) at = m.index + m[1].length;
   }
   if (at < 0) return preview(flat, length);
-  const start = Math.max(0, at - Math.floor(length / 3));
+  const rough = Math.max(0, at - Math.floor(length / 3));
+  const space = rough > 0 ? flat.indexOf(' ', rough) : -1;
+  const start = space >= 0 && space < at ? space + 1 : rough;
   const end = Math.min(flat.length, start + length);
   return `${start > 0 ? '…' : ''}${flat.slice(start, end).trim()}${end < flat.length ? '…' : ''}`;
 }

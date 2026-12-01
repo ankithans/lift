@@ -24,6 +24,7 @@ use SettingsGoodbye, SettingsGone from "./screens/settings-goodbye.contract"
 use ActivityScreen from "./screens/activity.contract"
 use MoneyScreens from "./screens/money.contract"
 use InboxScreens from "./screens/inbox.contract"
+use NotesScreens from "./screens/notes.contract"
 use NutritionScreens from "./screens/nutrition.contract"
 use MedicalScreens from "./screens/medical.contract"
 use WorkoutActivity, LiveState, WorkoutLive, LiftReminders, ForgetReminders from "./screens/workout-live.contract"
@@ -59,6 +60,9 @@ routes nav
     moneyStatement "/money/statement/:id"
     inbox "/inbox"
     inboxCapture "/inbox/capture"
+    notes "/notes"
+    notesNew "/notes/new"
+    notesNote "/notes/:id"
     nutrition "/nutrition"
     medical "/medical"
   tab plan "/plan"
@@ -426,6 +430,9 @@ component Mobile
                     InboxScreens(route=e.name, entry=e.id, me=me, now=now, today=today, rev=live.rev,
                       initText=searchParam(e, "text"), initUrl=searchParam(e, "url"), initSource=searchParam(e, "source"),
                       open=open, go=follow, back=back, onCaptured=afterCapture)
+                  if ready and e.name.startsWith("notes")
+                    NotesScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=live.rev,
+                      search=(searchParam(e, "search") == "1"), linkToday=(searchParam(e, "today") == "1"), open=open, go=follow, back=back)
                   if ready and e.name.startsWith("nutrition")
                     NutritionScreens(entry=e.id, me=me, now=now, today=today, rev=live.rev, back=back)
                   if ready and e.name.startsWith("medical")

@@ -265,3 +265,11 @@ describe('agents', () => {
     await expect(mcp('search_notes', { query: 'trip' }, TOKENS.plan)).rejects.toThrow(/notes:read/);
   });
 });
+
+test('a snippet starts at a whole word', () => {
+  const text = `${'alpha beta gamma delta '.repeat(5)}Band pull-aparts before every push day, ask the physio`;
+  const s = snippet(text, parseQuery('physio '));
+  expect(s.startsWith('…')).toBe(true);
+  expect(text).toContain(` ${s.slice(1, 15)}`);
+  expect(s).toContain('physio');
+});

@@ -7,11 +7,13 @@
 use Account, ActiveBrief, Reply, Time, AgentMark from "../shapes.contract"
 use pad2, hm, dur, PrimaryButton, SmallPrimary, TopBar, Avatar, ErrorLine, AgentChip, agentBy from "../parts.contract"
 use TodayTodo, TodayBlock, TodayFace, todayMin, tc, tspan, isLive, isNowB, maxEnd from "./today-clock.contract"
-use PlanRhythm, PlanSync, PlanConnect, PlanToast, PlanBlockScreen, PlanAdjustScreen, PlanCloseScreen from "./planner.contract"
+use PlanRhythm, PlanSync, PlanConnect, PlanToast, PlanBlockScreen, PlanAdjustScreen from "./planner.contract"
+use PlanCloseScreen from "./close-day.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 use SettingsScreenRemote from "./settings.contract"
 use TodayMoney from "./money.contract"
 use TodayInbox from "./inbox.contract"
+use TodayNotes from "./notes.contract"
 use TodayNutrition from "./nutrition.contract"
 
 shape TodayDay
@@ -265,6 +267,7 @@ component TodayHome
           else if rhythm.areas.length == 0
             column padding="0 16px"
               TodayInbox(rev=rev, open=open)
+              TodayNotes(me=me, now=now, today=today, rev=rev, open=open)
               TodayNutrition(today=today, rev=rev, open=open)
             column margin="0 16px" padding=24 border-radius=24 background-color="surface" gap=8 testId="today-setup"
               text "Plan your days in time blocks" role="heading" aria-level=2 font="-exact-title2" font-weight=650 letter-spacing="-0.02em" color="ink"
@@ -277,6 +280,7 @@ component TodayHome
           else
             column padding="0 16px"
               TodayInbox(rev=rev, open=open)
+              TodayNotes(me=me, now=now, today=today, rev=rev, open=open)
               TodayCheckIn(day=day, nm=nm, whoop=whoop, energy=energy, goMinimum=goMinimum, adjust=adjust)
               if nm >= 1230 and not day.closed
                 button appearance="none" press=closeout testId="today-closeout" margin-bottom=16 padding=16 border-radius=20

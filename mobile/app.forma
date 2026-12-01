@@ -167,6 +167,7 @@ icons
   icon.rotate-cw = icon(svg "icons/rotate-cw.svg")
   icon.wallet = icon(svg "icons/wallet.svg")
   icon.inbox = icon(svg "icons/inbox.svg")
+  icon.notes = icon(svg "icons/notes.svg")
   icon.file-up = icon(svg "icons/file-up.svg")
   icon.file-check = icon(svg "icons/file-check.svg")
   icon.landmark = icon(svg "icons/landmark.svg")

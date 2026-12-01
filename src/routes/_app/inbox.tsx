@@ -110,6 +110,18 @@ function InboxPage() {
   const summary = useQuery(api.inbox.summary, {})
   const triage = useMutation(api.inbox.triage)
   const unschedule = useMutation(api.inbox.unschedule)
+  const toNote = useMutation(api.notes.fromInboxItem)
+
+  const makeNote = async (item: InboxItem) => {
+    try {
+      const { id } = await toNote({ itemId: item._id })
+      tap('success')
+      toast(`Made a note · ${item.title}`)
+      void navigate({ to: '/notes/$id', params: { id } })
+    } catch (e) {
+      toast(errorMessage(e), { tone: 'error' })
+    }
+  }
 
   const closeCapture = () => {
     setManualCapture(false)
@@ -254,6 +266,7 @@ function InboxPage() {
               onRestore={() => void move(item, 'inbox')}
               onSchedule={() => setScheduling(item)}
               onUnschedule={() => void removeSchedule(item)}
+              onNote={() => void makeNote(item)}
             />
           ))}
         </ul>
@@ -287,6 +300,7 @@ function InboxCard({
   onRestore,
   onSchedule,
   onUnschedule,
+  onNote,
 }: {
   item: InboxItem
   view: View
@@ -297,6 +311,7 @@ function InboxCard({
   onRestore: () => void
   onSchedule: () => void
   onUnschedule: () => void
+  onNote: () => void
 }) {
   const [dx, setDx] = useState(0)
   const start = useRef<{ x: number; y: number } | null>(null)
@@ -432,6 +447,14 @@ function InboxCard({
                   <Bookmark className="size-3.5 text-muted" /> Keep
                 </button>
               )}
+              <button
+                type="button"
+                data-testid="inbox-action-note"
+                onClick={onNote}
+                className="press inline-flex h-8 items-center gap-1.5 rounded-full bg-raised px-3 text-caption font-[580] text-ink hover:bg-pressed"
+              >
+                <NotebookPen className="size-3.5 text-muted" /> Make a note
+              </button>
               {item.block && (
                 <button
                   type="button"

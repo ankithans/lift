@@ -5,7 +5,6 @@
 // Each closes only on an ok reply; a refusal keeps what was typed and says why.
 use Account, Reply from "../shapes.contract"
 use Loading, ErrorLine, PrimaryButton, hm, dur from "../parts.contract"
-use MoneyOverview from "./money.contract"
 
 // A Google Calendar connect link.
 shape PlanConnect
@@ -794,89 +793,3 @@ component PlanAdjustScreen
                   on=false, press=reset, tid="adjust-reset")
             if error != ""
               text error role="alert" margin-top=14 font-size="0.875rem" color="danger" testId="adjust-error"
-
-// --- Close the day (the web's CloseoutSheet) ---------------------------------------------------------
-
-// Tap what didn't happen, tomorrow's first move, a line about today.
-component PlanCloseScreen
-  props
-    date: string
-    today: string
-    rev: number
-    front: bool
-    back: action
-  state off = []
-  state intentD = none
-  state noteD = none
-  resource day = planDay(date, today, rev) when date != "" as shape PlanDay else empty()
-  resource tomorrow = planDay(day.tomorrow, today, rev) when current(day) as shape PlanDay else empty()
-  resource money = moneyOverview(date.slice(0, 7), today, rev) when date != "" and today != "" and date == today as shape MoneyOverview else empty(has=false, segments=[], hasBudgets=false, safeTodayPaise=-1, overCount=0)
-  mutation closed as shape Reply then afterClose
-  derive loaded = current(day) and current(tomorrow) and tomorrow.date == day.tomorrow
-  derive blocks = day.blocks.filter(b => b.status != "skipped" and b.kind != "ritual")
-  derive firsts = tomorrow.blocks.filter(b => b.status == "planned" and b.kind != "ritual" and not b.fixed)
-  derive intent = match intentD { case some(v) => v, case none => match first(firsts) { case some(b) => b.intent, case none => "" } }
-  derive note = match noteD { case some(v) => v, case none => day.note }
-  derive plannedMin = sum(blocks.map(b => b.end - b.start))
-  derive doneMin = sum(blocks.filter(b => not off.includes(b.key)).map(b => b.end - b.start))
-  derive error = pending(closed) ? "" : match closed { case some(r) => r.error, case none => "" }
-  action retry
-    refresh day
-    refresh tomorrow
-  action flip(key: string)
-    off = off.includes(key) ? off.filter(k => k != key) : off.concat([key])
-  action editIntent(v: string)
-    intentD = some(v)
-  action editNote(v: string)
-    noteD = some(v)
-  action close
-    if not pending(closed)
-      send closed = planClose(date, off, intent, note)
-  action afterClose
-    if front and match closed { case some(r) => r.ok, case none => false }
-      haptic("success")
-      back()
-  view
-    column flex=1 min-height=0 testId="closeout"
-      PlanBar(title="Close the day", back=back, icon="x")
-        text "Close the day" font="-exact-body" font-weight=650 color="ink"
-      if not loaded
-        if failed(day) or failed(tomorrow)
-          ErrorLine(message="Couldn’t load the day.", retry=retry)
-        else
-          Loading()
-      else
-        scroll flex=1 min-height=0 keyboardDismissMode="interactive"
-          column padding="4px 20px 28px 20px"
-            text "Tap anything that didn’t happen. The rest counts as done." font-size="0.875rem" line-height=1.4 color="muted"
-            row align-items="baseline" gap=8 margin-top=12
-              text dur(doneMin) font-size="1.875rem" font-weight=650 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums"
-                testId="close-done"
-              text `of ${dur(plannedMin)} planned` font="-exact-subheadline" color="muted" font-variant-numeric="tabular-nums"
-            if current(money) and money.overLine != ""
-              row margin-top=14 padding="12px 14px" border-radius=16 background-color="danger.dim" align-items="center" gap=10 testId="close-money-over"
-                image "symbol:icon.wallet" font-size="1.125rem" color="danger"
-                column flex=1 min-width=0 gap=2
-                  text money.overLine font="-exact-subheadline" font-weight=600 color="ink"
-                  text "Check Budgets in Money when you’re ready." font="-exact-caption1" color="muted"
-            column margin-top=10
-              for b in blocks key=b.key
-                button appearance="none" press=flip(b.key) testId=`close-${b.key}` min-height=52 display="flex" flex-direction="row"
-                  align-items="center" gap=12 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
-                  aria-pressed=(not off.includes(b.key)) -exact-press-haptic="selection"
-                  view width=26 height=26 border-radius=13 flex-shrink=0 display="flex" align-items="center" justify-content="center"
-                    background-color=(off.includes(b.key) ? "canvas" : b.tint) border-width=(off.includes(b.key) ? 1.5 : 0)
-                    border-style="solid" border-color="edge"
-                    if not off.includes(b.key)
-                      image "symbol:icon.check" color="accent.ink" font-size="0.9375rem"
-                  text b.title flex=1 min-width=0 font="-exact-subheadline" text-align="left"
-                    color=(off.includes(b.key) ? "subtle" : "ink") text-decoration=(off.includes(b.key) ? "line-through" : "none")
-                  text b.span font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
-            PlanLabel(label=(match first(firsts) { case some(f) => `Tomorrow’s first move · ${f.title} at ${planClock(f.start)}`, case none => "Tomorrow’s first move" }))
-            textarea appearance="none" value=intent input=editIntent rows=3 aria-label="Tomorrow’s first move" testId="close-intent"
-              placeholder="Exactly what you’ll start with, so the morning has no decisions" min-height=84 padding="12px 16px"
-              border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.45
-            PlanLabel(label="One line about today (optional)")
-            input appearance="none" value=note input=editNote placeholder="What worked, what didn’t" aria-label="One line about today"
-              testId="close-note" height=50 padding="0 16px" border-radius=14 background-color="raised" color="ink" font-size="1rem"
-      PlanSaveBar(label=(pending(closed) ? "Closing…" : "Close the day"), press=close, disabled=(not loaded or pending(closed)), error=error, tid="close-save")

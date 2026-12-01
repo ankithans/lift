@@ -1,0 +1,141 @@
+size 390x844
+time-zone "Asia/Calcutta"
+epoch 1796191200000
+
+test "closing the day is a 60-second journal: four taps, no typing, and Today shows it"
+  epoch "2026-01-05T15:30:00Z"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Reading"
+  tap "block-save"
+  clock data
+  tap "today-closeout"
+  clock data
+  tap "close-energy-4"
+  tap "close-win-chip-0"
+  tap "close-save"
+  clock data
+  expect tree missing "closeout"
+  request POST "/test/expect" {"path": "notes:forDay", "args": {"date": "2026-01-05"}, "has": {"journal": {"energy": 4, "win": "Reading"}}} as ann
+  request POST "/test/expect" {"path": "planner:day", "args": {"date": "2026-01-05"}, "has": {"closed": true}} as ann
+  expect tree has "today-journal"
+  expect text "today-journal-win" == "Win: Reading"
+  expect tree has "today-journal-energy"
+
+test "an agent's line in tonight's journal shows on Today, and Undo in What your AI did takes it back"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "notes:writeJournal", "kind": "mutation", "args": {"date": "2026-12-02", "energy": 3, "win": "Morning walk"}} as ann
+  request POST "/test/agent" {"tool": "append_to_journal", "args": {"text": "Slept badly, keep it light"}, "agent": "Claude"} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  expect text "today-journal-win" == "Win: Morning walk"
+  expect text "today-journal-note" == "Slept badly, keep it light"
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-activity"
+  clock settle
+  clock data
+  expect text "activity-sentence-0-0" == "Claude added to your journal for Wed 2 Dec"
+  tap "activity-undo-0-0"
+  clock data
+  clock data
+  expect text "activity-undone-0-0" == "Undone"
+  tap "back"
+  clock settle
+  tap "back"
+  clock settle
+  clock data
+  expect text "today-journal-win" == "Win: Morning walk"
+  expect tree missing "today-journal-note"
+
+test "a note written from Today is linked to the day and found by search as you type"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  expect tree has "today-notes-empty"
+  tap "today-notes-new"
+  clock settle
+  clock data
+  type "note-title" "Deadlift cues"
+  type "note-body" "Brace hard, then push the floor away."
+  tap "note-save"
+  clock data
+  clock settle
+  expect tree missing "note-screen"
+  expect text "today-note-0" == "Deadlift cues"
+  tap "today-notes-search"
+  clock settle
+  clock data
+  expect text "notes-heading-0" == "Deadlift cues"
+  type "notes-search" "push flo"
+  clock data
+  expect text "notes-heading-0" == "Deadlift cues"
+  type "notes-search" "zebra"
+  clock data
+  expect text "notes-no-results-title" == "No note has “zebra”"
+  tap "notes-search-clear"
+  clock data
+  tap "notes-row-0"
+  clock settle
+  clock data
+  expect text "note-heading" == "Deadlift cues"
+  expect tree has "note-block-0"
+
+test "an inbox item becomes a linked note in one tap, and the item is done"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "inbox:capture", "kind": "mutation", "args": {"text": "Read sleep paper", "kind": "note"}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-inbox"
+  clock settle
+  clock data
+  tap "inbox-note-0"
+  clock data
+  clock settle
+  clock data
+  expect text "note-heading" == "Read sleep paper"
+  expect text "note-item-0" == "Read sleep paper"
+  tap "back"
+  clock settle
+  clock data
+  expect tree has "inbox-zero"
