@@ -186,13 +186,11 @@ export const midnightOf = (date: string) => localTime(date, 0);
 export function localTime(date: string, minutes: number) {
   const { y, m, d } = ymd(date);
   const wall = Date.UTC(y, m - 1, d) + minutes * 60000;
-  let at = wall - offsetAt(zone, wall) * 60000;
-  for (let i = 0; i < 2; i++) {
-    const next = wall - offsetAt(zone, at) * 60000;
-    if (next === at) break;
-    at = next;
-  }
-  return at;
+  const first = wall - offsetAt(zone, wall) * 60000;
+  const second = wall - offsetAt(zone, first) * 60000;
+  if (second === first) return first;
+  const third = wall - offsetAt(zone, second) * 60000;
+  return third === second ? second : Math.max(first, second);
 }
 /** `date` moved by `days`, as a key. */
 export function addDays(date: string, days: number) {

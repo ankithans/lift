@@ -66,6 +66,14 @@ describe('dates in the person’s zone (mobile/data/core.ts)', () => {
     expect(localDay(localTime('2026-03-08', 25 * 60)).minutes).toBe(60);
   });
 
+  test('a day whose midnight the clocks skip starts at the first minute after the change', () => {
+    inZone('Asia/Beirut');
+    for (const d of ['2030-03-31', '2026-03-29', '2024-03-31']) {
+      expect(dayKeyOf(midnightOf(d))).toBe(d);
+      expect(dayKeyOf(midnightOf(d) - MINUTE)).toBe(addDays(d, -1));
+    }
+  });
+
   test('a day lasts 24 hours, or within an hour of it on a daylight-saving change', () => {
     fc.assert(
       fc.property(zone, date, (tz, d) => {
