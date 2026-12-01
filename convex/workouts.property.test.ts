@@ -204,7 +204,7 @@ describe('PR flags follow the history in time order', () => {
   test('a backfill that starts earlier but whose sets are timed later still re-flags in start order', async () => {
     const f = await workoutFixture();
     const at = T0 - 2 * DAY;
-    await f.user.mutation(api.workouts.log, {
+    const short = await f.user.mutation(api.workouts.log, {
       workout: {
         title: 'Short',
         startedAt: at + HOUR,
@@ -213,7 +213,7 @@ describe('PR flags follow the history in time order', () => {
       },
     });
     expect(await prFlags(f)).toEqual([]);
-    await f.user.mutation(api.workouts.log, {
+    const long = await f.user.mutation(api.workouts.log, {
       workout: {
         title: 'Long, started first',
         startedAt: at,
@@ -221,7 +221,10 @@ describe('PR flags follow the history in time order', () => {
         exercises: [{ exerciseId: f.press, sets: [{ weightKg: 100, reps: 5 }] }],
       },
     });
-    expect(await prFlags(f)).toHaveLength(1);
+    const prSetsOf = async (workoutId: typeof short) =>
+      (await f.user.query(api.workouts.get, { workoutId })).exercises.flatMap((e) => e.sets).filter((x) => x.isPr);
+    expect(await prSetsOf(short)).toHaveLength(1);
+    expect(await prSetsOf(long)).toEqual([]);
   });
 
   test('deleting an earlier workout takes the PR away from the one that only beat it', async () => {
