@@ -251,3 +251,69 @@ test "a refused new area keeps its sheet open with the name and why; the usual w
   tap "view-rhythm"
   clock data
   expect tree has "rhythm-empty"
+
+test "an Undo that can't reach Lift keeps its Undo, which works once the connection is back"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  tap "today-now-done"
+  clock data
+  expect text "plan-toast-text" == "Deep focus done"
+  drop stream "ws://127.0.0.1"
+  tap "plan-undo"
+  clock data
+  expect text "plan-toast-text" == "Can’t reach Lift. Check your connection and try again."
+  expect tree has "plan-undo"
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  tap "plan-undo"
+  clock data
+  expect text "plan-toast-text" == "Undone"
+  expect enabled "today-now-done"
+
+test "Dismiss hides an Undo that failed"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  tap "today-now-done"
+  clock data
+  expect text "plan-toast-text" == "Deep focus done"
+  drop stream "ws://127.0.0.1"
+  tap "plan-undo"
+  clock data
+  expect text "plan-toast-text" == "Can’t reach Lift. Check your connection and try again."
+  tap "plan-toast-close"
+  clock data
+  expect tree missing "plan-toast"

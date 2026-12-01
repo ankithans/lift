@@ -334,11 +334,13 @@ component PlanToast
     error: string
     dismissError: action
   state seen = ""
+  state undoDismissed = false
   resource notice = planNotice(rev) as shape PlanNotice else empty(id="", message="", undo=false)
   mutation undone as shape Reply
   derive showing = shown and notice.id != "" and notice.id != seen
-  derive undoError = pending(undone) ? "" : match undone { case some(r) => r.error, case none => "" }
+  derive undoError = undoDismissed or pending(undone) ? "" : match undone { case some(r) => r.error, case none => "" }
   derive problem = error != "" ? error : undoError
+  derive canUndo = notice.undo and (problem == "" or (error == "" and undoError != ""))
   task hideUndo when showing and notice.undo key=notice.id
     after(7000, dismiss)
   task hide when showing and not notice.undo key=notice.id
@@ -346,9 +348,11 @@ component PlanToast
   action dismiss
     seen = notice.id
   action undo
+    undoDismissed = false
     send undone = planUndo(notice.id)
     seen = notice.id
   action close
+    undoDismissed = true
     seen = notice.id
     dismissError()
   view
@@ -359,7 +363,7 @@ component PlanToast
         image (problem != "" ? "symbol:icon.info" : "symbol:icon.check") font-size="1rem" color=(problem != "" ? "danger" : "accent")
         text (problem != "" ? problem : notice.message) flex=1 min-width=0 font-size="0.875rem" line-height=1.35
           color=(problem != "" ? "danger" : "ink") testId="plan-toast-text"
-        if problem == "" and notice.undo
+        if canUndo
           button appearance="none" press=undo testId="plan-undo" height=36 padding="0 14px" border-radius=18 background-color="accent.dim"
             text "Undo" font-size="0.875rem" font-weight=650 color="accent"
         button appearance="none" press=close aria-label="Dismiss" testId="plan-toast-close" width=40 height=40 border-radius=20
