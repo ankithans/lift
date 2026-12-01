@@ -319,20 +319,39 @@ function cleanValues(args: {
   return out;
 }
 
-/**
- * During a live workout, flag the single best done set of an exercise as a
- * provisional PR if it beats every earlier workout. Re-run after any edit so
- * badges never go stale. Returns the PR set id, if any.
- */
-async function provisionalPrs(ctx: MutationCtx, workoutExerciseId: Id<'workoutExercises'>) {
-  const we = await ctx.db.get(workoutExerciseId);
-  if (!we) return null;
-  const sets = await setsOf(ctx, we._id);
-  const stats = await statsFor(ctx, we.userId, we.exerciseId);
-  const prior =
-    stats && stats.totalSets > 0 ? (stats.bestScore ?? (stats.bestE1rmKg ? 1000 + stats.bestE1rmKg : 0)) : null;
+async function workoutSets(ctx: Ctx, workoutId: Id<'workouts'>) {
+  return await ctx.db
+    .query('sets')
+    .withIndex('by_workoutId', (q) => q.eq('workoutId', workoutId))
+    .take(400);
+}
+
+const doneBefore = (a: Doc<'sets'>, b: Doc<'sets'>) =>
+  ((a.doneAt ?? 0) - (b.doneAt ?? 0) || a._creationTime - b._creationTime) < 0;
+
+function bestSetAcrossSlotsDoneFirstOnTies(sets: Doc<'sets'>[]) {
   let top: Doc<'sets'> | null = null;
-  for (const s of sets) if (s.done && s.kind !== 'warmup' && (!top || setScore(s) > setScore(top))) top = s;
+  for (const s of sets) {
+    if (!s.done || s.kind === 'warmup') continue;
+    const gain = top ? setScore(s) - setScore(top) : 1;
+    if (gain > 0 || (gain === 0 && top && doneBefore(s, top))) top = s;
+  }
+  return top;
+}
+
+/**
+ * Flag the single best done set of one exercise in a workout (live or being
+ * finished) as a PR if it beats every completed workout. Re-run after any edit
+ * so badges never go stale. Returns the PR set id, if any.
+ */
+async function flagPrs(ctx: MutationCtx, workout: Doc<'workouts'>, exerciseId: Id<'exercises'>, all: Doc<'sets'>[]) {
+  const sets = all.filter((s) => s.exerciseId === exerciseId);
+  const stats = await statsFor(ctx, workout.userId, exerciseId);
+  const prior =
+    stats && stats.totalSets > 0 && stats.lastWorkoutId !== workout._id
+      ? (stats.bestScore ?? (stats.bestE1rmKg ? 1000 + stats.bestE1rmKg : 0))
+      : null;
+  const top = bestSetAcrossSlotsDoneFirstOnTies(sets);
   const winner = prior !== null && top && setScore(top) > prior + 0.01 ? top._id : null;
   for (const s of sets) {
     const isPr = s._id === winner;
@@ -344,8 +363,8 @@ async function provisionalPrs(ctx: MutationCtx, workoutExerciseId: Id<'workoutEx
 async function afterHistoryEdit(ctx: MutationCtx, workout: Doc<'workouts'>, exerciseIds: Id<'exercises'>[]) {
   if (workout.status === 'active') {
     // Live edits: keep provisional PR badges honest for the touched exercises.
-    for (const we of await exercisesOf(ctx, workout._id))
-      if (exerciseIds.includes(we.exerciseId)) await provisionalPrs(ctx, we._id);
+    const all = await workoutSets(ctx, workout._id);
+    for (const id of new Set(exerciseIds)) await flagPrs(ctx, workout, id, all);
     return;
   }
   if (workout.status !== 'completed') return;
@@ -386,8 +405,7 @@ export async function rebuildPrs(ctx: MutationCtx, userId: Id<'users'>, exercise
   const touched = new Set<Id<'workouts'>>();
   for (const w of workouts) {
     const sets = byWorkout.get(w._id)!;
-    const eligible = sets.filter((s) => s.done && s.kind !== 'warmup');
-    const top = eligible.reduce<Doc<'sets'> | null>((a, b) => (!a || setScore(b) > setScore(a) ? b : a), null);
+    const top = bestSetAcrossSlotsDoneFirstOnTies(sets);
     const topScore = top ? setScore(top) : 0;
     for (const s of sets) {
       const isPr = best !== null && top?._id === s._id && topScore > best + 0.01;
@@ -446,7 +464,10 @@ export const completeSet = defineMutation(access('training', 'write'), {
     const doneAt = set.doneAt ?? (workout.status === 'active' ? now : (workout.finishedAt ?? workout.startedAt));
     const patch = { ...cleanValues(values), done: true, doneAt };
     await ctx.db.patch(set._id, patch);
-    const isPr = workout.status === 'active' ? (await provisionalPrs(ctx, set.workoutExerciseId)) === set._id : false;
+    const isPr =
+      workout.status === 'active'
+        ? (await flagPrs(ctx, workout, set.exerciseId, await workoutSets(ctx, workout._id))) === set._id
+        : false;
 
     let restSec = 0;
     if (workout.status === 'active') {
@@ -764,25 +785,8 @@ export async function recomputeExerciseStats(ctx: MutationCtx, userId: Id<'users
 
 /** Flag the best set per exercise as a PR when it beats every earlier completed workout. */
 async function markPrs(ctx: MutationCtx, workout: Doc<'workouts'>) {
-  const rows = await exercisesOf(ctx, workout._id);
-  let count = 0;
-  for (const we of rows) {
-    const all = await setsOf(ctx, we._id);
-    const sets = all.filter((s) => s.done && s.kind !== 'warmup');
-    const stats = await statsFor(ctx, workout.userId, we.exerciseId);
-    const prior =
-      stats && stats.totalSets > 0 && stats.lastWorkoutId !== workout._id
-        ? (stats.bestScore ?? (stats.bestE1rmKg ? 1000 + stats.bestE1rmKg : 0))
-        : null;
-    let top: Doc<'sets'> | null = null;
-    for (const s of sets) if (!top || setScore(s) > setScore(top)) top = s;
-    for (const s of all) {
-      const isPr = prior !== null && top?._id === s._id && setScore(s) > prior + 0.01;
-      if (isPr) count++;
-      if (Boolean(s.isPr) !== isPr) await ctx.db.patch(s._id, { isPr });
-    }
-  }
-  return count;
+  const all = await workoutSets(ctx, workout._id);
+  for (const id of new Set(all.map((s) => s.exerciseId))) await flagPrs(ctx, workout, id, all);
 }
 
 export async function finalizeWorkout(ctx: MutationCtx, workout: Doc<'workouts'>, finishedAt: number, notes?: string) {
