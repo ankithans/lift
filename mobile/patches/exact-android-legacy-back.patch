@@ -1,0 +1,25 @@
+diff --git i/host/android/canvas/src/main/java/dev/exact/canvas/ExactActivity.kt w/host/android/canvas/src/main/java/dev/exact/canvas/ExactActivity.kt
+index c0cff786b..c70b478e7 100644
+--- i/host/android/canvas/src/main/java/dev/exact/canvas/ExactActivity.kt
++++ w/host/android/canvas/src/main/java/dev/exact/canvas/ExactActivity.kt
+@@ -345,13 +345,15 @@ open class ExactActivity : Activity() {
+         view.invalidate()
+     }
+ 
+-    /** Before Android 13 Back arrives here, and the app's routes take it while they have somewhere to go. */
++    /** Before Android 13 Back arrives here, and the app's routes take it while they have somewhere to go. It also
++     * arrives here on Android 13 and later when the system keeps the app's OnBackInvokedCallback off despite
++     * `enableOnBackInvokedCallback` (vivo's OriginOS logs "OnBackInvokedCallback is not enabled for the application"
++     * and dispatches Back the old way). With the callback on, the system never calls this, so taking Back here on
++     * every release is safe. */
+     @Deprecated("Android 13's OnBackInvokedDispatcher takes Back from then on ([Back]).")
+     override fun onBackPressed() {
+-        if (Build.VERSION.SDK_INT < 33) {
+-            moduleOwners?.let { it.receiveBack(); return }
+-            if (takesBack) { back(); return }
+-        }
++        moduleOwners?.let { it.receiveBack(); return }
++        if (takesBack) { back(); return }
+         @Suppress("DEPRECATION") super.onBackPressed()
+     }
+ 

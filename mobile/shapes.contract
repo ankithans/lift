@@ -1,0 +1,68 @@
+// Shapes more than one file uses. A screen's own shapes live in its screens/<name>.contract,
+// prefixed with the screen's name so no two files declare the same one.
+
+shape Reply
+  ok: bool
+  error: string
+
+shape SignOut
+  ok: bool
+  error: string
+  ended: bool
+
+shape Account
+  signedIn: bool
+  userId: string
+  name: string
+  firstName: string
+  email: string
+  image: string
+  timezone: string
+  // The zone the profile names, "" before one is set (`timezone` falls back to India's).
+  profileZone: string
+  // Minutes east of UTC in the person's zone (their Lift profile's), now.
+  offset: number
+  unit: string
+  restSec: number
+  weekStartsOn: number
+  onboarded: bool
+  activeId: string
+
+// A workout in progress, for the dock over every tab.
+shape ActiveBrief
+  has: bool
+  id: string
+  title: string
+  startedAt: number
+  doneSets: number
+  totalSets: number
+
+shape Pairing
+  ok: bool
+  error: string
+  code: string
+  url: string
+
+// A pairing's progress, live: pending, approved or expired (convex/pairing.ts).
+shape PairStatus
+  status: string
+
+// What renewing or opening a session said: still signed in (perhaps offline: `error` says so), or not.
+shape Session
+  signedIn: bool
+  error: string
+
+// Whether this device holds a session at all, before Lift is asked.
+shape Stored
+  has: bool
+
+shape Time
+  epochAtZero: number
+  utcOffset: number
+  timeZone: string
+
+shape Page
+  platform: string
+
+shape WidgetsSaved
+  saved: bool

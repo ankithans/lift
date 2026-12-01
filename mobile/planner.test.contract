@@ -1,0 +1,387 @@
+// The planner (Today and Plan) against Lift's real backend, in memory (server.ts): a person signed
+// in by pairing, onboarded with a program and the starter areas, on Monday 5 January 2026 at 9:00
+// in India (the profile's zone). The times below (9:00, 10:00) follow from that.
+epoch "2026-01-05T03:30:00Z"
+time-zone "Asia/Kolkata"
+
+test "a block added from Today, with a step, shows in Plan's day"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  type "todo-new" "Outline the talk"
+  tap "block-save"
+  clock data
+  expect tree missing "block-editor"
+  expect text "plan-toast-text" == "Added Deep focus"
+  tap "tab-plan"
+  clock data
+  tap "Deep focus, 9:00–10:00"
+  clock data
+  expect text "block-title" == "Deep focus"
+  expect text "todo-text-0" == "Outline the talk"
+
+test "a refused save keeps the block's sheet open with what was typed and why, and a retry adds it once"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Reading"
+  drop stream "ws://127.0.0.1"
+  tap "block-save"
+  clock data
+  expect tree has "block-editor"
+  expect text "block-save-error" == "Can’t reach Lift. Check your connection and try again."
+  expect text "block-title" == "Reading"
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  tap "block-save"
+  clock data
+  expect tree missing "block-editor"
+  expect text "plan-toast-text" == "Added Reading"
+  tap "tab-plan"
+  clock data
+  tap "Reading, 9:00–10:00"
+  clock data
+  expect text "block-title" == "Reading"
+
+test "Today's Done leaves a toast whose Undo puts the block back"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  expect tree has "today-now"
+  tap "today-now-done"
+  clock data
+  expect text "plan-toast-text" == "Deep focus done"
+  expect disabled "today-now-done"
+  tap "plan-undo"
+  clock data
+  expect text "plan-toast-text" == "Undone"
+  expect enabled "today-now-done"
+
+test "a change made elsewhere shows in an open block and on Today, live"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-save"
+  clock data
+  tap "tab-plan"
+  clock data
+  tap "Deep focus, 9:00–10:00"
+  clock data
+  expect text "time-span" == "9:00–10:00 · 1h"
+  request POST "/test/call" {"path": "planner:shiftDay", "kind": "mutation", "args": {"date": "2026-01-05", "minutes": 30, "fromMin": 0}} as ann
+  clock data
+  expect text "time-span" == "9:30–10:30 · 1h"
+  tap "back"
+  clock data
+  tap "tab-today"
+  clock data
+  expect tree missing "today-mode"
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-05", "mode": "minimum"}} as ann
+  clock data
+  expect tree has "today-mode"
+
+test "pushing the day from Plan's Adjust moves the block, and Undo moves it back"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "tab-plan"
+  clock data
+  tap "plan-new"
+  clock data
+  type "block-title" "Write"
+  tap "block-save"
+  clock data
+  expect text "plan-toast-text" == "Added Write"
+  tap "plan-adjust"
+  clock data
+  tap "push-30"
+  clock data
+  expect tree missing "adjust"
+  expect text "plan-toast-text" == "Pushed the rest of the day by 30m"
+  tap "Write, 9:30–10:30"
+  clock data
+  expect text "time-span" == "9:30–10:30 · 1h"
+  tap "back"
+  clock data
+  tap "plan-undo"
+  clock data
+  expect text "plan-toast-text" == "Undone"
+  tap "Write, 9:00–10:00"
+  clock data
+  expect text "time-span" == "9:00–10:00 · 1h"
+
+test "closing the day from Today counts what didn't happen as skipped"
+  epoch "2026-01-05T15:30:00Z"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Reading"
+  tap "block-save"
+  clock data
+  tap "today-closeout"
+  clock data
+  tap "Reading"
+  tap "close-save"
+  clock data
+  expect tree missing "closeout"
+  expect text "plan-toast-text" == "Day closed. Tomorrow is set."
+  expect tree missing "today-closeout"
+  expect tree has "today-skipped"
+
+test "a refused new area keeps its sheet open with the name and why; the usual week's block closes once removed"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "tab-plan"
+  clock data
+  tap "view-rhythm"
+  clock data
+  tap "area-new"
+  clock data
+  type "area-name" "Reading"
+  drop stream "ws://127.0.0.1"
+  tap "area-save"
+  clock data
+  expect tree has "area-editor"
+  expect text "area-error" == "Can’t reach Lift. Check your connection and try again."
+  expect text "area-name" == "Reading"
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  tap "area-save"
+  clock data
+  expect tree missing "area-editor"
+  tap "view-rhythm"
+  clock data
+  tap "Reading"
+  clock data
+  expect text "area-name" == "Reading"
+  tap "back"
+  clock data
+  tap "view-rhythm"
+  clock data
+  tap "Gym, 18:00–19:30"
+  clock data
+  tap "rhythm-remove"
+  tap "rhythm-remove"
+  clock data
+  expect tree missing "rhythm-editor"
+  tap "view-rhythm"
+  clock data
+  expect tree has "rhythm-empty"
+
+test "before the week is set up, the + offers setup, and after it a new block saves"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  expect tree has "today-setup"
+  tap "fab"
+  clock data
+  expect tree has "block-setup"
+  expect tree missing "block-editor"
+  tap "block-setup-go"
+  clock data
+  tap "plan-setup"
+  clock data
+  tap "fab"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-save"
+  clock data
+  expect tree missing "block-editor"
+  expect text "plan-toast-text" == "Added Deep focus"
+
+test "an Undo that can't reach Lift keeps its Undo, which works once the connection is back"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  tap "today-now-done"
+  clock data
+  expect text "plan-toast-text" == "Deep focus done"
+  drop stream "ws://127.0.0.1"
+  tap "plan-undo"
+  clock data
+  expect text "plan-toast-text" == "Can’t reach Lift. Check your connection and try again."
+  expect tree has "plan-undo"
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  tap "plan-undo"
+  clock data
+  expect text "plan-toast-text" == "Undone"
+  expect enabled "today-now-done"
+
+test "Dismiss hides an Undo that failed"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  tap "today-now-done"
+  clock data
+  expect text "plan-toast-text" == "Deep focus done"
+  drop stream "ws://127.0.0.1"
+  tap "plan-undo"
+  clock data
+  expect text "plan-toast-text" == "Can’t reach Lift. Check your connection and try again."
+  tap "plan-toast-close"
+  clock data
+  expect tree missing "plan-toast"
+
+test "a failed Undo's reason gives way to a newer change, and offers no retry against it"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  tap "today-now-done"
+  clock data
+  expect text "plan-toast-text" == "Deep focus done"
+  drop stream "ws://127.0.0.1"
+  tap "plan-undo"
+  clock data
+  expect text "plan-toast-text" == "Can’t reach Lift. Check your connection and try again."
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Reading"
+  tap "block-save"
+  clock data
+  expect tree missing "block-editor"
+  expect text "plan-toast-text" == "Added Reading"
+  expect tree missing "plan-undo"

@@ -1,5 +1,5 @@
-import * as c from "./core/progress";
-import { userMutation, userQuery } from "./lib/commands";
+import * as c from './core/progress';
+import { userMutation, userQuery } from './lib/commands';
 
 export const muscles = userQuery(c.muscleVolume);
 export const summary = userQuery(c.trainingSummary);

@@ -1,0 +1,1365 @@
+{
+  "before_build": ["node", "tools/patches.mjs"],
+  "host": {
+    "web": {},
+    "ios": {
+      "minimumOS": "17.0",
+      "deviceFamily": ["iphone", "ipad"]
+    },
+    "android": {
+      "permissions": ["android.permission.ACCESS_NETWORK_STATE"],
+      "notificationChannels": [
+        {
+          "id": "live",
+          "name": "channel.live",
+          "description": "channel.live.about",
+          "importance": "low"
+        },
+        {
+          "id": "rest",
+          "name": "channel.rest",
+          "description": "channel.rest.about",
+          "importance": "high"
+        },
+        {
+          "id": "plan",
+          "name": "channel.plan",
+          "description": "channel.plan.about",
+          "importance": "default"
+        }
+      ]
+    }
+  },
+  "deploy": {
+    "store": {
+      "web": "0",
+      "ios": "0"
+    }
+  },
+  "$schema": ".exact/checkout/scripts/app.schema.json",
+  "name": "Lift",
+  "short_name": "Lift",
+  "id": "com.ankithans.lift",
+  "start_url": "/",
+  "display": "standalone",
+  "app": {
+    "id": "com.ankithans.lift",
+    "name": "Lift"
+  },
+  "env": ["LIFT_CONVEX"],
+  "icons": [
+    {
+      "src": "assets/icon-1024.png",
+      "purpose": "any maskable"
+    }
+  ],
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "description": "Your training and your day: the Lift app, on every platform.",
+  "server": {
+    "database": false
+  },
+  "data": ["privacy"],
+  "live_activities": [
+    {
+      "kind": "workout",
+      "component": "WorkoutActivity",
+      "state": "LiveState",
+      "title": "Workout",
+      "description": "Your set or rest countdown while you train.",
+      "preview": {
+        "phase": "rest",
+        "title": "Rest · next Bench Press 80×8",
+        "text": "Set 4 of 5 · 2:00 rest",
+        "chip": null,
+        "at": 1796031000000,
+        "done": 0.6,
+        "name": "Bench Press",
+        "big": "80 kg × 8",
+        "line": "Set 4 of 5",
+        "last": "last 77.5 × 8",
+        "next": "Next: set 4 · 80 kg × 8",
+        "count": "4/5",
+        "short": "80×8",
+        "restEnds": 1796031000000,
+        "restLabel": "Rest 2:00",
+        "startedAt": 1796028720000,
+        "bar": [true, true, true, false, false]
+      },
+      "android": {
+        "channel": "live",
+        "title": "title",
+        "text": "text",
+        "chip": "chip",
+        "when": "at",
+        "progress": "done"
+      }
+    }
+  ],
+  "widgets": [
+    {
+      "kind": "now-next",
+      "title": "Now & Next",
+      "description": "The block you're in, how far through it you are, and what comes next.",
+      "families": ["systemSmall", "systemMedium", "systemLarge", "accessoryRectangular", "accessoryInline"],
+      "component": "NowNextWidget",
+      "props": "NowNextProps",
+      "refresh": "widgetsNowNext",
+      "preview": {
+        "state": "now",
+        "title": "Deep work",
+        "till": "till 12:30",
+        "intent": "Ship widget timelines",
+        "todos": "1/3",
+        "area": 7,
+        "link": "/today/block/b",
+        "next": [
+          {
+            "key": "c",
+            "at": "12:30",
+            "end": "13:30",
+            "title": "Lunch",
+            "intent": "",
+            "area": 2,
+            "status": "plan",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/c"
+          },
+          {
+            "key": "d",
+            "at": "13:30",
+            "end": "16:00",
+            "title": "Meetings",
+            "intent": "",
+            "area": 1,
+            "status": "plan",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/d"
+          },
+          {
+            "key": "e",
+            "at": "17:30",
+            "end": "19:00",
+            "title": "Gym · Push A",
+            "intent": "",
+            "area": 6,
+            "status": "plan",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/e"
+          }
+        ],
+        "rows": [
+          {
+            "key": "a",
+            "at": "7:00",
+            "end": "8:00",
+            "title": "Morning routine",
+            "intent": "",
+            "area": 5,
+            "status": "done",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/a"
+          },
+          {
+            "key": "b",
+            "at": "9:00",
+            "end": "12:30",
+            "title": "Deep work",
+            "intent": "Ship widget timelines",
+            "area": 7,
+            "status": "now",
+            "day": "",
+            "todos": "1/3",
+            "link": "/today/block/b"
+          },
+          {
+            "key": "c",
+            "at": "12:30",
+            "end": "13:30",
+            "title": "Lunch",
+            "intent": "",
+            "area": 2,
+            "status": "plan",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/c"
+          },
+          {
+            "key": "d",
+            "at": "13:30",
+            "end": "16:00",
+            "title": "Meetings",
+            "intent": "",
+            "area": 1,
+            "status": "plan",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/d"
+          },
+          {
+            "key": "e",
+            "at": "17:30",
+            "end": "19:00",
+            "title": "Gym · Push A",
+            "intent": "",
+            "area": 6,
+            "status": "plan",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/e"
+          },
+          {
+            "key": "f",
+            "at": "21:30",
+            "end": "22:30",
+            "title": "Read",
+            "intent": "",
+            "area": 3,
+            "status": "plan",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/f"
+          }
+        ],
+        "done": 1,
+        "total": 6,
+        "strip": [
+          {
+            "k": 0,
+            "w": 60,
+            "area": 5,
+            "mark": "done"
+          },
+          {
+            "k": 1,
+            "w": 60,
+            "area": 0,
+            "mark": "gap"
+          },
+          {
+            "k": 2,
+            "w": 210,
+            "area": 7,
+            "mark": "now"
+          },
+          {
+            "k": 3,
+            "w": 60,
+            "area": 2,
+            "mark": "plan"
+          },
+          {
+            "k": 4,
+            "w": 150,
+            "area": 1,
+            "mark": "plan"
+          },
+          {
+            "k": 5,
+            "w": 90,
+            "area": 0,
+            "mark": "gap"
+          },
+          {
+            "k": 6,
+            "w": 90,
+            "area": 6,
+            "mark": "plan"
+          },
+          {
+            "k": 7,
+            "w": 150,
+            "area": 0,
+            "mark": "gap"
+          },
+          {
+            "k": 8,
+            "w": 60,
+            "area": 3,
+            "mark": "plan"
+          },
+          {
+            "k": 9,
+            "w": 30,
+            "area": 0,
+            "mark": "gap"
+          }
+        ],
+        "nowAt": 22.9,
+        "from": "7:00",
+        "to": "23:00",
+        "label": "Mon 30 Nov",
+        "elapsed": 0.48,
+        "inline": "Deep work till 12:30"
+      }
+    },
+    {
+      "kind": "day-plan",
+      "title": "Today's plan",
+      "description": "Your day as a strip of blocks; tap a block to open it.",
+      "families": ["systemMedium", "systemLarge"],
+      "component": "DayPlanWidget",
+      "props": "NowNextProps",
+      "refresh": "widgetsNowNext",
+      "preview": {
+        "state": "now",
+        "title": "Deep work",
+        "till": "till 12:30",
+        "intent": "Ship widget timelines",
+        "todos": "1/3",
+        "area": 7,
+        "link": "/today/block/b",
+        "next": [
+          {
+            "key": "c",
+            "at": "12:30",
+            "end": "13:30",
+            "title": "Lunch",
+            "intent": "",
+            "area": 2,
+            "status": "plan",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/c"
+          },
+          {
+            "key": "d",
+            "at": "13:30",
+            "end": "16:00",
+            "title": "Meetings",
+            "intent": "",
+            "area": 1,
+            "status": "plan",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/d"
+          },
+          {
+            "key": "e",
+            "at": "17:30",
+            "end": "19:00",
+            "title": "Gym · Push A",
+            "intent": "",
+            "area": 6,
+            "status": "plan",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/e"
+          }
+        ],
+        "rows": [
+          {
+            "key": "a",
+            "at": "7:00",
+            "end": "8:00",
+            "title": "Morning routine",
+            "intent": "",
+            "area": 5,
+            "status": "done",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/a"
+          },
+          {
+            "key": "b",
+            "at": "9:00",
+            "end": "12:30",
+            "title": "Deep work",
+            "intent": "Ship widget timelines",
+            "area": 7,
+            "status": "now",
+            "day": "",
+            "todos": "1/3",
+            "link": "/today/block/b"
+          },
+          {
+            "key": "c",
+            "at": "12:30",
+            "end": "13:30",
+            "title": "Lunch",
+            "intent": "",
+            "area": 2,
+            "status": "plan",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/c"
+          },
+          {
+            "key": "d",
+            "at": "13:30",
+            "end": "16:00",
+            "title": "Meetings",
+            "intent": "",
+            "area": 1,
+            "status": "plan",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/d"
+          },
+          {
+            "key": "e",
+            "at": "17:30",
+            "end": "19:00",
+            "title": "Gym · Push A",
+            "intent": "",
+            "area": 6,
+            "status": "plan",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/e"
+          },
+          {
+            "key": "f",
+            "at": "21:30",
+            "end": "22:30",
+            "title": "Read",
+            "intent": "",
+            "area": 3,
+            "status": "plan",
+            "day": "",
+            "todos": "",
+            "link": "/today/block/f"
+          }
+        ],
+        "done": 1,
+        "total": 6,
+        "strip": [
+          {
+            "k": 0,
+            "w": 60,
+            "area": 5,
+            "mark": "done"
+          },
+          {
+            "k": 1,
+            "w": 60,
+            "area": 0,
+            "mark": "gap"
+          },
+          {
+            "k": 2,
+            "w": 210,
+            "area": 7,
+            "mark": "now"
+          },
+          {
+            "k": 3,
+            "w": 60,
+            "area": 2,
+            "mark": "plan"
+          },
+          {
+            "k": 4,
+            "w": 150,
+            "area": 1,
+            "mark": "plan"
+          },
+          {
+            "k": 5,
+            "w": 90,
+            "area": 0,
+            "mark": "gap"
+          },
+          {
+            "k": 6,
+            "w": 90,
+            "area": 6,
+            "mark": "plan"
+          },
+          {
+            "k": 7,
+            "w": 150,
+            "area": 0,
+            "mark": "gap"
+          },
+          {
+            "k": 8,
+            "w": 60,
+            "area": 3,
+            "mark": "plan"
+          },
+          {
+            "k": 9,
+            "w": 30,
+            "area": 0,
+            "mark": "gap"
+          }
+        ],
+        "nowAt": 22.9,
+        "from": "7:00",
+        "to": "23:00",
+        "label": "Mon 30 Nov",
+        "elapsed": 0.48,
+        "inline": "Deep work till 12:30"
+      }
+    },
+    {
+      "kind": "next-session",
+      "title": "Next Session",
+      "description": "Your next workout: its exercises, what you lifted last time, and the week so far.",
+      "families": ["systemSmall", "systemMedium", "accessoryRectangular", "accessoryInline"],
+      "component": "SessionWidget",
+      "props": "SessionProps",
+      "refresh": "widgetsSession",
+      "preview": {
+        "state": "today",
+        "title": "Push A",
+        "label": "Today 17:30",
+        "summary": "7 exercises · 62 min",
+        "exercises": [
+          {
+            "key": "2026-11-30-0",
+            "name": "Bench press",
+            "scheme": "4×6–8",
+            "last": "80 × 8",
+            "load": "",
+            "region": 1,
+            "link": "/library/bench-press"
+          },
+          {
+            "key": "2026-11-30-1",
+            "name": "Overhead press",
+            "scheme": "3×8–10",
+            "last": "47.5 × 9",
+            "load": "",
+            "region": 1,
+            "link": "/library/overhead-press"
+          },
+          {
+            "key": "2026-11-30-2",
+            "name": "Incline dumbbell press",
+            "scheme": "3×10",
+            "last": "30 × 10",
+            "load": "",
+            "region": 1,
+            "link": "/library/incline-db-press"
+          },
+          {
+            "key": "2026-11-30-3",
+            "name": "Lateral raise",
+            "scheme": "4×12–15",
+            "last": "10 × 15",
+            "load": "",
+            "region": 1,
+            "link": "/library/lateral-raise"
+          },
+          {
+            "key": "2026-11-30-4",
+            "name": "Triceps pushdown",
+            "scheme": "3×12",
+            "last": "35 × 12",
+            "load": "",
+            "region": 1,
+            "link": "/library/triceps-pushdown"
+          },
+          {
+            "key": "2026-11-30-5",
+            "name": "Cable crunch",
+            "scheme": "3×15",
+            "last": "45 × 15",
+            "load": "",
+            "region": 4,
+            "link": "/library/cable-crunch"
+          }
+        ],
+        "count": 7,
+        "week": [
+          {
+            "key": "2026-11-30",
+            "letter": "M",
+            "mark": "today",
+            "sets": 0,
+            "h": 0,
+            "title": "Push A",
+            "link": "/day/d0"
+          },
+          {
+            "key": "2026-12-01",
+            "letter": "T",
+            "mark": "rest",
+            "sets": 0,
+            "h": 0,
+            "title": "Rest",
+            "link": "/train"
+          },
+          {
+            "key": "2026-12-02",
+            "letter": "W",
+            "mark": "plan",
+            "sets": 0,
+            "h": 0,
+            "title": "Pull A",
+            "link": "/day/d2"
+          },
+          {
+            "key": "2026-12-03",
+            "letter": "T",
+            "mark": "plan",
+            "sets": 0,
+            "h": 0,
+            "title": "Legs A",
+            "link": "/day/d3"
+          },
+          {
+            "key": "2026-12-04",
+            "letter": "F",
+            "mark": "rest",
+            "sets": 0,
+            "h": 0,
+            "title": "Rest",
+            "link": "/train"
+          },
+          {
+            "key": "2026-12-05",
+            "letter": "S",
+            "mark": "plan",
+            "sets": 0,
+            "h": 0,
+            "title": "Push B",
+            "link": "/day/d5"
+          },
+          {
+            "key": "2026-12-06",
+            "letter": "S",
+            "mark": "rest",
+            "sets": 0,
+            "h": 0,
+            "title": "Rest",
+            "link": "/train"
+          }
+        ],
+        "split": [
+          {
+            "k": 0,
+            "region": 1,
+            "w": 17
+          },
+          {
+            "k": 3,
+            "region": 4,
+            "w": 3
+          }
+        ],
+        "startedAt": 0,
+        "restEndsAt": 0,
+        "current": "",
+        "currentLoad": "",
+        "setLabel": "",
+        "doneSets": 0,
+        "totalSets": 0,
+        "prs": 0,
+        "link": "/day/d0",
+        "dayLink": "/day/d0",
+        "inline": "Push A today 17:30"
+      }
+    },
+    {
+      "kind": "workout-plan",
+      "title": "Workout plan",
+      "description": "Today's exercises with last time's top set; tap one to see its history.",
+      "families": ["systemMedium", "systemLarge"],
+      "component": "WorkoutPlanWidget",
+      "props": "SessionProps",
+      "refresh": "widgetsSession",
+      "preview": {
+        "state": "today",
+        "title": "Push A",
+        "label": "Today 17:30",
+        "summary": "7 exercises · 62 min",
+        "exercises": [
+          {
+            "key": "2026-11-30-0",
+            "name": "Bench press",
+            "scheme": "4×6–8",
+            "last": "80 × 8",
+            "load": "",
+            "region": 1,
+            "link": "/library/bench-press"
+          },
+          {
+            "key": "2026-11-30-1",
+            "name": "Overhead press",
+            "scheme": "3×8–10",
+            "last": "47.5 × 9",
+            "load": "",
+            "region": 1,
+            "link": "/library/overhead-press"
+          },
+          {
+            "key": "2026-11-30-2",
+            "name": "Incline dumbbell press",
+            "scheme": "3×10",
+            "last": "30 × 10",
+            "load": "",
+            "region": 1,
+            "link": "/library/incline-db-press"
+          },
+          {
+            "key": "2026-11-30-3",
+            "name": "Lateral raise",
+            "scheme": "4×12–15",
+            "last": "10 × 15",
+            "load": "",
+            "region": 1,
+            "link": "/library/lateral-raise"
+          },
+          {
+            "key": "2026-11-30-4",
+            "name": "Triceps pushdown",
+            "scheme": "3×12",
+            "last": "35 × 12",
+            "load": "",
+            "region": 1,
+            "link": "/library/triceps-pushdown"
+          },
+          {
+            "key": "2026-11-30-5",
+            "name": "Cable crunch",
+            "scheme": "3×15",
+            "last": "45 × 15",
+            "load": "",
+            "region": 4,
+            "link": "/library/cable-crunch"
+          }
+        ],
+        "count": 7,
+        "week": [
+          {
+            "key": "2026-11-30",
+            "letter": "M",
+            "mark": "today",
+            "sets": 0,
+            "h": 0,
+            "title": "Push A",
+            "link": "/day/d0"
+          },
+          {
+            "key": "2026-12-01",
+            "letter": "T",
+            "mark": "rest",
+            "sets": 0,
+            "h": 0,
+            "title": "Rest",
+            "link": "/train"
+          },
+          {
+            "key": "2026-12-02",
+            "letter": "W",
+            "mark": "plan",
+            "sets": 0,
+            "h": 0,
+            "title": "Pull A",
+            "link": "/day/d2"
+          },
+          {
+            "key": "2026-12-03",
+            "letter": "T",
+            "mark": "plan",
+            "sets": 0,
+            "h": 0,
+            "title": "Legs A",
+            "link": "/day/d3"
+          },
+          {
+            "key": "2026-12-04",
+            "letter": "F",
+            "mark": "rest",
+            "sets": 0,
+            "h": 0,
+            "title": "Rest",
+            "link": "/train"
+          },
+          {
+            "key": "2026-12-05",
+            "letter": "S",
+            "mark": "plan",
+            "sets": 0,
+            "h": 0,
+            "title": "Push B",
+            "link": "/day/d5"
+          },
+          {
+            "key": "2026-12-06",
+            "letter": "S",
+            "mark": "rest",
+            "sets": 0,
+            "h": 0,
+            "title": "Rest",
+            "link": "/train"
+          }
+        ],
+        "split": [
+          {
+            "k": 0,
+            "region": 1,
+            "w": 17
+          },
+          {
+            "k": 3,
+            "region": 4,
+            "w": 3
+          }
+        ],
+        "startedAt": 0,
+        "restEndsAt": 0,
+        "current": "",
+        "currentLoad": "",
+        "setLabel": "",
+        "doneSets": 0,
+        "totalSets": 0,
+        "prs": 0,
+        "link": "/day/d0",
+        "dayLink": "/day/d0",
+        "inline": "Push A today 17:30"
+      }
+    },
+    {
+      "kind": "readiness",
+      "title": "Readiness",
+      "description": "WHOOP recovery, HRV, resting heart rate and sleep against your usual, and today's strain.",
+      "families": ["systemSmall", "systemMedium", "accessoryCircular", "accessoryRectangular", "accessoryInline"],
+      "component": "ReadinessWidget",
+      "props": "ReadinessProps",
+      "refresh": "widgetsReadiness",
+      "preview": {
+        "state": "scored",
+        "recovery": 72,
+        "band": 3,
+        "value": "72%",
+        "word": "Recovered",
+        "advice": "Recovered: a good day to push your top sets.",
+        "delta": "+28 vs yesterday",
+        "hrv": "68",
+        "rhr": "51",
+        "sleep": "7h 24m",
+        "vitals": [
+          {
+            "key": "hrv",
+            "label": "HRV",
+            "value": "68",
+            "unit": "ms",
+            "vs": "▲ 8",
+            "norm": "usual 60",
+            "good": 1
+          },
+          {
+            "key": "rhr",
+            "label": "Resting HR",
+            "value": "51",
+            "unit": "bpm",
+            "vs": "▼ 3",
+            "norm": "usual 54",
+            "good": 1
+          },
+          {
+            "key": "sleep",
+            "label": "Sleep",
+            "value": "7:24",
+            "unit": "",
+            "vs": "▲ 0:29",
+            "norm": "usual 6:55",
+            "good": 1
+          }
+        ],
+        "strain": "6.2",
+        "strainFrac": 0.3,
+        "aimFrom": 0.67,
+        "aimTo": 0.86,
+        "aim": "aim 14–18",
+        "days": [
+          {
+            "key": "2026-11-24",
+            "letter": "T",
+            "h": 0.8,
+            "band": 3,
+            "today": false
+          },
+          {
+            "key": "2026-11-25",
+            "letter": "W",
+            "h": 0.56,
+            "band": 2,
+            "today": false
+          },
+          {
+            "key": "2026-11-26",
+            "letter": "T",
+            "h": 0.3,
+            "band": 1,
+            "today": false
+          },
+          {
+            "key": "2026-11-27",
+            "letter": "F",
+            "h": 0.6,
+            "band": 2,
+            "today": false
+          },
+          {
+            "key": "2026-11-28",
+            "letter": "S",
+            "h": 0.79,
+            "band": 3,
+            "today": false
+          },
+          {
+            "key": "2026-11-29",
+            "letter": "S",
+            "h": 0.44,
+            "band": 2,
+            "today": false
+          },
+          {
+            "key": "2026-11-30",
+            "letter": "M",
+            "h": 0.72,
+            "band": 3,
+            "today": true
+          }
+        ],
+        "ring": true,
+        "caption": "Recovered",
+        "link": "/",
+        "inline": "Recovery 72% · HRV 68 · 7h24m"
+      }
+    },
+    {
+      "kind": "training-week",
+      "title": "Training Week",
+      "description": "Sessions done, sets per day and per muscle, and this week's records.",
+      "families": ["systemSmall", "systemMedium"],
+      "component": "WeekWidget",
+      "props": "WeekProps",
+      "refresh": "widgetsWeek",
+      "preview": {
+        "state": "week",
+        "label": "Week 49",
+        "done": 2,
+        "planned": 4,
+        "sessions": "2/4",
+        "days": [
+          {
+            "key": "2026-11-30",
+            "letter": "M",
+            "mark": "done",
+            "sets": 21,
+            "h": 1,
+            "title": "Push A",
+            "link": "/history/w0"
+          },
+          {
+            "key": "2026-12-01",
+            "letter": "T",
+            "mark": "rest",
+            "sets": 0,
+            "h": 0,
+            "title": "Rest",
+            "link": "/train"
+          },
+          {
+            "key": "2026-12-02",
+            "letter": "W",
+            "mark": "done",
+            "sets": 21,
+            "h": 1,
+            "title": "Pull A",
+            "link": "/history/w2"
+          },
+          {
+            "key": "2026-12-03",
+            "letter": "T",
+            "mark": "today",
+            "sets": 0,
+            "h": 0,
+            "title": "Legs A",
+            "link": "/day/d3"
+          },
+          {
+            "key": "2026-12-04",
+            "letter": "F",
+            "mark": "rest",
+            "sets": 0,
+            "h": 0,
+            "title": "Rest",
+            "link": "/train"
+          },
+          {
+            "key": "2026-12-05",
+            "letter": "S",
+            "mark": "plan",
+            "sets": 0,
+            "h": 0,
+            "title": "Push B",
+            "link": "/day/d5"
+          },
+          {
+            "key": "2026-12-06",
+            "letter": "S",
+            "mark": "rest",
+            "sets": 0,
+            "h": 0,
+            "title": "Rest",
+            "link": "/train"
+          }
+        ],
+        "sets": "42 sets",
+        "volume": "18.9k kg",
+        "last": "38.6k kg",
+        "prs": 2,
+        "prList": [
+          {
+            "key": "bench-press1795717800000",
+            "name": "Bench press",
+            "set": "82.5 × 8",
+            "link": "/library/bench-press"
+          },
+          {
+            "key": "deadlift1795890600000",
+            "name": "Deadlift",
+            "set": "145 × 5",
+            "link": "/library/deadlift"
+          }
+        ],
+        "muscles": [
+          {
+            "key": "Chest",
+            "name": "Chest",
+            "count": "12/15",
+            "frac": 0.8,
+            "region": 1,
+            "link": "/progress"
+          },
+          {
+            "key": "Back",
+            "name": "Back",
+            "count": "14/14",
+            "frac": 1,
+            "region": 2,
+            "link": "/progress"
+          },
+          {
+            "key": "Quads",
+            "name": "Quads",
+            "count": "3/12",
+            "frac": 0.25,
+            "region": 3,
+            "link": "/progress"
+          },
+          {
+            "key": "Shoulders",
+            "name": "Shoulders",
+            "count": "8/11",
+            "frac": 0.73,
+            "region": 1,
+            "link": "/progress"
+          },
+          {
+            "key": "Abs",
+            "name": "Abs",
+            "count": "3/6",
+            "frac": 0.5,
+            "region": 4,
+            "link": "/progress"
+          }
+        ],
+        "split": [
+          {
+            "k": 0,
+            "region": 1,
+            "w": 20
+          },
+          {
+            "k": 1,
+            "region": 2,
+            "w": 14
+          },
+          {
+            "k": 2,
+            "region": 3,
+            "w": 3
+          },
+          {
+            "k": 3,
+            "region": 4,
+            "w": 3
+          }
+        ],
+        "link": "/progress"
+      }
+    },
+    {
+      "kind": "sleep",
+      "title": "Sleep",
+      "description": "Last night's sleep, its stages, and how your week's nights compare.",
+      "families": ["systemSmall", "systemMedium", "accessoryRectangular", "accessoryInline"],
+      "component": "SleepWidget",
+      "props": "SleepProps",
+      "refresh": "widgetsSleep",
+      "preview": {
+        "state": "scored",
+        "hours": "7h 24m",
+        "perf": "88%",
+        "perfBand": 3,
+        "window": "23:20 – 7:00",
+        "stages": [
+          {
+            "k": 0,
+            "stage": "awake",
+            "w": 24,
+            "text": "0h 24m"
+          },
+          {
+            "k": 1,
+            "stage": "light",
+            "w": 216,
+            "text": "3h 36m"
+          },
+          {
+            "k": 2,
+            "stage": "deep",
+            "w": 90,
+            "text": "1h 30m"
+          },
+          {
+            "k": 3,
+            "stage": "rem",
+            "w": 114,
+            "text": "1h 54m"
+          }
+        ],
+        "usual": "usual 6:55",
+        "vs": "▲ 0:29",
+        "good": 1,
+        "nights": [
+          {
+            "key": "2026-11-24",
+            "letter": "T",
+            "h": 0.83,
+            "band": 3,
+            "today": false
+          },
+          {
+            "key": "2026-11-25",
+            "letter": "W",
+            "h": 0.77,
+            "band": 2,
+            "today": false
+          },
+          {
+            "key": "2026-11-26",
+            "letter": "T",
+            "h": 0.7,
+            "band": 2,
+            "today": false
+          },
+          {
+            "key": "2026-11-27",
+            "letter": "F",
+            "h": 0.78,
+            "band": 2,
+            "today": false
+          },
+          {
+            "key": "2026-11-28",
+            "letter": "S",
+            "h": 0.83,
+            "band": 3,
+            "today": false
+          },
+          {
+            "key": "2026-11-29",
+            "letter": "S",
+            "h": 0.74,
+            "band": 2,
+            "today": false
+          },
+          {
+            "key": "2026-11-30",
+            "letter": "M",
+            "h": 0.82,
+            "band": 3,
+            "today": true
+          }
+        ],
+        "consistency": "Bedtime ±21 min",
+        "link": "/",
+        "inline": "Slept 7h 24m · 88%"
+      }
+    },
+    {
+      "kind": "body-weight",
+      "title": "Body Weight",
+      "description": "Your latest weigh-in and its trend; tap to weigh in.",
+      "families": ["systemSmall", "systemMedium", "accessoryRectangular", "accessoryInline"],
+      "component": "WeightWidget",
+      "props": "WeightProps",
+      "refresh": "widgetsWeight",
+      "preview": {
+        "state": "weighed",
+        "value": "80.8",
+        "unit": "kg",
+        "ago": "Today",
+        "change": "−1.6 kg",
+        "period": "in 30 days",
+        "bars": [
+          {
+            "k": 0,
+            "h": 1,
+            "latest": false
+          },
+          {
+            "k": 1,
+            "h": 0.85,
+            "latest": false
+          },
+          {
+            "k": 2,
+            "h": 0.65,
+            "latest": false
+          },
+          {
+            "k": 3,
+            "h": 0.55,
+            "latest": false
+          },
+          {
+            "k": 4,
+            "h": 0.6,
+            "latest": false
+          },
+          {
+            "k": 5,
+            "h": 0.7,
+            "latest": false
+          },
+          {
+            "k": 6,
+            "h": 0.65,
+            "latest": false
+          },
+          {
+            "k": 7,
+            "h": 0.5,
+            "latest": false
+          },
+          {
+            "k": 8,
+            "h": 0.3,
+            "latest": false
+          },
+          {
+            "k": 9,
+            "h": 0.2,
+            "latest": false
+          },
+          {
+            "k": 10,
+            "h": 0.2,
+            "latest": false
+          },
+          {
+            "k": 11,
+            "h": 0.3,
+            "latest": false
+          },
+          {
+            "k": 12,
+            "h": 0.3,
+            "latest": false
+          },
+          {
+            "k": 13,
+            "h": 0.2,
+            "latest": true
+          }
+        ],
+        "low": "80.8",
+        "high": "82.4",
+        "link": "/weigh-in",
+        "inline": "80.8 kg · −1.6"
+      }
+    },
+    {
+      "kind": "clock",
+      "title": "Clock",
+      "description": "Your day as a 24-hour clock: the blocks around the dial and a hand at now.",
+      "families": ["systemSmall", "systemMedium", "systemLarge", "accessoryCircular"],
+      "component": "ClockWidget",
+      "props": "ClockProps",
+      "refresh": "widgetsClock",
+      "preview": {
+        "state": "now",
+        "n": 630,
+        "midnight": 0,
+        "blocks": [
+          {
+            "key": "a",
+            "start": 420,
+            "end": 480,
+            "area": 2
+          },
+          {
+            "key": "b",
+            "start": 540,
+            "end": 750,
+            "area": 7
+          },
+          {
+            "key": "c",
+            "start": 750,
+            "end": 810,
+            "area": 5
+          },
+          {
+            "key": "d",
+            "start": 1050,
+            "end": 1140,
+            "area": 2
+          }
+        ],
+        "title": "Deep work",
+        "area": 7,
+        "left": "2h left",
+        "next": "12:30 Lunch",
+        "nextArea": 5,
+        "after": "",
+        "link": "/"
+      }
+    }
+  ],
+  "controls": [
+    {
+      "kind": "start-workout",
+      "title": "Start workout",
+      "description": "Today's session",
+      "symbol": "play.fill",
+      "tool": "startWorkout"
+    },
+    {
+      "kind": "block-done",
+      "title": "Block done",
+      "description": "Mark the block you're in done",
+      "symbol": "checkmark.circle",
+      "tool": "markBlockDone"
+    },
+    {
+      "kind": "rest-more",
+      "title": "Rest +30 s",
+      "description": "Add 30 seconds to the rest timer",
+      "symbol": "timer",
+      "tool": "addRest",
+      "authentication": "always"
+    },
+    {
+      "kind": "log-weight",
+      "title": "Log weight",
+      "description": "Weigh in",
+      "symbol": "square.and.pencil",
+      "url": "/weigh-in"
+    }
+  ]
+}

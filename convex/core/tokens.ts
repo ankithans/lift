@@ -1,38 +1,74 @@
-import { v } from "convex/values";
-import type { Id } from "../_generated/dataModel";
-import { defineMutation, defineQuery } from "../lib/commands";
-import { fail, type Ctx } from "../lib/util";
+import { v } from 'convex/values';
+import { internal } from '../_generated/api';
+import type { Id } from '../_generated/dataModel';
+import { access } from '../lib/access';
+import { defineAction, defineMutation, defineQuery } from '../lib/commands';
+import { randomUrlSafe, sha256Hex } from '../lib/crypto';
+import { fail, type Ctx } from '../lib/util';
 
 /** The user's active (unrevoked) API tokens. Only names and prefixes: the secret is never stored. */
-export async function activeTokens(ctx: Ctx, userId: Id<"users">) {
+export async function activeTokens(ctx: Ctx, userId: Id<'users'>) {
   const rows = await ctx.db
-    .query("apiTokens")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .query('apiTokens')
+    .withIndex('by_userId', (q) => q.eq('userId', userId))
     .take(500);
   return rows
     .filter((t) => !t.revokedAt)
-    .map((t) => ({ _id: t._id, name: t.name, prefix: t.prefix, createdAt: t._creationTime, lastUsedAt: t.lastUsedAt ?? null }));
+    .map((t) => ({
+      _id: t._id,
+      name: t.name,
+      prefix: t.prefix,
+      createdAt: t._creationTime,
+      lastUsedAt: t.lastUsedAt ?? null,
+    }));
 }
 
-export const listTokens = defineQuery({
-  name: "list_api_tokens",
+export const listTokens = defineQuery(access('account', 'read'), {
+  name: 'list_api_tokens',
   description:
     "The user's active Lift API tokens (Settings → AI access): name, prefix, created and last used. Secrets are never shown. New tokens can only be created in the app.",
   args: {},
+  returns: v.array(
+    v.object({
+      _id: v.id('apiTokens'),
+      name: v.string(),
+      prefix: v.string(),
+      createdAt: v.number(),
+      lastUsedAt: v.union(v.null(), v.number()),
+    }),
+  ),
   run: async (ctx, { userId }) => await activeTokens(ctx, userId),
 });
 
-export const revokeToken = defineMutation({
-  name: "revoke_api_token",
+export const revokeToken = defineMutation(access('account', 'write'), {
+  name: 'revoke_api_token',
   description:
-    "Revoke a Lift API token so it stops working immediately. Only when the user asks. Revoking the token you are using ends your own access.",
-  args: { tokenId: v.id("apiTokens") },
+    'Revoke a Lift API token so it stops working immediately. Only when the user asks. Revoking the token you are using ends your own access.',
+  args: { tokenId: v.id('apiTokens') },
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }, { tokenId }) => {
     const token = await ctx.db.get(tokenId);
-    if (!token || token.userId !== userId) fail("Token not found");
+    if (!token || token.userId !== userId) fail('Token not found');
     if (!token.revokedAt) await ctx.db.patch(tokenId, { revokedAt: Date.now() });
     return null;
   },
-  summarize: () => "Revoked an API token",
+  summarize: () => 'Revoked an API token',
+});
+
+export const createApiToken = defineAction(access('account', 'none'), {
+  name: 'create_api_token',
+  description: 'Create a personal access token for MCP and agent tools. Its secret is returned once and never stored.',
+  args: { name: v.string() },
+  returns: v.object({ token: v.string() }),
+  run: async (ctx, { userId }, { name }) => {
+    const token = `lift_${randomUrlSafe(32)}`;
+    await ctx.runMutation(internal.tokens.store, {
+      userId,
+      name: name.trim().slice(0, 60) || 'Agent',
+      tokenHash: await sha256Hex(token),
+      prefix: token.slice(0, 10),
+    });
+    return { token };
+  },
 });

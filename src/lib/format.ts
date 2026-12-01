@@ -56,7 +56,10 @@ export function fmtReps(low?: number | null, high?: number | null) {
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 export const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
-export function fmtDate(ms: number, opts: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' }) {
+export function fmtDate(
+  ms: number,
+  opts: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' },
+) {
   return new Intl.DateTimeFormat(undefined, opts).format(new Date(ms))
 }
 
@@ -71,7 +74,11 @@ export function fmtRelativeDay(ms: number, now = Date.now()) {
   if (diff === 0) return 'Today'
   if (diff === 1) return 'Yesterday'
   if (diff > 1 && diff < 7) return fmtDate(ms, { weekday: 'long' })
-  return fmtDate(ms, { month: 'short', day: 'numeric', year: new Date(ms).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric' })
+  return fmtDate(ms, {
+    month: 'short',
+    day: 'numeric',
+    year: new Date(ms).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric',
+  })
 }
 
 export const RIR_LABELS: Record<number, string> = {
@@ -98,7 +105,8 @@ export function fmtSet(
 
 /** The implement that defines an exercise (dumbbell over the bench it's done on). */
 export function mainEquipment(list: string[]) {
-  const main = list.find((e) => /dumbbell|barbell|cable|machine|band|kettlebell|smith|ez|trap bar|plate/i.test(e)) ?? list[0] ?? ''
+  const main =
+    list.find((e) => /dumbbell|barbell|cable|machine|band|kettlebell|smith|ez|trap bar|plate/i.test(e)) ?? list[0] ?? ''
   // Library data is inconsistently cased ("dumbbells"); show it as a tidy noun.
   return main.charAt(0).toUpperCase() + main.slice(1)
 }

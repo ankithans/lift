@@ -1,0 +1,639 @@
+// Today: the web's home (src/routes/_app/index.tsx). The day as a live clock in the face picked
+// in Settings (screens/today-clock.contract), what's on now with its actions, the morning check-in,
+// the rest of the day as an agenda (free gaps written out, other calendar events woven in, past
+// blocks folded), tomorrow once the day is done, and the week per area. A block opens the screen
+// Plan uses too (done, skip, swap, edit), as do "Adjust the day" and "Close the day"
+// (screens/planner.contract). Day-bending writes leave a toast here with Undo.
+use Account, ActiveBrief, Reply, Time from "../shapes.contract"
+use pad2, hm, dur, PrimaryButton, SmallPrimary, TopBar, Avatar, ErrorLine from "../parts.contract"
+use TodayTodo, TodayBlock, TodayFace, todayMin, tc, tspan, isLive, isNowB, maxEnd from "./today-clock.contract"
+use PlanRhythm, PlanSync, PlanConnect, PlanToast, PlanBlockScreen, PlanAdjustScreen, PlanCloseScreen from "./planner.contract"
+use openBrowser, BrowserResult from "@exact/in-app-browser"
+use SettingsScreenRemote from "./settings.contract"
+
+shape TodayDay
+  date: string
+  label: string
+  weekday: string
+  mode: string
+  energy: number
+  closed: bool
+  custom: bool
+  note: string
+  blocks: TodayBlock[]
+  busy: TodayBlock[]
+  items: TodayBlock[]
+
+shape TodayWeekRow
+  areaId: string
+  name: string
+  tint: string
+  doneMin: number
+  plannedMin: number
+
+shape TodayWhoop
+  connected: bool
+  has: bool
+  recovery: number
+  sleepHours: number
+  sleepPerformance: number
+  strain: number
+  hrv: number
+  restingHr: number
+
+// The face picked in Settings → Clock style.
+shape TodayClock
+  face: string
+
+shape TodayScreenLink
+  has: bool
+  url: string
+  mode: string
+  cycleSec: number
+  cycleModes: string[]
+  brightness: number
+  hostBrightness: number
+  hosted: bool
+  theme: string
+  note: string
+  noteTone: string
+  noteSince: number
+  noteUntil: number
+  fullscreen: bool
+  seenAt: number
+  seenMode: string
+  seenFullscreen: bool
+
+// --- Time ---------------------------------------------------------------------------------
+
+// 0 = Sunday. 1970-01-01 was a Thursday.
+fn todayWeekday(now: number, offset: number): number = floor((now + offset * 60000) / 86400000 + 4) % 7
+fn greeting(h: number): string = h < 5 ? "Late night" : (h < 12 ? "Good morning" : (h < 17 ? "Good afternoon" : "Good evening"))
+fn hours1(min: number): string = (min / 60).toFixed(1)
+// The faces that show seconds (Classic, Tape) or count down in them (Island, Focus).
+fn secondsFace(face: string): bool = face == "classic" or face == "" or face == "tape" or face == "island" or face == "focus"
+
+// --- The area screen switch -----------------------------------------------------------------
+
+component TodayScreens
+  props
+    route: string
+    entry: number
+    id: string
+    date: string
+    bkey: string
+    slug: string
+    me: Account
+    now: number
+    today: string
+    rev: number
+    active: ActiveBrief
+    shown: bool
+    front: bool
+    open: action
+    back: action
+  view
+    column flex=1 min-height=0 testId=`route-${route}`
+      if route == "today"
+        TodayHome(me=me, now=now, today=today, rev=rev, active=active, shown=shown, front=front, open=open)
+      else if route == "todayBlock" or route == "todayAdd"
+        PlanBlockScreen(entry=entry, date=today, bkey=(route == "todayBlock" ? bkey : `new-${id}`), today=today, rev=rev, front=front,
+          open=open, back=back)
+      else if route == "todayAdjust"
+        PlanAdjustScreen(date=today, me=me, now=now, today=today, rev=rev, front=front, closeUrl="/today/close", open=open, back=back)
+      else if route == "todayScreen"
+        SettingsScreenRemote(me=me, now=now, rev=rev, eyebrow="Today", back=back)
+      else if route == "todayClose"
+        PlanCloseScreen(date=today, today=today, rev=rev, front=front, back=back)
+
+// --- Home -------------------------------------------------------------------------------------
+
+component TodayHome
+  props
+    me: Account
+    now: number
+    today: string
+    rev: number
+    active: ActiveBrief
+    shown: bool
+    front: bool
+    open: action
+  state showPast = false
+  // The root's clock ticks every 15 s; a face showing seconds ticks its own while it is in front.
+  state tickAt = 0
+  state hideError = false
+  derive clockNow = max(now, tickAt)
+  derive n = todayMin(clockNow, me.offset)
+  derive nm = floor(n)
+  derive tomorrow = now > 0 ? formatDate(now + 86400000, me.offset, "iso") : ""
+  derive weekStart = now > 0 ? formatDate(now - ((todayWeekday(now, me.offset) - me.weekStartsOn + 7) % 7) * 86400000, me.offset, "iso") : ""
+  resource time = exactTime() as shape Time
+  resource day = todayDay(today, rev) when shown and today != "" as shape TodayDay else empty()
+  resource next = todayDay(tomorrow, rev) when shown and tomorrow != "" as shape TodayDay else empty()
+  resource rhythm = planRhythm(rev) when shown as shape PlanRhythm else empty()
+  resource clockFace = todayFace(rev) when shown as shape TodayClock else empty(face="classic")
+  resource week = todayWeek(weekStart, today, floor(nm / 30) * 30, rev) when shown and today != "" as shape TodayWeekRow[] else empty()
+  resource whoop = todayWhoop(today, rev) when shown and today != "" as shape TodayWhoop else empty(connected=false, has=false)
+  resource cal = planSync(rev) when shown as shape PlanSync else empty(connected=false)
+  resource screen = todayScreenLink(rev, floor(now / 60000)) when shown as shape TodayScreenLink else empty(has=false)
+  mutation connected as shape PlanConnect then afterConnect
+  mutation acted as shape Reply
+  mutation checked as shape Reply
+  mutation started as shape Reply then afterStart
+  mutation stepped as shape Reply queue
+  mutation browsed as shape BrowserResult
+
+  derive live = day.blocks.filter(b => isLive(b))
+  derive skipped = day.blocks.filter(b => b.status == "skipped")
+  derive left = live.filter(b => b.end > nm)
+  derive dayOver = left.length == 0
+  derive doneMin = sum(live.filter(b => b.end <= nm or b.status == "done").map(b => b.end - b.start))
+  derive curL = live.filter(b => isNowB(b, n))
+  derive tomorrowLive = next.blocks.filter(b => isLive(b))
+  derive after = match first(tomorrowLive) { case some(b) => `Tomorrow ${tc(b.start)} · ${b.title}`, case none => "" }
+  derive calCalm = cal.error == "" and not cal.reconnect
+  derive actError = pending(acted) ? "" : match acted { case some(r) => r.error, case none => "" }
+  derive checkError = pending(checked) ? "" : match checked { case some(r) => r.error, case none => "" }
+  derive startError = pending(started) ? "" : match started { case some(r) => r.error, case none => "" }
+  derive stepError = pending(stepped) ? "" : match stepped { case some(r) => r.error, case none => "" }
+  derive connectError = pending(connected) ? "" : match connected { case some(c) => c.error, case none => "" }
+  derive writeError = hideError ? "" : (actError != "" ? actError : (startError != "" ? startError : (stepError != "" ? stepError : (checkError != "" ? checkError : connectError))))
+
+  task seconds when front and secondsFace(clockFace.face)
+    every(1000, tick)
+  action tick
+    tickAt = time.epochAtZero + performanceNow()
+  action afterStart
+    if match started { case some(r) => r.ok, case none => false }
+      haptic("success")
+      open("/workout")
+  action markDone(b: TodayBlock)
+    haptic("success")
+    hideError = false
+    send acted = planStatus(today, b.key, "done", b.title)
+  action plus15(b: TodayBlock)
+    hideError = false
+    send acted = planExtend(today, b.key, 15, b.title)
+  action goMinimum
+    hideError = false
+    send acted = planMode(today, "minimum", nm)
+  action backOn(b: TodayBlock)
+    hideError = false
+    send acted = planStatus(today, b.key, "planned", b.title)
+  action toggleStep(key: string, i: number)
+    haptic("selection")
+    hideError = false
+    send stepped = planToggleStep(today, key, i)
+  action energy(e: number)
+    haptic("selection")
+    hideError = false
+    send checked = todayCheckIn(today, e)
+  action start(pid: string)
+    if not pending(started)
+      hideError = false
+      send started = planStartWorkout(pid)
+  action dismissError
+    hideError = true
+  action openBlock(key: string)
+    open(`/today/block/${key}`)
+  action add(at: number)
+    open(`/today/add/${at}`)
+  action addNow
+    open(`/today/add/${min(ceil(nm / 15) * 15, 1425)}`)
+  action adjust
+    open("/today/adjust")
+  action closeout
+    open("/today/close")
+  action calendar
+    if cal.connected
+      send browsed = openBrowser(url="https://calendar.google.com/calendar/r")
+    else if not pending(connected)
+      hideError = false
+      send connected = planConnectCalendar()
+  action afterConnect
+    match connected
+      case some(r)
+        if r.ok and r.url != ""
+          send browsed = openBrowser(url=r.url)
+      case none
+        hideError = hideError
+  action remote
+    open("/today/screen")
+  action settings
+    open("/settings")
+  action togglePast
+    showPast = not showPast
+  action planTomorrow
+    open(`/plan/${tomorrow}`)
+  action retry
+    refresh day
+    refresh next
+    refresh rhythm
+
+  view
+    column flex=1 min-height=0 position="relative"
+      scroll flex=1 min-height=0 testId="today"
+        column padding-bottom=40
+          // The bar: the calendar, Adjust the day, and the avatar (→ Settings).
+          row height=56 padding="0 12px" align-items="center" justify-content="flex-end" gap=4
+            if screen.has
+              button appearance="none" press=remote aria-label="Screen remote" testId="today-screen" width=44 height=44 border-radius=22
+                display="flex" align-items="center" justify-content="center" position="relative"
+                image "symbol:icon.monitor-smartphone" font-size="1.25rem" color="ink"
+                if screen.seenAt > 0 and now - screen.seenAt < 180000
+                  column position="absolute" top=10 right=10 width=8 height=8 border-radius=4 background-color="accent" testId="today-screen-live"
+            button appearance="none" press=calendar aria-label=(cal.connected ? "Open Google Calendar" : "Connect Google Calendar")
+              testId="today-calendar" width=44 height=44 border-radius=22 display="flex" align-items="center" justify-content="center"
+              image (cal.connected ? "symbol:icon.calendar-check-2" : "symbol:icon.calendar-days") font-size="1.25rem"
+                color=(calCalm ? "ink" : "warning")
+            button appearance="none" press=adjust aria-label="Adjust the day" testId="today-adjust" width=44 height=44 border-radius=22
+              display="flex" align-items="center" justify-content="center"
+              image "symbol:icon.zap" font-size="1.25rem" color="ink"
+            Avatar(initial=(me.firstName == "" ? "·" : me.firstName.slice(0, 1)), press=settings)
+          column padding="4px 20px 24px 20px" gap=4
+            text (day.label == "" ? formatDate(now, me.offset, "medium") : day.label) font="-exact-subheadline" color="muted" testId="today-eyebrow"
+            text (me.firstName == "" ? "Today" : `${greeting(floor(nm / 60))}, ${me.firstName}`) role="heading" aria-level=1
+              font-size="1.875rem" font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink" testId="today-title"
+          if (day.date != today or not rhythm.loaded) and (failed(day) or failed(rhythm))
+            ErrorLine(message="Couldn’t load your day.", retry=retry)
+          else if day.date != today or not rhythm.loaded
+            column margin="0 20px" min-height=380 border-radius=24 background-color="surface" testId="today-loading"
+          else if rhythm.areas.length == 0
+            column margin="0 16px" padding=24 border-radius=24 background-color="surface" gap=8 testId="today-setup"
+              text "Plan your days in time blocks" role="heading" aria-level=2 font="-exact-title2" font-weight=650 letter-spacing="-0.02em" color="ink"
+              text "Design your usual week once. Today becomes a live clock of it, and it all mirrors to Google Calendar."
+                font-size="0.9375rem" line-height=1.5 color="muted"
+              column padding-top=16
+                PrimaryButton(label="Set up my week", icon="symbol:icon.calendar-range", press=open("/plan"), disabled=false, tid="today-setup-go")
+          else
+            column padding="0 16px"
+              TodayCheckIn(day=day, nm=nm, whoop=whoop, energy=energy, goMinimum=goMinimum, adjust=adjust)
+              if nm >= 1230 and not day.closed
+                button appearance="none" press=closeout testId="today-closeout" margin-bottom=16 padding=16 border-radius=20
+                  background-color="surface" border-width=1 border-style="solid" border-color="line"
+                  display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
+                  image "symbol:icon.moon" font-size="1.25rem" color="accent"
+                  column flex=1 min-width=0 gap=2
+                    text "Close the day" font="-exact-subheadline" font-weight=600 color="ink"
+                    text "Two minutes: what got done, and tomorrow’s first move." font="-exact-footnote" color="muted"
+                  image "symbol:icon.chevron-right" font-size="1rem" color="muted"
+              if day.mode != "normal"
+                row margin-bottom=16 padding="12px 16px" border-radius=20 background-color="surface" align-items="center" gap=12 testId="today-mode"
+                  image "symbol:icon.sparkles" font-size="1rem" color="accent"
+                  text (day.mode == "minimum" ? "Minimum day: small wins keep the streak." : "Day off. Rest is part of the plan.") flex=1 font-size="0.875rem" color="ink"
+                  button appearance="none" press=adjust testId="today-mode-change" min-height=36 padding="0 4px"
+                    text "Change" font="-exact-footnote" font-weight=600 color="accent"
+            // The clock, in the face picked in Settings → Clock style.
+            column aria-label="Clock" padding="8px 0 0 0"
+              TodayFace(face=clockFace.face, blocks=day.blocks, busy=day.busy, n=n, dateLabel=day.label, after=after, openBlock=openBlock)
+              for c in curL.slice(0, 1) key=c.key
+                TodayNowActions(b=c, busy=(pending(acted) or pending(started)), openBlock=openBlock, done=markDone(c), plus15=plus15(c),
+                  start=start(c.programDayId), resume=open("/workout"), adjust=adjust)
+                if c.todos.length > 0
+                  column padding="10px 20px 0 20px" gap=2
+                    // Steps have no id; a step is its place in the list (as on the web).
+                    // exact-accept lower-key-position
+                    for t, i in c.todos key=`${i}-${t.text}`
+                      button appearance="none" press=toggleStep(c.key, i) testId=`today-step-${i}` min-height=36
+                        display="flex" flex-direction="row" align-items="center" gap=10 text-align="left"
+                        column width=20 height=20 border-radius=6 align-items="center" justify-content="center"
+                          background-color=(t.done ? c.tint : "transparent") border-width=(t.done ? 0 : 1.5) border-style="solid" border-color="edge"
+                          if t.done
+                            image "symbol:icon.check" font-size="0.8125rem" color="canvas"
+                        text t.text flex=1 min-width=0 font-size="0.875rem" color=(t.done ? "muted" : "ink")
+                          text-decoration-line=(t.done ? "line-through" : "none")
+            if whoop.has
+              TodayReadiness(w=whoop)
+            column padding="24px 14px 0 14px"
+              if live.length == 0
+                column margin="0 6px 16px 6px" padding=24 border-radius=20 border-width=1 border-style="dashed" border-color="line.strong"
+                  align-items="center" gap=8 testId="today-open-day"
+                  image "symbol:icon.calendar-days" font-size="1.5rem" color="subtle"
+                  text (day.mode == "off" ? "Nothing planned. Enjoy it." : "An open day") font="-exact-subheadline" font-weight=560 color="ink"
+              TodaySectionHead(title="Today", meta=(dayOver ? `${dur(doneMin)} done` : `${left.length} to go · ${dur(doneMin)} done`), link=false, press=retry)
+              TodayAgenda(items=day.items, n=n, fold=true, showPast=showPast, togglePast=togglePast, tappable=true, openBlock=openBlock, add=add)
+              button appearance="none" press=addNow testId="today-add" height=40 margin-top=4 padding-left=61
+                display="flex" flex-direction="row" align-items="center" gap=8
+                image "symbol:icon.plus" font-size="1rem" color="subtle"
+                text "Add a block" font-size="0.8438rem" color="subtle"
+              if skipped.length > 0
+                column margin="20px 6px 0 6px" gap=8 testId="today-skipped"
+                  text "Skipped" font="-exact-footnote" font-weight=550 color="muted"
+                  row flex-wrap="wrap" gap=8
+                    for b in skipped key=b.key
+                      button appearance="none" press=backOn(b) testId=`today-restore-${b.key}` height=36 padding="0 14px" border-radius=18
+                        background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
+                        image "symbol:icon.rotate-ccw" font-size="0.875rem" color="muted"
+                        text b.title font-size="0.875rem" color="ink"
+              if dayOver and tomorrowLive.length > 0
+                column margin-top=32 testId="today-tomorrow"
+                  TodaySectionHead(title=`Tomorrow · ${next.weekday}`, meta="Open in Plan", link=true, press=planTomorrow)
+                  TodayAgenda(items=next.items, n=-1, fold=false, showPast=true, togglePast=togglePast, tappable=false, openBlock=openBlock, add=add)
+            if week.length > 0
+              TodayWeekPulse(rows=week)
+      PlanToast(rev=rev, shown=shown, error=writeError, dismissError=dismissError)
+
+// --- Home's parts ----------------------------------------------------------------------------
+
+fn recoveryTone(r: number): string = r >= 67 ? "success" : (r >= 34 ? "warning" : "danger")
+
+// A compact raised pill (+15, the bolt) beside a SmallPrimary.
+component TodayPill
+  props
+    label: string
+    icon: string
+    aria: string
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press aria-label=aria testId=tid height=40 min-width=44 padding="0 14px" border-radius=20
+      background-color="raised" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
+      if icon != ""
+        image icon font-size="1rem" color="ink"
+      if label != ""
+        text label font="-exact-subheadline" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
+
+// The section label over an agenda: small caps, and its meta or a link on the right.
+component TodaySectionHead
+  props
+    title: string
+    meta: string
+    link: bool
+    press: action
+  view
+    row align-items="center" padding="0 6px 4px 61px" min-height=28
+      text title.toUpperCase() flex=1 font="-exact-caption1" font-weight=650 letter-spacing="0.08em" color="subtle"
+      if link
+        button appearance="none" press=press testId="today-open-plan" min-height=32 display="flex" flex-direction="row" align-items="center" gap=4
+          text meta font="-exact-caption1" color="subtle"
+          image "symbol:icon.chevron-right" font-size="0.875rem" color="subtle"
+      else
+        text meta font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums" testId="today-meta"
+
+// Morning check-in: energy (with WHOOP recovery) → a minimum day when the tank is low.
+component TodayCheckIn
+  props
+    day: TodayDay
+    nm: number
+    whoop: TodayWhoop
+    energy: action
+    goMinimum: action
+    adjust: action
+  derive low = (day.energy > 0 and day.energy <= 2) or (whoop.recovery >= 0 and whoop.recovery < 34)
+  view
+    if day.mode == "normal" and day.energy == 0 and nm < 840
+      column margin-bottom=16 padding=16 border-radius=20 background-color="surface" gap=12 testId="today-checkin"
+        row align-items="baseline"
+          text "How’s your energy?" role="heading" aria-level=2 flex=1 font="-exact-subheadline" font-weight=620 color="ink"
+          if whoop.recovery >= 0
+            text `WHOOP recovery ${round(whoop.recovery)}%` font-size="0.7812rem" color="muted" font-variant-numeric="tabular-nums"
+        row gap=8
+          for e, i in ["😵", "🥱", "🙂", "😄", "🔥"] key=e
+            button appearance="none" press=energy(i + 1) aria-label=`Energy ${i + 1} of 5` testId=`today-energy-${i + 1}`
+              flex=1 height=48 border-radius=14 background-color="raised" display="flex" align-items="center" justify-content="center"
+              -exact-press-haptic="selection"
+              text e font="-exact-title2"
+    else if day.mode == "normal" and low and nm < 1080
+      row margin-bottom=16 padding=16 border-radius=20 background-color="surface" gap=12 align-items="center" testId="today-low"
+        image "symbol:icon.sparkles" font-size="1.25rem" color="warning"
+        column flex=1 min-width=0 gap=2
+          text "Low tank today" font="-exact-subheadline" font-weight=600 color="ink"
+          text "A minimum day keeps the streak without burning you out. Never miss twice." font="-exact-footnote" line-height=1.4 color="muted"
+        column gap=2 align-items="stretch"
+          button appearance="none" press=goMinimum testId="today-go-minimum" height=36 padding="0 12px" border-radius=18 background-color="accent.fill"
+            text "Go minimum" font="-exact-footnote" font-weight=650 color="accent.ink"
+          button appearance="none" press=adjust testId="today-other-options" height=32
+            text "Other options" font="-exact-caption1" color="muted"
+
+// What's on now, under the clock: what exactly (tap to edit), then Start / Resume / Done, +15, and the bolt.
+component TodayNowActions
+  props
+    b: TodayBlock
+    busy: bool
+    openBlock: action
+    done: action
+    plus15: action
+    start: action
+    resume: action
+    adjust: action
+  view
+    row margin-top=16 padding="0 20px" gap=8 align-items="center" testId="today-now"
+      button appearance="none" press=openBlock(b.key) testId="today-now-intent" flex=1 min-width=0 min-height=40 text-align="left"
+        display="flex" flex-direction="row" align-items="center" gap=4
+        if b.intent != ""
+          text `→ ${b.intent}` font="-exact-footnote" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        else
+          image "symbol:icon.pencil" font-size="0.75rem" color="muted"
+          text "What exactly?" font="-exact-footnote" color="muted" white-space="nowrap"
+      if b.kind == "workout" and b.workoutId == "" and b.programDayId != ""
+        SmallPrimary(label="Start", icon="symbol:icon.play", press=start, disabled=busy, tid="today-now-start")
+      else if b.workoutStatus == "active"
+        SmallPrimary(label="Resume", icon="symbol:icon.play", press=resume, disabled=false, tid="today-now-resume")
+      else
+        SmallPrimary(label="Done", icon="symbol:icon.check", press=done, disabled=(busy or b.status == "done"), tid="today-now-done")
+      TodayPill(label="+15", icon="", aria="Fifteen more minutes", press=plus15, tid="today-now-plus15")
+      TodayPill(label="", icon="symbol:icon.zap", aria="Adjust the day", press=adjust, tid="today-now-adjust")
+
+// WHOOP's readiness for today: recovery, sleep and strain.
+component TodayReadiness
+  props
+    w: TodayWhoop
+  view
+    row margin="20px 16px 0 16px" padding="12px 16px" border-radius=20 background-color="surface" gap=12 align-items="center" testId="today-whoop"
+      if w.recovery >= 0
+        row gap=10 align-items="center" flex=1 min-width=0
+          svg width=36 height=36 viewBox="0 0 36 36" aria-hidden=true
+            circle cx=18 cy=18 r=14 fill="none" stroke=recoveryTone(w.recovery) stroke-opacity=0.2 stroke-width=4
+            circle cx=18 cy=18 r=14 fill="none" stroke=recoveryTone(w.recovery) stroke-width=4 stroke-linecap="round"
+              stroke-dasharray="87.96" stroke-dashoffset=(87.96 * (1 - min(1, w.recovery / 100))) transform="rotate(-90 18 18)"
+          column gap=0
+            text `${round(w.recovery)}%` font="-exact-body" font-weight=650 color="ink" font-variant-numeric="tabular-nums"
+            text "Recovery" font-size="0.7188rem" color="subtle"
+      if w.sleepHours >= 0
+        column flex=1 min-width=0 gap=0
+          text `${w.sleepHours.toFixed(1)}h` font="-exact-body" font-weight=650 color="ink" font-variant-numeric="tabular-nums"
+          text (w.sleepPerformance >= 0 ? `Sleep · ${round(w.sleepPerformance)}%` : "Sleep") font-size="0.7188rem" color="subtle"
+      if w.strain >= 0
+        column flex=1 min-width=0 gap=0
+          text w.strain.toFixed(1) font="-exact-body" font-weight=650 color="ink" font-variant-numeric="tabular-nums"
+          text "Strain" font-size="0.7188rem" color="subtle"
+
+// The day as one tight row per block (Agenda.tsx): free gaps written out ("45m free", tap to add
+// a block there), other calendar events woven in, and what already ended folded into one line.
+// `n` is now (minutes) for today, -1 for another day.
+component TodayAgenda
+  props
+    items: TodayBlock[]
+    n: number
+    fold: bool
+    showPast: bool
+    togglePast: action
+    tappable: bool
+    openBlock: action
+    add: action
+  derive live = items.filter(i => i.busy or i.status != "skipped")
+  derive past = n < 0 ? [] : live.filter(i => not i.busy and i.end <= n)
+  derive hidePast = fold and not showPast and past.length > 0
+  derive shown = hidePast ? live.filter(i => i.end > n) : live
+  derive cursor = hidePast ? maxEnd(past, n) : -1
+  view
+    column testId=(n < 0 ? "agenda-tomorrow" : "agenda")
+      if fold and past.length > 0
+        button appearance="none" press=togglePast testId="agenda-past" min-height=36 padding="6px 6px 6px 61px"
+          display="flex" flex-direction="row" align-items="center" gap=8 text-align="left"
+          image "symbol:icon.check" font-size="0.875rem" color="subtle"
+          text (showPast ? "Hide earlier" : `${past.length} done · ${past.slice(0, 2).map(b => b.title).join(", ")}${past.length > 2 ? "…" : ""}`)
+            flex=1 min-width=0 font-size="0.7812rem" color="subtle"
+          image (showPast ? "symbol:icon.chevron-up" : "symbol:icon.chevron-down") font-size="0.875rem" color="subtle"
+      for b, k in shown key=b.key
+        if (k == 0 ? cursor : maxEnd(shown.slice(0, k), cursor)) >= 0 and b.start - (k == 0 ? cursor : maxEnd(shown.slice(0, k), cursor)) >= 15
+          TodayGap(from=(k == 0 ? cursor : maxEnd(shown.slice(0, k), cursor)), to=b.start, tappable=tappable, add=add)
+        if b.busy or not tappable
+          TodayRow(b=b, n=n)
+        else
+          button appearance="none" press=openBlock(b.key) testId=`agenda-${b.key}` display="flex" flex-direction="column" text-align="left"
+            TodayRow(b=b, n=n)
+      if live.length == 0
+        text "Nothing planned." padding="16px 0" text-align="center" font="-exact-footnote" color="subtle"
+
+component TodayGap
+  props
+    from: number
+    to: number
+    tappable: bool
+    add: action
+  view
+    button appearance="none" press=add(ceil(from / 5) * 5) disabled=(not tappable) testId=`gap-${from}` height=32 padding="0 6px 0 61px"
+      display="flex" flex-direction="row" align-items="center" gap=8
+      text `${dur(to - from)} free` font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums"
+      column flex=1 height=0 border-top-width=1 border-top-style="dashed" border-top-color="line.strong"
+      if tappable
+        image "symbol:icon.plus" font-size="0.875rem" color="subtle" opacity=0.6
+
+// One agenda row: the start, the area's bar, the title (done ✓, the gym's dumbbell, fixed 🔒, NOW),
+// what exactly and the steps left, and the length (or what's left of it, now).
+component TodayRow
+  props
+    b: TodayBlock
+    n: number
+  derive isNow = n >= 0 and isNowB(b, n)
+  derive isPast = n >= 0 and b.end <= n
+  derive stepsLeft = b.todos.filter(t => not t.done).length
+  derive sub = `${b.intent}${stepsLeft > 0 ? `${b.intent != "" ? " · " : ""}${stepsLeft} step${stepsLeft > 1 ? "s" : ""} left` : ""}`
+  view
+    row position="relative" overflow="hidden" min-height=(b.busy ? 40 : 48) padding=(b.busy ? "4px 6px" : "6px 6px") gap=10 border-radius=14
+      align-items="center" opacity=(isPast ? 0.5 : 1)
+      if isNow
+        column position="absolute" inset=0 background-color=b.tint opacity=0.2 mask-image="linear-gradient(90deg, var(--mask) 0%, var(--mask.fade) 100%)"
+          pointer-events="none"
+      text tc(b.start) width=42 flex-shrink=0 text-align="right" font-size="0.7812rem" font-weight=550 font-variant-numeric="tabular-nums"
+        color=(isNow ? "ink" : (b.busy ? "subtle" : "muted"))
+      if b.busy
+        column width=3 align-self="stretch" margin="4px 0" border-radius=2 flex-shrink=0
+          background-image="repeating-linear-gradient(180deg, var(--edge) 0 3px, transparent 3px 6px)"
+        row flex=1 min-width=0 gap=6 align-items="center"
+          image "symbol:icon.calendar-days" font-size="0.875rem" color="subtle"
+          text b.title flex=1 min-width=0 font-size="0.875rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        text dur(b.end - b.start) font-size="0.7188rem" color="subtle" font-variant-numeric="tabular-nums"
+      else
+        column width=3 align-self="stretch" margin="4px 0" border-radius=2 background-color=b.tint flex-shrink=0
+        column flex=1 min-width=0 gap=2
+          row gap=6 align-items="center" min-width=0
+            if b.status == "done"
+              image "symbol:icon.check" font-size="1rem" color=b.tint
+            else if b.kind == "workout"
+              image "symbol:icon.dumbbell" font-size="1rem" color=b.tint
+            text b.title flex-shrink=1 min-width=0 font="-exact-subheadline" font-weight=620 line-height=1.25 color="ink"
+              white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+            if b.fixed
+              image "symbol:icon.lock" font-size="0.75rem" color="subtle"
+            if isNow
+              text "NOW" padding="1px 6px" border-radius=6 background-color="accent.fill" color="accent.ink" font-size="0.625rem" font-weight=700
+          if sub != ""
+            text sub font-size="0.7812rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        text (isNow ? `${dur(b.end - n)} left` : dur(b.end - b.start)) font-size="0.7188rem" font-variant-numeric="tabular-nums"
+          color=(isNow ? "ink" : "subtle")
+      if isNow
+        column position="absolute" left=0 bottom=0 height=2 width=`${(n - b.start) / (b.end - b.start) * 100}%` background-color=b.tint
+
+// This week per area as small rings: done out of planned hours.
+component TodayWeekPulse
+  props
+    rows: TodayWeekRow[]
+  view
+    column margin="40px 20px 0 20px" aria-label="This week" testId="today-week"
+      row align-items="baseline" margin-bottom=12
+        text "THIS WEEK" flex=1 font="-exact-caption1" font-weight=650 letter-spacing="0.08em" color="subtle"
+        text `${dur(sum(rows.map(r => r.doneMin)))} of ${dur(sum(rows.map(r => r.plannedMin)))}` font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums"
+      row flex-wrap="wrap" row-gap=12
+        for r in rows key=r.areaId
+          row width="50%" min-width=0 gap=10 align-items="center" padding-right=8 box-sizing="border-box"
+            svg width=34 height=34 viewBox="0 0 34 34" aria-hidden=true flex-shrink=0
+              circle cx=17 cy=17 r=13 fill="none" stroke=r.tint stroke-opacity=0.18 stroke-width=4
+              circle cx=17 cy=17 r=13 fill="none" stroke=r.tint stroke-width=4 stroke-linecap="round"
+                stroke-dasharray="81.68" stroke-dashoffset=(81.68 * (1 - min(1, r.doneMin / max(1, r.plannedMin)))) transform="rotate(-90 17 17)"
+            column flex=1 min-width=0
+              text r.name font="-exact-footnote" font-weight=580 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              text `${hours1(r.doneMin)} / ${hours1(r.plannedMin)}h` font-size="0.7188rem" color="subtle" font-variant-numeric="tabular-nums"
+
+// --- The display screen's remote's parts ------------------------------------------------------
+
+// A pushed screen's bar, with the area's colour dot beside the title.
+component TodayBar
+  props
+    title: string
+    tint: string
+    back: action
+  view
+    row align-items="center" gap=8 height=56 padding="0 12px" testId="topbar"
+      button id="back" appearance="none" press=back aria-label="Back" width=44 height=44 border-radius=22
+        background-color="raised" display="flex" align-items="center" justify-content="center" testId="back"
+        image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
+      row flex=1 min-width=0 justify-content="center" align-items="center" gap=8
+        if tint != ""
+          column width=12 height=12 border-radius=6 background-color=tint
+        text title role="heading" aria-level=1 font="-exact-body" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+      column width=44
+
+component TodayLabel
+  props
+    label: string
+  view
+    text label font="-exact-footnote" font-weight=550 color="muted" margin="20px 0 8px 0"
+
+// A chip (an area, a length, a reminder): raised, or filled when picked.
+component TodayChip
+  props
+    label: string
+    on: bool
+    tint: string
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press role="radio" aria-checked=on testId=tid height=36 padding="0 14px" border-radius=18
+      background-color=(on ? (tint == "" ? "ink" : tint) : "raised") display="flex" flex-direction="row" align-items="center" gap=8
+      -exact-press-haptic="selection"
+      if tint != ""
+        column width=10 height=10 border-radius=5 background-color=(on ? "canvas" : tint)
+      text label font-size="0.875rem" font-weight=560 color=(on ? "canvas" : "ink") white-space="nowrap"
+
+// A setting on or off, drawn as Lift's switch (the web's Toggle).
+component TodaySwitch
+  props
+    on: bool
+    label: string
+    hint: string
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press role="switch" aria-checked=on testId=tid min-height=56 padding="8px 0"
+      display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
+      column flex=1 min-width=0 gap=2
+        text label font="-exact-subheadline" color="ink"
+        if hint != ""
+          text hint font="-exact-caption1" line-height=1.35 color="subtle"
+      row width=50 height=30 border-radius=15 flex-shrink=0 background-color=(on ? "accent.fill" : "pressed") padding=3 box-sizing="border-box"
+        justify-content=(on ? "flex-end" : "flex-start")
+        column width=24 height=24 border-radius=12 background-color=(on ? "accent.ink" : "muted")
+
+// --- The display screen's remote (ScreenLink.tsx, screenNotes.tsx) ----------------------------

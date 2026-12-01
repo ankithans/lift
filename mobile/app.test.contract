@@ -1,0 +1,19 @@
+// The app against Lift's real backend, in memory (server.ts): `bun tools/gate.mjs` runs these
+// with LIFT_CONVEX=ws://127.0.0.1:3210. A test person approves the pairing with `request`, as
+// the web's /pair page would.
+
+test "signed out, the app pairs with the web and opens the person's account"
+  clock data
+  expect tree has "sign-in"
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  expect tree has "pair-code"
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  expect tree missing "signin"

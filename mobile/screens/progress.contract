@@ -1,0 +1,528 @@
+// Progress: training (consistency over twelve weeks, a week's sessions and sets per muscle,
+// personal records) and body weight (the trend and the weigh-ins), as the web's /progress.
+// A record opens the exercise's trend (/progress/:slug); a session there opens the workout
+// (/history/:id, History's screen, pushed on this tab).
+use Account, ActiveBrief, Reply from "../shapes.contract"
+use PageTitle, TopBar, SectionLabel, PrimaryButton, SecondaryButton, IconButton, Thumb, Avatar, Empty, ErrorLine, plural from "../parts.contract"
+use HistoryChart, HistoryChartView, HistorySheet, HistorySkeleton from "./history.contract"
+
+shape ProgressWeekBar
+  key: string
+  frac: number
+  current: bool
+  has: bool
+  label: string
+
+shape ProgressSummary
+  total: number
+  streak: number
+  perWeek: string
+  weeks: ProgressWeekBar[]
+  first: string
+  volume: string
+
+shape ProgressMuscle
+  group: string
+  sets: string
+  frac: number
+  inBand: bool
+
+shape ProgressWeek
+  title: string
+  range: string
+  workouts: number
+  sets: string
+  groups: ProgressMuscle[]
+  bandFrom: number
+  bandTo: number
+
+shape ProgressRecord
+  id: string
+  slug: string
+  name: string
+  thumb: string
+  set: string
+  when: string
+  e1rm: string
+
+shape ProgressWeighIn
+  id: string
+  date: string
+  value: string
+  when: string
+
+shape ProgressWeights
+  has: bool
+  latest: string
+  latestWhen: string
+  chart: HistoryChart
+  rows: ProgressWeighIn[]
+
+shape ProgressSessionSet
+  key: string
+  text: string
+  pr: bool
+
+shape ProgressSession
+  workoutId: string
+  date: string
+  title: string
+  sets: ProgressSessionSet[]
+
+shape ProgressExercise
+  found: bool
+  name: string
+  eyebrow: string
+  loaded: bool
+  metric: string
+  metricName: string
+  metricUnit: string
+  best: string
+  bestUnit: string
+  bestWhen: string
+  bestNote: string
+  chart: HistoryChart
+  sessions: ProgressSession[]
+  count: string
+
+component ProgressScreens
+  props
+    route: string
+    entry: number
+    slug: string
+    me: Account
+    now: number
+    today: string
+    rev: number
+    shown: bool
+    open: action
+    back: action
+  view
+    if route == "progress"
+      ProgressHome(entry=entry, me=me, now=now, today=today, rev=rev, shown=shown, open=open)
+    else if route == "progressExercise"
+      ProgressExerciseScreen(slug=slug, me=me, rev=rev, open=open, back=back)
+    else if route == "progressWeigh"
+      scroll flex=1 min-height=0 testId="weigh-in"
+        TopBar(title="Body weight", back=back)
+        column padding-bottom=32
+          ProgressBodyWeight(entry=entry, me=me, now=now, today=today, rev=rev, shown=true, logNow=true)
+
+// A segmented control in Lift's look: the chosen segment raised on a panel.
+component ProgressSegment
+  props
+    label: string
+    selected: bool
+    press: action
+    tid: string
+  view
+    button role="tab" appearance="none" aria-selected=selected press=press testId=tid flex=1 height=40 border-radius=11
+      background-color=(selected ? "pressed" : "surface") display="flex" align-items="center" justify-content="center"
+      text label font-size="0.875rem" font-weight=600 color=(selected ? "ink" : "muted")
+
+component ProgressHome
+  props
+    entry: number
+    me: Account
+    now: number
+    today: string
+    rev: number
+    shown: bool
+    open: action
+  state view = "training"
+  action training
+    view = "training"
+  action weight
+    view = "weight"
+  action settings
+    open("/settings")
+  view
+    scroll flex=1 min-height=0 testId="progress"
+      row height=56 padding="0 16px" align-items="center" justify-content="flex-end"
+        Avatar(initial=me.firstName.slice(0, 1), press=settings)
+      PageTitle(eyebrow="", title="Progress")
+      row role="tablist" aria-label="Progress view" gap=4 padding=4 margin="0 16px" border-radius=14 background-color="surface"
+        ProgressSegment(label="Training", selected=(view == "training"), press=training, tid="progress-training")
+        ProgressSegment(label="Body weight", selected=(view == "weight"), press=weight, tid="progress-weight")
+      column role="tabpanel" padding-top=8 padding-bottom=32
+        if view == "training"
+          ProgressTraining(entry=entry, me=me, today=today, rev=rev, shown=shown, open=open)
+        else
+          ProgressBodyWeight(entry=entry, me=me, now=now, today=today, rev=rev, shown=shown, logNow=false)
+
+// A number over its name (a streak, sessions, sets).
+component ProgressFigure
+  props
+    value: string
+    label: string
+    icon: string
+    tone: string
+  view
+    column flex=1 min-width=0 gap=2
+      text value font="-exact-title1" font-weight=650 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums"
+      row gap=4 align-items="center"
+        if icon != ""
+          image icon color=tone font-size="0.8125rem"
+        text label font="-exact-footnote" color="muted"
+
+// A card's heading row: a title, an optional line under it, and the caller's controls.
+component ProgressCardHead
+  props
+    title: string
+    detail: string
+  slot
+  view
+    row align-items="center" gap=8 min-height=40
+      column flex=1 min-width=0
+        text title role="heading" aria-level=2 font-size="1.125rem" font-weight=650 letter-spacing="-0.01em" color="ink"
+        if detail != ""
+          text detail font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+      children
+
+// A record: the exercise, its best set and when, and its estimated 1RM.
+component ProgressRecordRow
+  props
+    p: ProgressRecord
+    first: bool
+    open: action
+  action go
+    open(`/progress/${p.slug}`)
+  view
+    button appearance="none" press=go testId=`record-${p.slug}` display="flex" flex-direction="row" align-items="center" gap=12
+      min-height=68 padding="10px 0" text-align="left" border-top-width=(first ? 0 : 1) border-top-style="solid" border-top-color="line"
+      aria-label=`${p.name}: ${p.set}, ${p.when}${p.e1rm != "" ? `. Estimated 1RM ${p.e1rm}` : ""}`
+      Thumb(src=p.thumb, name=p.name, size=44)
+      column flex=1 min-width=0 gap=2
+        text p.name font="-exact-callout" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        text `${p.set} · ${p.when}` font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+      column align-items="flex-end" flex-shrink=0 gap=0
+        row gap=4 align-items="center"
+          image "symbol:icon.trophy" color="pr" font-size="0.875rem"
+          if p.e1rm != ""
+            text p.e1rm font="-exact-body" font-weight=650 color="pr" font-variant-numeric="tabular-nums"
+        if p.e1rm != ""
+          text "est. 1RM" font="-exact-caption2" color="muted"
+
+component ProgressTraining
+  props
+    entry: number
+    me: Account
+    today: string
+    rev: number
+    shown: bool
+    open: action
+  state offset = 0
+  state allMuscles = false
+  resource summary = progressSummary(today, me.weekStartsOn, me.unit, rev) when shown and today != "" as shape ProgressSummary
+  resource week = progressWeek(today, me.weekStartsOn, offset, rev) when shown and today != "" as shape ProgressWeek
+  resource records = progressRecords(me.unit, today, rev) when shown and today != "" as shape ProgressRecord[] else empty()
+  derive methodId = `progress-method-${entry}`
+  derive recordsId = `progress-records-${entry}`
+  derive shownGroups = allMuscles ? week.groups : week.groups.slice(0, 6)
+  action earlier
+    offset = offset - 1
+  action later
+    offset = min(0, offset + 1)
+  action toggleMuscles
+    allMuscles = not allMuscles
+  action showMethod
+    showModal(methodId)
+  action closeMethod
+    close(methodId)
+  action showRecords
+    showModal(recordsId)
+  action closeRecords
+    close(recordsId)
+  action openRecord(url: string)
+    close(recordsId)
+    open(url)
+  action retry
+    refresh summary
+    refresh week
+    refresh records
+  action train
+    open("/train")
+  view
+    column gap=12 padding-top=12
+      if not current(summary) and failed(summary)
+        ErrorLine(message=(match failure(summary) { case some(f) => f.message, case none => "" }), retry=retry)
+      else if not current(summary)
+        HistorySkeleton(rows=4)
+      else if summary.total == 0
+        Empty(icon="symbol:icon.chart-no-axes-column", title="No workouts yet", message="Coverage and records appear after your first session.")
+          column padding-top=16 align-self="stretch"
+            PrimaryButton(label="Go train", icon="symbol:icon.dumbbell", press=train, disabled=false, tid="progress-train")
+      else
+        // Consistency: the streak, the recent rate, every session, and twelve weeks of bars.
+        column margin="0 16px" padding=20 gap=18 border-radius=20 background-color="surface" role="region" aria-label="Consistency" testId="consistency"
+          ProgressCardHead(title="Consistency", detail="")
+          row gap=12
+            ProgressFigure(value=`${summary.streak}`, label="week streak", icon="symbol:icon.flame", tone="warning")
+            ProgressFigure(value=summary.perWeek, label="per week, 4 wk", icon="", tone="muted")
+            ProgressFigure(value=`${summary.total}`, label="all time", icon="", tone="muted")
+          column gap=8
+            row height=112 align-items="flex-end" gap=6 role="img" aria-label=summary.weeks.map(w => w.label).join(". ")
+              for b in summary.weeks key=b.key
+                column flex=1 height="100%" justify-content="flex-end"
+                  row height=`${b.frac * 100}%` border-radius=5 background-color="accent" opacity=(b.current ? 1 : (b.has ? 0.35 : 0.15))
+            row justify-content="space-between"
+              text summary.first font="-exact-caption1" color="muted" font-variant-numeric="tabular-nums"
+              text "This week" font="-exact-caption1" color="muted"
+          text summary.volume font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+        // A week: sessions, working sets and the sets each muscle got.
+        column margin="0 16px" padding=20 gap=16 border-radius=20 background-color="surface" role="region" aria-label="Week" testId="week"
+          ProgressCardHead(title=(current(week) ? week.title : "This week"), detail=(current(week) ? week.range : ""))
+            row margin-right=-8
+              IconButton(icon="symbol:icon.chevron-left", label="Previous week", press=earlier, tid="week-prev")
+              button appearance="none" press=later disabled=(offset >= 0) aria-label="Next week" testId="week-next" width=44 height=44
+                border-radius=22 display="flex" align-items="center" justify-content="center" opacity=(offset >= 0 ? 0.3 : 1)
+                image "symbol:icon.chevron-right" color="ink" font-size="1.375rem"
+          if not current(week)
+            column height=160 border-radius=14 background-color="raised"
+          else
+            row gap=12
+              ProgressFigure(value=`${week.workouts}`, label=(week.workouts == 1 ? "session" : "sessions"), icon="", tone="muted")
+              ProgressFigure(value=week.sets, label="working sets", icon="", tone="muted")
+            row height=1 background-color="line"
+            row align-items="center"
+              text "MUSCLE COVERAGE" flex=1 font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted"
+              button appearance="none" press=showMethod aria-label="How sets are counted" testId="method" width=36 height=36 margin-right=-8
+                display="flex" align-items="center" justify-content="center"
+                image "symbol:icon.info" color="muted" font-size="1.125rem"
+            if week.groups.length == 0
+              text "Nothing logged this week yet." font="-exact-subheadline" color="muted" testId="week-empty"
+            else
+              column gap=2
+                for g in shownGroups key=g.group
+                  row min-height=36 align-items="center" gap=12 aria-label=`${g.group}: ${g.sets} sets`
+                    text g.group width=92 font="-exact-subheadline" color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                    row flex=1 height=8 border-radius=4 background-color="raised" position="relative" overflow="hidden"
+                      row position="absolute" top=0 bottom=0 left=`${week.bandFrom * 100}%` width=`${(week.bandTo - week.bandFrom) * 100}%` background-color="line.strong" opacity=0.6
+                      row position="absolute" top=0 bottom=0 left=0 width=`${g.frac * 100}%` border-radius=4 background-color=(g.inBand ? "accent" : "edge")
+                    text g.sets width=36 text-align="right" font="-exact-subheadline" color="muted" font-variant-numeric="tabular-nums"
+                text "The shaded band is 10–20 sets, a common weekly range." font="-exact-caption1" color="muted" padding-top=6
+              if week.groups.length > 6
+                button appearance="none" press=toggleMuscles testId="muscles-toggle" align-self="flex-start" min-height=40
+                  text (allMuscles ? "Show fewer" : `Show all ${plural(week.groups.length, "muscle", "muscles")}`) font-size="0.875rem" font-weight=600 color="accent"
+        // Recent records, three at a time; all of them in a sheet.
+        column margin="0 16px" padding="20px 20px 8px 20px" gap=4 border-radius=20 background-color="surface" role="region" aria-label="Recent records" testId="records"
+          ProgressCardHead(title="Recent records", detail="")
+            if records.length > 3
+              button appearance="none" press=showRecords testId="records-all" height=36 padding="0 12px" margin-right=-8 border-radius=18 background-color="raised"
+                text "See all" font="-exact-footnote" font-weight=600 color="ink"
+          if not current(records)
+            column height=150 border-radius=14 background-color="raised" margin-bottom=12
+          else if records.length == 0
+            text "Records appear from your second session of an exercise." font="-exact-subheadline" color="muted" padding-bottom=12
+          else
+            column
+              for p, i in records.slice(0, 3) key=p.id
+                ProgressRecordRow(p=p, first=(i == 0), open=open)
+      HistorySheet(sid=methodId, title="How sets are counted", close=closeMethod)
+        column gap=12 padding-bottom=8
+          text "Each working set counts once for the muscles an exercise mainly trains, and half for muscles it trains secondarily. Warm-ups don’t count." font="-exact-subheadline" line-height=1.55 color="ink"
+          text "So 3 sets of bench press add 3 to Chest and 1.5 to Triceps and Shoulders. Many lifters aim for roughly 10–20 weighted sets per muscle each week." font="-exact-subheadline" line-height=1.55 color="muted"
+      HistorySheet(sid=recordsId, title="Personal records", close=closeRecords)
+        column
+          for p, i in records key=p.id
+            ProgressRecordRow(p=p, first=(i == 0), open=openRecord)
+
+component ProgressBodyWeight
+  props
+    entry: number
+    me: Account
+    now: number
+    today: string
+    rev: number
+    shown: bool
+    logNow: bool
+  state draft = ""
+  state asked = false
+  // The weigh-in's day: 0 today, -1 yesterday, …
+  state dayOffset = 0
+  // Whether the sheet has sent since it opened, so it opens again without the last reason.
+  state logTried = false
+  state removeError = ""
+  resource weights = progressWeights(me.unit, today, rev) when shown and today != "" as shape ProgressWeights
+  mutation logged as shape Reply then afterLog
+  mutation removed as shape Reply queue then afterRemove
+  derive logId = `progress-log-${entry}`
+  derive logError = (logTried and not pending(logged)) ? (match logged { case some(r) => r.error, case none => "" }) : ""
+  task askNow when logNow and not asked and current(weights)
+    after(1, openLog)
+  action openLog
+    asked = true
+    draft = weights.latest
+    dayOffset = 0
+    logTried = false
+    showModal(logId)
+  action closeLog
+    close(logId)
+  action editDraft(v: string)
+    draft = v
+  action dayBefore
+    dayOffset = dayOffset - 1
+  action dayAfter
+    dayOffset = min(0, dayOffset + 1)
+  action save
+    if draft.trim() != "" and not pending(logged)
+      logTried = true
+      send logged = progressLogWeight(draft.trim(), today, dayOffset, me.unit, now)
+  action afterLog
+    if match logged { case some(r) => r.ok, case none => false }
+      close(logId)
+  action remove(id: string)
+    removeError = ""
+    send removed = progressDeleteWeight(id)
+  action afterRemove
+    match removed
+      case some(r)
+        removeError = r.ok ? "" : r.error
+      case none
+        removeError = removeError
+  action retry
+    refresh weights
+  view
+    column gap=12 padding-top=12
+      if not current(weights) and failed(weights)
+        ErrorLine(message=(match failure(weights) { case some(f) => f.message, case none => "" }), retry=retry)
+      else if not current(weights)
+        column height=260 margin="0 16px" border-radius=20 background-color="surface"
+      else if not weights.has
+        column margin="0 16px" padding="40px 24px" gap=8 border-radius=20 background-color="surface" align-items="center" testId="weight-empty"
+          image "symbol:icon.activity" color="accent" font-size="1.75rem"
+          text "Log your first reading" font="-exact-title3" font-weight=650 color="ink" text-align="center"
+          text "A weekly weigh-in is enough to see the trend." font="-exact-subheadline" color="muted" text-align="center"
+          column padding-top=16 align-self="stretch"
+            PrimaryButton(label="Log weight", icon="symbol:icon.plus", press=openLog, disabled=false, tid="weight-log-first")
+      else
+        column margin="0 16px" padding=20 gap=16 border-radius=20 background-color="surface" testId="weight-latest"
+          column gap=2
+            text `Latest · ${weights.latestWhen}` font="-exact-footnote" color="muted"
+            row align-items="baseline" gap=6
+              text weights.latest font-size="2.5rem" font-weight=650 letter-spacing="-0.03em" color="ink" font-variant-numeric="tabular-nums" testId="weight-latest-value"
+              text me.unit font="-exact-body" font-weight=550 color="muted"
+          if weights.chart.has
+            HistoryChartView(chart=weights.chart, unit="", tone="ink", readout=false, tid="weight-chart")
+          PrimaryButton(label="Log weight", icon="symbol:icon.plus", press=openLog, disabled=false, tid="weight-log")
+        if removeError != ""
+          text removeError padding="0 20px" font-size="0.875rem" color="danger" role="alert" testId="weight-delete-error"
+        column margin="0 16px" padding="4px 8px 4px 20px" border-radius=20 background-color="surface" role="list" aria-label="Weigh-ins"
+          for r, i in weights.rows key=r.id
+            row role="listitem" min-height=52 align-items="center" gap=8 border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+              text r.date flex=1 font="-exact-subheadline" color="muted" font-variant-numeric="tabular-nums"
+              text r.value font="-exact-callout" font-weight=550 color="ink" font-variant-numeric="tabular-nums"
+              button appearance="none" press=remove(r.id) aria-label=`Delete weigh-in ${r.value}, ${r.when}` testId=`weight-delete-${r.id}` width=44 height=44
+                border-radius=22 display="flex" align-items="center" justify-content="center" opacity=(pending(removed) ? 0.4 : 1)
+                image "symbol:icon.trash-2" color="muted" font-size="1rem"
+      HistorySheet(sid=logId, title="Log weight", close=closeLog)
+        column gap=12 padding-bottom=8
+          row align-items="baseline" gap=8 padding="14px 20px" border-radius=18 background-color="raised"
+            input appearance="none" value=draft input=editDraft submit=save inputmode="decimal" placeholder="0.0" aria-label=`Weight in ${me.unit}`
+              testId="weight-input" flex=1 min-width=0 font-size="2.5rem" font-weight=650 letter-spacing="-0.03em" color="ink" background-color="transparent"
+              border-width=0 padding=0 font-family="Inter" font-variant-numeric="tabular-nums"
+            text me.unit font-size="1.125rem" font-weight=550 color="muted"
+          row min-height=56 align-items="center" gap=4 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
+            text "Date" flex=1 font="-exact-callout" color="ink"
+            IconButton(icon="symbol:icon.chevron-left", label="Day before", press=dayBefore, tid="weight-day-before")
+            text (dayOffset == 0 ? "Today" : (dayOffset == -1 ? "Yesterday" : formatDate(now + dayOffset * 86400000, me.offset, "medium"))) min-width=110 text-align="center" font="-exact-callout" color="muted"
+              font-variant-numeric="tabular-nums" testId="weight-date"
+            button appearance="none" press=dayAfter disabled=(dayOffset >= 0) aria-label="Day after" testId="weight-day-after" width=44 height=44
+              border-radius=22 display="flex" align-items="center" justify-content="center" opacity=(dayOffset >= 0 ? 0.3 : 1)
+              image "symbol:icon.chevron-right" color="ink" font-size="1.375rem"
+          if logError != ""
+            text logError font-size="0.875rem" color="danger" role="alert" testId="weight-error"
+          column padding-top=4
+            PrimaryButton(label=(pending(logged) ? "Saving…" : "Save"), icon="", press=save, disabled=(draft.trim() == "" or pending(logged)), tid="weight-save")
+
+// One exercise's trend: its best, a chart of the chosen measure, and every session's sets.
+component ProgressExerciseScreen
+  props
+    slug: string
+    me: Account
+    rev: number
+    open: action
+    back: action
+  state metric = "top"
+  resource x = progressExercise(slug, me.unit, metric, rev) when slug != "" as shape ProgressExercise
+  action pick(m: string)
+    metric = m
+  action form
+    open(`/library/${slug}`)
+  action session(id: string)
+    open(`/history/${id}`)
+  action retry
+    refresh x
+  view
+    column flex=1 min-height=0 testId="progress-exercise"
+      TopBar(title="", back=back)
+        IconButton(icon="symbol:icon.book-open", label="Form and technique", press=form, tid="exercise-form")
+      scroll flex=1 min-height=0
+        if not current(x) and failed(x)
+          ErrorLine(message=(match failure(x) { case some(f) => f.message, case none => "" }), retry=retry)
+        else if not current(x)
+          column gap=12 padding="8px 16px"
+            row height=16 width="40%" border-radius=8 background-color="raised"
+            row height=36 width="75%" border-radius=10 background-color="raised"
+            column height=260 border-radius=20 background-color="surface" margin-top=12
+        else if not x.found
+          Empty(icon="symbol:icon.dumbbell", title="Exercise not found", message="It may have been removed from the library.")
+        else
+          column gap=12 padding-bottom=40
+            column gap=4 padding="4px 20px 8px 20px"
+              if x.eyebrow != ""
+                text x.eyebrow font="-exact-subheadline" font-weight=500 color="muted"
+              text x.name role="heading" aria-level=1 font-size="2rem" font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink"
+              text x.count font="-exact-footnote" color="muted"
+            if x.sessions.length == 0
+              Empty(icon="symbol:icon.history", title="No sets logged yet", message="Your first session sets the baseline.")
+            else
+              if x.best != ""
+                row margin="0 16px" padding="16px 20px" gap=14 align-items="center" border-radius=20 background-color="pr.dim" testId="exercise-best"
+                  image "symbol:icon.trophy" color="pr" font-size="1.5rem"
+                  column flex=1 min-width=0 gap=2
+                    text "Best set" font="-exact-footnote" font-weight=600 color="pr"
+                    row gap=6 align-items="baseline" flex-wrap="wrap"
+                      text x.best font-size="1.5rem" font-weight=650 color="ink" font-variant-numeric="tabular-nums"
+                      if x.bestUnit != ""
+                        text x.bestUnit font-size="0.875rem" color="muted"
+                      if x.bestNote != ""
+                        text x.bestNote font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+                  text x.bestWhen font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+              column margin="0 16px" padding=20 gap=12 border-radius=20 background-color="surface"
+                if x.loaded
+                  row role="tablist" aria-label="Measure" gap=4 padding=4 border-radius=14 background-color="raised"
+                    ProgressMeasure(label="Top set", selected=(x.metric == "top"), press=pick("top"), tid="measure-top")
+                    ProgressMeasure(label="Est. 1RM", selected=(x.metric == "e1rm"), press=pick("e1rm"), tid="measure-e1rm")
+                    ProgressMeasure(label="Volume", selected=(x.metric == "volume"), press=pick("volume"), tid="measure-volume")
+                text x.metricName.toUpperCase() font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted"
+                if x.chart.has
+                  HistoryChartView(chart=x.chart, unit=x.metricUnit, tone="accent", readout=true, tid="exercise-chart")
+                else
+                  text "One session so far: the trend starts with the next." font="-exact-subheadline" color="muted"
+              SectionLabel(label="Sessions", detail="")
+              column margin="0 16px" border-radius=20 background-color="surface" overflow="hidden"
+                for s, i in x.sessions key=s.workoutId
+                  button appearance="none" press=session(s.workoutId) testId=`exercise-session-${s.workoutId}` display="flex" flex-direction="column"
+                    gap=6 padding="14px 16px" text-align="left" border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+                    row gap=8 align-items="baseline"
+                      text s.date font="-exact-subheadline" font-weight=650 color="ink" font-variant-numeric="tabular-nums"
+                      text s.title flex=1 min-width=0 font="-exact-footnote" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                      image "symbol:icon.chevron-right" color="faint" font-size="0.875rem"
+                    row gap=14 flex-wrap="wrap"
+                      for v in s.sets key=v.key
+                        row gap=3 align-items="center"
+                          if v.pr
+                            image "symbol:icon.trophy" color="pr" font-size="0.75rem" aria-label="Personal record"
+                          text v.text font="-exact-callout" color=(v.pr ? "pr" : "ink") font-variant-numeric="tabular-nums"
+
+component ProgressMeasure
+  props
+    label: string
+    selected: bool
+    press: action
+    tid: string
+  view
+    button role="tab" appearance="none" aria-selected=selected press=press testId=tid flex=1 height=36 border-radius=10
+      background-color=(selected ? "surface" : "raised") display="flex" align-items="center" justify-content="center"
+      text label font="-exact-footnote" font-weight=600 color=(selected ? "ink" : "muted")

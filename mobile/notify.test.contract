@@ -1,0 +1,297 @@
+epoch "2026-01-05T03:20:00Z"
+time-zone "Asia/Kolkata"
+prefer permission.notifications granted
+
+test "a training day schedules the gym reminder 15 minutes before and the missed-workout check 2 h after it ends"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-01", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-02", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2025-12-31", "mode": "off"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  clock until state notifications.length == 2 within 2000
+  clock until state notifications.0.tag == "gym-2026-01-05" within 100
+  clock until state notifications.0.showTrigger == 1767615300000 within 100
+  clock until state notifications.0.title == "Gym at 18:00 · Upper" within 100
+  clock until state notifications.0.body == "Flat Dumbbell Press +5 more" within 100
+  clock until state notifications.1.tag == "missed-2026-01-05" within 100
+  clock until state notifications.1.showTrigger == 1767628800000 within 100
+  clock until state notifications.1.body == "Upper was planned for 18:00." within 100
+  expect state notifySent == ["missed-2026-01-05|1767628800000"]
+
+test "two missed-workout checks already sent this week: no third, though only one of those days is still a miss"
+  epoch "2026-01-08T03:20:00Z"
+  stored notifySent ["missed-2026-01-05|1767628800000", "missed-2026-01-07|1767801600000"]
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-03", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-04", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-07", "mode": "off"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  clock until state notifications.0.tag == "gym-2026-01-08" within 2000
+  clock +1000
+  clock data
+  clock settle
+  clock until state notifications.length == 1 within 100
+
+test "a gym block moved late into the night gets no reminder: quiet hours"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-01", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-02", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2025-12-31", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:shiftDay", "kind": "mutation", "args": {"date": "2026-01-05", "minutes": 270}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  clock until state notifications.length == 0 within 1000
+
+test "block reminders are opt-in; on, a block reminds at its own time, and a day stops at three"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-01", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-02", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2025-12-31", "mode": "off"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-save"
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Reading"
+  tap "block-save"
+  clock data
+  clock settle
+  clock until state notifications.length == 2 within 2000
+  tap "avatar"
+  clock settle
+  clock data
+  expect state notifyPrefs == ["gym", "open", "missed", "live"]
+  tap "settings-notify-blocks"
+  clock data
+  clock settle
+  expect state notifyPrefs == ["gym", "open", "missed", "live", "blocks"]
+  clock until state notifications.length == 3 within 2000
+  clock until state notifications.0.title == "Deep focus at 09:00" within 100
+  clock until state notifications.0.showTrigger == 1767583500000 within 100
+  clock until state notifications.2.tag == "missed-2026-01-05" within 100
+  tap "settings-notify-gym"
+  clock data
+  clock settle
+  clock until state notifications.length == 3 within 2000
+  clock until state notifications.1.title == "Reading at 09:00" within 100
+  clock until state notifications.2.tag == "missed-2026-01-05" within 100
+
+test "a workout logged for the day from elsewhere closes the day's gym reminder and missed-workout check"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-01", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-02", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2025-12-31", "mode": "off"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  clock until state notifications.length == 2 within 2000
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Upper", "startedAt": 1767585600000, "finishedAt": 1767589200000, "exercises": []}}} as ann
+  clock data
+  clock settle
+  clock until state notifications.length == 0 within 2000
+
+test "a workout in progress says Rest over with the next set and that it is still running, and finishing clears both"
+  request POST "/test/program" {} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  request POST "/test/time" {"next": "10:00", "zone": "Asia/Kolkata"} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  clock data
+  clock settle
+  clock until state notifications.length == 1 within 2000
+  clock until state notifications.0.tag == "lift-open" within 100
+  clock until state notifications.0.title == "Push still running" within 100
+  tap "fab"
+  clock settle
+  tap "add-exercise"
+  clock settle
+  type "picker-search" "barbell bench press"
+  clock data
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  tap "Kilograms empty, set 1"
+  tap "key-6"
+  tap "key-0"
+  tap "keypad-next"
+  tap "key-8"
+  tap "keypad-next"
+  clock data
+  tap "keypad-close"
+  clock data
+  clock settle
+  clock until state notifications.length == 2 within 2000
+  clock until state notifications.0.tag == "lift-rest" within 100
+  clock until state notifications.0.title == "Rest over" within 100
+  clock until state notifications.0.body == "Barbell Bench Press · set 2 of 3 · 60 kg × 8" within 100
+  clock until state notifications.0.navigate == "/workout" within 100
+  clock until state notifications.1.tag == "lift-open" within 100
+  tap "finish"
+  clock settle
+  tap "finish-confirm"
+  clock data
+  clock settle
+  clock until state notifications.length == 0 within 2000
+
+test "a missed-workout check pushed into quiet hours after it was scheduled is taken back"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-01", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-02", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2025-12-31", "mode": "off"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  clock until state notifications.length == 2 within 2000
+  request POST "/test/call" {"path": "planner:shiftDay", "kind": "mutation", "args": {"date": "2026-01-05", "minutes": 210}} as ann
+  clock data
+  clock settle
+  clock until state notifications.length == 1 within 2000
+  clock until state notifications.0.tag == "gym-2026-01-05" within 100
+  clock until state notifications.0.title == "Gym at 21:30 · Upper" within 100
+
+test "a block moved to a time already past takes back its reminder"
+  stored notifyPrefs ["gym", "open", "missed", "live", "blocks"]
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-01", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-02", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2025-12-31", "mode": "off"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-save"
+  clock data
+  clock settle
+  clock until state notifications.length == 3 within 2000
+  clock until state notifications.0.title == "Deep focus at 09:00" within 100
+  tap "tab-plan"
+  clock data
+  tap "Deep focus, 9:00–10:00"
+  clock data
+  tap "start-minus"
+  tap "start-minus"
+  tap "block-save"
+  clock data
+  clock settle
+  clock until state notifications.length == 2 within 2000
+  clock until state notifications.0.tag == "gym-2026-01-05" within 100
+
+test "signing out takes back every reminder the account scheduled"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-01", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2026-01-02", "mode": "off"}} as ann
+  request POST "/test/call" {"path": "planner:setDayMode", "kind": "mutation", "args": {"date": "2025-12-31", "mode": "off"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  clock until state notifications.length == 2 within 2000
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-signout"
+  clock settle
+  tap "settings-signout-confirm"
+  clock data
+  clock settle
+  expect tree has "sign-in"
+  clock until state notifications.length == 0 within 2000
+  expect state notifyTags == []
+  expect state notifySent == []
+  expect state forgetting == false
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  clock until state notifications.length == 2 within 2000
+
+test "turning off the open-workout reminder takes back the one scheduled"
+  request POST "/test/program" {} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  request POST "/test/time" {"next": "10:00", "zone": "Asia/Kolkata"} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  clock data
+  clock settle
+  clock until state notifications.length == 1 within 2000
+  clock until state notifications.0.tag == "lift-open" within 100
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-notify-open"
+  clock data
+  clock settle
+  clock until state notifications.length == 0 within 2000

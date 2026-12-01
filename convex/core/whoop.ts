@@ -1,20 +1,33 @@
-import { v } from "convex/values";
-import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
-import { env, type ActionCtx, type MutationCtx, type QueryCtx } from "../_generated/server";
-import { defineAction, defineMutation, defineQuery } from "../lib/commands";
-import { isDate, localDate, tzOffsetMs } from "../lib/time";
-import { fail } from "../lib/util";
-import { sha256Hex } from "../tokens";
-import { dateKey, matchingWorkout, type WhoopDay, type WhoopWeek } from "../whoop/model";
-import { getProfile } from "./profile";
+import { v } from 'convex/values';
+import { internal } from '../_generated/api';
+import type { Id } from '../_generated/dataModel';
+import { env, type ActionCtx, type MutationCtx, type QueryCtx } from '../_generated/server';
+import { access } from '../lib/access';
+import { defineAction, defineMutation, defineQuery } from '../lib/commands';
+import { isDate, localDate, tzOffsetMs } from '../lib/time';
+import { fail } from '../lib/util';
+import { oauthState } from '../lib/crypto';
+import {
+  activity,
+  dateKey,
+  matchingWorkout,
+  weekResult,
+  type WhoopDay,
+  type WhoopWeek,
+  scoreState,
+} from '../whoop/model';
+import { getProfile } from './profile';
 
-export const WHOOP_SCOPES = "offline read:recovery read:cycles read:sleep read:workout read:profile read:body_measurement";
+export const WHOOP_SCOPES =
+  'offline read:recovery read:cycles read:sleep read:workout read:profile read:body_measurement';
 const DAY_MS = 86400000;
 
-async function liveConnection(ctx: QueryCtx | MutationCtx, userId: Id<"users">) {
-  const c = await ctx.db.query("whoopConnections").withIndex("by_userId", (q) => q.eq("userId", userId)).unique();
-  return c && c.status !== "disconnecting" ? c : null;
+async function liveConnection(ctx: QueryCtx | MutationCtx, userId: Id<'users'>) {
+  const c = await ctx.db
+    .query('whoopConnections')
+    .withIndex('by_userId', (q) => q.eq('userId', userId))
+    .unique();
+  return c && c.status !== 'disconnecting' ? c : null;
 }
 
 /**
@@ -24,61 +37,76 @@ async function liveConnection(ctx: QueryCtx | MutationCtx, userId: Id<"users">) 
  */
 export async function loadWhoopDays(
   ctx: QueryCtx,
-  userId: Id<"users">,
+  userId: Id<'users'>,
   { start, end, timezone, todayAt }: { start: number; end: number; timezone: string; todayAt?: number },
 ): Promise<WhoopWeek> {
   dateKey(start, timezone); // Validate IANA timezone.
   const c = await liveConnection(ctx, userId);
-  if (!c) return { status: "disconnected" as const, days: [], trend: [] };
+  if (!c) return { status: 'disconnected' as const, days: [], trend: [] };
   const from = start - 8 * DAY_MS;
   const records = await ctx.db
-    .query("whoopRecords")
-    .withIndex("by_userId_and_startAt", (q) => q.eq("userId", userId).gte("startAt", from).lt("startAt", end))
+    .query('whoopRecords')
+    .withIndex('by_userId_and_startAt', (q) => q.eq('userId', userId).gte('startAt', from).lt('startAt', end))
     .take(2000);
   if (todayAt !== undefined && (todayAt < from || todayAt >= end)) {
-    if (!Number.isFinite(todayAt)) throw new Error("Invalid date.");
+    if (!Number.isFinite(todayAt)) fail('todayAt must be a time in milliseconds.');
     records.push(
       ...(await ctx.db
-        .query("whoopRecords")
-        .withIndex("by_userId_and_startAt", (q) => q.eq("userId", userId).gte("startAt", todayAt - 2 * DAY_MS).lt("startAt", todayAt + 2 * DAY_MS))
+        .query('whoopRecords')
+        .withIndex('by_userId_and_startAt', (q) =>
+          q
+            .eq('userId', userId)
+            .gte('startAt', todayAt - 2 * DAY_MS)
+            .lt('startAt', todayAt + 2 * DAY_MS),
+        )
         .take(300)),
     );
   }
   const workouts = await ctx.db
-    .query("workouts")
-    .withIndex("by_userId_and_startedAt", (q) => q.eq("userId", userId).gte("startedAt", from - DAY_MS).lt("startedAt", end))
+    .query('workouts')
+    .withIndex('by_userId_and_startedAt', (q) =>
+      q
+        .eq('userId', userId)
+        .gte('startedAt', from - DAY_MS)
+        .lt('startedAt', end),
+    )
     .take(500);
   // Today's extra range can overlap the browsed week. Process each record once,
   // in cycle order, so activity counts and same-date cycle overwrites stay stable.
   // A cycle and its recovery/sleep share a start time; the cycle must come first,
   // or its reset (below) wipes the recovery and sleep merged before it.
   const ordered = [...new Map(records.map((r) => [r._id, r])).values()].sort(
-    (a, b) => a.startAt - b.startAt || Number(b.kind === "cycle") - Number(a.kind === "cycle") || a._creationTime - b._creationTime,
+    (a, b) =>
+      a.startAt - b.startAt ||
+      Number(b.kind === 'cycle') - Number(a.kind === 'cycle') ||
+      a._creationTime - b._creationTime,
   );
-  const cycles = new Map(ordered.filter((r) => r.kind === "cycle").map((r) => [r.externalId, r]));
+  const cycles = new Map(ordered.filter((r) => r.kind === 'cycle').map((r) => [r.externalId, r]));
   const groups = new Map<string, WhoopDay>();
   // Chronological overwrite chooses the last physiological cycle when two begin on one date.
   for (const r of ordered) {
     const cycle = r.cycleId ? cycles.get(r.cycleId) : undefined;
-    const at = r.kind === "workout" ? r.startAt : (cycle?.startAt ?? r.startAt);
+    const at = r.kind === 'workout' ? r.startAt : (cycle?.startAt ?? r.startAt);
     const key = dateKey(at, timezone);
     const d = groups.get(key) ?? { date: key, metrics: {}, activities: [], linked: [] };
-    if (r.kind === "cycle") {
+    if (r.kind === 'cycle') {
       d.metrics = { ...r.metrics };
       delete d.recoveryState;
       delete d.sleepState;
+      delete d.sleep;
     }
-    if (r.kind === "recovery") {
+    if (r.kind === 'recovery') {
       Object.assign(d.metrics, r.metrics);
       d.recoveryState = r.scoreState;
     }
-    if (r.kind === "sleep" && !r.nap) {
+    if (r.kind === 'sleep' && !r.nap) {
       Object.assign(d.metrics, r.metrics);
       d.sleepState = r.scoreState;
+      d.sleep = { startAt: r.startAt, ...(r.endAt !== undefined ? { endAt: r.endAt } : {}) };
     }
-    if (r.kind === "workout") {
+    if (r.kind === 'workout') {
       const { _id, _creationTime, userId: _userId, ...record } = r;
-      const liftWorkoutId = matchingWorkout(r, workouts) as Id<"workouts"> | undefined;
+      const liftWorkoutId = matchingWorkout(r, workouts) as Id<'workouts'> | undefined;
       (liftWorkoutId ? d.linked : d.activities).push({ ...record, ...(liftWorkoutId ? { liftWorkoutId } : {}) });
     }
     groups.set(key, d);
@@ -100,14 +128,17 @@ export async function loadWhoopDays(
 }
 
 /** WHOOP activities that match one Lift workout. */
-export async function whoopForWorkout(ctx: QueryCtx, userId: Id<"users">, workoutId: Id<"workouts">) {
+export async function whoopForWorkout(ctx: QueryCtx, userId: Id<'users'>, workoutId: Id<'workouts'>) {
   const w = await ctx.db.get(workoutId);
   if (!w || w.userId !== userId) return [];
   if (!(await liveConnection(ctx, userId))) return [];
   const records = await ctx.db
-    .query("whoopRecords")
-    .withIndex("by_userId_and_startAt", (q) =>
-      q.eq("userId", userId).gte("startAt", w.startedAt - DAY_MS).lt("startAt", w.finishedAt ?? w.startedAt + DAY_MS),
+    .query('whoopRecords')
+    .withIndex('by_userId_and_startAt', (q) =>
+      q
+        .eq('userId', userId)
+        .gte('startAt', w.startedAt - DAY_MS)
+        .lt('startAt', w.finishedAt ?? w.startedAt + DAY_MS),
     )
     .take(300);
   return records
@@ -116,17 +147,17 @@ export async function whoopForWorkout(ctx: QueryCtx, userId: Id<"users">, workou
 }
 
 /** Start a WHOOP OAuth flow; returns the URL to open. Only the configured app can receive the result. */
-export async function whoopConnectUrl(ctx: ActionCtx, userId: Id<"users">, returnTo: string) {
-  if (!env.WHOOP_CLIENT_ID || !env.WHOOP_CLIENT_SECRET) throw new Error("WHOOP connection is not configured yet.");
+export async function whoopConnectUrl(ctx: ActionCtx, userId: Id<'users'>, returnTo: string) {
+  if (!env.WHOOP_CLIENT_ID || !env.WHOOP_CLIENT_SECRET) fail('WHOOP connection is not configured yet.');
   const target = new URL(returnTo);
-  const app = new URL(env.WHOOP_APP_URL ?? "http://localhost:3027");
-  if (target.origin !== app.origin) throw new Error("This app address is not registered for WHOOP.");
-  const state = [...crypto.getRandomValues(new Uint8Array(32))].map((n) => n.toString(16).padStart(2, "0")).join("");
-  await ctx.runMutation(internal.whoopStore.saveState, { userId, stateHash: await sha256Hex(state), returnTo: `${app.origin}/` });
-  const url = new URL("https://api.prod.whoop.com/oauth/oauth2/auth");
+  const app = new URL(env.WHOOP_APP_URL ?? 'http://localhost:3027');
+  if (target.origin !== app.origin) fail('This app address is not registered for WHOOP.');
+  const { state, stateHash } = await oauthState();
+  await ctx.runMutation(internal.whoopStore.saveState, { userId, stateHash, returnTo: `${app.origin}/` });
+  const url = new URL('https://api.prod.whoop.com/oauth/oauth2/auth');
   url.search = new URLSearchParams({
     client_id: env.WHOOP_CLIENT_ID,
-    response_type: "code",
+    response_type: 'code',
     scope: WHOOP_SCOPES,
     state,
     redirect_uri: env.WHOOP_REDIRECT_URI ?? `${env.CONVEX_SITE_URL}/whoop/callback`,
@@ -135,13 +166,19 @@ export async function whoopConnectUrl(ctx: ActionCtx, userId: Id<"users">, retur
 }
 
 /** Disconnect WHOOP: workers stop now; token revocation and data erasure run in the background. */
-export async function disconnectWhoop(ctx: MutationCtx, userId: Id<"users">) {
-  const c = await ctx.db.query("whoopConnections").withIndex("by_userId", (q) => q.eq("userId", userId)).unique();
+export async function disconnectWhoop(ctx: MutationCtx, userId: Id<'users'>) {
+  const c = await ctx.db
+    .query('whoopConnections')
+    .withIndex('by_userId', (q) => q.eq('userId', userId))
+    .unique();
   if (c) {
-    await ctx.db.patch(c._id, { status: "disconnecting", lease: undefined, job: undefined });
+    await ctx.db.patch(c._id, { status: 'disconnecting', lease: undefined, job: undefined });
     await ctx.scheduler.runAfter(0, internal.whoopSync.revoke, { connectionId: c._id });
   }
-  for (const state of await ctx.db.query("whoopStates").withIndex("by_userId", (q) => q.eq("userId", userId)).take(100)) {
+  for (const state of await ctx.db
+    .query('whoopStates')
+    .withIndex('by_userId', (q) => q.eq('userId', userId))
+    .take(100)) {
     await ctx.db.delete(state._id);
   }
 }
@@ -152,10 +189,10 @@ export async function disconnectWhoop(ctx: MutationCtx, userId: Id<"users">) {
 const round = (n: number | undefined, digits = 0) => (n === undefined ? null : Number(n.toFixed(digits)));
 const hours = (ms: number | undefined) => (ms === undefined ? null : Number((ms / 3600000).toFixed(1)));
 
-function activityView(a: WhoopDay["activities"][number], timezone: string) {
+function activityView(a: WhoopDay['activities'][number], timezone: string) {
   return {
-    sport: a.sport ?? "activity",
-    start: new Date(a.startAt + tzOffsetMs(a.startAt, timezone)).toISOString().slice(0, 16).replace("T", " "),
+    sport: a.sport ?? 'activity',
+    start: new Date(a.startAt + tzOffsetMs(a.startAt, timezone)).toISOString().slice(0, 16).replace('T', ' '),
     minutes: a.endAt ? Math.round((a.endAt - a.startAt) / 60000) : null,
     strain: round(a.metrics.strain, 1),
     avgHr: round(a.metrics.avgHr),
@@ -167,6 +204,8 @@ function activityView(a: WhoopDay["activities"][number], timezone: string) {
     liftWorkoutId: a.liftWorkoutId ?? null,
   };
 }
+
+const clockAt = (at: number, timezone: string) => new Date(at + tzOffsetMs(at, timezone)).toISOString().slice(11, 16);
 
 function dayView(d: WhoopDay, timezone: string) {
   const m = d.metrics;
@@ -183,10 +222,17 @@ function dayView(d: WhoopDay, timezone: string) {
     kilojoule: round(m.kilojoule),
     sleepPerformance: round(m.sleepPerformance),
     sleepHours: hours(m.sleepMs),
-    sleepStagesHours: m.sleepMs === undefined ? null : { light: hours(m.lightMs), deep: hours(m.deepMs), rem: hours(m.remMs), awake: hours(m.awakeMs) },
+    sleepStagesHours:
+      m.sleepMs === undefined
+        ? null
+        : { light: hours(m.lightMs), deep: hours(m.deepMs), rem: hours(m.remMs), awake: hours(m.awakeMs) },
     respiratoryRate: round(m.respiratoryRate, 1),
     sleepState: d.sleepState ?? null,
-    activities: [...d.linked, ...d.activities].sort((a, b) => a.startAt - b.startAt).map((a) => activityView(a, timezone)),
+    bedtime: d.sleep ? clockAt(d.sleep.startAt, timezone) : null,
+    wakeTime: d.sleep?.endAt ? clockAt(d.sleep.endAt, timezone) : null,
+    activities: [...d.linked, ...d.activities]
+      .sort((a, b) => a.startAt - b.startAt)
+      .map((a) => activityView(a, timezone)),
   };
 }
 
@@ -196,21 +242,77 @@ function midnight(date: string, timezone: string | undefined) {
   return utc - tzOffsetMs(utc, timezone);
 }
 
-export const getWhoop = defineQuery({
-  name: "get_whoop",
+export const getWhoop = defineQuery(access('health', 'read'), {
+  name: 'get_whoop',
   description:
-    "WHOOP data synced into Lift, one row per local date: recovery %, HRV (ms), resting HR, SpO2, skin temp, day strain, sleep (performance %, hours, stages), and the day's activities (sport, start, minutes, strain, HR, zones; liftWorkoutId when it matches a logged Lift workout). `from`/`to` are local dates YYYY-MM-DD (inclusive, at most 31 days); default is the last 7 days. Use it to judge readiness before planning or adjusting a workout. `status` is 'disconnected' when WHOOP isn't linked.",
+    "WHOOP data synced into Lift, one row per local date: recovery %, HRV (ms), resting HR, SpO2, skin temp, day strain, sleep (performance %, hours, stages, bedtime and wakeTime as local HH:MM), and the day's activities (sport, start, minutes, strain, HR, zones; liftWorkoutId when it matches a logged Lift workout). `from`/`to` are local dates YYYY-MM-DD (inclusive, at most 31 days); default is the last 7 days. Use it to judge readiness before planning or adjusting a workout. `status` is 'disconnected' when WHOOP isn't linked.",
   args: { from: v.optional(v.string()), to: v.optional(v.string()) },
+  returns: v.object({
+    status: v.union(
+      v.literal('connected'),
+      v.literal('syncing'),
+      v.literal('reconnect'),
+      v.literal('error'),
+      v.literal('disconnecting'),
+      v.literal('disconnected'),
+    ),
+    timezone: v.string(),
+    lastSyncedAt: v.union(v.null(), v.number()),
+    error: v.union(v.null(), v.string()),
+    days: v.array(
+      v.object({
+        date: v.string(),
+        recovery: v.union(v.null(), v.number()),
+        hrvMs: v.union(v.null(), v.number()),
+        restingHr: v.union(v.null(), v.number()),
+        spo2: v.union(v.null(), v.number()),
+        skinTempC: v.union(v.null(), v.number()),
+        calibrating: v.boolean(),
+        recoveryState: v.union(scoreState, v.null()),
+        strain: v.union(v.null(), v.number()),
+        kilojoule: v.union(v.null(), v.number()),
+        sleepPerformance: v.union(v.null(), v.number()),
+        sleepHours: v.union(v.null(), v.number()),
+        sleepStagesHours: v.union(
+          v.null(),
+          v.object({
+            light: v.union(v.null(), v.number()),
+            deep: v.union(v.null(), v.number()),
+            rem: v.union(v.null(), v.number()),
+            awake: v.union(v.null(), v.number()),
+          }),
+        ),
+        respiratoryRate: v.union(v.null(), v.number()),
+        sleepState: v.union(scoreState, v.null()),
+        bedtime: v.union(v.null(), v.string()),
+        wakeTime: v.union(v.null(), v.string()),
+        activities: v.array(
+          v.object({
+            sport: v.string(),
+            start: v.string(),
+            minutes: v.union(v.null(), v.number()),
+            strain: v.union(v.null(), v.number()),
+            avgHr: v.union(v.null(), v.number()),
+            maxHr: v.union(v.null(), v.number()),
+            kilojoule: v.union(v.null(), v.number()),
+            zonesMin: v.union(v.null(), v.array(v.number())),
+            scoreState,
+            liftWorkoutId: v.union(v.null(), v.id('workouts')),
+          }),
+        ),
+      }),
+    ),
+  }),
   run: async (ctx, { userId }, args) => {
     const profile = await getProfile(ctx, userId);
-    const timezone = profile?.timezone ?? "UTC";
+    const timezone = profile?.timezone ?? 'UTC';
     const to = args.to ?? localDate(Date.now(), timezone);
     const from = args.from ?? new Date(Date.parse(`${to}T00:00:00Z`) - 6 * DAY_MS).toISOString().slice(0, 10);
-    if (!isDate(from) || !isDate(to)) fail("from and to must be YYYY-MM-DD");
-    if (from > to) fail("from must be on or before to");
+    if (!isDate(from) || !isDate(to)) fail('from and to must be YYYY-MM-DD');
+    if (from > to) fail('from must be on or before to');
     const start = midnight(from, timezone);
     const end = midnight(new Date(Date.parse(`${to}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10), timezone);
-    if (end - start > 31 * DAY_MS) fail("Ask for at most 31 days at a time");
+    if (end - start > 31 * DAY_MS) fail('Ask for at most 31 days at a time');
     const result = await loadWhoopDays(ctx, userId, { start, end, timezone });
     return {
       status: result.status,
@@ -222,52 +324,91 @@ export const getWhoop = defineQuery({
   },
 });
 
-export const getWhoopForWorkout = defineQuery({
-  name: "get_whoop_for_workout",
-  description: "The WHOOP activity recorded during a Lift workout (strain, heart rate, zones, calories), if WHOOP tracked it.",
-  args: { workoutId: v.id("workouts") },
-  run: async (ctx, { userId }, { workoutId }) => {
-    const profile = await getProfile(ctx, userId);
-    return (await whoopForWorkout(ctx, userId, workoutId)).map((a) => activityView(a, profile?.timezone ?? "UTC"));
+export const getWhoopWeek = defineQuery(access('health', 'none'), {
+  name: 'get_whoop_week',
+  description:
+    "WHOOP readings for one week as the app charts them: each local day's raw metrics and activities, an 8-day trend, and today's. `start`/`end` are epoch ms, at most 8 days apart.",
+  args: { start: v.number(), end: v.number(), timezone: v.string(), todayAt: v.optional(v.number()) },
+  returns: weekResult,
+  run: async (ctx, { userId }, { start, end, timezone, todayAt }) => {
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || end - start > 8 * DAY_MS)
+      fail('Choose one week.');
+    return await loadWhoopDays(ctx, userId, { start, end, timezone, todayAt });
   },
 });
 
-export const syncWhoop = defineMutation({
-  name: "sync_whoop",
-  description: "Ask WHOOP for the latest data now (normally it syncs on its own). Data arrives within a minute; call get_whoop again after.",
+export const getWhoopWorkoutRecords = defineQuery(access('health', 'none'), {
+  name: 'get_whoop_workout_records',
+  description: 'The raw WHOOP activities matched to one Lift workout, as the app shows them.',
+  args: { workoutId: v.id('workouts') },
+  returns: v.array(activity),
+  run: async (ctx, { userId }, { workoutId }) => await whoopForWorkout(ctx, userId, workoutId),
+});
+
+export const getWhoopForWorkout = defineQuery(access('health', 'read'), {
+  name: 'get_whoop_for_workout',
+  description:
+    'The WHOOP activity recorded during a Lift workout (strain, heart rate, zones, calories), if WHOOP tracked it.',
+  args: { workoutId: v.id('workouts') },
+  returns: v.array(
+    v.object({
+      sport: v.string(),
+      start: v.string(),
+      minutes: v.union(v.null(), v.number()),
+      strain: v.union(v.null(), v.number()),
+      avgHr: v.union(v.null(), v.number()),
+      maxHr: v.union(v.null(), v.number()),
+      kilojoule: v.union(v.null(), v.number()),
+      zonesMin: v.union(v.null(), v.array(v.number())),
+      scoreState,
+      liftWorkoutId: v.union(v.null(), v.id('workouts')),
+    }),
+  ),
+  run: async (ctx, { userId }, { workoutId }) => {
+    const profile = await getProfile(ctx, userId);
+    return (await whoopForWorkout(ctx, userId, workoutId)).map((a) => activityView(a, profile?.timezone ?? 'UTC'));
+  },
+});
+
+export const syncWhoop = defineMutation(access('health', 'write'), {
+  name: 'sync_whoop',
+  description:
+    'Ask WHOOP for the latest data now (normally it syncs on its own). Data arrives within a minute; call get_whoop again after.',
   args: {},
+  returns: v.null(),
   run: async (ctx, { userId }) => {
     const c = await liveConnection(ctx, userId);
-    if (!c) fail("WHOOP is not connected. Use connect_whoop to link it.");
+    if (!c) fail('WHOOP is not connected. Use connect_whoop to link it.');
     await ctx.runMutation(internal.whoopStore.enqueue, { userId });
     return null;
   },
-  summarize: () => "Asked WHOOP to sync",
+  summarize: () => 'Asked WHOOP to sync',
 });
 
-export const connectWhoop = defineAction({
-  name: "connect_whoop",
+export const connectWhoop = defineAction(access('health', 'write'), {
+  name: 'connect_whoop',
   description:
     "Link (or re-link) the user's WHOOP account. Returns a URL the USER must open in their browser to approve access; it expires in 10 minutes. Nothing is linked until they approve.",
   args: {},
+  returns: v.object({ url: v.string(), note: v.string() }),
   run: async (ctx, { userId }) => {
     const app = env.WHOOP_APP_URL;
-    if (!app) throw new Error("WHOOP connection is not configured yet.");
-    return { url: await whoopConnectUrl(ctx, userId, app), note: "Open this link to approve WHOOP access." };
+    if (!app) fail('WHOOP connection is not configured yet.');
+    return { url: await whoopConnectUrl(ctx, userId, app), note: 'Open this link to approve WHOOP access.' };
   },
-  summarize: () => "Created a WHOOP connect link",
+  summarize: () => 'Created a WHOOP connect link',
 });
 
-export const disconnectWhoopTool = defineMutation({
-  name: "disconnect_whoop",
+export const disconnectWhoopTool = defineMutation(access('health', 'write'), {
+  name: 'disconnect_whoop',
   description:
-    "Unlink WHOOP and erase the WHOOP data synced into Lift. Only do this when the user explicitly asks; they can reconnect later with connect_whoop, which re-downloads recent history.",
+    'Unlink WHOOP and erase the WHOOP data synced into Lift. Only do this when the user explicitly asks; they can reconnect later with connect_whoop, which re-downloads recent history.',
   args: {},
   audit: true,
+  returns: v.null(),
   run: async (ctx, { userId }) => {
     await disconnectWhoop(ctx, userId);
     return null;
   },
-  summarize: () => "Disconnected WHOOP",
+  summarize: () => 'Disconnected WHOOP',
 });
-

@@ -1,0 +1,476 @@
+// The workout screen against Lift's real backend, in memory (server.ts): logging sets on the keypad,
+// changes made elsewhere arriving live, refusals, and the set outbox through a lost connection.
+//   LIFT_CONVEX=ws://127.0.0.1:3213 bun exact.mjs test web workout.test.contract
+//
+// Most tests start an empty workout for ann (onboarded, with a program) as the web would, sign in,
+// open it from the bar's Resume button and add Barbell Bench Press (three sets, no history) from the
+// picker. `drop stream` ends the socket: offline until the root opens it again, a second later on
+// the test's clock, so what is done offline is done before the clock moves.
+
+test "a set logged on the keypad is done, and Finish counts it in the summary"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "fab"
+  clock settle
+  expect text "workout-title" == "Push"
+  tap "add-exercise"
+  clock settle
+  type "picker-search" "barbell bench press"
+  clock data
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  expect text "toast-text" == "Exercise added"
+  tap "Kilograms empty, set 1"
+  tap "key-6"
+  tap "key-0"
+  expect text "keypad-value" == "60"
+  tap "keypad-next"
+  tap "key-8"
+  tap "keypad-next"
+  clock data
+  expect tree has "keypad-rest"
+  tap "keypad-close"
+  clock data
+  expect text "rest-next" == "Barbell Bench Press · 60 × 8"
+  tap "finish"
+  clock settle
+  expect text "finish-sets" == "1"
+  tap "finish-confirm"
+  clock data
+  clock settle
+  expect tree missing "route-workout"
+
+test "a workout started elsewhere, and a unit changed elsewhere, show up live"
+  at "/workout"
+  request POST "/test/program" {} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  expect tree has "workout-none"
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Pull"}} as ann
+  clock data
+  expect text "workout-title" == "Pull"
+  tap "add-exercise"
+  clock settle
+  type "picker-search" "barbell bench press"
+  clock data
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  tap "Kilograms empty, set 1"
+  tap "key-6"
+  tap "key-0"
+  tap "keypad-next"
+  tap "key-8"
+  tap "keypad-next"
+  clock data
+  tap "keypad-close"
+  clock data
+  expect text "rest-next" == "Barbell Bench Press · 60 × 8"
+  request POST "/test/call" {"path": "profile:update", "kind": "mutation", "args": {"unit": "lb"}} as ann
+  clock data
+  expect text "rest-next" == "Barbell Bench Press · 132.5 × 8"
+
+test "a set Lift refuses says why and is not logged"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "fab"
+  clock settle
+  tap "add-exercise"
+  clock settle
+  type "picker-search" "barbell bench press"
+  clock data
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  tap "Kilograms empty, set 1"
+  tap "key-6"
+  tap "key-0"
+  tap "keypad-next"
+  tap "key-6"
+  tap "key-0"
+  tap "key-0"
+  tap "keypad-next"
+  expect text "keypad-warning" == "600 reps is a lot. Tap again to keep it."
+  tap "keypad-next"
+  clock data
+  expect text "toast-text" == "That rep count looks wrong (max 500)."
+  clock +1000
+  clock data
+  tap "finish"
+  clock settle
+  expect text "finish-sets" == "0"
+
+test "a set logged offline waits, marked offline, and saves when the connection returns"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "fab"
+  clock settle
+  tap "add-exercise"
+  clock settle
+  type "picker-search" "barbell bench press"
+  clock data
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  drop stream "ws://127.0.0.1"
+  clock data
+  expect tree has "workout-offline"
+  tap "Kilograms empty, set 1"
+  tap "key-6"
+  tap "key-0"
+  tap "keypad-next"
+  tap "key-8"
+  tap "keypad-next"
+  clock data
+  expect tree has "workout-offline-note"
+  tap "keypad-close"
+  tap "finish"
+  clock settle
+  expect text "finish-sets" == "1"
+  tap "finish-confirm"
+  clock data
+  expect text "sheet-error" == "Still saving sets. Finish once you’re back online."
+  tap "finish-cancel"
+  clock settle
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  expect tree missing "workout-offline-note"
+  expect tree missing "keypad"
+  expect tree missing "workout-offline"
+  expect tree missing "workout-waiting"
+  tap "finish"
+  clock settle
+  tap "finish-confirm"
+  clock data
+  clock settle
+  expect tree missing "route-workout"
+
+test "a set queued offline that Lift then refuses is dropped, and the toast says why"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "fab"
+  clock settle
+  tap "add-exercise"
+  clock settle
+  type "picker-search" "barbell bench press"
+  clock data
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  drop stream "ws://127.0.0.1"
+  clock data
+  tap "Kilograms empty, set 1"
+  tap "key-6"
+  tap "key-0"
+  tap "keypad-next"
+  tap "key-6"
+  tap "key-0"
+  tap "key-0"
+  tap "keypad-next"
+  tap "keypad-next"
+  clock data
+  expect tree has "workout-offline"
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  expect text "toast-text" == "That rep count looks wrong (max 500)."
+  expect tree missing "workout-offline"
+  tap "finish"
+  clock settle
+  expect text "finish-sets" == "0"
+
+test "a note that cannot be saved keeps its sheet open, with what was typed and why"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "fab"
+  clock settle
+  tap "add-exercise"
+  clock settle
+  type "picker-search" "barbell bench press"
+  clock data
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  clock +5100
+  clock data
+  tap "Barbell Bench Press options"
+  clock settle
+  tap "menu-note"
+  clock settle
+  type "note-field" "Seat height 4"
+  drop stream "ws://127.0.0.1"
+  clock data
+  tap "note-save"
+  clock data
+  expect text "sheet-error" == "Can’t reach Lift. Check your connection and try again."
+  expect text "note-field" == "Seat height 4"
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  tap "note-save"
+  clock data
+  clock settle
+  expect tree missing "sheet-notes"
+
+test "a failed delete keeps the set's waiting edit, which is sent once back online"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "fab"
+  clock settle
+  tap "add-exercise"
+  clock settle
+  type "picker-search" "barbell bench press"
+  clock data
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  drop stream "ws://127.0.0.1"
+  clock data
+  tap "Kilograms empty, set 1"
+  tap "key-6"
+  tap "key-0"
+  tap "keypad-close"
+  clock data
+  tap "Set 1, options"
+  clock settle
+  tap "set-delete"
+  clock data
+  clock settle
+  expect text "toast-text" == "Can’t reach Lift. Check your connection and try again."
+  tap "Kilograms 60, set 1"
+  expect text "keypad-value" == "60"
+  tap "keypad-close"
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  expect tree missing "workout-offline"
+  tap "Set 1 done"
+  expect text "keypad-tab-reps" == "REPS0"
+  tap "key-8"
+  tap "keypad-next"
+  clock data
+  tap "keypad-close"
+  clock data
+  expect text "rest-next" == "Barbell Bench Press · 60 × 8"
+
+test "a relaunch keeps what waits for its own person: another's sign-in sends none of it"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "fab"
+  clock settle
+  tap "add-exercise"
+  clock settle
+  type "picker-search" "barbell bench press"
+  clock data
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  drop stream "ws://127.0.0.1"
+  clock data
+  tap "Kilograms empty, set 1"
+  tap "key-6"
+  tap "key-0"
+  tap "keypad-next"
+  tap "key-8"
+  tap "keypad-next"
+  clock data
+  reload
+  clock data
+  request POST "/test/program" {} as bob
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Legs"}} as bob
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as bob
+  clock +100
+  clock data
+  clock settle
+  expect text "workout-title" == "Legs"
+  clock +5000
+  clock data
+  expect tree missing "toast"
+  expect tree missing "workout-waiting"
+  reload
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  expect text "workout-title" == "Push"
+  clock +3000
+  clock data
+  tap "finish"
+  clock settle
+  expect text "finish-sets" == "1"
+  tap "finish-confirm"
+  clock data
+  clock settle
+  expect tree missing "route-workout"
+
+test "a sheet opened while an earlier sheet's change is on its way stays open when that change lands"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "fab"
+  clock settle
+  tap "add-exercise"
+  clock settle
+  type "picker-search" "barbell bench press"
+  clock data
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  clock +5100
+  clock data
+  tap "Barbell Bench Press options"
+  clock settle
+  tap "menu-note"
+  clock settle
+  type "note-field" "Seat height 4"
+  request POST "/test/hold" {} as ann
+  tap "note-save"
+  tap "ws-sheet-scrim"
+  tap "Barbell Bench Press options"
+  clock settle
+  expect tree has "menu-note"
+  request POST "/test/release" {} as ann
+  clock data
+  clock settle
+  expect tree has "menu-note"
+  expect tree missing "sheet-error"

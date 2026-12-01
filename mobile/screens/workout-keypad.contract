@@ -1,0 +1,155 @@
+// The workout's keypad: the numbers of the set being logged, as the web's big keypad.
+use WorkoutEx, WorkoutSet, WorkoutEcho, wTabs, wMain, wText, wLabel, wGone, wFieldLabel, wNum, wRirWord from "./workout-parts.contract"
+
+// The keypad: which set, the rep target, the rest; a tab per field; the digits, ±step, Next / Log
+// set. RIR is six big choices in the same footprint.
+component WorkoutKeypad
+  props
+    x: WorkoutEx
+    s: WorkoutSet
+    echo: WorkoutEcho[]
+    unit: string
+    field: string
+    draft: string
+    fresh: bool
+    warning: string
+    resting: bool
+    restText: string
+    restOver: bool
+    key: action
+    bump: action
+    pick: action
+    next: action
+    rir: action
+    skipRir: action
+    log: action
+    close: action
+  derive tabs = wTabs(x.tracking)
+  derive main = wMain(x.tracking)
+  derive last = match main.at(-1) { case some(f) => f, case none => "" }
+  derive step = field == "weight" ? x.step : (field == "duration" ? 5 : 1)
+  derive repsIn = field == "reps" and draft != "" and (match parseNumber(draft) { case some(n) => n >= x.repLow, case none => false })
+  derive count = x.sets.filter(t => not wGone(echo, t)).length
+  view
+    column position="absolute" left=0 right=0 bottom=0 testId="keypad" role="region" aria-label=`Keypad, ${x.name}, set ${wLabel(echo, s)}`
+      background-color="surface" border-top-left-radius=26 border-top-right-radius=26 border-width=1 border-bottom-width=0 border-style="solid" border-color="line"
+      box-shadow="0 -20px 50px var(--workout.shadow.deep)" padding="12px 12px calc(10px + var(--exact-safe-area-inset-bottom)) 12px" gap=8
+      row align-items="center" gap=8 padding="0 4px" height=40
+        row flex=1 min-width=0 align-items="baseline" gap=6
+          text x.name font="-exact-footnote" font-weight=550 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
+          text `Set ${wLabel(echo, s)} of ${count}` font="-exact-footnote" font-weight=550 color="ink" font-variant-numeric="tabular-nums" white-space="nowrap" flex-shrink=0
+        if x.repsTarget != ""
+          row height=32 padding="0 10px" border-radius=16 align-items="center" background-color=(repsIn ? "accent.dim" : "raised")
+            text x.repsTarget font="-exact-caption1" font-weight=650 color=(repsIn ? "accent" : "muted") font-variant-numeric="tabular-nums"
+              aria-label=`${x.repsTarget} reps target`
+        if resting
+          row height=32 padding="0 10px" border-radius=16 align-items="center" gap=5 background-color="accent.dim" testId="keypad-rest"
+            image "symbol:icon.timer" color="accent" font-size="0.8125rem"
+            text restText font="-exact-footnote" font-weight=650 color="accent" font-variant-numeric="tabular-nums" aria-label=`Rest ${restText}`
+        else if restOver
+          row height=32 padding="0 10px" border-radius=16 align-items="center" gap=5 background-color="accent.fill"
+            image "symbol:icon.check" color="accent.ink" font-size="0.8125rem"
+            text "Rest done" font="-exact-footnote" font-weight=650 color="accent.ink"
+        button appearance="none" press=close aria-label="Close keypad" testId="keypad-close" width=40 height=40 border-radius=20
+          display="flex" align-items="center" justify-content="center"
+          :active
+            background-color="raised"
+          image "symbol:icon.chevron-down" color="ink" font-size="1.375rem"
+      row gap=8
+        for t in tabs key=t
+          button appearance="none" press=pick(t) aria-pressed=(t == field) testId=`keypad-tab-${t}` flex=1 min-width=0 height=60 border-radius=14
+            aria-label=`${wFieldLabel(t, x)} ${(t == field ? draft : wText(echo, x, s, t)) == "" ? "empty" : (t == field ? draft : wText(echo, x, s, t))}`
+            background-color=(t == field ? "ink" : "raised") display="flex" flex-direction="column" align-items="flex-start" justify-content="center"
+            padding="0 12px" gap=1
+            text wFieldLabel(t, x).toUpperCase() font="-exact-caption2" font-weight=650 letter-spacing="0.08em" color=(t == field ? "edge" : "subtle")
+            row align-items="center" gap=1
+              if t == field
+                text (draft == "" ? (t == "rir" ? "–" : "0") : draft) font-size="1.5rem" font-weight=650 letter-spacing="-0.02em" font-variant-numeric="tabular-nums"
+                  color=(draft == "" ? "edge" : "canvas") padding="0 3px" border-radius=5
+                  background-color=(fresh and draft != "" ? "edge" : "transparent") testId="keypad-value"
+                column width=2 height=22 border-radius=1 background-color="canvas"
+              else
+                text (wText(echo, x, s, t) == "" ? "—" : wText(echo, x, s, t)) font-size="1.5rem" font-weight=650 letter-spacing="-0.02em"
+                  font-variant-numeric="tabular-nums" color=(wText(echo, x, s, t) == "" ? "subtle" : "ink")
+      if warning != ""
+        text warning role="alert" font="-exact-footnote" font-weight=560 color="warning" padding="8px 12px" border-radius=12 background-color="raised" testId="keypad-warning"
+      if field == "rir"
+        column gap=8 height=246 testId="keypad-rir"
+          row gap=8 flex=1
+            for v in [0, 1, 2] key=v
+              WorkoutRirKey(v=v, on=(draft == `${v}`), press=rir(v))
+          row gap=8 flex=1
+            for v in [3, 4, 5] key=v
+              WorkoutRirKey(v=v, on=(draft == `${v}`), press=rir(v))
+          text "How many more good reps you could have done. Optional." font="-exact-caption1" color="muted" text-align="center"
+          row gap=8 height=58
+            button appearance="none" press=skipRir testId="keypad-rir-skip" flex=1 border-radius=14 background-color="raised"
+              display="flex" align-items="center" justify-content="center"
+              :active
+                background-color="pressed"
+              text "Skip" font="-exact-callout" font-weight=600 color="muted"
+            button appearance="none" press=log testId="keypad-log" flex=2 border-radius=14 background-color="accent.fill"
+              display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8 -exact-press-haptic="impact-medium"
+              :active
+                opacity=0.85
+              image "symbol:icon.check" color="accent.ink" font-size="1.25rem"
+              text "Log set" font="-exact-body" font-weight=650 color="accent.ink"
+      else
+        row gap=8 height=246
+          column flex=3 gap=8
+            for r in [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], [".", "0", "back"]] key=r.join("")
+              row gap=8 flex=1
+                for k in r key=k
+                  WorkoutKey(k=k, off=(k == "." and field != "weight"), press=key(k))
+          column flex=1 gap=8
+            button appearance="none" press=bump(-1) aria-label=`Minus ${step}` testId="keypad-minus" flex=1 border-radius=14 background-color="raised"
+              display="flex" flex-direction="row" align-items="center" justify-content="center" gap=2 -exact-press-haptic="selection"
+              :active
+                background-color="pressed"
+              image "symbol:icon.minus" color="muted" font-size="0.9375rem"
+              text wNum(step) font="-exact-subheadline" font-weight=560 color="muted" font-variant-numeric="tabular-nums"
+            button appearance="none" press=bump(1) aria-label=`Plus ${step}` testId="keypad-plus" flex=1 border-radius=14 background-color="raised"
+              display="flex" flex-direction="row" align-items="center" justify-content="center" gap=2 -exact-press-haptic="selection"
+              :active
+                background-color="pressed"
+              image "symbol:icon.plus" color="muted" font-size="0.9375rem"
+              text wNum(step) font="-exact-subheadline" font-weight=560 color="muted" font-variant-numeric="tabular-nums"
+            button appearance="none" press=next testId="keypad-next" flex=2 border-radius=14
+              background-color=(field == last ? "accent.fill" : "ink") display="flex" flex-direction="column" align-items="center" justify-content="center" gap=4
+              -exact-press-haptic="impact-medium"
+              :active
+                opacity=0.85
+              if field == last
+                image "symbol:icon.check" color="accent.ink" font-size="1.5rem"
+              text (field == last ? "Log set" : "Next") font="-exact-callout" font-weight=650 color=(field == last ? "accent.ink" : "canvas")
+
+component WorkoutKey
+  props
+    k: string
+    off: bool
+    press: action
+  view
+    button appearance="none" press=press disabled=off testId=`key-${k == "." ? "dot" : k}`
+      aria-label=(k == "back" ? "Delete" : (k == "." ? "Decimal point" : k)) aria-hidden=off
+      flex=1 border-radius=14 background-color="raised" display="flex" align-items="center" justify-content="center" -exact-press-haptic="selection"
+      :active
+        background-color="pressed"
+      if k == "back"
+        image "symbol:icon.delete" color="muted" font-size="1.5rem"
+      else
+        text k font-size="1.5rem" font-weight=560 color="ink" font-variant-numeric="tabular-nums" opacity=(off ? 0 : 1)
+
+component WorkoutRirKey
+  props
+    v: number
+    on: bool
+    press: action
+  view
+    button appearance="none" press=press role="radio" aria-checked=on testId=`rir-${v}` flex=1 border-radius=14
+      aria-label=(v == 0 ? "Zero reps left, failure" : `${v == 5 ? "5 or more" : `${v}`} reps left`)
+      background-color=(on ? "accent.fill" : "raised") display="flex" flex-direction="column" align-items="center" justify-content="center" gap=2
+      -exact-press-haptic="selection"
+      :active
+        background-color=(on ? "accent.fill" : "pressed")
+      text (v == 5 ? "5+" : `${v}`) font-size="1.5rem" font-weight=650 color=(on ? "accent.ink" : "ink") font-variant-numeric="tabular-nums"
+      text wRirWord(v) font="-exact-caption1" font-weight=500 color=(on ? "accent.ink" : "muted")

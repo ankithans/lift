@@ -1,0 +1,221 @@
+// Platform: the system draws widgets in its own process, without app.forma or Inter: colours are app.forma's values written out (check.mjs widget-colour), type is the system's.
+use WidgetViewport, Vital, BandDay, SleepStage, WeightBar, widgetInline, widgetCircular, widgetRect, widgetAccessory, widgetSmall, pct, BandBars from "./widgets.contract"
+
+component ReadinessVital
+  props
+    x: Vital
+    wide: bool
+  view
+    row align-items="baseline" gap=6 height=18
+      text x.label flex=1 min-width=0 font="-exact-footnote" line-clamp=1 color="light-dark(#5c5c60, #a3a3a3)"
+      text x.value font="-exact-footnote" font-weight=650 font-variant-numeric="tabular-nums" color="light-dark(#111111, #f5f5f5)"
+      text (x.vs == "usual" ? "=" : (wide ? x.vs : x.vs.slice(0, 1))) width=(wide ? 46 : 14) text-align="end" font="-exact-caption1" font-weight=600 font-variant-numeric="tabular-nums" line-clamp=1 color=(x.good > 0 ? "light-dark(#15803d, #75d99b)" : (x.good < 0 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)"))
+
+component ReadinessWidget
+  props
+    state: string
+    recovery: number
+    band: number
+    value: string
+    word: string
+    advice: string
+    delta: string
+    hrv: string
+    rhr: string
+    sleep: string
+    vitals: Vital[]
+    strain: string
+    strainFrac: number
+    aimFrom: number
+    aimTo: number
+    aim: string
+    days: BandDay[]
+    ring: bool
+    caption: string
+    link: string
+    inline: string
+  inject
+    snapshot_viewport: WidgetViewport
+  derive v = snapshot_viewport
+  view
+    link href=link display="flex" flex-direction="column" width=v.width height=v.height
+      background-color=(widgetAccessory(v) ? "transparent" : (state == "scored" ? (band == 3 ? "light-dark(#e3f4e9, #0e2418)" : (band == 2 ? "light-dark(#fbf0e0, #2a1f10)" : (band == 1 ? "light-dark(#fbe6e7, #2c1214)" : "light-dark(#ffffff, #101010)"))) : "light-dark(#ffffff, #101010)"))
+      if widgetInline(v)
+        text inline
+      else if widgetCircular(v)
+        column width=v.width height=v.height position="relative"
+          progress value=max(recovery, 0) max=100 width=v.width height=v.height aria-label="Recovery"
+          column position="absolute" top=0 left=0 width=v.width height=v.height align-items="center" justify-content="center"
+            text (recovery >= 0 ? `${recovery}` : "—") font="-exact-title3" font-weight=700 font-variant-numeric="tabular-nums"
+      else if widgetRect(v)
+        column width=v.width height=v.height
+          text (state == "scored" ? `Recovery ${value}` : (state == "pending" ? "Recovery pending" : "Recovery")) font="-exact-headline" line-clamp=1
+          text (state == "scored" or state == "pending" ? `HRV ${hrv} · RHR ${rhr}` : caption) font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+          text (state == "scored" or state == "pending" ? `Sleep ${sleep} · Strain ${strain}` : "") font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+      else if state == "off" or state == "out"
+        column width=v.width height=v.height
+          text "Recovery" font="-exact-footnote" font-weight=600 color="light-dark(#6e6e73, #8a8a90)"
+          view flex=1
+          text caption font="-exact-headline" color="light-dark(#111111, #f5f5f5)"
+      else
+        row width=v.width height=v.height gap=16
+          column width=(widgetSmall(v) ? v.width : 150) flex-shrink=0
+            row align-items="baseline" gap=6
+              text "Recovery" flex=1 font="-exact-footnote" font-weight=600 color="light-dark(#5c5c60, #a3a3a3)"
+              text (state == "scored" ? word : "pending") font="-exact-caption1" font-weight=650 line-clamp=1 color=(band == 3 ? "light-dark(#15803d, #75d99b)" : (band == 2 ? "light-dark(#b45309, #f0b574)" : (band == 1 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)")))
+            text value font-size="2.25rem" font-weight=750 font-variant-numeric="tabular-nums" color=(band == 3 ? "light-dark(#15803d, #75d99b)" : (band == 2 ? "light-dark(#b45309, #f0b574)" : (band == 1 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)")))
+            if widgetSmall(v)
+              view flex=1
+              for x in vitals key=x.key
+                ReadinessVital(x=x, wide=false)
+            else
+              text (state == "scored" ? advice : caption) font="-exact-caption1" line-clamp=2 color="light-dark(#111111, #f5f5f5)"
+              view flex=1
+              row align-items="baseline" gap=6
+                text "Strain" flex=1 font="-exact-caption1" color="light-dark(#5c5c60, #a3a3a3)"
+                text strain font="-exact-footnote" font-weight=700 font-variant-numeric="tabular-nums" color="light-dark(#315eaf, #93baff)"
+                if aim != ""
+                  text aim font="-exact-caption2" color="light-dark(#6e6e73, #8a8a90)"
+              column position="relative" height=8 margin-top=3 justify-content="center"
+                row height=4 border-radius=2 background-color="light-dark(#cfcfca, #383838)"
+                  view width=pct(strainFrac) height=4 border-radius=2 background-color="light-dark(#315eaf, #93baff)"
+                if aimTo > 0
+                  view position="absolute" top=0 left=pct(aimFrom) width=pct(aimTo - aimFrom) height=2 background-color=(band == 3 ? "light-dark(#15803d, #75d99b)" : (band == 2 ? "light-dark(#b45309, #f0b574)" : (band == 1 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)")))
+          if not widgetSmall(v)
+            column flex=1 min-width=0 gap=0
+              for x in vitals key=x.key
+                ReadinessVital(x=x, wide=true)
+              view flex=1
+              BandBars(days=days, height=max(30, round(v.height - 130)))
+
+
+component SleepStages
+  props
+    stages: SleepStage[]
+    height: number
+  view
+    row gap=2 height=height
+      for s in stages key=s.k
+        view flex=s.w height=height border-radius=2 background-color=(s.stage == "deep" ? "light-dark(#283593, #9aa5e0)" : (s.stage == "rem" ? "light-dark(#8e24aa, #b65fd0)" : (s.stage == "light" ? "light-dark(#9fa8da, #5c6bc0)" : "light-dark(#d7d7d2, #5a5a60)")))
+
+component SleepWidget
+  props
+    state: string
+    hours: string
+    perf: string
+    perfBand: number
+    window: string
+    stages: SleepStage[]
+    usual: string
+    vs: string
+    good: number
+    nights: BandDay[]
+    consistency: string
+    link: string
+    inline: string
+  inject
+    snapshot_viewport: WidgetViewport
+  derive v = snapshot_viewport
+  view
+    link href=link display="flex" flex-direction="row" gap=16 width=v.width height=v.height background-color=(widgetAccessory(v) ? "transparent" : "light-dark(#ffffff, #101010)")
+      if widgetInline(v)
+        text inline
+      else if widgetRect(v) or widgetCircular(v)
+        column width=v.width height=v.height
+          text (state == "scored" ? `Slept ${hours}` : "Sleep") font="-exact-headline" line-clamp=1
+          text (state == "scored" ? (perf != "" ? `${perf} · ${window}` : window) : hours) font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+          text (vs != "" and vs != "usual" ? `${vs} vs usual` : consistency) font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+      else if state != "scored"
+        column width=v.width height=v.height
+          text "Sleep" font="-exact-footnote" font-weight=600 color="light-dark(#3f51b5, #9aa5e0)"
+          text hours margin-top=2 font="-exact-headline" color="light-dark(#111111, #f5f5f5)"
+          view flex=1
+          if nights.length > 0
+            BandBars(days=nights, height=28)
+          if consistency != ""
+            text consistency margin-top=4 font="-exact-caption1" color="light-dark(#6e6e73, #8a8a90)"
+      else
+        column width=(widgetSmall(v) ? v.width : 150) height=v.height flex-shrink=0
+          row align-items="baseline" gap=6
+            text "Sleep" flex=1 font="-exact-footnote" font-weight=600 color="light-dark(#3f51b5, #9aa5e0)"
+            if perf != ""
+              text perf font="-exact-footnote" font-weight=700 font-variant-numeric="tabular-nums" color=(perfBand == 3 ? "light-dark(#15803d, #75d99b)" : (perfBand == 2 ? "light-dark(#b45309, #f0b574)" : (perfBand == 1 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)")))
+          text hours font-size="1.75rem" line-clamp=1 font-weight=750 font-variant-numeric="tabular-nums" color="light-dark(#111111, #f5f5f5)"
+          row gap=6 align-items="baseline"
+            text window flex=1 min-width=0 font="-exact-caption1" font-variant-numeric="tabular-nums" line-clamp=1 color="light-dark(#5c5c60, #a3a3a3)"
+          view flex=1
+          SleepStages(stages=stages, height=8)
+          view height=6
+          text (vs == "" ? usual : (vs == "usual" ? "As usual" : `${vs} vs ${usual}`)) font="-exact-caption1" font-weight=600 font-variant-numeric="tabular-nums" line-clamp=1 color=(good > 0 ? "light-dark(#15803d, #75d99b)" : (good < 0 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)"))
+        if not widgetSmall(v)
+          column flex=1 min-width=0 gap=3
+            for s in stages key=s.k
+              row gap=6 align-items="center" height=17
+                view width=8 height=8 border-radius=2 background-color=(s.stage == "deep" ? "light-dark(#283593, #9aa5e0)" : (s.stage == "rem" ? "light-dark(#8e24aa, #b65fd0)" : (s.stage == "light" ? "light-dark(#9fa8da, #5c6bc0)" : "light-dark(#d7d7d2, #5a5a60)")))
+                text (s.stage == "rem" ? "REM" : (s.stage == "deep" ? "Deep" : (s.stage == "light" ? "Light" : "Awake"))) flex=1 font="-exact-caption1" color="light-dark(#5c5c60, #a3a3a3)"
+                text s.text font="-exact-caption1" font-weight=600 font-variant-numeric="tabular-nums" color="light-dark(#111111, #f5f5f5)"
+            view flex=1
+            BandBars(days=nights, height=24)
+            if consistency != ""
+              text consistency font="-exact-caption2" color="light-dark(#6e6e73, #8a8a90)"
+
+
+component WeightWidget
+  props
+    state: string
+    value: string
+    unit: string
+    ago: string
+    change: string
+    period: string
+    bars: WeightBar[]
+    low: string
+    high: string
+    link: string
+    inline: string
+  inject
+    snapshot_viewport: WidgetViewport
+  derive v = snapshot_viewport
+  view
+    link href=link display="flex" flex-direction="row" gap=16 width=v.width height=v.height background-color=(widgetAccessory(v) ? "transparent" : "light-dark(#ffffff, #101010)")
+      if widgetInline(v)
+        text inline
+      else if widgetRect(v) or widgetCircular(v)
+        column width=v.width height=v.height
+          text (state == "weighed" ? `${value} ${unit}` : "Body weight") font="-exact-headline" line-clamp=1 font-variant-numeric="tabular-nums"
+          text (state == "weighed" ? ago : value) font="-exact-subheadline" line-clamp=1
+          text (change != "" ? `${change} ${period}` : "") font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+      else
+        column width=(widgetSmall(v) ? v.width : 140) height=v.height flex-shrink=0
+          text "Body weight" font="-exact-footnote" font-weight=600 color="light-dark(#5c5c60, #a3a3a3)"
+          if state == "weighed"
+            row align-items="baseline" gap=4
+              text value font-size="2rem" font-weight=750 font-variant-numeric="tabular-nums" color="light-dark(#111111, #f5f5f5)"
+              text unit font="-exact-footnote" color="light-dark(#5c5c60, #a3a3a3)"
+            text ago font="-exact-caption1" color="light-dark(#6e6e73, #8a8a90)"
+          else
+            view flex=1
+            text "Tap to weigh in" font="-exact-headline" color="light-dark(#0f7a45, #b8f4d0)"
+          view flex=1
+          if change != ""
+            text change font="-exact-subheadline" font-weight=650 font-variant-numeric="tabular-nums" color="light-dark(#111111, #f5f5f5)"
+            text period font="-exact-caption1" color="light-dark(#6e6e73, #8a8a90)"
+          if widgetSmall(v) and bars.length > 1
+            view height=6
+            WeightBars(bars=bars, height=20)
+        if not widgetSmall(v)
+          column flex=1 min-width=0 gap=4
+            text high font="-exact-caption2" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+            column flex=1 justify-content="flex-end"
+              WeightBars(bars=bars, height=round(v.height - 44))
+            text low font="-exact-caption2" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+
+component WeightBars
+  props
+    bars: WeightBar[]
+    height: number
+  view
+    row gap=3 height=height align-items="flex-end"
+      for b in bars key=b.k
+        view flex=1 height=max(2, round(b.h * height)) border-radius=2
+          background-color=(b.latest ? "light-dark(#0f7a45, #b8f4d0)" : "light-dark(#cfcfca, #383838)")

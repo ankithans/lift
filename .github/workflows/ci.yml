@@ -1,0 +1,87 @@
+# The gate (tools/gate.mjs), split in three jobs: everything that needs only Node, the native
+# app's build and tests, which need Exact, and the TLA+ models and Lean proofs (spec/README.md). The
+# web smoke's and the app's screenshots are uploaded, so a pull request is reviewed by what it looks
+# like and does, not only by its diff.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bun install --frozen-lockfile
+      - run: node tools/check.mjs
+      - run: npx prettier --check --log-level warn .
+      - run: npx vitest run
+      - run: npx tsc --noEmit -p convex
+      - run: npx tsc --noEmit -p .
+      - run: npx playwright install --with-deps chromium
+      - name: Web smoke (tools/verify-web.mjs)
+        run: node tools/verify-web.mjs run tools/web-smoke.json --fresh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-screens
+          path: |
+            .verify/*.png
+            .verify/*.log
+          if-no-files-found: ignore
+  app:
+    runs-on: ubuntu-latest
+    env:
+      # The Exact commit the app is built and tested with; move it with `bun exact.mjs update`.
+      EXACT_REF: e63fcbb055b887c3f181cc9f4464f76ac6f6e484
+      LIFT_CONVEX: ws://127.0.0.1:3210
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Exact
+        run: |
+          git clone --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/exact"
+          git -C "$RUNNER_TEMP/exact" checkout "$EXACT_REF"
+          mkdir -p mobile/.exact && ln -s "$RUNNER_TEMP/exact" mobile/.exact/checkout
+      - name: Exact's patches (mobile/patches, by app.json's before_build helper)
+        working-directory: mobile
+        run: node tools/patches.mjs
+      - run: bun install --frozen-lockfile
+      - working-directory: mobile
+        run: bun install && bun .exact/checkout/scripts/exact.mjs setup --platform web
+      - working-directory: mobile
+        run: bun exact.mjs contract build app.contract --errors-only
+      - run: npx vitest run -c spec/mobile/vitest.config.ts
+      - run: npx tsc --noEmit -p spec/mobile
+      - working-directory: mobile
+        run: bun exact.mjs test web
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-screens
+          path: |
+            mobile/.exact/**/*.png
+            mobile/target/web-runs/**/notes*
+          if-no-files-found: ignore
+  models:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: spec/.tools
+          key: spec-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/spec-tools.mjs', 'spec/lean/lean-toolchain') }}
+      - run: bun install --frozen-lockfile
+      - run: node tools/tla.mjs
+      - run: node tools/lean.mjs

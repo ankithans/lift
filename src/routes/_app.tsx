@@ -11,6 +11,8 @@ import { replayOutbox } from '#/lib/outbox'
 import { useOnline } from '#/lib/convex'
 import { OfflineWorkout } from '#/components/OfflineWorkout'
 
+const RETURN_KEY = 'lift:returnTo'
+
 export const Route = createFileRoute('/_app')({
   ssr: false,
   component: AppLayout,
@@ -26,8 +28,20 @@ function AppLayout() {
 
   const online = useOnline()
   useEffect(() => {
-    if (!isLoading && !isAuthenticated && online) navigate({ to: '/signin', replace: true })
-  }, [isLoading, isAuthenticated, online, navigate])
+    if (!isLoading && !isAuthenticated && online) {
+      // A device-pairing link opened signed out comes back here after Google sign-in (which returns to '/').
+      if (pathname.startsWith('/pair/')) sessionStorage.setItem(RETURN_KEY, pathname)
+      navigate({ to: '/signin', replace: true })
+    }
+  }, [isLoading, isAuthenticated, online, navigate, pathname])
+
+  useEffect(() => {
+    if (!isAuthenticated || !me?.profile || (!me.profile.activeProgramId && !me.profile.onboardedAt)) return
+    const back = sessionStorage.getItem(RETURN_KEY)
+    if (!back) return
+    sessionStorage.removeItem(RETURN_KEY)
+    if (back !== pathname && back.startsWith('/pair/')) navigate({ to: back, replace: true })
+  }, [isAuthenticated, me?.profile, pathname, navigate])
 
   // Remember the unit so the offline screen can format weights without the server.
   useEffect(() => {
@@ -41,9 +55,7 @@ function AppLayout() {
 
   useEffect(() => {
     if (me && !me.profile) {
-      void ensure({}).then(() =>
-        update({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
-      )
+      void ensure({}).then(() => update({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
     }
   }, [me, ensure, update])
 

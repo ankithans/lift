@@ -15,10 +15,13 @@ export function toast(text: string, opts: { tone?: Toast['tone']; action?: Toast
   // One toast at a time: the latest outcome replaces the previous one.
   toasts = [t]
   emit()
-  setTimeout(() => {
-    toasts = toasts.filter((x) => x.id !== t.id)
-    emit()
-  }, opts.ms ?? (opts.action ? 6000 : 3200))
+  setTimeout(
+    () => {
+      toasts = toasts.filter((x) => x.id !== t.id)
+      emit()
+    },
+    opts.ms ?? (opts.action ? 6000 : 3200),
+  )
 }
 
 export function Toaster() {
@@ -39,7 +42,10 @@ export function Toaster() {
       style={
         overlays > 0
           ? { top: 'calc(var(--safe-top) + var(--music-video-space, 0px) + 12px)' }
-          : { bottom: 'calc(var(--safe-bottom) + var(--toast-bottom, calc(var(--tabbar-h, 64px) + var(--dock, 0px) + 12px)))' }
+          : {
+              bottom:
+                'calc(var(--safe-bottom) + var(--toast-bottom, calc(var(--tabbar-h, 64px) + var(--dock, 0px) + 12px)))',
+            }
       }
     >
       {list.map((t) => (

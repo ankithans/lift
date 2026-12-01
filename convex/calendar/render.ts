@@ -93,7 +93,8 @@ export function overlapping(start: number, end: number, busy: Busy[]) {
 
 /** 64-bit FNV-1a, hex. Only used to notice that an event's content changed. */
 export function hashText(text: string) {
-  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  let h1 = 0x811c9dc5,
+    h2 = 0x01000193;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
     h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
@@ -127,7 +128,9 @@ export function fmtRest(sec: number) {
 }
 
 export function fmtMinutes(min: number) {
-  const h = Math.floor(min / 60), m = Math.round(min % 60);
+  const whole = Math.round(min);
+  const h = Math.floor(whole / 60),
+    m = whole % 60;
   return h ? `${h}h${m ? ` ${String(m).padStart(2, '0')}m` : ''}` : `${m} min`;
 }
 
@@ -150,7 +153,14 @@ function reps(low: number, high: number) {
 
 /** Best set of a list (heaviest, then most reps). */
 export function topSet<T extends SetLike>(sets: T[]) {
-  return [...sets].sort((a, b) => (b.weightKg ?? 0) - (a.weightKg ?? 0) || (b.reps ?? 0) - (a.reps ?? 0) || (b.durationSec ?? 0) - (a.durationSec ?? 0))[0] ?? null;
+  return (
+    [...sets].sort(
+      (a, b) =>
+        (b.weightKg ?? 0) - (a.weightKg ?? 0) ||
+        (b.reps ?? 0) - (a.reps ?? 0) ||
+        (b.durationSec ?? 0) - (a.durationSec ?? 0),
+    )[0] ?? null
+  );
 }
 
 export function plannedDescription(p: {
@@ -170,19 +180,25 @@ export function plannedDescription(p: {
   lines.push(
     `Blocked ${fmtMinutes(p.trainingMin + p.bufferMin)}: about ${fmtMinutes(p.trainingMin)} of training` +
       (p.paceSec ? ` at your usual ${Math.round((p.paceSec / 60) * 10) / 10} min per set` : '') +
-      (p.bufferMin ? ` + ${p.bufferMin} min extra` : '') + '.',
+      (p.bufferMin ? ` + ${p.bufferMin} min extra` : '') +
+      '.',
   );
   if (p.recovery !== undefined && p.recovery !== null) {
     lines.push(
       `WHOOP recovery ${Math.round(p.recovery)}%` +
-        (p.recovery < 34 ? ' (red): consider dropping a set per exercise or leaving 3 reps in reserve.' : p.recovery >= 67 ? ' (green): a good day to push.' : '.'),
+        (p.recovery < 34
+          ? ' (red): consider dropping a set per exercise or leaving 3 reps in reserve.'
+          : p.recovery >= 67
+            ? ' (green): a good day to push.'
+            : '.'),
     );
   }
   for (const x of p.extra ?? []) lines.push(x);
   if (p.notes) lines.push('', p.notes);
   lines.push('');
   p.slots.forEach((s, i) => {
-    const target = s.tracking === 'duration' ? `${s.sets} × ${s.repHigh || s.repLow}s` : `${s.sets} × ${reps(s.repLow, s.repHigh)}`;
+    const target =
+      s.tracking === 'duration' ? `${s.sets} × ${s.repHigh || s.repLow}s` : `${s.sets} × ${reps(s.repLow, s.repHigh)}`;
     const bits = [target, `rest ${fmtRest(s.restSec)}`];
     if (s.targetRir !== undefined) bits.push(`RIR ${s.targetRir}`);
     if (s.last) bits.push(`last ${fmtSet(s.last, s.tracking, p.unit)}`);
@@ -190,7 +206,11 @@ export function plannedDescription(p: {
     lines.push(`${i + 1}. ${s.name}: ${bits.join(' · ')}${superset}`);
     if (s.notes) lines.push(`    ${s.notes}`);
   });
-  lines.push('', `Open in Lift: ${p.link}`, 'Synced by Lift. Change the time in Lift (Train → today), or in Settings → Google Calendar.');
+  lines.push(
+    '',
+    `Open in Lift: ${p.link}`,
+    'Synced by Lift. Change the time in Lift (Train → today), or in Settings → Google Calendar.',
+  );
   return lines.join('\n');
 }
 

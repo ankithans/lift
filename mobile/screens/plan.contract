@@ -1,0 +1,889 @@
+// Plan: the time-block planner (the web's src/routes/_app/plan.tsx and src/components/plan/*).
+// A day is a calendar column of coloured blocks, one per area of life, bent per date (run late,
+// extend, swap, minimum day, day off) without touching the usual week (the Rhythm), which has its
+// own editor. Every sheet of the web is a route here: a block (planBlock), adjusting a day
+// (planAdjust) and closing it (planClose), which Today shares (screens/planner.contract), a Rhythm
+// block (rhythmBlock), an area (rhythmArea) and Google Calendar sync (planCalendar). Writes that
+// bend a date leave a toast with Undo.
+use Account, ActiveBrief, Reply from "../shapes.contract"
+use PageTitle, IconButton, Loading, ErrorLine, hm, dur from "../parts.contract"
+use PlanConnect, PlanGrid, PlanItem, PlanDay, PlanArea, PlanRhythm, PlanRhythmBlock, PlanSync from "./planner.contract"
+use planNowMin, planClock, planSpan, planPart, planNum, planParseTime, planClamp from "./planner.contract"
+use PlanLabel, PlanToggle, PlanBar, PlanSaveBar, PlanAreaPicker, PlanTimeRange, PlanReminders, PlanToast from "./planner.contract"
+use PlanBlockScreen, PlanAdjustScreen, PlanCloseScreen from "./planner.contract"
+use openBrowser, BrowserResult from "@exact/in-app-browser"
+
+shape PlanSeg
+  tint: string
+  grow: number
+
+shape PlanStripDay
+  date: string
+  letters: string
+  num: string
+  off: bool
+  segs: PlanSeg[]
+
+shape PlanPulse
+  areaId: string
+  name: string
+  tint: string
+  frac: number
+  label: string
+
+shape PlanWeek
+  start: string
+  days: PlanStripDay[]
+  pulse: PlanPulse[]
+  total: string
+
+shape PlanRhythmGrid
+  key: string
+  count: number
+  grid: PlanGrid
+
+// --- Helpers -----------------------------------------------------------------------------------
+
+// The local weekday (0 = Sunday) of an instant.
+fn planWeekday(now: number, offset: number): number = (floor((now / 60000 + offset) / 1440) + 4) % 7
+fn planWd(d: number): string = d == 0 ? "Sun" : (d == 1 ? "Mon" : (d == 2 ? "Tue" : (d == 3 ? "Wed" : (d == 4 ? "Thu" : (d == 5 ? "Fri" : "Sat")))))
+fn planLetter(d: number): string = d == 0 ? "S" : (d == 1 ? "M" : (d == 2 ? "T" : (d == 3 ? "W" : (d == 4 ? "T" : (d == 5 ? "F" : "S")))))
+fn planColorName(id: string): string = id == "1" ? "Lavender" : (id == "2" ? "Sage" : (id == "3" ? "Grape" : (id == "4" ? "Flamingo" : (id == "5" ? "Banana" : (id == "6" ? "Tangerine" : (id == "7" ? "Peacock" : (id == "8" ? "Graphite" : (id == "9" ? "Blueberry" : (id == "10" ? "Basil" : "Tomato")))))))))
+fn planKindHint(k: string): string = k == "workout" ? "Shows that day’s workout from your program, with exercises, live progress and results in Google Calendar." : (k == "ritual" ? "Wake-up, closeout, weekly reset: small anchors that keep the day on rails." : "A block of focused time for one area.")
+
+// --- The area's router ---------------------------------------------------------------------------
+
+component PlanScreens
+  props
+    route: string
+    entry: number
+    id: string
+    date: string
+    bkey: string
+    slug: string
+    me: Account
+    now: number
+    today: string
+    rev: number
+    active: ActiveBrief
+    shown: bool
+    front: bool
+    open: action
+    back: action
+  view
+    column flex=1 min-height=0 testId=`route-${route}`
+      if route == "plan" or route == "planDay"
+        PlanDayScreen(pushed=(route == "planDay"), start=(route == "planDay" ? date : ""), me=me, now=now, today=today, rev=rev,
+          active=active, shown=shown, open=open, back=back)
+      else if route == "planBlock"
+        PlanBlockScreen(entry=entry, date=date, bkey=bkey, today=today, rev=rev, front=front, open=open, back=back)
+      else if route == "planAdjust"
+        PlanAdjustScreen(date=date, me=me, now=now, today=today, rev=rev, front=front, closeUrl=`/close-day/${date}`, open=open, back=back)
+      else if route == "planClose"
+        PlanCloseScreen(date=date, today=today, rev=rev, front=front, back=back)
+      else if route == "planCalendar"
+        PlanCalendarScreen(rev=rev, back=back)
+      else if route == "rhythm"
+        PlanRhythmScreen(me=me, now=now, rev=rev, active=active, open=open, back=back)
+      else if route == "rhythmBlock"
+        PlanRhythmBlockScreen(id=id, me=me, rev=rev, front=front, back=back)
+      else if route == "rhythmArea"
+        PlanAreaScreen(id=id, rev=rev, front=front, back=back)
+
+// The hour grid shared by a day and the usual week: hour lines, tappable half hours, the blocks
+// (coloured by area, laned when they overlap), other calendar events dashed, and the now line.
+// A long press lifts a movable block; drag it (or its bottom edge) and let go to move it.
+component PlanTimeline
+  props
+    grid: PlanGrid
+    ppm: number
+    nowMin: number
+    pastBefore: number
+    highlight: string
+    canAdd: bool
+    tapBlock: action
+    tapSlot: action
+    move: action
+  state lifted = ""
+  state mode = "move"
+  state dy = 0
+  derive height = (grid.to - grid.from) * ppm
+  derive snapped = round(dy / ppm / 15) * 15
+  action lift(id: string)
+    lifted = id
+    mode = "move"
+    dy = 0
+    haptic("impact-medium")
+  action drop
+    lifted = ""
+    dy = 0
+  action pan(dx: number, ddy: number)
+    let before = round(dy / ppm / 15)
+    let after = round((dy + ddy) / ppm / 15)
+    dy = dy + ddy
+    if before != after
+      haptic("selection")
+  action grip(dx: number, ddy: number)
+    mode = "resize"
+    let before = round(dy / ppm / 15)
+    let after = round((dy + ddy) / ppm / 15)
+    dy = dy + ddy
+    if before != after
+      haptic("selection")
+  action release(id: string, start: number, end: number, vx: number, vy: number)
+    if snapped != 0
+      if mode == "move"
+        move(id, planClamp(start + snapped, 0, 1440 - (end - start)), planClamp(start + snapped, 0, 1440 - (end - start)) + (end - start))
+      else
+        move(id, start, planClamp(end + snapped, start + 15, 1440))
+      haptic("success")
+    lifted = ""
+    mode = "move"
+    dy = 0
+  view
+    column position="relative" height=height margin="8px 16px 0 4px" testId="timeline"
+      for h in grid.hours key=h.at
+        text h.label position="absolute" left=0 width=34 text-align="right" top=((h.at - grid.from) * ppm - 7) font="-exact-caption2"
+          line-height="14px" color="subtle" font-variant-numeric="tabular-nums" aria-hidden=true
+        view position="absolute" left=44 right=0 top=((h.at - grid.from) * ppm) height=1 background-color="line" aria-hidden=true
+      column position="absolute" left=44 right=0 top=0 bottom=0
+        if canAdd
+          for s in grid.slots key=s
+            button appearance="none" press=tapSlot(s) aria-label=`New block at ${planClock(s)}` testId=`slot-${s}`
+              position="absolute" left=0 right=0 top=((s - grid.from) * ppm) height=(30 * ppm)
+        for it in grid.items key=it.id
+          if it.busy
+            column position="absolute" top=((it.start - grid.from) * ppm + 1) height=max(14, (it.end - it.start) * ppm - 2)
+              left=`calc(${it.lane / it.of * 100}% + 2px)` width=`calc(${100 / it.of}% - 4px)` border-radius=8 border-width=1
+              border-style="dashed" border-color="line.strong" padding="4px 8px" overflow="hidden" pointer-events="none"
+              background-color="canvas"
+              text it.title font="-exact-caption2" font-weight=550 color="subtle" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              if (it.end - it.start) * ppm > 30
+                text it.span font="-exact-caption2" color="subtle" font-variant-numeric="tabular-nums"
+          else
+            PlanBlockBox(it=it, ppm=ppm, from=grid.from, past=(it.end <= pastBefore and not it.done), current=(it.id == highlight),
+              lifted=(lifted == it.id), resizing=(lifted == it.id and mode == "resize"), shift=(lifted == it.id ? snapped : 0),
+              tap=tapBlock(it.id), lift=lift(it.id), pan=pan, grip=grip, release=release(it.id, it.start, it.end), drop=drop)
+      if nowMin >= grid.from and nowMin <= grid.to
+        view position="absolute" left=40 right=0 top=((nowMin - grid.from) * ppm) height=0 pointer-events="none" aria-hidden=true
+          view position="absolute" left=0 top=-4 width=9 height=9 border-radius=5 background-color="accent"
+          view position="absolute" left=4 right=0 top=-1 height=2 background-color="accent"
+
+// One block on the grid. A tap opens it; a long press lifts it for a drag.
+component PlanBlockBox
+  props
+    it: PlanItem
+    ppm: number
+    from: number
+    past: bool
+    current: bool
+    lifted: bool
+    resizing: bool
+    shift: number
+    tap: action
+    lift: action
+    pan: action
+    grip: action
+    release: action
+    drop: action
+  derive start = lifted and not resizing ? planClamp(it.start + shift, 0, 1440 - (it.end - it.start)) : it.start
+  derive end = lifted and not resizing ? start + (it.end - it.start) : (lifted ? planClamp(it.end + shift, it.start + 15, 1440) : it.end)
+  derive h = max(14, (end - start) * ppm - 2)
+  derive compact = h < 34
+  action hold
+    if it.movable
+      lift()
+    else
+      tap()
+  view
+    column position="absolute" top=((start - from) * ppm + 1) height=h left=`calc(${it.lane / it.of * 100}% + 2px)`
+      width=`calc(${100 / it.of}% - 4px)` border-radius=9 overflow="hidden" opacity=(past ? 0.55 : 1)
+      box-shadow=(lifted ? "0 12px 30px var(--shadow)" : "none") z-index=(lifted ? 20 : 1)
+      // An opaque base under the tint, so the hour lines behind a block never show through its text.
+      background-color="canvas"
+      if lifted
+        button appearance="none" press=drop pan=pan panrelease=release touch-action="none" position="absolute" inset=0
+          aria-label=`Move ${it.title}: drag, then let go` testId=`drag-${it.id}`
+          view position="absolute" inset=0 background-color=it.tint opacity=0.36
+          view position="absolute" inset=0 border-radius=9 border-width=2 border-style="solid" border-color=it.tint
+      else
+        button appearance="none" press=tap contextmenu=hold position="absolute" inset=0
+          aria-label=`${it.title}, ${planSpan(start, end)}${it.done ? ", done" : ""}` testId=`block-${it.id}`
+          view position="absolute" inset=0 background-color=it.tint opacity=(it.done ? 0.16 : 0.24)
+          if current
+            view position="absolute" inset=0 border-radius=9 border-width=1.5 border-style="solid" border-color=it.tint
+      view position="absolute" left=0 top=0 bottom=0 width=3 background-color=it.tint pointer-events="none"
+      column position="absolute" inset=0 padding=(compact ? "0 6px 0 9px" : "5px 6px 0 9px") justify-content=(compact ? "center" : "flex-start")
+        pointer-events="none"
+        row align-items="center" gap=4 min-width=0
+          if it.done
+            image "symbol:icon.check" color=it.tint font-size="0.75rem" flex-shrink=0
+          else if it.workout
+            image "symbol:icon.dumbbell" color=it.tint font-size="0.75rem" flex-shrink=0
+          text it.title flex=1 min-width=0 font-size=(compact ? 11.5 : 12.5) font-weight=620 line-height="15px" color="ink"
+            white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+          if compact
+            text planClock(start) font-size="0.6562rem" color="muted" font-variant-numeric="tabular-nums" flex-shrink=0
+          else if it.fixed
+            image "symbol:icon.lock" color="subtle" font-size="0.625rem" flex-shrink=0
+        if not compact
+          text planSpan(start, end) font="-exact-caption2" line-height="14px" color="muted" font-variant-numeric="tabular-nums"
+        if not compact and h > 54 and it.detail != ""
+          text it.detail font="-exact-caption2" line-height="14px" color="muted" margin-top=2 overflow="hidden" max-height=28
+      if lifted
+        text planSpan(start, end) position="absolute" right=6 top=4 padding="1px 6px" border-radius=6 background-color="ink"
+          color="canvas" font-size="0.6875rem" font-weight=600 font-variant-numeric="tabular-nums" pointer-events="none"
+        button appearance="none" pan=grip panrelease=release touch-action="none" position="absolute" left=0 right=0 bottom=0 height=22
+          aria-label="Drag to resize" testId=`grip-${it.id}` display="flex" align-items="flex-end" justify-content="center" padding-bottom=4
+          view width=28 height=4 border-radius=2 background-color="ink" opacity=0.6
+
+// --- A day ---------------------------------------------------------------------------------------
+
+component PlanDayScreen
+  props
+    pushed: bool
+    start: string
+    me: Account
+    now: number
+    today: string
+    rev: number
+    active: ActiveBrief
+    shown: bool
+    open: action
+    back: action
+  state picked = start
+  state hideError = false
+  derive date = picked == "" ? today : picked
+  derive nowMin = planNowMin(now, me.offset)
+  derive bucket = floor(nowMin / 30) * 30
+  derive isToday = date == today
+  resource rhythm = planRhythm(rev) when shown as shape PlanRhythm else empty()
+  resource day = planDay(date, today, rev) when shown and date != "" as shape PlanDay else empty()
+  resource week = planWeek(date, today, bucket, me.weekStartsOn, rev) when shown and date != "" as shape PlanWeek else empty()
+  resource sync = planSync(rev) when shown as shape PlanSync else empty(connected=true)
+  mutation setup as shape Reply
+  mutation restored as shape Reply
+  mutation moved as shape Reply
+  // exact-accept lower-row-lookup
+  derive currentKey = isToday ? (match first(day.blocks.filter(b => b.status != "skipped" and b.start <= nowMin and b.end > nowMin)) { case some(b) => b.key, case none => "" }) : ""
+  derive defaultStart = isToday ? min(1380, ceil(nowMin / 15) * 15) : 540
+  derive setupError = pending(setup) ? "" : match setup { case some(r) => r.error, case none => "" }
+  derive restoreError = pending(restored) ? "" : match restored { case some(r) => r.error, case none => "" }
+  derive moveError = pending(moved) ? "" : match moved { case some(r) => r.error, case none => "" }
+  derive writeError = hideError ? "" : (moveError != "" ? moveError : restoreError)
+  action go(d: string)
+    picked = d
+  action toToday
+    picked = ""
+  action newBlock
+    open(`/plan/${date}/new-${defaultStart}`)
+  action newAt(m: number)
+    open(`/plan/${date}/new-${m}`)
+  action openBlock(key: string)
+    open(`/plan/${date}/${key}`)
+  action adjust
+    open(`/adjust/${date}`)
+  action toRhythm
+    open("/rhythm")
+  action toCalendar
+    open("/calendar")
+  action startPlanner
+    send setup = planSetup()
+  action restore(key: string, title: string)
+    hideError = false
+    send restored = planStatus(date, key, "planned", title)
+  action moveBlock(key: string, s: number, e: number)
+    hideError = false
+    send moved = planMove(date, key, s, e, match first(day.blocks.filter(b => b.key == key)) { case some(b) => b.title, case none => "Block" })
+  action dismissError
+    hideError = true
+  action retry
+    refresh rhythm
+    refresh day
+    refresh week
+  view
+    column flex=1 min-height=0 position="relative"
+      scroll flex=1 min-height=0 testId="plan-scroll"
+        row align-items="center" gap=4 height=52 padding="4px 12px 0 12px"
+          if pushed
+            button appearance="none" press=back aria-label="Back" width=44 height=44 border-radius=22 background-color="raised"
+              display="flex" align-items="center" justify-content="center" testId="back"
+              image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
+          view flex=1
+          if rhythm.areas.length > 0
+            IconButton(icon="symbol:icon.plus", label="New block", press=newBlock, tid="plan-new")
+            IconButton(icon="symbol:icon.zap", label="Adjust the day", press=adjust, tid="plan-adjust")
+        if not rhythm.loaded
+          PageTitle(eyebrow="", title="Plan")
+          if failed(rhythm)
+            ErrorLine(message=(match failure(rhythm) { case some(f) => f.message, case none => "Couldn’t load your plan." }), retry=retry)
+          else
+            Loading()
+        else if rhythm.areas.length == 0
+          PlanEmptyPlanner(busy=pending(setup), error=setupError, press=startPlanner)
+        else
+          PageTitle(eyebrow=(day.date == date ? day.eyebrow : ""), title=(day.date == date ? day.title : "Plan"))
+          // View switch, day stepping, calendar sync.
+          row align-items="center" gap=6 padding="0 16px" margin-top=-6 margin-bottom=14
+            row role="tablist" aria-label="View" background-color="surface" border-radius=22 padding=4 gap=2
+              button role="tab" appearance="none" aria-selected=true height=36 padding="0 14px" border-radius=18 background-color="raised"
+                testId="view-day"
+                text "Day" font-size="0.875rem" font-weight=580 color="ink"
+              button role="tab" appearance="none" aria-selected=false press=toRhythm height=36 padding="0 14px" border-radius=18
+                testId="view-rhythm"
+                text "Usual week" font-size="0.875rem" font-weight=580 color="muted" white-space="nowrap"
+            view flex=1
+            button appearance="none" press=go(day.prev) disabled=(day.date != date) aria-label="Previous day" width=36 height=40
+              display="flex" align-items="center" justify-content="center" testId="day-prev"
+              image "symbol:icon.chevron-left" color="ink" font-size="1.25rem"
+            if not isToday
+              button appearance="none" press=toToday height=34 padding="0 12px" border-radius=17 border-width=1 border-style="solid"
+                border-color="line.strong" testId="day-today"
+                text "Today" font-size="0.8438rem" font-weight=580 color="ink"
+            button appearance="none" press=go(day.next) disabled=(day.date != date) aria-label="Next day" width=36 height=40
+              display="flex" align-items="center" justify-content="center" testId="day-next"
+              image "symbol:icon.chevron-right" color="ink" font-size="1.25rem"
+            button appearance="none" press=toCalendar width=38 height=40 display="flex" align-items="center" justify-content="center"
+              aria-label=(sync.connected ? (sync.error != "" or sync.reconnect ? "Google Calendar needs attention" : "In Google Calendar") : "Sync to Google Calendar")
+              testId="plan-sync"
+              image (sync.connected ? "symbol:icon.calendar-check-2" : "symbol:icon.calendar-days")
+                color=(sync.error != "" or sync.reconnect ? "warning" : (sync.connected ? "subtle" : "ink")) font-size="1.1875rem"
+          PlanWeekStrip(week=week, date=date, today=today, pick=go)
+          if failed(day)
+            ErrorLine(message=(match failure(day) { case some(f) => f.message, case none => "Couldn’t load the day." }), retry=retry)
+          if day.date != date
+            Loading()
+          else
+            if day.mode != "normal"
+              row margin="0 16px 14px 16px" padding="12px 16px" border-radius=18 background-color="surface" align-items="center" gap=12
+                testId="mode-banner"
+                image "symbol:icon.sparkles" color="accent" font-size="1.0625rem"
+                text (day.mode == "minimum" ? "Minimum day: small wins keep the streak." : "Day off. Rest is part of the plan.")
+                  flex=1 min-width=0 font-size="0.875rem" line-height=1.35 color="ink"
+                button appearance="none" press=adjust testId="mode-change" height=36 padding="0 4px"
+                  text "Change" font-size="0.8438rem" font-weight=600 color="accent"
+            if day.liveCount == 0
+              column margin="0 16px 6px 16px" padding=22 border-radius=18 border-width=1 border-style="dashed" border-color="line.strong"
+                align-items="center" gap=6 testId="day-empty"
+                image "symbol:icon.calendar-days" color="subtle" font-size="1.5rem"
+                text (day.mode == "off" ? "Day off." : "An open day") font="-exact-subheadline" font-weight=560 color="ink"
+                text (date >= today ? "Tap the calendar to add a block." : "Nothing was planned.") font="-exact-footnote" color="muted"
+            PlanTimeline(grid=day.grid, ppm=1.0, nowMin=(isToday ? nowMin : -1), pastBefore=(date < today ? 1441 : (isToday ? nowMin : -1)),
+              highlight=currentKey, canAdd=(date >= today), tapBlock=openBlock, tapSlot=newAt, move=moveBlock)
+            if day.skipped.length > 0
+              column padding="20px 16px 0 16px" gap=8 testId="skipped"
+                text "Skipped" font="-exact-footnote" font-weight=550 color="muted"
+                row flex-wrap="wrap" gap=8
+                  for b in day.skipped key=b.key
+                    button appearance="none" press=restore(b.key, b.baseTitle) height=36 padding="0 12px" border-radius=18
+                      background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6 testId=`restore-${b.key}`
+                      aria-label=`Put ${b.title} back on`
+                      image "symbol:icon.rotate-ccw" color="muted" font-size="0.8125rem"
+                      text b.title font-size="0.8438rem" font-weight=560 color="ink"
+          PlanPulse(week=week)
+          view height=72
+      PlanToast(rev=rev, shown=shown, error=writeError, dismissError=dismissError)
+
+// The week's seven days: each a weekday, a date and a bar of its blocks' colours.
+component PlanWeekStrip
+  props
+    week: PlanWeek
+    date: string
+    today: string
+    pick: action
+  view
+    row gap=4 padding="0 12px" margin-bottom=8 testId="week-strip"
+      for d in week.days key=d.date
+        button appearance="none" press=pick(d.date) flex=1 min-width=0 padding="8px 0" border-radius=16 aria-pressed=(d.date == date)
+          background-color=(d.date == date ? "raised" : "canvas") display="flex" flex-direction="column" align-items="center" gap=3
+          aria-label=d.date testId=`strip-${d.date}` -exact-press-haptic="selection"
+          text d.letters font="-exact-caption2" font-weight=600 color=(d.date == today ? "accent" : "subtle")
+          text d.num font="-exact-body" font-weight=640 color=(d.date == today and d.date != date ? "accent" : "ink") font-variant-numeric="tabular-nums"
+          row width=30 height=4 border-radius=2 overflow="hidden" background-color="line" margin-top=3
+            for s, i in d.segs key=i
+              view flex-grow=s.grow flex-basis=0 height=4 background-color=s.tint
+
+// This week per area as small rings: done out of planned hours.
+component PlanPulse
+  props
+    week: PlanWeek
+  view
+    if week.pulse.length > 0
+      column padding="36px 20px 0 20px" gap=12 testId="week-pulse"
+        row align-items="baseline"
+          text "THIS WEEK" flex=1 font="-exact-caption1" font-weight=650 letter-spacing="0.08em" color="subtle"
+          text week.total font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums"
+        row flex-wrap="wrap" row-gap=14
+          for r in week.pulse key=r.areaId
+            row width="50%" min-width=0 align-items="center" gap=10 padding-right=8 box-sizing="border-box"
+              svg width=34 height=34 viewBox="0 0 34 34" flex-shrink=0 aria-hidden=true
+                circle cx=17 cy=17 r=13 fill="none" stroke=r.tint stroke-width=4 opacity=0.2
+                circle cx=17 cy=17 r=13 fill="none" stroke=r.tint stroke-width=4 stroke-linecap="round" stroke-dasharray=81.68
+                  stroke-dashoffset=(81.68 * (1 - r.frac)) transform="rotate(-90 17 17)"
+              column min-width=0 flex=1
+                text r.name font="-exact-footnote" font-weight=580 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text r.label font-size="0.7188rem" color="subtle" font-variant-numeric="tabular-nums"
+
+// No areas yet: what the planner is, and starter areas in a tap.
+component PlanEmptyPlanner
+  props
+    busy: bool
+    error: string
+    press: action
+  view
+    column
+      PageTitle(eyebrow="", title="Plan")
+      column margin="0 16px" padding=24 border-radius=24 background-color="surface" testId="plan-empty"
+        row gap=6
+          view flex=1 height=40 border-radius=8 background-color="area.c3" opacity=0.55
+          view flex=1 height=40 border-radius=8 background-color="area.c9" opacity=0.55
+          view flex=1 height=40 border-radius=8 background-color="area.c6" opacity=0.55
+          view flex=1 height=40 border-radius=8 background-color="area.c10" opacity=0.55
+          view flex=1 height=40 border-radius=8 background-color="area.c5" opacity=0.55
+        text "Plan your days in time blocks" role="heading" aria-level=2 margin-top=20 font="-exact-title2" font-weight=650
+          letter-spacing="-0.02em" color="ink"
+        text "Design your usual week once, as coloured blocks for each area of your life. Every day starts from it and bends in a tap when life happens: running late, low energy, a fire at work. It all mirrors to Google Calendar."
+          margin-top=8 font-size="0.9375rem" line-height=1.5 color="muted"
+        button appearance="none" press=press disabled=busy testId="plan-setup" margin-top=24 height=54 border-radius=27
+          background-color="accent.fill" opacity=(busy ? 0.5 : 1) display="flex" align-items="center" justify-content="center"
+          text (busy ? "Setting up…" : "Start with starter areas") font="-exact-body" font-weight=650 color="accent.ink"
+        if error != ""
+          text error role="alert" margin-top=12 text-align="center" font-size="0.875rem" color="danger" testId="plan-setup-error"
+        text "Or ask Claude: “Set up my usual week in Lift.”" margin-top=12 text-align="center" font="-exact-footnote" color="subtle"
+
+// --- Google Calendar sync ----------------------------------------------------------------------------
+
+component PlanCalendarScreen
+  props
+    rev: number
+    back: action
+  resource sync = planSync(rev) as shape PlanSync else empty()
+  mutation synced as shape Reply
+  mutation browsed as shape BrowserResult
+  mutation connected as shape PlanConnect then openConnect
+  derive syncError = pending(synced) ? "" : match synced { case some(r) => r.error, case none => "" }
+  derive connectError = pending(connected) ? "" : match connected { case some(c) => c.error, case none => "" }
+  derive connectUrl = match connected { case some(c) => c.url, case none => "" }
+  derive error = syncError != "" ? syncError : connectError
+  action syncNow
+    send synced = planSyncNow()
+  action openGoogle
+    send browsed = openBrowser(url="https://calendar.google.com/calendar/r")
+  // Google's sign-in; the calendar syncs once it's approved, and its status here follows live.
+  action connect
+    send connected = planConnectCalendar()
+  action openConnect
+    if connectUrl != ""
+      send browsed = openBrowser(url=connectUrl)
+  action retry
+    refresh sync
+  view
+    column flex=1 min-height=0 testId="calendar"
+      PlanBar(title="Google Calendar", back=back, icon="chevron")
+        text "Google Calendar" font="-exact-body" font-weight=650 color="ink"
+      if not sync.loaded
+        if failed(sync)
+          ErrorLine(message="Couldn’t load Google Calendar’s status.", retry=retry)
+        else
+          Loading()
+      else
+        scroll flex=1 min-height=0
+          column padding="8px 20px 32px 20px" gap=14
+            if error != ""
+              text error role="alert" font-size="0.875rem" line-height=1.4 color="danger" testId="sync-error"
+            row gap=14 align-items="center" padding=18 border-radius=20 background-color="surface"
+              view width=48 height=48 border-radius=24 background-color=(sync.connected ? "accent.dim" : "raised") display="flex"
+                align-items="center" justify-content="center"
+                image (sync.connected ? "symbol:icon.calendar-check-2" : "symbol:icon.calendar-days")
+                  color=(sync.error != "" or sync.reconnect ? "warning" : (sync.connected ? "accent" : "muted")) font-size="1.5rem"
+              column flex=1 min-width=0 gap=3
+                text (sync.connected ? (sync.reconnect ? "Reconnect calendar" : (sync.error != "" ? "Calendar needs attention" : "In Google Calendar")) : "Not connected")
+                  font-size="1.0625rem" font-weight=620 color="ink" testId="sync-status"
+                text (sync.connected ? (sync.syncing ? "Syncing…" : (sync.last != "" ? sync.last : "First sync is on its way.")) : "Your plan stays in Lift.")
+                  font-size="0.8125rem" color="muted" font-variant-numeric="tabular-nums"
+            if sync.connected
+              if sync.email != ""
+                text `Events go to the primary calendar of ${sync.email}, one per block, coloured by area.` font-size="0.875rem" line-height=1.45
+                  color="muted"
+              if sync.error != ""
+                text sync.error role="alert" font-size="0.8438rem" line-height=1.4 color="warning"
+              if sync.reconnect
+                button appearance="none" press=connect testId="sync-connect" height=52 border-radius=26 background-color="accent.fill"
+                  display="flex" align-items="center" justify-content="center"
+                  text "Reconnect on lift.ankithans.com" font="-exact-callout" font-weight=650 color="accent.ink"
+              else
+                button appearance="none" press=syncNow disabled=pending(synced) testId="sync-now" height=52 border-radius=26
+                  background-color="raised" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
+                  image "symbol:icon.refresh-cw" color="ink" font-size="1.0625rem"
+                  text (pending(synced) ? "Syncing…" : "Sync now") font="-exact-callout" font-weight=600 color="ink"
+              button appearance="none" press=openGoogle testId="sync-open" height=52 border-radius=26 background-color="raised"
+                display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
+                image "symbol:icon.external-link" color="ink" font-size="1.0625rem"
+                text "Open Google Calendar" font="-exact-callout" font-weight=600 color="ink"
+            else
+              text "Lift puts your day plan and workouts on your Google Calendar, colour-coded by area, and keeps every event up to date as your day changes."
+                font-size="0.9375rem" line-height=1.5 color="muted"
+              text "Connecting asks Google for permission, so it happens on lift.ankithans.com. Come back here once it's done."
+                font-size="0.8125rem" line-height=1.45 color="subtle"
+              button appearance="none" press=connect testId="sync-connect" height=54 border-radius=27 background-color="accent.fill"
+                display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
+                image "symbol:icon.calendar-days" color="accent.ink" font-size="1.125rem"
+                text "Connect Google Calendar" font="-exact-body" font-weight=650 color="accent.ink"
+
+// --- The usual week (the web's RhythmEditor) ---------------------------------------------------------
+
+component PlanRhythmScreen
+  props
+    me: Account
+    now: number
+    rev: number
+    active: ActiveBrief
+    open: action
+    back: action
+  state variant = "standard"
+  state weekday = planWeekday(now, me.offset)
+  state hideError = false
+  resource rhythm = planRhythm(rev) as shape PlanRhythm else empty()
+  resource shown = planRhythmGrid(variant, weekday, rev) as shape PlanRhythmGrid else empty()
+  derive gridKey = `${variant}.${weekday}`
+  mutation moved as shape Reply
+  derive moveError = hideError or pending(moved) ? "" : match moved { case some(r) => r.error, case none => "" }
+  derive order = range(7).map(i => (me.weekStartsOn + i) % 7)
+  action pickVariant(v: string)
+    variant = v
+  action pickDay(d: number)
+    weekday = d
+  action openBlock(id: string)
+    open(`/rhythm/block/${id}`)
+  action newAt(m: number)
+    open(`/rhythm/block/new.${variant}.${weekday}.${m}`)
+  action openArea(id: string)
+    open(`/rhythm/area/${id}`)
+  action moveBlock(id: string, s: number, e: number)
+    hideError = false
+    send moved = planMoveRhythm(id, s, e)
+  action dismissError
+    hideError = true
+  action retry
+    refresh rhythm
+    refresh shown
+  view
+    column flex=1 min-height=0 position="relative"
+      scroll flex=1 min-height=0 testId="rhythm-scroll"
+        row align-items="center" height=52 padding="4px 12px 0 12px"
+          button appearance="none" press=back aria-label="Back" width=44 height=44 border-radius=22 background-color="raised"
+            display="flex" align-items="center" justify-content="center" testId="back"
+            image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
+        PageTitle(eyebrow="The rhythm every day starts from", title="Usual week")
+        row align-items="center" gap=6 padding="0 16px" margin-top=-6 margin-bottom=16
+          row role="tablist" aria-label="View" background-color="surface" border-radius=22 padding=4 gap=2
+            button role="tab" appearance="none" aria-selected=false press=back height=36 padding="0 14px" border-radius=18 testId="view-day"
+              text "Day" font-size="0.875rem" font-weight=580 color="muted"
+            button role="tab" appearance="none" aria-selected=true height=36 padding="0 14px" border-radius=18 background-color="raised"
+              testId="view-rhythm"
+              text "Usual week" font-size="0.875rem" font-weight=580 color="ink" white-space="nowrap"
+        if not rhythm.loaded
+          if failed(rhythm)
+            ErrorLine(message="Couldn’t load your usual week.", retry=retry)
+          else
+            Loading()
+        else
+          column padding="0 16px" gap=10
+            row role="tablist" aria-label="Variant" background-color="surface" border-radius=22 padding=4 gap=2 align-self="flex-start"
+              for v in ["standard", "minimum"] key=v
+                button role="tab" appearance="none" aria-selected=(variant == v) press=pickVariant(v) height=36 padding="0 16px"
+                  border-radius=18 background-color=(variant == v ? "raised" : "surface") testId=`variant-${v}`
+                  text (v == "standard" ? "Normal day" : "Minimum day") font-size="0.875rem" font-weight=580 color=(variant == v ? "ink" : "muted")
+            text (variant == "standard" ? "Every untouched day follows this. Changing a single day never edits it." : "The smallest version of your day, one tap away when energy is low.")
+              font-size="0.7812rem" line-height=1.4 color="subtle"
+          column padding="18px 16px 0 16px" gap=10
+            text "Areas · hours per week" font="-exact-footnote" font-weight=550 color="muted"
+            row flex-wrap="wrap" gap=8
+              for a in rhythm.areas key=a.id
+                button appearance="none" press=openArea(a.id) testId=`area-chip-${a.id}` height=40 padding="0 14px" border-radius=20
+                  background-color="raised" opacity=(a.archived ? 0.5 : 1) display="flex" flex-direction="row" align-items="center" gap=8
+                  view width=10 height=10 border-radius=5 background-color=a.tint
+                  text a.name font-size="0.875rem" font-weight=560 color="ink"
+                  text (variant == "standard" ? a.stdHours : a.minHours) font="-exact-footnote" color="subtle" font-variant-numeric="tabular-nums"
+              button appearance="none" press=openArea("new") testId="area-new" height=40 padding="0 14px" border-radius=20
+                border-width=1 border-style="dashed" border-color="line.strong" display="flex" flex-direction="row" align-items="center" gap=6
+                image "symbol:icon.plus" color="ink" font-size="0.9375rem"
+                text "Area" font-size="0.875rem" font-weight=560 color="ink"
+          row gap=4 padding="18px 16px 0 16px" role="tablist" aria-label="Weekday"
+            for d in order key=d
+              button role="tab" appearance="none" aria-selected=(weekday == d) press=pickDay(d) flex=1 height=44 border-radius=12
+                background-color=(weekday == d ? "ink" : "surface") testId=`rwd-${d}` -exact-press-haptic="selection"
+                text planWd(d).slice(0, 2) font="-exact-footnote" font-weight=600 color=(weekday == d ? "canvas" : "muted")
+          if shown.key == gridKey and shown.count == 0
+            text (variant == "minimum" ? "Add the 3–4 things that keep a bad day from being a zero: 20 minutes of practice, work, a short workout." : "Tap the grid to add your first block.")
+              margin="14px 16px 0 16px" padding=18 border-radius=18 border-width=1 border-style="dashed" border-color="line.strong"
+              text-align="center" font-size="0.875rem" line-height=1.45 color="muted" testId="rhythm-empty"
+          if shown.key != ""
+            PlanTimeline(grid=shown.grid, ppm=1.1, nowMin=-1, pastBefore=-1, highlight="", canAdd=true, tapBlock=openBlock,
+              tapSlot=newAt, move=moveBlock)
+          view height=72
+      PlanToast(rev=rev, shown=true, error=moveError, dismissError=dismissError)
+
+// A block of the usual week (the web's RhythmBlockSheet). `id` is the block's, or new.<variant>.<weekday>.<start>.
+// The writes live here, not in the editor: a removed block leaves the week before its reply's `then` runs.
+component PlanRhythmBlockScreen
+  props
+    id: string
+    me: Account
+    rev: number
+    front: bool
+    back: action
+  resource rhythm = planRhythm(rev) as shape PlanRhythm else empty()
+  mutation saved as shape Reply then afterSave
+  mutation removed as shape Reply then afterRemove
+  derive saveError = pending(saved) ? "" : match saved { case some(r) => r.error, case none => "" }
+  derive removeError = pending(removed) ? "" : match removed { case some(r) => r.error, case none => "" }
+  derive error = removeError != "" ? removeError : saveError
+  derive creating = id.startsWith("new.")
+  derive nVariant = planPart(id, ".", 1) == "minimum" ? "minimum" : "standard"
+  derive nWeekday = planClamp(planNum(planPart(id, ".", 2)), 0, 6)
+  derive nStart = planNum(planPart(id, ".", 3)) >= 0 ? planClamp(planNum(planPart(id, ".", 3)), 0, 1380) : 540
+  // exact-accept lower-row-lookup
+  derive firstArea = match first(rhythm.areas.filter(a => not a.archived)) { case some(a) => a.id, case none => "" }
+  action afterSave
+    if front and match saved { case some(r) => r.ok, case none => false }
+      back()
+  action afterRemove
+    if front and match removed { case some(r) => r.ok, case none => false }
+      back()
+  action submit(b: PlanRhythmBlock, weekdays: number[], start: number, end: number, areaId: string, title: string, kind: string, fixed: bool, intent: string, remind: number)
+    if not pending(saved)
+      send saved = planSaveRhythm(b.id, b.variant, weekdays, start, end, areaId, title, kind, fixed, intent, remind)
+  action remove(b: PlanRhythmBlock)
+    if not pending(removed)
+      send removed = planRemoveRhythm(b.id, b.title)
+  action retry
+    refresh rhythm
+  view
+    column flex=1 min-height=0
+      if not rhythm.loaded
+        PlanBar(title="Usual week", back=back, icon="x")
+        if failed(rhythm)
+          ErrorLine(message="Couldn’t load your usual week.", retry=retry)
+        else
+          Loading()
+      else if creating
+        PlanRhythmEditor(block=PlanRhythmBlock(id="", variant=nVariant, weekdays=[nWeekday], start=nStart, end=min(1440, nStart + 60),
+          areaId=firstArea, tint="area.c8", title="", kind="block", fixed=false, intent="", remindMin=5), areas=rhythm.areas,
+          startsOn=me.weekStartsOn, saving=pending(saved), removing=pending(removed), error=error, submit=submit, remove=remove, back=back)
+      else
+        match first(rhythm.blocks.filter(x => x.id == id))
+          case some(b)
+            PlanRhythmEditor(block=b, areas=rhythm.areas, startsOn=me.weekStartsOn, saving=pending(saved), removing=pending(removed),
+              error=error, submit=submit, remove=remove, back=back)
+          case none
+            PlanBar(title="Usual week", back=back, icon="x")
+            text "This block isn’t in your usual week any more." padding=48 text-align="center" font="-exact-subheadline" color="muted"
+
+component PlanRhythmEditor
+  props
+    block: PlanRhythmBlock
+    areas: PlanArea[]
+    startsOn: number
+    saving: bool
+    removing: bool
+    error: string
+    submit: action
+    remove: action
+    back: action
+  state title = block.title
+  state areaId = block.areaId
+  state weekdays = block.weekdays
+  state start = block.start
+  state end = block.end
+  state startText = hm(block.start)
+  state endText = hm(block.end)
+  state kind = block.kind
+  state fixed = block.fixed
+  state intent = block.intent
+  state remind = block.remindMin
+  state confirm = false
+  derive creating = block.id == ""
+  derive order = range(7).map(i => (startsOn + i) % 7)
+  derive tint = match first(areas.filter(a => a.id == areaId)) { case some(a) => a.tint, case none => "area.c8" }
+  derive heading = creating ? (block.variant == "minimum" ? "Minimum day · new block" : "Usual week · new block") : "Usual week · block"
+  derive canSave = areaId != "" and title.trim() != "" and weekdays.length > 0 and not saving
+  derive len = end - start
+  action editTitle(v: string)
+    title = v
+  action pickArea(id: string)
+    areaId = id
+  action flipDay(d: number)
+    weekdays = weekdays.includes(d) ? weekdays.filter(x => x != d) : sortBy(weekdays.concat([d]), x => x)
+  action setTimes(s: number, e: number)
+    let ns = planClamp(s, 0, 1435)
+    let ne = max(ns + 5, min(1440, e))
+    start = ns
+    end = ne
+    startText = hm(ns)
+    endText = hm(ne)
+  action nudgeStart(d: number)
+    setTimes(start + d, start + d + len)
+  action nudgeEnd(d: number)
+    setTimes(start, end + d)
+  action lengthOf(d: number)
+    setTimes(start, start + d)
+  action typeStart(v: string)
+    startText = v
+  action typeEnd(v: string)
+    endText = v
+  action commitStart(v: string)
+    let m = planParseTime(v)
+    if m >= 0
+      setTimes(m, m + len)
+    else
+      startText = hm(start)
+  action commitEnd(v: string)
+    let m = planParseTime(v)
+    if m > start
+      setTimes(start, m)
+    else
+      endText = hm(end)
+  action pickKind(k: string)
+    kind = k
+  action editIntent(v: string)
+    intent = v
+  action setRemind(v: number)
+    remind = v
+  action flipFixed
+    fixed = not fixed
+  action save
+    if canSave
+      submit(block, weekdays, start, end, areaId, title, kind, fixed, intent, remind)
+  action removeIt
+    if confirm
+      remove(block)
+    else
+      confirm = true
+  view
+    column flex=1 min-height=0 testId="rhythm-editor"
+      PlanBar(title=heading, back=back, icon="x")
+        view width=12 height=12 border-radius=6 background-color=tint
+        text heading font="-exact-callout" font-weight=650 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+      scroll flex=1 min-height=0 keyboardDismissMode="interactive"
+        column padding="0 20px 28px 20px"
+          PlanLabel(label="Title")
+          input appearance="none" value=title input=editTitle placeholder="DSA, Tessell, Gym…" autofocus=creating aria-label="Title"
+            testId="rhythm-title" height=50 padding="0 16px" border-radius=14 background-color="raised" color="ink" font-size="1rem"
+          PlanLabel(label="Area")
+          PlanAreaPicker(areas=areas, value=areaId, pick=pickArea)
+          PlanLabel(label="Repeats on")
+          row gap=6
+            for d in order key=d
+              button appearance="none" press=flipDay(d) aria-pressed=weekdays.includes(d) aria-label=planWd(d) testId=`repeat-${d}`
+                flex=1 height=44 border-radius=12 background-color=(weekdays.includes(d) ? "ink" : "raised") -exact-press-haptic="selection"
+                text planLetter(d) font-size="0.875rem" font-weight=600 color=(weekdays.includes(d) ? "canvas" : "muted")
+          PlanLabel(label="Time")
+          PlanTimeRange(start=start, end=end, startText=startText, endText=endText, nudgeStart=nudgeStart, nudgeEnd=nudgeEnd,
+            typeStart=typeStart, typeEnd=typeEnd, commitStart=commitStart, commitEnd=commitEnd, setLength=lengthOf)
+          PlanLabel(label="Kind")
+          row gap=8
+            for k in ["block", "workout", "ritual"] key=k
+              button appearance="none" press=pickKind(k) aria-pressed=(kind == k) testId=`kind-${k}` flex=1 min-height=46 padding="6px 8px"
+                border-radius=14 background-color=(kind == k ? "ink" : "raised") display="flex" align-items="center" justify-content="center"
+                -exact-press-haptic="selection"
+                text (k == "block" ? "Focus block" : (k == "workout" ? "Gym (training plan)" : "Ritual")) font-size="0.8438rem" font-weight=580
+                  text-align="center" line-height=1.25 color=(kind == k ? "canvas" : "ink")
+          text planKindHint(kind) margin-top=8 font-size="0.7812rem" line-height=1.4 color="subtle"
+          PlanLabel(label="Default “what exactly”")
+          textarea appearance="none" value=intent input=editIntent rows=3 aria-label="Default what exactly" testId="rhythm-intent"
+            placeholder="What this block is for when you haven't planned anything specific" min-height=80 padding="12px 16px"
+            border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.45
+          PlanLabel(label="Reminder before it starts")
+          PlanReminders(value=remind, pick=setRemind)
+          column margin-top=14 border-top-width=1 border-top-style="solid" border-top-color="line" border-bottom-width=1
+            border-bottom-style="solid" border-bottom-color="line"
+            PlanToggle(on=fixed, label="Fixed time", hint="Never pushed when you run late (work hours, standing calls)", press=flipFixed,
+              tid="rhythm-fixed")
+          if not creating
+            button appearance="none" press=removeIt disabled=removing testId="rhythm-remove" margin-top=16 min-height=48 display="flex"
+              flex-direction="row" align-items="center" justify-content="center" gap=8
+              image "symbol:icon.trash-2" color="danger" font-size="1rem"
+              text (confirm ? "Tap again to remove from every day" : "Remove from usual week") font="-exact-subheadline" color="danger"
+      PlanSaveBar(label=(saving ? "Saving…" : "Save"), press=save, disabled=(not canSave), error=error, tid="rhythm-save")
+
+// An area of life: its name and Google Calendar colour (the web's AreaSheet). `id` is the area's or "new".
+component PlanAreaScreen
+  props
+    id: string
+    rev: number
+    front: bool
+    back: action
+  resource rhythm = planRhythm(rev) as shape PlanRhythm else empty()
+  action retry
+    refresh rhythm
+  view
+    column flex=1 min-height=0
+      if not rhythm.loaded
+        PlanBar(title="Area", back=back, icon="x")
+        if failed(rhythm)
+          ErrorLine(message="Couldn’t load your areas.", retry=retry)
+        else
+          Loading()
+      else if id == "new"
+        PlanAreaEditor(area=PlanArea(id="", name="", colorId=`${rhythm.areas.length % 11 + 1}`,
+          tint="", archived=false, stdHours="", minHours=""), front=front, back=back)
+      else
+        match first(rhythm.areas.filter(x => x.id == id))
+          case some(a)
+            PlanAreaEditor(area=a, front=front, back=back)
+          case none
+            PlanBar(title="Area", back=back, icon="x")
+
+component PlanAreaEditor
+  props
+    area: PlanArea
+    front: bool
+    back: action
+  state name = area.name
+  state colorId = area.colorId
+  mutation saved as shape Reply then afterSave
+  derive creating = area.id == ""
+  derive error = pending(saved) ? "" : match saved { case some(r) => r.error, case none => "" }
+  action afterSave
+    if front and match saved { case some(r) => r.ok, case none => false }
+      back()
+  action editName(v: string)
+    name = v
+  action pick(c: string)
+    colorId = c
+  action save
+    if name.trim() != "" and not pending(saved)
+      send saved = planSaveArea(area.id, name, colorId, area.archived)
+  action archive
+    if not pending(saved)
+      send saved = planSaveArea(area.id, area.name, area.colorId, not area.archived)
+  view
+    column flex=1 min-height=0 testId="area-editor"
+      PlanBar(title=(creating ? "New area" : "Area"), back=back, icon="x")
+        text (creating ? "New area" : "Area") font="-exact-body" font-weight=650 color="ink"
+      scroll flex=1 min-height=0
+        column padding="0 20px 28px 20px"
+          PlanLabel(label="Name")
+          input appearance="none" value=name input=editName placeholder="Interview prep, Startup, Work, Health…" autofocus=creating
+            aria-label="Name" testId="area-name" height=50 padding="0 16px" border-radius=14 background-color="raised" color="ink" font-size="1rem"
+          PlanLabel(label="Colour (matches Google Calendar)")
+          row flex-wrap="wrap" gap=10
+            for c in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"] key=c
+              button appearance="none" press=pick(c) aria-label=planColorName(c) aria-pressed=(colorId == c) testId=`color-${c}`
+                width="calc((100% - 51px) / 6)" aspect-ratio=1 box-sizing="border-box" border-radius=16 background-color=`area.c${c}` display="flex" align-items="center" justify-content="center"
+                border-width=(colorId == c ? 3 : 0) border-style="solid" border-color="ink" -exact-press-haptic="selection"
+                if colorId == c
+                  image "symbol:icon.check" color="accent.ink" font-size="1.25rem"
+          text `${planColorName(colorId)} in Google Calendar` margin-top=10 font-size="0.7812rem" color="subtle" testId="area-color-name"
+          if error != ""
+            text error role="alert" margin-top=12 font-size="0.875rem" color="danger" testId="area-error"
+      row gap=10 padding="12px 20px 16px 20px" border-top-width=1 border-top-style="solid" border-top-color="line" flex-shrink=0
+        if not creating
+          button appearance="none" press=archive disabled=pending(saved) testId="area-archive" height=54 padding="0 22px" border-radius=27
+            background-color="raised" display="flex" align-items="center" justify-content="center"
+            text (area.archived ? "Unarchive" : "Archive") font="-exact-callout" font-weight=600 color="ink"
+        button appearance="none" press=save disabled=(name.trim() == "" or pending(saved)) testId="area-save" flex=1 height=54 border-radius=27
+          background-color="accent.fill" opacity=(name.trim() == "" ? 0.45 : 1) display="flex" align-items="center" justify-content="center"
+          text "Save" font="-exact-body" font-weight=650 color="accent.ink"
+

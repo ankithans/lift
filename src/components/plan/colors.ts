@@ -7,16 +7,25 @@ export const areaColor = (colorId: string | undefined | null) => APP_COLORS[colo
 
 /** `#rrggbb` + alpha (0..1) → `#rrggbbaa`. */
 export function alpha(hex: string, a: number) {
-  return `${hex}${Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0')}`
+  return `${hex}${Math.round(Math.max(0, Math.min(1, a)) * 255)
+    .toString(16)
+    .padStart(2, '0')}`
 }
 
-export const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`
+export function hoursMinutes(min: number) {
+  const whole = Math.round(min)
+  return { h: Math.floor(whole / 60), m: whole % 60 }
+}
+
+export const hhmm = (min: number) => {
+  const { h, m } = hoursMinutes(min)
+  return `${String(h % 24).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
 
 /** 7:30, 10:00, 17:30 → "7:30", "10", "5:30pm"-style compact label (24h kept for clarity). */
-export function clock(m: number) {
-  const h = Math.floor(m / 60) % 24
-  const min = Math.round(m % 60)
-  return min ? `${h}:${String(min).padStart(2, '0')}` : `${h}:00`
+export function clock(min: number) {
+  const { h, m } = hoursMinutes(min)
+  return `${h % 24}:${String(m).padStart(2, '0')}`
 }
 
 export function span(start: number, end: number) {
@@ -24,8 +33,7 @@ export function span(start: number, end: number) {
 }
 
 export function duration(min: number) {
-  const h = Math.floor(min / 60)
-  const m = Math.round(min % 60)
+  const { h, m } = hoursMinutes(min)
   if (!h) return `${m}m`
   return m ? `${h}h ${m}m` : `${h}h`
 }

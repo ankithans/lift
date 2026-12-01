@@ -1,5 +1,5 @@
-import * as c from "./core/workouts";
-import { userMutation, userQuery } from "./lib/commands";
+import * as c from './core/workouts';
+import { userMutation, userQuery } from './lib/commands';
 
 export const active = userQuery(c.getActiveWorkout);
 export const get = userQuery(c.getWorkout);

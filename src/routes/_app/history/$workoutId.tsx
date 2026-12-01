@@ -73,7 +73,9 @@ function WorkoutDetail() {
           <span className="grid size-12 place-items-center rounded-full bg-accent text-accent-ink animate-pop">
             <Check aria-hidden className="size-6" strokeWidth={2.8} />
           </span>
-          <div className="mt-5 text-[13px] text-muted">{fmtDate(workout.startedAt, { weekday: 'long', day: 'numeric', month: 'short' })}</div>
+          <div className="mt-5 text-[13px] text-muted">
+            {fmtDate(workout.startedAt, { weekday: 'long', day: 'numeric', month: 'short' })}
+          </div>
           <h1 className="mt-1 text-[28px] font-[650] leading-[34px] tracking-[-0.03em]">{workout.title} complete</h1>
         </section>
       ) : (
@@ -128,7 +130,14 @@ function WorkoutDetail() {
 
       <section className="mt-8 space-y-8">
         {blocks.map((b) => (
-          <div key={b.items[0].we._id} className={b.group ? 'relative space-y-6 pl-3 before:absolute before:inset-y-1 before:left-0 before:w-px before:bg-line-strong' : 'space-y-6'}>
+          <div
+            key={b.items[0].we._id}
+            className={
+              b.group
+                ? 'relative space-y-6 pl-3 before:absolute before:inset-y-1 before:left-0 before:w-px before:bg-line-strong'
+                : 'space-y-6'
+            }
+          >
             {b.items.map(({ we, letter }) => (
               <article key={we._id}>
                 <Link to="/library/$slug" params={{ slug: we.exercise.slug }} className="press block">
@@ -140,14 +149,25 @@ function WorkoutDetail() {
                 </Link>
                 <ul className="mt-1">
                   {we.sets.map((set, i) => {
-                    const label = setLabel(set as never, we.sets.filter((x, j) => j < i && x.kind !== 'warmup').length, letter)
+                    const label = setLabel(
+                      set as never,
+                      we.sets.filter((x, j) => j < i && x.kind !== 'warmup').length,
+                      letter,
+                    )
                     return (
                       <li
                         key={set._id}
                         className={`relative ${editing ? 'grid min-h-14 grid-cols-[40px_minmax(0,1fr)_minmax(0,1fr)_76px_44px] items-center gap-2 py-1' : 'flex min-h-12 items-center gap-3'} ${set.isPr ? '-mx-2 rounded-[12px] bg-pr/[0.05] px-2' : ''}`}
                       >
-                        {set.isPr && <span aria-hidden className="absolute left-0 top-1/2 h-8 w-[2px] -translate-y-1/2 rounded-full bg-pr" />}
-                        <span className={`num w-10 shrink-0 text-[13px] ${set.kind === 'warmup' ? 'text-warning' : 'text-muted'}`}>
+                        {set.isPr && (
+                          <span
+                            aria-hidden
+                            className="absolute left-0 top-1/2 h-8 w-[2px] -translate-y-1/2 rounded-full bg-pr"
+                          />
+                        )}
+                        <span
+                          className={`num w-10 shrink-0 text-[13px] ${set.kind === 'warmup' ? 'text-warning' : 'text-muted'}`}
+                        >
                           {set.isPr ? (
                             <span className="inline-flex items-center gap-0.5 text-pr">
                               <Medal aria-hidden className="size-3" />
@@ -167,17 +187,47 @@ function WorkoutDetail() {
                                 value={toDisplayWeight(set.weightKg, unit)}
                                 suffix={unit}
                                 decimal
-                                onCommit={(v) => updateSet({ setId: set._id, weightKg: v === null ? null : fromDisplayWeight(v, unit) })}
+                                onCommit={(v) =>
+                                  updateSet({
+                                    setId: set._id,
+                                    weightKg: v === null ? null : fromDisplayWeight(v, unit),
+                                  })
+                                }
                               />
                             )}
-                            {(we.exercise.tracking === 'reps' || we.exercise.tracking === 'duration') && <span aria-hidden />}
-                            {we.exercise.tracking === 'duration' ? (
-                              <NumField key={`d-${set.durationSec}`} label={`Set ${i + 1} seconds`} value={set.durationSec ?? null} suffix="s" onCommit={(v) => updateSet({ setId: set._id, durationSec: v })} />
-                            ) : (
-                              <NumField key={`r-${set.reps}`} label={`Set ${i + 1} reps`} value={set.reps ?? null} suffix="reps" onCommit={(v) => updateSet({ setId: set._id, reps: v })} />
+                            {(we.exercise.tracking === 'reps' || we.exercise.tracking === 'duration') && (
+                              <span aria-hidden />
                             )}
-                            <NumField key={`rir-${set.rir}`} label={`Set ${i + 1} reps in reserve`} value={set.rir ?? null} suffix="RIR" narrow onCommit={(v) => updateSet({ setId: set._id, rir: v })} />
-                            <button className="icon-btn shrink-0 text-muted hover:text-danger" aria-label={`Delete set ${i + 1}`} onClick={() => void removeSet({ setId: set._id })}>
+                            {we.exercise.tracking === 'duration' ? (
+                              <NumField
+                                key={`d-${set.durationSec}`}
+                                label={`Set ${i + 1} seconds`}
+                                value={set.durationSec ?? null}
+                                suffix="s"
+                                onCommit={(v) => updateSet({ setId: set._id, durationSec: v })}
+                              />
+                            ) : (
+                              <NumField
+                                key={`r-${set.reps}`}
+                                label={`Set ${i + 1} reps`}
+                                value={set.reps ?? null}
+                                suffix="reps"
+                                onCommit={(v) => updateSet({ setId: set._id, reps: v })}
+                              />
+                            )}
+                            <NumField
+                              key={`rir-${set.rir}`}
+                              label={`Set ${i + 1} reps in reserve`}
+                              value={set.rir ?? null}
+                              suffix="RIR"
+                              narrow
+                              onCommit={(v) => updateSet({ setId: set._id, rir: v })}
+                            />
+                            <button
+                              className="icon-btn shrink-0 text-muted hover:text-danger"
+                              aria-label={`Delete set ${i + 1}`}
+                              onClick={() => void removeSet({ setId: set._id })}
+                            >
                               <Trash2 className="size-4" />
                             </button>
                           </>
@@ -185,7 +235,11 @@ function WorkoutDetail() {
                           <>
                             <span className="num flex-1 text-[16px]">
                               {fmtSet(set, we.exercise.tracking, unit)}
-                              {we.exercise.tracking !== 'duration' && we.exercise.tracking !== 'reps' && set.weightKg ? <span className="text-[13px] text-muted"> {unit}</span> : null}
+                              {we.exercise.tracking !== 'duration' &&
+                              we.exercise.tracking !== 'reps' &&
+                              set.weightKg ? (
+                                <span className="text-[13px] text-muted"> {unit}</span>
+                              ) : null}
                             </span>
                             {set.rir !== undefined && <span className="num text-[13px] text-muted">{set.rir} RIR</span>}
                           </>
@@ -229,7 +283,14 @@ function WorkoutDetail() {
 
       <Sheet open={menu === 'options'} onClose={() => setMenu(null)} title={workout.title}>
         <div className="pb-2">
-          <SheetAction icon={<Pencil className="size-5" />} label="Edit sets" onClick={() => { setEditing(true); setMenu(null) }} />
+          <SheetAction
+            icon={<Pencil className="size-5" />}
+            label="Edit sets"
+            onClick={() => {
+              setEditing(true)
+              setMenu(null)
+            }}
+          />
           <div className="flex min-h-14 items-center gap-4 text-[14px] text-muted">
             <Clock aria-hidden className="size-5 shrink-0" />
             <span className="num">
@@ -239,13 +300,22 @@ function WorkoutDetail() {
             </span>
           </div>
           <SheetDivider />
-          <SheetAction icon={<Trash2 className="size-5" />} label="Delete workout" tone="danger" onClick={() => setMenu('delete')} />
+          <SheetAction
+            icon={<Trash2 className="size-5" />}
+            label="Delete workout"
+            tone="danger"
+            onClick={() => setMenu('delete')}
+          />
         </div>
       </Sheet>
       <Sheet open={menu === 'delete'} onClose={() => setMenu(null)} title="Delete this workout?">
-        <p className="text-[15px] text-muted">It will be removed from history and PRs recalculated. This can’t be undone.</p>
+        <p className="text-[15px] text-muted">
+          It will be removed from history and PRs recalculated. This can’t be undone.
+        </p>
         <div className="mt-5 grid grid-cols-2 gap-2 pb-2">
-          <button className="btn btn-secondary" onClick={() => setMenu(null)}>Cancel</button>
+          <button className="btn btn-secondary" onClick={() => setMenu(null)}>
+            Cancel
+          </button>
           <button
             className="btn bg-danger/15 text-danger"
             onClick={async () => {
@@ -279,7 +349,9 @@ function NumField({
   const saved = value === null ? '' : fmtNum(value)
   const [text, setText] = useState(saved)
   return (
-    <label className={`flex h-11 min-w-0 items-center gap-1 rounded-[10px] bg-raised ${narrow ? 'px-2' : 'px-3'} focus-within:ring-1 focus-within:ring-line-strong`}>
+    <label
+      className={`flex h-11 min-w-0 items-center gap-1 rounded-[10px] bg-raised ${narrow ? 'px-2' : 'px-3'} focus-within:ring-1 focus-within:ring-line-strong`}
+    >
       <input
         value={text}
         inputMode={decimal ? 'decimal' : 'numeric'}
@@ -299,4 +371,3 @@ function NumField({
     </label>
   )
 }
-

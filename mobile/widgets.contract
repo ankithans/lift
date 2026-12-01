@@ -1,0 +1,637 @@
+// Platform: the system draws widgets in its own process, without app.forma or Inter: colours are app.forma's values written out (check.mjs widget-colour), type is the system's.
+// Platform: Android's launcher draws no image, rounded border, letter spacing or opacity over overlapping views, so charts are boxes.
+// Platform: an entry with a small or accessory family has one link; Today's plan and Workout plan are medium and large only, so each row is its own link.
+
+shape WidgetViewport
+  width: number
+  height: number
+
+shape DayRow
+  key: string
+  at: string
+  end: string
+  title: string
+  intent: string
+  area: number
+  status: string
+  day: string
+  todos: string
+  link: string
+
+shape DaySeg
+  k: number
+  w: number
+  area: number
+  mark: string
+
+shape NowNextProps
+  state: string
+  title: string
+  till: string
+  intent: string
+  todos: string
+  area: number
+  link: string
+  next: DayRow[]
+  rows: DayRow[]
+  done: number
+  total: number
+  strip: DaySeg[]
+  nowAt: number
+  from: string
+  to: string
+  label: string
+  elapsed: number
+  inline: string
+
+shape SessionExerciseRow
+  key: string
+  name: string
+  scheme: string
+  last: string
+  load: string
+  region: number
+  link: string
+
+shape SessionMarkDay
+  key: string
+  letter: string
+  mark: string
+  sets: number
+  h: number
+  title: string
+  link: string
+
+shape SplitSeg
+  k: number
+  region: number
+  w: number
+
+shape SessionProps
+  state: string
+  title: string
+  label: string
+  summary: string
+  exercises: SessionExerciseRow[]
+  count: number
+  week: SessionMarkDay[]
+  split: SplitSeg[]
+  startedAt: number
+  restEndsAt: number
+  current: string
+  currentLoad: string
+  setLabel: string
+  doneSets: number
+  totalSets: number
+  prs: number
+  link: string
+  dayLink: string
+  inline: string
+
+shape Vital
+  key: string
+  label: string
+  value: string
+  unit: string
+  vs: string
+  norm: string
+  good: number
+
+shape BandDay
+  key: string
+  letter: string
+  h: number
+  band: number
+  today: bool
+
+shape ReadinessProps
+  state: string
+  recovery: number
+  band: number
+  value: string
+  word: string
+  advice: string
+  delta: string
+  hrv: string
+  rhr: string
+  sleep: string
+  vitals: Vital[]
+  strain: string
+  strainFrac: number
+  aimFrom: number
+  aimTo: number
+  aim: string
+  days: BandDay[]
+  ring: bool
+  caption: string
+  link: string
+  inline: string
+
+shape WeekMuscle
+  key: string
+  name: string
+  count: string
+  frac: number
+  region: number
+  link: string
+
+shape WeekPr
+  key: string
+  name: string
+  set: string
+  link: string
+
+shape WeekProps
+  state: string
+  label: string
+  done: number
+  planned: number
+  sessions: string
+  days: SessionMarkDay[]
+  sets: string
+  volume: string
+  last: string
+  prs: number
+  prList: WeekPr[]
+  muscles: WeekMuscle[]
+  split: SplitSeg[]
+  link: string
+
+shape SleepStage
+  k: number
+  stage: string
+  w: number
+  text: string
+
+shape SleepProps
+  state: string
+  hours: string
+  perf: string
+  perfBand: number
+  window: string
+  stages: SleepStage[]
+  usual: string
+  vs: string
+  good: number
+  nights: BandDay[]
+  consistency: string
+  link: string
+  inline: string
+
+shape WeightBar
+  k: number
+  h: number
+  latest: bool
+
+shape WeightProps
+  state: string
+  value: string
+  unit: string
+  ago: string
+  change: string
+  period: string
+  bars: WeightBar[]
+  low: string
+  high: string
+  link: string
+  inline: string
+
+shape ClockBlock
+  key: string
+  start: number
+  end: number
+  area: number
+
+shape ClockProps
+  state: string
+  n: number
+  midnight: number
+  blocks: ClockBlock[]
+  title: string
+  area: number
+  left: string
+  next: string
+  nextArea: number
+  after: string
+  link: string
+
+fn widgetInline(v: WidgetViewport): bool = v.height < 40 and (v.width >= 100 or v.height < 20)
+fn widgetCircular(v: WidgetViewport): bool = not widgetInline(v) and v.width < 100
+fn widgetRect(v: WidgetViewport): bool = not widgetInline(v) and not widgetCircular(v) and v.height < 100
+fn widgetAccessory(v: WidgetViewport): bool = widgetInline(v) or widgetCircular(v) or widgetRect(v)
+fn widgetSmall(v: WidgetViewport): bool = v.height >= 100 and v.width < 220
+fn widgetLarge(v: WidgetViewport): bool = v.height >= 240 and v.width >= 220
+fn widgetPlural(n: number, one: string, many: string): string = n == 1 ? `1 ${one}` : `${n} ${many}`
+fn pct(f: number): string = `${round(max(0, min(1, f)) * 100)}%`
+
+fn regionName(region: number): string = region == 1 ? "Push" : (region == 2 ? "Pull" : (region == 3 ? "Legs" : (region == 4 ? "Core" : "Other")))
+
+
+component WidgetArea
+  props
+    area: number
+    width: number
+    height: number
+  view
+    view width=width height=height border-radius=2 flex-shrink=0 background-color=(area == 1 ? "light-dark(#7986cb, #9aa5e0)" : (area == 2 ? "light-dark(#33b679, #4fc98f)" : (area == 3 ? "light-dark(#8e24aa, #b65fd0)" : (area == 4 ? "light-dark(#e67c73, #f0958d)" : (area == 5 ? "light-dark(#f6bf26, #f6c945)" : (area == 6 ? "light-dark(#f4511e, #ff7a4a)" : (area == 7 ? "light-dark(#039be5, #35b4f0)" : (area == 9 ? "light-dark(#3f51b5, #7c8cf0)" : (area == 10 ? "light-dark(#0b8043, #3fae6e)" : (area == 11 ? "light-dark(#d50000, #ff5a5a)" : "light-dark(#616161, #9a9a9a)"))))))))))
+
+component WidgetMeter
+  props
+    frac: number
+    tone: number
+    height: number
+  view
+    row height=height border-radius=2 background-color="light-dark(#e4e4e0, #262626)"
+      view width=pct(frac) height=height border-radius=2 background-color=(tone == 0 ? "light-dark(#0f7a45, #b8f4d0)" : (tone < 100 ? (tone == 1 ? "light-dark(#f4511e, #ff7a4a)" : (tone == 2 ? "light-dark(#039be5, #35b4f0)" : (tone == 3 ? "light-dark(#8e24aa, #b65fd0)" : (tone == 4 ? "light-dark(#7986cb, #9aa5e0)" : "light-dark(#c4c4c0, #4a4a4e)")))) : ((tone - 100) == 1 ? "light-dark(#7986cb, #9aa5e0)" : ((tone - 100) == 2 ? "light-dark(#33b679, #4fc98f)" : ((tone - 100) == 3 ? "light-dark(#8e24aa, #b65fd0)" : ((tone - 100) == 4 ? "light-dark(#e67c73, #f0958d)" : ((tone - 100) == 5 ? "light-dark(#f6bf26, #f6c945)" : ((tone - 100) == 6 ? "light-dark(#f4511e, #ff7a4a)" : ((tone - 100) == 7 ? "light-dark(#039be5, #35b4f0)" : ((tone - 100) == 9 ? "light-dark(#3f51b5, #7c8cf0)" : ((tone - 100) == 10 ? "light-dark(#0b8043, #3fae6e)" : ((tone - 100) == 11 ? "light-dark(#d50000, #ff5a5a)" : "light-dark(#616161, #9a9a9a)"))))))))))))
+
+component DayStrip
+  props
+    strip: DaySeg[]
+    nowAt: number
+    height: number
+  view
+    column position="relative" height=(height + 6) justify-content="center"
+      row gap=2 height=height align-items="center"
+        for s in strip key=s.k
+          view flex=s.w height=(s.mark == "gap" ? 2 : (s.mark == "past" or s.mark == "skipped" ? round(height / 2) : height)) border-radius=2
+            background-color=(s.mark == "gap" ? "light-dark(#e4e4e0, #262626)" : (s.mark == "past" or s.mark == "skipped" ? "light-dark(#c4c4c0, #4a4a4e)" : (s.area == 1 ? "light-dark(#7986cb, #9aa5e0)" : (s.area == 2 ? "light-dark(#33b679, #4fc98f)" : (s.area == 3 ? "light-dark(#8e24aa, #b65fd0)" : (s.area == 4 ? "light-dark(#e67c73, #f0958d)" : (s.area == 5 ? "light-dark(#f6bf26, #f6c945)" : (s.area == 6 ? "light-dark(#f4511e, #ff7a4a)" : (s.area == 7 ? "light-dark(#039be5, #35b4f0)" : (s.area == 9 ? "light-dark(#3f51b5, #7c8cf0)" : (s.area == 10 ? "light-dark(#0b8043, #3fae6e)" : (s.area == 11 ? "light-dark(#d50000, #ff5a5a)" : "light-dark(#616161, #9a9a9a)"))))))))))))
+      if nowAt >= 0
+        view position="absolute" top=0 left=pct(nowAt / 100) width=2 height=(height + 6) border-radius=1 background-color="light-dark(#111111, #f5f5f5)"
+
+component DayRowView
+  props
+    r: DayRow
+  view
+    row align-items="center" gap=8 height=34 padding="0 8px" border-radius=10
+      background-color=(r.status == "now" ? "light-dark(#efefec, #1a1a1a)" : "transparent")
+      text r.at width=38 font="-exact-footnote" font-variant-numeric="tabular-nums"
+        color=(r.status == "now" ? "light-dark(#111111, #f5f5f5)" : "light-dark(#5c5c60, #a3a3a3)")
+      WidgetArea(area=r.area, width=4, height=(r.status == "now" ? 24 : 18))
+      column flex=1 min-width=0 gap=0
+        text r.title font="-exact-subheadline" font-weight=(r.status == "now" ? 650 : 500) line-clamp=1
+          text-decoration=(r.status == "skipped" ? "line-through" : "none") color=(r.status == "done" or r.status == "skipped" or r.status == "past" ? "light-dark(#6e6e73, #8a8a90)" : "light-dark(#111111, #f5f5f5)")
+        if r.intent != "" and r.status == "now"
+          text r.intent font="-exact-caption1" line-clamp=1 color="light-dark(#6e6e73, #8a8a90)"
+      if r.todos != ""
+        text r.todos font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+      if r.status == "done"
+        text "Done" font="-exact-caption1" font-weight=600 color="light-dark(#15803d, #75d99b)"
+      if r.status == "skipped"
+        text "Skipped" font="-exact-caption1" font-weight=600 color="light-dark(#6e6e73, #8a8a90)"
+      if r.day != ""
+        text r.day font="-exact-caption1" color="light-dark(#6e6e73, #8a8a90)"
+
+component WeekBars
+  props
+    week: SessionMarkDay[]
+    height: number
+  view
+    row gap=4 align-items="flex-end"
+      for d in week key=d.key
+        column flex=1 gap=3 align-items="stretch"
+          column height=height justify-content="flex-end"
+            view height=(d.sets > 0 ? max(3, round(d.h * height)) : (d.mark == "rest" ? 2 : 4)) border-radius=2 background-color=(d.mark == "done" or d.mark == "active" ? "light-dark(#0f7a45, #b8f4d0)" : (d.mark == "today" ? "light-dark(#111111, #f5f5f5)" : (d.mark == "missed" ? "light-dark(#c42b32, #ff8e8e)" : (d.mark == "plan" ? "light-dark(#8e8e93, #616166)" : "light-dark(#cfcfca, #383838)"))))
+          text d.letter font="-exact-caption2" text-align="center" font-weight=(d.mark == "today" or d.mark == "active" ? 700 : 500)
+            color=(d.mark == "today" or d.mark == "active" ? "light-dark(#111111, #f5f5f5)" : "light-dark(#6e6e73, #8a8a90)")
+
+component SplitBar
+  props
+    split: SplitSeg[]
+    height: number
+  view
+    row gap=2 height=height
+      for s in split key=s.k
+        view flex=s.w height=height border-radius=2 background-color=(s.region == 1 ? "light-dark(#f4511e, #ff7a4a)" : (s.region == 2 ? "light-dark(#039be5, #35b4f0)" : (s.region == 3 ? "light-dark(#8e24aa, #b65fd0)" : (s.region == 4 ? "light-dark(#7986cb, #9aa5e0)" : "light-dark(#c4c4c0, #4a4a4e)"))))
+
+component SplitLegend
+  props
+    split: SplitSeg[]
+  view
+    row gap=10
+      for s in split.slice(0, 4) key=s.k
+        row gap=4 align-items="center"
+          view width=6 height=6 border-radius=3 background-color=(s.region == 1 ? "light-dark(#f4511e, #ff7a4a)" : (s.region == 2 ? "light-dark(#039be5, #35b4f0)" : (s.region == 3 ? "light-dark(#8e24aa, #b65fd0)" : (s.region == 4 ? "light-dark(#7986cb, #9aa5e0)" : "light-dark(#c4c4c0, #4a4a4e)"))))
+          text regionName(s.region) font="-exact-caption2" color="light-dark(#5c5c60, #a3a3a3)"
+
+component BandBars
+  props
+    days: BandDay[]
+    height: number
+  view
+    row gap=3 align-items="flex-end"
+      for d in days key=d.key
+        column flex=1 gap=2
+          column height=height justify-content="flex-end"
+            view height=max(2, round(d.h * height)) border-radius=2 background-color=(d.band == 3 ? "light-dark(#15803d, #75d99b)" : (d.band == 2 ? "light-dark(#b45309, #f0b574)" : (d.band == 1 ? "light-dark(#c42b32, #ff8e8e)" : "light-dark(#6e6e73, #8a8a90)")))
+          text d.letter font="-exact-caption2" text-align="center" font-weight=(d.today ? 700 : 400)
+            color=(d.today ? "light-dark(#111111, #f5f5f5)" : "light-dark(#6e6e73, #8a8a90)")
+
+
+component NowNextWidget
+  props
+    state: string
+    title: string
+    till: string
+    intent: string
+    todos: string
+    area: number
+    link: string
+    next: DayRow[]
+    rows: DayRow[]
+    done: number
+    total: number
+    strip: DaySeg[]
+    nowAt: number
+    from: string
+    to: string
+    label: string
+    elapsed: number
+    inline: string
+  inject
+    snapshot_viewport: WidgetViewport
+  derive v = snapshot_viewport
+  derive second = till != "" ? (todos != "" ? `${till} · ${todos}` : till) : intent
+  derive fitRows = max(1, floor((v.height - (state == "now" ? 76 : 118)) / 35))
+  derive aheadRows = rows.filter(r => r.status == "now" or r.status == "plan")
+  derive shownRows = rows.length <= fitRows ? rows : (aheadRows.length > 0 ? aheadRows : rows.slice(rows.length - fitRows, rows.length))
+  view
+    link href=link display="flex" flex-direction="column" width=v.width height=v.height background-color=(widgetAccessory(v) ? "transparent" : "light-dark(#ffffff, #101010)")
+      if widgetInline(v)
+        text inline
+      else if widgetRect(v) or widgetCircular(v)
+        column gap=0 width=v.width height=v.height
+          text title font="-exact-headline" line-clamp=1
+          text second font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+          for n in next.slice(0, 1) key=n.key
+            text `${n.day != "" ? n.day : "Next"} ${n.at} ${n.title}` font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+      else if widgetSmall(v)
+        column width=v.width height=v.height testId="nownext-now"
+          row gap=8 align-items="center"
+            if state == "now"
+              WidgetArea(area=area, width=10, height=10)
+            text (state == "now" ? till : (state == "free" ? `Free ${till}` : label)) flex=1 font="-exact-footnote" font-weight=600 font-variant-numeric="tabular-nums" line-clamp=1
+              color=(state == "now" ? (area == 1 ? "light-dark(#7986cb, #9aa5e0)" : (area == 2 ? "light-dark(#33b679, #4fc98f)" : (area == 3 ? "light-dark(#8e24aa, #b65fd0)" : (area == 4 ? "light-dark(#e67c73, #f0958d)" : (area == 5 ? "light-dark(#f6bf26, #f6c945)" : (area == 6 ? "light-dark(#f4511e, #ff7a4a)" : (area == 7 ? "light-dark(#039be5, #35b4f0)" : (area == 9 ? "light-dark(#3f51b5, #7c8cf0)" : (area == 10 ? "light-dark(#0b8043, #3fae6e)" : (area == 11 ? "light-dark(#d50000, #ff5a5a)" : "light-dark(#616161, #9a9a9a)")))))))))) : "light-dark(#6e6e73, #8a8a90)")
+          if state == "free"
+            for n in next.slice(0, 1) key=n.key
+              row gap=7 margin-top=6 align-items="center"
+                WidgetArea(area=n.area, width=4, height=38)
+                column flex=1 min-width=0
+                  text n.title font="-exact-title3" font-weight=700 line-clamp=2 color="light-dark(#111111, #f5f5f5)"
+                  text `at ${n.at}` font="-exact-footnote" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+          else
+            text title margin-top=4 font="-exact-title3" font-weight=700 line-clamp=2 color="light-dark(#111111, #f5f5f5)"
+            if state != "now" and second != ""
+              text second margin-top=1 font="-exact-footnote" line-clamp=2 color="light-dark(#5c5c60, #a3a3a3)"
+            if state == "now" and intent != ""
+              text intent margin-top=2 font="-exact-footnote" line-clamp=1 color="light-dark(#5c5c60, #a3a3a3)"
+            if state == "now"
+              view height=8
+              WidgetMeter(frac=elapsed, tone=(100 + area), height=4)
+          view flex=1
+          for n in next.slice((state == "free" ? 1 : 0), (state == "free" ? 2 : 1)) key=n.key
+            row gap=6 align-items="center"
+              WidgetArea(area=n.area, width=3, height=26)
+              column flex=1 min-width=0 gap=0
+                text `${n.day != "" ? n.day : "Next"} ${n.at}` font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+                text n.title font="-exact-subheadline" font-weight=600 line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+          if total > 0 and state != "now" and state != "free"
+            DayStrip(strip=strip, nowAt=nowAt, height=6)
+      else if widgetLarge(v)
+        column width=v.width height=v.height gap=8
+          row align-items="baseline" gap=8
+            text label flex=1 font="-exact-headline" color="light-dark(#111111, #f5f5f5)"
+            if total > 0
+              text `${done} of ${total} done` font="-exact-footnote" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+          if total > 0
+            column gap=2
+              DayStrip(strip=strip, nowAt=nowAt, height=12)
+              row
+                text from flex=1 font="-exact-caption2" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+                text to font="-exact-caption2" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+          if state != "now"
+            column gap=1 padding="0 8px"
+              text title font="-exact-headline" color="light-dark(#111111, #f5f5f5)"
+              if second != ""
+                text second font="-exact-footnote" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+          column gap=1
+            for r in shownRows.slice(0, fitRows) key=r.key
+              DayRowView(r=r)
+            if state == "over" or state == "off" or state == "empty"
+              for n in next.slice(0, 1) key=n.key
+                DayRowView(r=n)
+      else
+        column width=v.width height=v.height testId="nownext-now"
+          row gap=14 flex=1 min-height=0
+            column flex=1 min-width=0
+              row gap=6 align-items="center"
+                if state == "now"
+                  WidgetArea(area=area, width=10, height=10)
+                text (state == "now" ? till : (state == "free" ? `Free ${till}` : label)) flex=1 font="-exact-footnote" font-weight=600 font-variant-numeric="tabular-nums" line-clamp=1
+                  color=(state == "now" ? (area == 1 ? "light-dark(#7986cb, #9aa5e0)" : (area == 2 ? "light-dark(#33b679, #4fc98f)" : (area == 3 ? "light-dark(#8e24aa, #b65fd0)" : (area == 4 ? "light-dark(#e67c73, #f0958d)" : (area == 5 ? "light-dark(#f6bf26, #f6c945)" : (area == 6 ? "light-dark(#f4511e, #ff7a4a)" : (area == 7 ? "light-dark(#039be5, #35b4f0)" : (area == 9 ? "light-dark(#3f51b5, #7c8cf0)" : (area == 10 ? "light-dark(#0b8043, #3fae6e)" : (area == 11 ? "light-dark(#d50000, #ff5a5a)" : "light-dark(#616161, #9a9a9a)")))))))))) : "light-dark(#6e6e73, #8a8a90)")
+              text title margin-top=3 font="-exact-title3" font-weight=700 line-clamp=2 color="light-dark(#111111, #f5f5f5)"
+              text (state == "now" ? intent : second) margin-top=1 font="-exact-footnote" line-clamp=1 color="light-dark(#5c5c60, #a3a3a3)"
+              view flex=1
+              if state == "now"
+                row gap=8 align-items="center"
+                  column flex=1
+                    WidgetMeter(frac=elapsed, tone=(100 + area), height=4)
+                  if todos != ""
+                    text todos font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+            column flex=1 min-width=0 gap=4 justify-content="center"
+              for n in next.slice(0, 3) key=n.key
+                row align-items="center" gap=7 height=26
+                  WidgetArea(area=n.area, width=3, height=22)
+                  column flex=1 min-width=0 gap=0
+                    text n.title font="-exact-footnote" font-weight=600 line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+                    text (n.day != "" ? `${n.day} ${n.at}` : `${n.at}–${n.end}`) font="-exact-caption2" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
+              if next.length == 0
+                text "Nothing else planned" font="-exact-footnote" color="light-dark(#5c5c60, #a3a3a3)"
+          if total > 0
+            DayStrip(strip=strip, nowAt=nowAt, height=6)
+
+
+component DayPlanWidget
+  props
+    state: string
+    title: string
+    till: string
+    intent: string
+    todos: string
+    area: number
+    link: string
+    next: DayRow[]
+    rows: DayRow[]
+    done: number
+    total: number
+    strip: DaySeg[]
+    nowAt: number
+    from: string
+    to: string
+    label: string
+    elapsed: number
+    inline: string
+  inject
+    snapshot_viewport: WidgetViewport
+  derive v = snapshot_viewport
+  derive fit = max(1, floor((v.height - (v.height >= 240 ? 48 : 40)) / 35))
+  derive ahead = rows.filter(r => r.status == "now" or r.status == "plan")
+  derive shown = rows.length <= fit ? rows : (ahead.length > 0 ? ahead : rows.slice(rows.length - fit, rows.length))
+  view
+    column width=v.width height=v.height gap=6 background-color="light-dark(#ffffff, #101010)"
+      link href="/" display="flex" flex-direction="column" gap=4
+        row align-items="baseline" gap=8
+          text label flex=1 font="-exact-headline" color="light-dark(#111111, #f5f5f5)"
+          text (total > 0 ? `${done} of ${total} done` : title) font="-exact-footnote" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+        if total > 0
+          DayStrip(strip=strip, nowAt=nowAt, height=(v.height >= 240 ? 12 : 8))
+      if total == 0
+        text intent font="-exact-subheadline" color="light-dark(#5c5c60, #a3a3a3)"
+      column gap=0
+        for r in shown.slice(0, fit) key=r.key
+          link href=r.link display="flex" flex-direction="column"
+            DayRowView(r=r)
+
+fn clockX(c: number, rad: number, m: number): number = c + rad * sin(m / 1440 * 6.283185307 + 3.141592654)
+fn clockY(c: number, rad: number, m: number): number = c - rad * cos(m / 1440 * 6.283185307 + 3.141592654)
+fn clockArc(c: number, rad: number, s: number, e: number): string = `M${clockX(c, rad, s).toFixed(2)} ${clockY(c, rad, s).toFixed(2)} A${rad} ${rad} 0 ${min(e, s + 1439.9) - s > 720 ? 1 : 0} 1 ${clockX(c, rad, min(e, s + 1439.9)).toFixed(2)} ${clockY(c, rad, min(e, s + 1439.9)).toFixed(2)}`
+fn clockTint(area: number): string = area == 1 ? "light-dark(#7986cb, #9aa5e0)" : (area == 2 ? "light-dark(#33b679, #4fc98f)" : (area == 3 ? "light-dark(#8e24aa, #b65fd0)" : (area == 4 ? "light-dark(#e67c73, #f0958d)" : (area == 5 ? "light-dark(#f6bf26, #f6c945)" : (area == 6 ? "light-dark(#f4511e, #ff7a4a)" : (area == 7 ? "light-dark(#039be5, #35b4f0)" : (area == 9 ? "light-dark(#3f51b5, #7c8cf0)" : (area == 10 ? "light-dark(#0b8043, #3fae6e)" : (area == 11 ? "light-dark(#d50000, #ff5a5a)" : "light-dark(#616161, #9a9a9a)")))))))))
+
+component ClockDial
+  props
+    blocks: ClockBlock[]
+    n: number
+    size: number
+    labels: bool
+  derive k = min(2.2, max(1, 260 / size))
+  derive pad = labels ? max(0, 18.5 * k - 19) : 0
+  derive hand = labels ? 1 : 2.4
+  derive firstStart = match first(blocks) { case some(b) => b.start, case none => 420 }
+  derive lastEnd = match first(sortBy(blocks, b => b.end, "desc")) { case some(b) => b.end, case none => 0 }
+  derive nightFrom = max(lastEnd, 1320)
+  derive nightTo = min(firstStart, 420)
+  view
+    svg width=size height=size viewBox=`${-10 - pad} ${-10 - pad} ${360 + 2 * pad} ${360 + 2 * pad}` role="img" aria-label="Your day as a 24-hour clock"
+      circle cx=170 cy=170 r=131.75 fill="none" stroke="light-dark(#efefec, #1a1a1a)" stroke-width=25.5
+      if nightFrom < 1440 and nightTo > 0
+        path d=clockArc(170, 131.75, nightFrom, 1440 + nightTo) fill="none" stroke="light-dark(#f6f6f3, #000000)" stroke-opacity=0.55 stroke-width=25.5
+      if labels
+        for h in range(24) key=h
+          line x1=clockX(170, 150.6, h * 60) y1=clockY(170, 150.6, h * 60) x2=clockX(170, (h % 3 == 0 ? 159.4 : 154.7), h * 60) y2=clockY(170, (h % 3 == 0 ? 159.4 : 154.7), h * 60)
+            stroke=(h % 3 == 0 ? "light-dark(#8e8e93, #616166)" : "light-dark(#cfcfca, #383838)") stroke-width=(h % 3 == 0 ? 1.5 * k : k) stroke-linecap="round"
+        for h in [0, 3, 6, 9, 12, 15, 18, 21] key=h
+          text `${h}` x=clockX(170, 160 + 11.7 * k, h * 60) y=clockY(170, 160 + 11.7 * k, h * 60) text-anchor="middle" dominant-baseline="central"
+            fill="light-dark(#6e6e73, #8a8a90)" font-size=(11 * k) font-weight=600
+      for b in blocks key=b.key
+        if b.start <= n and b.end > n
+          path d=clockArc(170, 131.75, b.start + 3, max(b.start + 4, b.end - 3)) fill="none" stroke=clockTint(b.area) stroke-opacity=0.38 stroke-width=32.6
+          path d=clockArc(170, 131.75, b.start + 3, max(b.start + 3.5, min(b.end - 3, n))) fill="none" stroke=clockTint(b.area) stroke-opacity=0.22 stroke-width=44
+          path d=clockArc(170, 131.75, b.start + 3, max(b.start + 3.5, min(b.end - 3, n))) fill="none" stroke=clockTint(b.area) stroke-width=32.6
+        else
+          path d=clockArc(170, 131.75, b.start + 3, max(b.start + 4, b.end - 3)) fill="none" stroke=clockTint(b.area)
+            stroke-opacity=(b.end <= n ? 0.38 : 0.92) stroke-width=25.5
+      line x1=clockX(170, (labels ? 102 : 40), n) y1=clockY(170, (labels ? 102 : 40), n) x2=clockX(170, 162.5, n) y2=clockY(170, 162.5, n) stroke="light-dark(#0f7a45, #b8f4d0)" stroke-width=(2.7 * k * hand) stroke-linecap="round"
+      circle cx=clockX(170, 162.5, n) cy=clockY(170, 162.5, n) r=(4.4 * k * (labels ? 1 : 1.6)) fill="light-dark(#0f7a45, #b8f4d0)"
+
+component ClockTinted
+  props
+    value: string
+    area: number
+    place: string
+  view
+    if place == "centre"
+      text value margin-top=4 font="-exact-subheadline" font-weight=620 line-clamp=1 color=(area == 1 ? "light-dark(#7986cb, #9aa5e0)" : (area == 2 ? "light-dark(#33b679, #4fc98f)" : (area == 3 ? "light-dark(#8e24aa, #b65fd0)" : (area == 4 ? "light-dark(#e67c73, #f0958d)" : (area == 5 ? "light-dark(#f6bf26, #f6c945)" : (area == 6 ? "light-dark(#f4511e, #ff7a4a)" : (area == 7 ? "light-dark(#039be5, #35b4f0)" : (area == 9 ? "light-dark(#3f51b5, #7c8cf0)" : (area == 10 ? "light-dark(#0b8043, #3fae6e)" : (area == 11 ? "light-dark(#d50000, #ff5a5a)" : "light-dark(#616161, #9a9a9a)"))))))))))
+    else if place == "centre-next"
+      text value font="-exact-subheadline" font-weight=600 line-clamp=1 color=(area == 1 ? "light-dark(#7986cb, #9aa5e0)" : (area == 2 ? "light-dark(#33b679, #4fc98f)" : (area == 3 ? "light-dark(#8e24aa, #b65fd0)" : (area == 4 ? "light-dark(#e67c73, #f0958d)" : (area == 5 ? "light-dark(#f6bf26, #f6c945)" : (area == 6 ? "light-dark(#f4511e, #ff7a4a)" : (area == 7 ? "light-dark(#039be5, #35b4f0)" : (area == 9 ? "light-dark(#3f51b5, #7c8cf0)" : (area == 10 ? "light-dark(#0b8043, #3fae6e)" : (area == 11 ? "light-dark(#d50000, #ff5a5a)" : "light-dark(#616161, #9a9a9a)"))))))))))
+    else
+      text value flex=1 min-width=0 font="-exact-headline" line-clamp=1 color=(area == 1 ? "light-dark(#7986cb, #9aa5e0)" : (area == 2 ? "light-dark(#33b679, #4fc98f)" : (area == 3 ? "light-dark(#8e24aa, #b65fd0)" : (area == 4 ? "light-dark(#e67c73, #f0958d)" : (area == 5 ? "light-dark(#f6bf26, #f6c945)" : (area == 6 ? "light-dark(#f4511e, #ff7a4a)" : (area == 7 ? "light-dark(#039be5, #35b4f0)" : (area == 9 ? "light-dark(#3f51b5, #7c8cf0)" : (area == 10 ? "light-dark(#0b8043, #3fae6e)" : (area == 11 ? "light-dark(#d50000, #ff5a5a)" : "light-dark(#616161, #9a9a9a)"))))))))))
+
+component ClockCentre
+  props
+    state: string
+    midnight: number
+    title: string
+    area: number
+    left: string
+    next: string
+    nextArea: number
+    after: string
+    width: number
+    big: bool
+  view
+    column align-items="center" width=width
+      time datetime=midnight format="timer" font=(big ? "-exact-title1" : "-exact-footnote") font-weight=650 font-variant-numeric="tabular-nums" color="light-dark(#111111, #f5f5f5)"
+      if big
+        if state == "now"
+          ClockTinted(value=title, area=area, place="centre")
+          text left font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+        else if state == "free"
+          text left margin-top=4 font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+          ClockTinted(value=next, area=nextArea, place="centre-next")
+        else
+          text title margin-top=4 font="-exact-subheadline" font-weight=600 line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+          if after != ""
+            text after font="-exact-caption1" line-clamp=1 color="light-dark(#5c5c60, #a3a3a3)"
+
+component ClockWidget
+  props
+    state: string
+    n: number
+    midnight: number
+    blocks: ClockBlock[]
+    title: string
+    area: number
+    left: string
+    next: string
+    nextArea: number
+    after: string
+    link: string
+  inject
+    snapshot_viewport: WidgetViewport
+  derive v = snapshot_viewport
+  derive dial = widgetLarge(v) ? min(v.width, v.height - 56) : min(v.width, v.height)
+  view
+    link href=link display="flex" flex-direction="column" width=v.width height=v.height background-color=(widgetCircular(v) ? "transparent" : "light-dark(#ffffff, #101010)")
+      if widgetCircular(v)
+        ClockDial(blocks=blocks, n=n, size=dial, labels=false)
+      else if widgetSmall(v)
+        column width=v.width height=v.height align-items="center" justify-content="center" position="relative"
+          ClockDial(blocks=blocks, n=n, size=dial, labels=true)
+          column position="absolute" top=0 left=0 width=v.width height=v.height align-items="center" justify-content="center"
+            ClockCentre(state=state, midnight=midnight, title=title, area=area, left=left, next=next, nextArea=nextArea, after=after, width=dial * 0.6, big=false)
+      else if widgetLarge(v)
+        column width=v.width height=v.height align-items="center" gap=8
+          column width=dial height=dial position="relative"
+            ClockDial(blocks=blocks, n=n, size=dial, labels=true)
+            column position="absolute" top=0 left=0 width=dial height=dial align-items="center" justify-content="center"
+              ClockCentre(state=state, midnight=midnight, title=title, area=area, left=left, next=next, nextArea=nextArea, after=after, width=dial * 0.55, big=true)
+          if state == "now" and next != ""
+            row align-items="center" gap=8 width=v.width
+              text "Next" font="-exact-footnote" color="light-dark(#6e6e73, #8a8a90)"
+              WidgetArea(area=nextArea, width=3, height=14)
+              text next flex=1 min-width=0 font="-exact-footnote" font-weight=600 line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+      else
+        row width=v.width height=v.height gap=14 align-items="center"
+          column width=dial height=dial position="relative" flex-shrink=0
+            ClockDial(blocks=blocks, n=n, size=dial, labels=true)
+            column position="absolute" top=0 left=0 width=dial height=dial align-items="center" justify-content="center"
+              ClockCentre(state=state, midnight=midnight, title=title, area=area, left=left, next=next, nextArea=nextArea, after=after, width=dial * 0.6, big=false)
+          column flex=1 min-width=0 gap=2
+            if state == "now"
+              row gap=8 align-items="center"
+                WidgetArea(area=area, width=4, height=18)
+                ClockTinted(value=title, area=area, place="row")
+              text left font="-exact-subheadline" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
+              if next != ""
+                row gap=6 align-items="center" margin-top=8
+                  text "Next" font="-exact-footnote" color="light-dark(#6e6e73, #8a8a90)"
+                  WidgetArea(area=nextArea, width=3, height=14)
+                  text next flex=1 min-width=0 font="-exact-footnote" font-weight=600 line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+            else if state == "free"
+              text left font="-exact-subheadline" font-variant-numeric="tabular-nums" line-clamp=1 color="light-dark(#5c5c60, #a3a3a3)"
+              row gap=8 align-items="center"
+                WidgetArea(area=nextArea, width=4, height=18)
+                ClockTinted(value=next, area=nextArea, place="row")
+            else
+              text title font="-exact-headline" line-clamp=1 color="light-dark(#111111, #f5f5f5)"
+              if after != ""
+                text after font="-exact-subheadline" line-clamp=2 color="light-dark(#5c5c60, #a3a3a3)"

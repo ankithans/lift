@@ -1,0 +1,1199 @@
+// Settings (the web's /settings): the profile, training preferences, the plan's clock style and
+// display screen, connections (Google Calendar, WHOOP, music, AI access), appearance and the
+// account. Each sub-page is its own route under Today: /settings/ai, /settings/whoop,
+// /settings/calendar, /settings/clock.
+use Account, ActiveBrief, Reply from "../shapes.contract"
+use dur, PageTitle, TopBar, PrimaryButton, SecondaryButton, Empty, Loading, ErrorLine from "../parts.contract"
+use MusicConnections from "./music.contract"
+use openBrowser, BrowserResult from "@exact/in-app-browser"
+use notificationStatus, requestNotificationPermission, NotificationStatus from "@exact/notifications"
+
+shape SettingsProfile
+  name: string
+  email: string
+  image: string
+  unit: string
+  weekStartsOn: number
+  restSec: number
+  clockFace: string
+  screenFace: string
+  mcpUrl: string
+  web: string
+
+shape SettingsProgram
+  name: string
+
+shape SettingsToken
+  id: string
+  name: string
+  prefix: string
+  createdAt: number
+  lastUsedAt: number
+
+shape SettingsWhoop
+  status: string
+  lastSyncedAt: number
+  error: string
+
+shape SettingsCalendar
+  connected: bool
+  email: string
+  status: string
+  syncing: bool
+  lastSyncedAt: number
+  error: string
+
+shape SettingsScreenLink
+  has: bool
+  url: string
+  mode: string
+  cycleSec: number
+  cycleModes: string[]
+  brightness: number
+  hostBrightness: number
+  hosted: bool
+  theme: string
+  note: string
+  noteTone: string
+  noteUntil: number
+  fullscreen: bool
+  seenAt: number
+  seenMode: string
+  seenFullscreen: bool
+
+shape SettingsLink
+  ok: bool
+  error: string
+  url: string
+
+fn settingsRest(sec: number): string = `${floor(sec / 60)}:${sec % 60 < 10 ? "0" : ""}${sec % 60}`
+fn settingsDay(n: number): string = n == 0 ? "Sunday" : (n == 6 ? "Saturday" : "Monday")
+fn settingsFaceName(id: string): string = id == "halo" ? "Halo" : (id == "island" ? "Island" : (id == "origin" ? "Origin" : (id == "horizon" ? "Horizon" : (id == "tape" ? "Tape" : (id == "focus" ? "Focus" : (id == "sentence" ? "Sentence" : (id == "matrix" ? "Matrix" : "Classic")))))))
+fn settingsFaceBlurb(id: string): string = id == "halo" ? "Thin ring, the current block glows" : (id == "island" ? "Lock screen with a live activity" : (id == "origin" ? "Bold numerals and a day column" : (id == "horizon" ? "Your waking day as a sun arc" : (id == "tape" ? "The day slides past now" : (id == "focus" ? "Only what is happening now" : (id == "sentence" ? "Your day in words" : (id == "matrix" ? "Dot numerals, quarter-hour dots" : "The 24-hour dial")))))))
+fn settingsUsed(day: string): string = day == "Today" or day == "Yesterday" ? `used ${day.toLowerCase()}` : `used ${day}`
+fn settingsToneLabel(t: string): string = t == "focus" ? "Deep work" : (t == "call" ? "On a call" : (t == "gym" ? "At the gym" : (t == "dnd" ? "Do not disturb" : "Note")))
+fn settingsToneText(t: string): string = t == "focus" ? "Deep work · please don’t disturb" : (t == "call" ? "On a call" : (t == "gym" ? "At the gym · back soon" : (t == "dnd" ? "Do not disturb" : "")))
+fn settingsToneIcon(t: string): string = t == "focus" ? "symbol:icon.headphones" : (t == "call" ? "symbol:icon.phone" : (t == "gym" ? "symbol:icon.dumbbell" : (t == "dnd" ? "symbol:icon.bell-off" : "symbol:icon.message-square-text")))
+fn settingsToneColor(t: string): string = t == "focus" ? "area.c3" : (t == "call" ? "danger" : (t == "gym" ? "area.c2" : (t == "dnd" ? "area.c5" : "accent")))
+fn settingsToneMinutes(t: string): number = t == "call" ? 30 : (t == "focus" ? 120 : (t == "custom" ? 0 : 60))
+fn settingsLength(min: number): string = min == 0 ? "Until I clear it" : (min == 30 ? "30 min" : (min == 60 ? "1 hour" : "2 hours"))
+fn settingsModeName(id: string): string = id == "clock" ? "Clock" : (id == "day" ? "Day" : (id == "week" ? "Week" : (id == "focus" ? "Focus" : (id == "health" ? "Health" : (id == "recovery" ? "Recovery" : (id == "sleep" ? "Sleep" : (id == "strain" ? "Strain" : (id == "trends" ? "Trends" : "Training"))))))))
+fn settingsModeIcon(id: string): string = id == "clock" ? "symbol:icon.clock-3" : (id == "day" ? "symbol:icon.layout-list" : (id == "week" ? "symbol:icon.calendar-days" : (id == "focus" ? "symbol:icon.timer" : (id == "health" ? "symbol:icon.activity" : (id == "recovery" ? "symbol:icon.heart" : (id == "sleep" ? "symbol:icon.moon" : (id == "strain" ? "symbol:icon.flame" : (id == "trends" ? "symbol:icon.chart-no-axes-column" : "symbol:icon.dumbbell"))))))))
+fn settingsLive(seenAt: number, now: number): bool = seenAt > 0 and now - seenAt < 180000
+fn settingsFailure(code: string): string = code == "offline" ? "Can’t reach Lift. Check your connection." : "Lift had a problem loading this."
+fn settingsWhoopLabel(status: string): string = status == "disconnected" ? "Connect" : (status == "reconnect" ? "Reconnect" : (status == "syncing" ? "Syncing…" : "Connected"))
+fn settingsCalendarLabel(c: SettingsCalendar): string = not c.connected ? "Connect" : (c.status == "reconnect" ? "Reconnect" : (c.error != "" ? "Needs attention" : "Connected"))
+
+component SettingsScreens
+  props
+    route: string
+    entry: number
+    me: Account
+    now: number
+    rev: number
+    appearance: string
+    open: action
+    back: action
+    setAppearance: action
+    // Sign out (the root's): `signOut(false)` ends the session on Lift too; `signOut(true)` on this
+    // phone alone, when Lift can't be reached. `signOutError` is why the last one did not happen.
+    signOut: action
+    signOutError: string
+    notify: string[]
+    setNotify: action
+  view
+    column flex=1 min-height=0 testId=`route-${route}`
+      if route == "settingsTokens"
+        SettingsAi(me=me, now=now, rev=rev, back=back)
+      else if route == "settingsWhoop"
+        SettingsWhoopScreen(me=me, now=now, rev=rev, back=back)
+      else if route == "settingsCalendar"
+        SettingsCalendarScreen(me=me, now=now, rev=rev, back=back)
+      else if route == "settingsScreen"
+        SettingsScreenRemote(me=me, now=now, rev=rev, eyebrow="Settings", back=back)
+      else if route == "settingsClock"
+        SettingsClock(me=me, rev=rev, back=back)
+      else
+        SettingsHome(me=me, now=now, rev=rev, appearance=appearance, open=open, back=back,
+          setAppearance=setAppearance, signOut=signOut, signOutError=signOutError, notify=notify, setNotify=setNotify)
+
+// --- Settings ---------------------------------------------------------------------------------
+
+component SettingsHome
+  props
+    me: Account
+    now: number
+    rev: number
+    appearance: string
+    open: action
+    back: action
+    setAppearance: action
+    signOut: action
+    signOutError: string
+    notify: string[]
+    setNotify: action
+  // What was just picked, shown until the live profile has it.
+  state unit = ""
+  state week = -1
+  state rest = 0
+  state nameDraft = ""
+  // Sign out was confirmed in this sheet: its outcome (the root's) is this sheet's to show.
+  state signingOut = false
+  derive today = now > 0 ? formatDate(now, me.offset, "iso") : ""
+  resource profile = settingsProfile(rev) as shape SettingsProfile
+  resource program = settingsProgram(rev) as shape SettingsProgram else empty(name="")
+  resource whoop = settingsWhoop(today, rev) when today != "" as shape SettingsWhoop else empty(status="", lastSyncedAt=0, error="")
+  resource calendar = settingsCalendar(rev) as shape SettingsCalendar else empty(connected=false, email="", status="", syncing=false, lastSyncedAt=0, error="")
+  resource tokens = settingsTokens(rev) as shape SettingsToken[] else empty()
+  resource screen = settingsScreen(rev, floor(now / 60000)) as shape SettingsScreenLink else empty(has=false, url="", mode="", cycleSec=0, cycleModes=[], brightness=-1, hostBrightness=-1, hosted=false, theme="auto", note="", noteTone="", noteUntil=0, fullscreen=false, seenAt=0, seenMode="", seenFullscreen=false)
+  mutation saved as shape Reply queue then afterSave
+  mutation named as shape Reply then afterName
+  mutation browsed as shape BrowserResult
+  resource alerts = notificationStatus() as shape NotificationStatus
+  mutation allowed as shape NotificationStatus
+  derive shownUnit = unit != "" ? unit : profile.unit
+  derive shownWeek = week >= 0 ? week : profile.weekStartsOn
+  derive shownRest = rest > 0 ? rest : profile.restSec
+  derive saveError = match saved { case some(r) => r.error, case none => "" }
+  derive nameError = match named { case some(r) => r.error, case none => "" }
+  derive failCode = match failure(profile) { case some(f) => f.code, case none => "" }
+  derive initial = profile.name != "" ? profile.name.slice(0, 1) : (me.name != "" ? me.name.slice(0, 1) : "L")
+
+  action pickUnit(u: string)
+    haptic("selection")
+    unit = u
+    send saved = settingsSave("unit", u)
+  action pickWeek(d: number)
+    haptic("selection")
+    week = d
+    send saved = settingsSave("weekStartsOn", `${d}`)
+  action pickRest(s: number)
+    haptic("selection")
+    rest = s
+    send saved = settingsSave("defaultRestSec", `${s}`)
+  // Ok or refused, the live profile is the truth once nothing else is on its way.
+  action afterSave
+    if not pending(saved)
+      unit = ""
+      week = -1
+      rest = 0
+  action toggleNotify(key: string)
+    let on = notify.indexOf(key) < 0
+    setNotify(key, on)
+    if on and alerts.state == "prompt"
+      send allowed = requestNotificationPermission()
+  action allowNotify
+    if alerts.state == "prompt"
+      send allowed = requestNotificationPermission()
+    else
+      openURL("app-settings:")
+  action pickAppearance(a: string)
+    haptic("selection")
+    setAppearance(a)
+  action editName
+    nameDraft = profile.name
+    showModal("settings-name")
+  action typeName(v: string)
+    nameDraft = v
+  // An empty name is the data module's to refuse, with its reason; the field keeps what was typed.
+  action saveName
+    if not pending(named)
+      send named = settingsSave("displayName", nameDraft)
+  action afterName
+    match named
+      case some(r)
+        if r.ok
+          close("settings-name")
+      case none
+        nameDraft = nameDraft
+  action closeName
+    close("settings-name")
+  action askSignOut
+    signingOut = false
+    showModal("settings-signout")
+  action closeSignOut
+    close("settings-signout")
+  // The sheet stays open until the root signs out (and Settings goes with it), or says why not.
+  action confirmSignOut
+    signingOut = true
+    signOut(false)
+  action signOutHere
+    signingOut = true
+    signOut(true)
+  action web(path: string)
+    send browsed = openBrowser(url=`${profile.web}${path}`)
+  action go(path: string)
+    open(path)
+  action retry
+    refresh profile
+
+  view
+    column flex=1 min-height=0
+      TopBar(title="", back=back)
+      scroll flex=1 min-height=0 testId="settings-scroll"
+        column padding-bottom=40
+          PageTitle(eyebrow="", title="Settings")
+          if not current(profile)
+            if failCode != ""
+              ErrorLine(message=settingsFailure(failCode), retry=retry)
+            else
+              Loading()
+          else
+            // Who is signed in; tap to change the name Lift calls you.
+            button appearance="none" press=editName testId="settings-profile" aria-label=`${profile.name}, ${profile.email}. Edit name`
+              margin="0 16px" padding=16 border-radius=20 background-color="surface" display="flex" flex-direction="row" align-items="center" gap=14 text-align="start"
+              if profile.image != ""
+                image profile.image alt="" width=56 height=56 border-radius=28 object-fit="cover" background-color="raised"
+              else
+                column width=56 height=56 border-radius=28 background-color="raised" align-items="center" justify-content="center"
+                  text initial.toUpperCase() font="-exact-title2" font-weight=650 color="ink"
+              column flex=1 min-width=0 gap=2
+                text (profile.name != "" ? profile.name : "Lifter") font-size="1.1875rem" font-weight=650 color="ink" testId="settings-name"
+                  white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text profile.email font-size="0.875rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              image "symbol:icon.pencil" color="muted" font-size="1.125rem"
+
+            SettingsLabel(label="Training")
+            SettingsGroup()
+              SettingsRow(label="Program", value=(not current(program) ? "…" : (program.name != "" ? program.name : "None")), sub="", press=go("/program"), tid="settings-program", last=false)
+              SettingsField(label="Weight unit", sub=(shownUnit == "lb" ? "Pounds" : "Kilograms"), tid="settings-unit-shown", last=false)
+                row role="radiogroup" aria-label="Weight unit" appearance="none" padding=3 border-radius=12 background-color="raised" gap=2
+                  SettingsSeg(label="kg", on=(shownUnit == "kg"), press=pickUnit("kg"), tid="settings-unit-kg", grow=false)
+                  SettingsSeg(label="lb", on=(shownUnit == "lb"), press=pickUnit("lb"), tid="settings-unit-lb", grow=false)
+              SettingsField(label="Week starts", sub="", tid="", last=false)
+                row role="radiogroup" aria-label="Week starts" appearance="none" padding=3 border-radius=12 background-color="raised" gap=2
+                  SettingsSeg(label="Mon", on=(shownWeek == 1), press=pickWeek(1), tid="settings-week-1", grow=false)
+                  SettingsSeg(label="Sun", on=(shownWeek == 0), press=pickWeek(0), tid="settings-week-0", grow=false)
+                  SettingsSeg(label="Sat", on=(shownWeek == 6), press=pickWeek(6), tid="settings-week-6", grow=false)
+              column padding="14px 16px 16px 16px" gap=12
+                row align-items="baseline"
+                  text "Default rest" flex=1 font="-exact-callout" color="ink"
+                  text "For exercises you add" font="-exact-footnote" color="muted"
+                row role="radiogroup" aria-label="Default rest" appearance="none" padding=3 border-radius=12 background-color="raised" gap=2
+                  for s in [45, 60, 90, 120, 150, 180, 240] key=s
+                    SettingsSeg(label=settingsRest(s), on=(shownRest == s), press=pickRest(s), tid=`settings-rest-${s}`, grow=true)
+            if saveError != "" and not pending(saved)
+              text saveError font-size="0.875rem" color="danger" role="alert" padding="8px 20px 0 20px" testId="settings-save-error"
+
+            SettingsLabel(label="Plan")
+            SettingsGroup()
+              SettingsRow(label="Usual week", value="", sub="The rhythm every day starts from", press=go("/rhythm"), tid="settings-rhythm", last=false)
+              SettingsRow(label="Clock style", value=(profile.clockFace == profile.screenFace ? settingsFaceName(profile.clockFace) : `${settingsFaceName(profile.clockFace)} · ${settingsFaceName(profile.screenFace)}`),
+                sub="", press=go("/settings/clock"), tid="settings-clock", last=false)
+              SettingsRow(label="Display screen", value=(not current(screen) ? "…" : (not screen.has ? "Off" : (settingsLive(screen.seenAt, now) ? "Live" : "On"))),
+                sub="Your day on a monitor, TV or tablet", press=go("/settings/screen"), tid="settings-screen", last=true)
+
+            SettingsLabel(label="Notifications")
+            SettingsGroup()
+              if alerts.state == "denied" or alerts.state == "prompt"
+                SettingsRow(label=(alerts.state == "denied" ? "Notifications are off for Lift" : "Allow notifications"),
+                  value="", sub=(alerts.state == "denied" ? "Turn them on in the phone’s Settings" : "For the reminders below"),
+                  press=allowNotify, tid="settings-notify-allow", last=false)
+              SettingsSwitch(label="Gym reminders", hint="Before your training block, with the session", on=(notify.indexOf("gym") >= 0),
+                press=toggleNotify("gym"), tid="settings-notify-gym", last=false)
+              SettingsSwitch(label="Block reminders", hint="At each block’s own reminder time", on=(notify.indexOf("blocks") >= 0),
+                press=toggleNotify("blocks"), tid="settings-notify-blocks", last=false)
+              SettingsSwitch(label="Workout left open", hint="45 minutes after your last set", on=(notify.indexOf("open") >= 0),
+                press=toggleNotify("open"), tid="settings-notify-open", last=false)
+              SettingsSwitch(label="Missed workout", hint="In the evening, at most twice a week", on=(notify.indexOf("missed") >= 0),
+                press=toggleNotify("missed"), tid="settings-notify-missed", last=false)
+              SettingsSwitch(label="Live workout on lock screen", hint="Your set or rest countdown while you train", on=(notify.indexOf("live") >= 0),
+                press=toggleNotify("live"), tid="settings-notify-live", last=true)
+
+            SettingsLabel(label="Connections")
+            SettingsGroup()
+              SettingsRow(label="Google Calendar", value=(current(calendar) ? settingsCalendarLabel(calendar) : "…"), sub=(calendar.connected ? calendar.email : ""),
+                press=go("/settings/calendar"), tid="settings-calendar", last=false)
+              SettingsRow(label="WHOOP", value=(current(whoop) ? settingsWhoopLabel(whoop.status) : "…"), sub="", press=go("/settings/whoop"), tid="settings-whoop", last=false)
+              SettingsRow(label="AI access", value=(current(tokens) ? (tokens.length == 1 ? "1 token" : `${tokens.length} tokens`) : ""), sub="Claude, Codex and other agents",
+                press=go("/settings/ai"), tid="settings-ai", last=true)
+            column padding-top=8
+              MusicConnections(me=me, rev=rev)
+
+            SettingsLabel(label="Appearance")
+            row role="radiogroup" aria-label="Appearance" appearance="none" margin="0 16px" padding=4 border-radius=16 background-color="surface" gap=4
+              SettingsLook(label="System", icon="symbol:icon.monitor-smartphone", on=(appearance == "system"), press=pickAppearance("system"), tid="settings-look-system")
+              SettingsLook(label="Dark", icon="symbol:icon.moon", on=(appearance == "dark"), press=pickAppearance("dark"), tid="settings-look-dark")
+              SettingsLook(label="Light", icon="symbol:icon.sun", on=(appearance == "light"), press=pickAppearance("light"), tid="settings-look-light")
+
+            SettingsLabel(label="Account")
+            SettingsGroup()
+              SettingsRow(label="Privacy", value="", sub="", press=web("/privacy"), tid="settings-privacy", last=false)
+              button appearance="none" press=askSignOut testId="settings-signout" min-height=56 padding="0 16px"
+                display="flex" flex-direction="row" align-items="center" gap=12
+                image "symbol:icon.log-out" color="danger" font-size="1.25rem"
+                text "Sign out" flex=1 font="-exact-callout" font-weight=550 color="danger" text-align="start"
+            text "Lift 1.0 · made for lifting, not scrolling" font="-exact-caption1" color="subtle" text-align="center" padding-top=32
+
+      // The name Lift calls you.
+      SettingsSheet(sid="settings-name", label="Your name", close=closeName)
+        column padding="20px 20px 16px 20px" gap=14
+          text "Your name" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
+          input value=nameDraft input=typeName submit=saveName maxlength=60 aria-label="Your name" testId="settings-name-field" autocapitalize="words"
+            appearance="none" height=52 padding="0 16px" border-radius=14 background-color="raised" border-width=1 border-style="solid" border-color="line.strong"
+            color="ink" font-size="1rem"
+          if nameError != "" and not pending(named)
+            text nameError font-size="0.875rem" color="danger" role="alert" testId="settings-name-error"
+          row gap=8
+            SettingsButton(label="Cancel", tone="", press=closeName, disabled=false, tid="settings-name-cancel")
+            SettingsButton(label=(pending(named) ? "Saving…" : "Save"), tone="accent", press=saveName, disabled=(nameDraft.trim() == "" or pending(named)), tid="settings-name-save")
+
+      // Sign out: this device's session ends on Lift too. Offline, it can't, and says so: then
+      // signing out on this phone alone is offered.
+      SettingsSheet(sid="settings-signout", label="Sign out?", close=closeSignOut)
+        column padding="24px 20px 16px 20px" gap=8
+          text "Sign out of Lift on this device?" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
+          text "This device’s session ends. Your training stays in your account; sign in again any time." font="-exact-subheadline" line-height=1.45 color="muted"
+          if signingOut and signOutError != ""
+            text signOutError font-size="0.875rem" line-height=1.45 color="danger" role="alert" testId="settings-signout-error"
+          row gap=8 padding-top=12
+            SettingsButton(label="Cancel", tone="", press=closeSignOut, disabled=false, tid="settings-signout-cancel")
+            SettingsButton(label=(signingOut and signOutError == "" ? "Signing out…" : (signingOut ? "Try again" : "Sign out")), tone="danger", press=confirmSignOut,
+              disabled=(signingOut and signOutError == ""), tid="settings-signout-confirm")
+          if signingOut and signOutError != ""
+            button appearance="none" press=signOutHere testId="settings-signout-local" min-height=48
+              text "Sign out on this phone only" font="-exact-subheadline" font-weight=600 color="danger"
+
+// --- AI access ----------------------------------------------------------------------------------
+
+component SettingsAi
+  props
+    me: Account
+    now: number
+    rev: number
+    back: action
+  state aimed = ""
+  state aimedName = ""
+  state copied = ""
+  resource profile = settingsProfile(rev) as shape SettingsProfile
+  resource tokens = settingsTokens(rev) as shape SettingsToken[] else empty()
+  mutation revoked as shape Reply then afterRevoke
+  mutation browsed as shape BrowserResult
+  derive failCode = match failure(tokens) { case some(f) => f.code, case none => "" }
+  derive revokeError = match revoked { case some(r) => r.error, case none => "" }
+  derive url = profile.mcpUrl
+  derive claudeCmd = `claude mcp add --transport http lift ${url} --header "Authorization: Bearer YOUR_TOKEN"`
+  derive codexToml = `[mcp_servers.lift]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer YOUR_TOKEN" }`
+  derive jsonCfg = `{\n  "mcpServers": {\n    "lift": {\n      "type": "http",\n      "url": "${url}",\n      "headers": { "Authorization": "Bearer YOUR_TOKEN" }\n    }\n  }\n}`
+
+  task uncopy when copied != "" key=copied
+    after(1800, clearCopied)
+
+  action clearCopied
+    copied = ""
+  action copy(what: string, text: string)
+    copyText(text)
+    haptic("success")
+    copied = what
+  action ask(id: string, name: string)
+    aimed = id
+    aimedName = name
+    showModal("settings-revoke")
+  action closeRevoke
+    close("settings-revoke")
+  action confirmRevoke
+    if not pending(revoked)
+      send revoked = settingsRevoke(aimed)
+  action afterRevoke
+    match revoked
+      case some(r)
+        if r.ok
+          close("settings-revoke")
+          haptic("success")
+      case none
+        aimed = aimed
+  action createOnWeb
+    send browsed = openBrowser(url=`${profile.web}/settings`)
+  action retry
+    refresh tokens
+
+  view
+    column flex=1 min-height=0
+      TopBar(title="", back=back)
+      scroll flex=1 min-height=0 testId="settings-ai-scroll"
+        column padding-bottom=40
+          PageTitle(eyebrow="Settings", title="AI access")
+          text "Let Claude, Codex or any MCP client read your training and log or adjust workouts. Every change they make is recorded."
+            font-size="0.9375rem" line-height=1.5 color="muted" padding="0 20px"
+
+          SettingsLabel(label="Access tokens")
+          if failCode != ""
+            ErrorLine(message=settingsFailure(failCode), retry=retry)
+          else if not current(tokens)
+            Loading()
+          else
+            SettingsGroup()
+              if tokens.length == 0
+                text "No tokens yet." font="-exact-subheadline" color="muted" padding=16 testId="tokens-empty"
+              for t, i in tokens key=t.id
+                row min-height=64 padding="10px 8px 10px 16px" gap=12 align-items="center" testId=`token-${t.prefix}`
+                  border-bottom-width=(i == tokens.length - 1 ? 0 : 1) border-bottom-style="solid" border-bottom-color="line"
+                  column width=36 height=36 border-radius=18 background-color="raised" align-items="center" justify-content="center"
+                    image "symbol:icon.key-round" color="muted" font-size="1.125rem"
+                  column flex=1 min-width=0 gap=2
+                    row gap=6 align-items="center"
+                      text t.name font="-exact-callout" color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0 testId=`token-name-${t.prefix}`
+                    text `${t.prefix}… · ${t.lastUsedAt > 0 ? settingsUsed(formatDay(t.lastUsedAt, now, me.offset, "day")) : "never used"}`
+                      font-size="0.8125rem" color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                  button appearance="none" press=ask(t.id, t.name) aria-label=`Revoke token ${t.name}` testId=`revoke-${t.prefix}` height=44 padding="0 10px"
+                    text "Revoke" font="-exact-subheadline" font-weight=600 color="danger"
+          // Tokens are made on the web: no agent may mint one.
+          column margin="12px 16px 0 16px" padding=16 border-radius=20 background-color="surface" gap=12
+            row gap=12 align-items="flex-start"
+              column width=40 height=40 border-radius=20 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
+                image "symbol:icon.sparkles" color="accent" font-size="1.25rem"
+              column flex=1 min-width=0 gap=4
+                text "New token" font="-exact-callout" font-weight=650 color="ink"
+                text "Tokens are created on the web and shown once, so the secret never passes through another app. Name it after the agent that will use it."
+                  font-size="0.875rem" line-height=1.45 color="muted"
+            SecondaryButton(label="Create on lift.ankithans.com", icon="symbol:icon.external-link", press=createOnWeb, disabled=(not current(profile)), tid="token-create-web")
+
+          SettingsLabel(label="Connect your agent")
+          column padding="0 16px" gap=16
+            SettingsSnippet(title="Endpoint", code=url, what="url", copied=(copied == "url"), copy=copy("url", url))
+            SettingsSnippet(title="Claude Code", code=claudeCmd, what="claude", copied=(copied == "claude"), copy=copy("claude", claudeCmd))
+            SettingsSnippet(title="Codex (~/.codex/config.toml)", code=codexToml, what="codex", copied=(copied == "codex"), copy=copy("codex", codexToml))
+            SettingsSnippet(title="Any MCP client (JSON)", code=jsonCfg, what="json", copied=(copied == "json"), copy=copy("json", jsonCfg))
+            text "Replace YOUR_TOKEN with a token from above. Streamable HTTP · Bearer token auth." font="-exact-footnote" line-height=1.45 color="subtle"
+
+      SettingsSheet(sid="settings-revoke", label=`Revoke “${aimedName}”?`, close=closeRevoke)
+        column padding="24px 20px 16px 20px" gap=8
+          text `Revoke “${aimedName}”?` role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink" testId="revoke-title"
+          text "Agents using this token stop working immediately. You can create a new one any time."
+            font-size="0.9375rem" line-height=1.45 color="muted"
+          if revokeError != "" and not pending(revoked)
+            text revokeError font-size="0.875rem" color="danger" role="alert"
+          row gap=8 padding-top=12
+            SettingsButton(label="Cancel", tone="", press=closeRevoke, disabled=false, tid="revoke-cancel")
+            SettingsButton(label=(pending(revoked) ? "Revoking…" : "Revoke"), tone="danger", press=confirmRevoke, disabled=pending(revoked), tid="revoke-confirm")
+
+component SettingsSnippet
+  props
+    title: string
+    code: string
+    what: string
+    copied: bool
+    copy: action
+  view
+    column gap=8
+      row align-items="center"
+        text title flex=1 font="-exact-footnote" font-weight=600 color="muted"
+        button appearance="none" press=copy aria-label=`Copy ${title}` testId=`copy-${what}` height=34 padding="0 12px" border-radius=17
+          border-width=1 border-style="solid" border-color="line.strong" display="flex" flex-direction="row" align-items="center" gap=6
+          image (copied ? "symbol:icon.check" : "symbol:icon.copy") color=(copied ? "accent" : "ink") font-size="0.875rem"
+          text (copied ? "Copied" : "Copy") font="-exact-footnote" font-weight=600 color=(copied ? "accent" : "ink")
+      text code font-family="ui-monospace, Menlo, monospace" font="-exact-caption1" line-height=1.5 color="ink" white-space="pre-wrap" overflow-wrap="anywhere"
+        padding=12 border-radius=14 background-color="surface" user-select="text"
+
+// --- WHOOP ---------------------------------------------------------------------------------------
+
+component SettingsWhoopScreen
+  props
+    me: Account
+    now: number
+    rev: number
+    back: action
+  derive today = now > 0 ? formatDate(now, me.offset, "iso") : ""
+  resource whoop = settingsWhoop(today, rev) when today != "" as shape SettingsWhoop
+  resource profile = settingsProfile(rev) as shape SettingsProfile
+  mutation linked as shape SettingsLink then afterLink
+  mutation synced as shape Reply
+  mutation unlinked as shape Reply then afterUnlink
+  mutation browsed as shape BrowserResult
+  derive connected = whoop.status != "disconnected"
+  derive failCode = match failure(whoop) { case some(f) => f.code, case none => "" }
+  derive linkError = match linked { case some(r) => r.error, case none => "" }
+  derive linkUrl = match linked { case some(r) => (r.ok ? r.url : ""), case none => "" }
+  derive unlinkOk = match unlinked { case some(r) => r.ok, case none => false }
+  derive syncReply = match synced { case some(r) => (r.ok ? "Sync requested. New readings arrive within a minute." : r.error), case none => "" }
+  derive unlinkError = match unlinked { case some(r) => r.error, case none => "" }
+
+  action connect
+    if not pending(linked)
+      send linked = settingsWhoopConnect()
+  action afterLink
+    if linkUrl != ""
+      send browsed = openBrowser(url=linkUrl)
+  action sync
+    if not pending(synced)
+      send synced = settingsWhoopSync()
+  action askUnlink
+    showModal("settings-whoop-off")
+  action closeUnlink
+    close("settings-whoop-off")
+  action unlink
+    if not pending(unlinked)
+      send unlinked = settingsWhoopDisconnect()
+  action afterUnlink
+    if unlinkOk
+      close("settings-whoop-off")
+  action privacy
+    send browsed = openBrowser(url=`${profile.web}/privacy`)
+  action retry
+    refresh whoop
+
+  view
+    column flex=1 min-height=0
+      TopBar(title="", back=back)
+      scroll flex=1 min-height=0
+        column padding-bottom=40
+          PageTitle(eyebrow="Settings", title="WHOOP")
+          if not current(whoop)
+            if failCode != ""
+              ErrorLine(message=settingsFailure(failCode), retry=retry)
+            else
+              Loading()
+          else
+            column margin="0 16px" padding=20 border-radius=20 background-color="surface" gap=14 testId="whoop-card"
+              row gap=12 align-items="center"
+                column width=44 height=44 border-radius=22 background-color=(connected and whoop.error == "" ? "accent.dim" : "raised") align-items="center" justify-content="center"
+                  image "symbol:icon.activity" color=(connected and whoop.error == "" ? "accent" : "muted") font-size="1.375rem"
+                column flex=1 min-width=0 gap=2
+                  text (connected ? (whoop.status == "reconnect" ? "Needs reconnecting" : (whoop.status == "syncing" ? "Syncing…" : "Connected")) : "Not connected")
+                    font-size="1.0625rem" font-weight=650 color="ink" testId="whoop-status"
+                  if connected
+                    text (whoop.lastSyncedAt > 0 ? `Last synced ${formatDay(whoop.lastSyncedAt, now, me.offset, "day-time")}` : "Your first sync is in progress.")
+                      font-size="0.875rem" color="muted"
+              if connected and whoop.error != ""
+                text whoop.error font-size="0.875rem" line-height=1.45 color="warning" role="alert"
+              if not connected
+                text "See recovery, sleep and strain beside your training week. Your last 60 days import after you connect." font="-exact-subheadline" line-height=1.5 color="muted"
+                text "WHOOP asks you to allow read access to recovery, cycles, sleep, workouts, profile and body measurements. Tokens stay on Lift’s server. You can disconnect and remove imported readings here."
+                  font-size="0.8125rem" line-height=1.5 color="muted"
+            column padding="16px 16px 0 16px" gap=10
+              if not connected or whoop.status == "reconnect"
+                PrimaryButton(label=(pending(linked) ? "Opening WHOOP…" : (connected ? "Reconnect WHOOP" : "Connect WHOOP")), icon="symbol:icon.link-2", press=connect, disabled=pending(linked), tid="whoop-connect")
+              else
+                SecondaryButton(label=(pending(synced) ? "Syncing…" : "Sync now"), icon="symbol:icon.refresh-cw", press=sync, disabled=(pending(synced) or whoop.status == "syncing"), tid="whoop-sync")
+              if linkError != "" and not pending(linked)
+                text linkError font-size="0.875rem" color="danger" role="alert" text-align="center" testId="whoop-link-error"
+              if syncReply != "" and not pending(synced)
+                text syncReply font-size="0.875rem" color="muted" role="status" text-align="center" testId="whoop-sync-reply"
+              if connected
+                button appearance="none" press=askUnlink testId="whoop-disconnect" min-height=48
+                  text "Disconnect WHOOP" font="-exact-subheadline" font-weight=550 color="danger"
+              button appearance="none" press=privacy testId="whoop-privacy" min-height=44 display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
+                text "Privacy policy" font="-exact-footnote" color="muted" text-decoration="underline"
+                image "symbol:icon.external-link" color="muted" font-size="0.75rem"
+
+      SettingsSheet(sid="settings-whoop-off", label="Disconnect WHOOP?", close=closeUnlink)
+        column padding="24px 20px 16px 20px" gap=8
+          text "Disconnect WHOOP?" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
+          text "Disconnect and remove your imported WHOOP readings from Lift? Your Lift workouts stay saved." font="-exact-subheadline" line-height=1.45 color="muted"
+          if unlinkError != "" and not pending(unlinked)
+            text unlinkError font-size="0.875rem" color="danger" role="alert"
+          row gap=8 padding-top=12
+            SettingsButton(label="Cancel", tone="", press=closeUnlink, disabled=false, tid="whoop-off-cancel")
+            SettingsButton(label=(pending(unlinked) ? "Removing…" : "Disconnect"), tone="danger", press=unlink, disabled=pending(unlinked), tid="whoop-off-confirm")
+
+// --- Google Calendar -----------------------------------------------------------------------------
+
+component SettingsCalendarScreen
+  props
+    me: Account
+    now: number
+    rev: number
+    back: action
+  resource calendar = settingsCalendar(rev) as shape SettingsCalendar
+  mutation synced as shape Reply
+  mutation unlinked as shape Reply then afterUnlink
+  mutation browsed as shape BrowserResult
+  mutation linked as shape SettingsLink then afterLink
+  derive linkUrl = match linked { case some(r) => (r.ok ? r.url : ""), case none => "" }
+  derive linkError = match linked { case some(r) => r.error, case none => "" }
+  derive failCode = match failure(calendar) { case some(f) => f.code, case none => "" }
+  derive syncReply = match synced { case some(r) => (r.ok ? "Syncing with Google Calendar." : r.error), case none => "" }
+  derive unlinkError = match unlinked { case some(r) => r.error, case none => "" }
+
+  // Google's consent opens in the in-app browser; the status is live, so it shows as it lands.
+  action connect
+    if not pending(linked)
+      send linked = settingsCalendarConnect(me.timezone)
+  action afterLink
+    if linkUrl != ""
+      send browsed = openBrowser(url=linkUrl)
+  action enableApi
+    send browsed = openBrowser(url="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com?project=27656444172")
+  action manage
+    send browsed = openBrowser(url="https://myaccount.google.com/permissions")
+  action sync
+    if not pending(synced)
+      send synced = settingsCalendarSync()
+  action askUnlink
+    showModal("settings-cal-off")
+  action closeUnlink
+    close("settings-cal-off")
+  action unlink
+    if not pending(unlinked)
+      send unlinked = settingsCalendarDisconnect()
+  action afterUnlink
+    if match unlinked { case some(r) => r.ok, case none => false }
+      close("settings-cal-off")
+  action retry
+    refresh calendar
+
+  view
+    column flex=1 min-height=0
+      TopBar(title="", back=back)
+      scroll flex=1 min-height=0
+        column padding-bottom=40
+          PageTitle(eyebrow="Settings", title="Google Calendar")
+          if not current(calendar)
+            if failCode != ""
+              ErrorLine(message=settingsFailure(failCode), retry=retry)
+            else
+              Loading()
+          else
+            column margin="0 16px" padding=20 border-radius=20 background-color="surface" gap=14 testId="calendar-card"
+              row gap=12 align-items="center"
+                column width=44 height=44 border-radius=22 background-color=(calendar.connected and calendar.error == "" ? "accent.dim" : "raised") align-items="center" justify-content="center"
+                  image "symbol:icon.calendar-days" color=(calendar.connected and calendar.error == "" ? "accent" : "muted") font-size="1.375rem"
+                column flex=1 min-width=0 gap=2
+                  text (calendar.connected ? (calendar.email != "" ? calendar.email : "Connected") : "Not connected") font="-exact-body" font-weight=650 color="ink"
+                    white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId="calendar-status"
+                  if calendar.connected
+                    text (calendar.syncing ? "Syncing…" : (calendar.lastSyncedAt > 0 ? `Last synced ${formatDay(calendar.lastSyncedAt, now, me.offset, "day-time")}` : "First sync is on its way."))
+                      font-size="0.875rem" color="muted"
+              if calendar.connected and calendar.error != ""
+                text calendar.error font-size="0.875rem" line-height=1.45 color="warning" role="alert"
+              if not calendar.connected
+                text "Lift puts your day plan and workouts on your Google Calendar, colour-coded by area, and keeps every event up to date as your day changes."
+                  font-size="0.9375rem" line-height=1.5 color="muted"
+                text `Events go to the primary calendar of ${me.email != "" ? me.email : "your Google account"}. Lift only manages the events it creates. Google may warn that the app is unverified.`
+                  font-size="0.8125rem" line-height=1.5 color="muted"
+            column padding="16px 16px 0 16px" gap=10
+              if calendar.connected and calendar.error.includes("not enabled")
+                SecondaryButton(label="Enable the Calendar API", icon="symbol:icon.external-link", press=enableApi, disabled=false, tid="calendar-enable")
+              if not calendar.connected or calendar.status == "reconnect"
+                PrimaryButton(label=(pending(linked) ? "Opening Google…" : (calendar.connected ? "Reconnect Google Calendar" : "Connect Google Calendar")), icon="symbol:icon.calendar-days", press=connect, disabled=pending(linked), tid="calendar-connect")
+                if linkError != "" and not pending(linked)
+                  text linkError font-size="0.875rem" color="danger" role="alert" text-align="center"
+              else
+                SecondaryButton(label=(pending(synced) ? "Syncing…" : "Sync now"), icon="symbol:icon.refresh-cw", press=sync, disabled=(pending(synced) or calendar.syncing), tid="calendar-sync")
+              if syncReply != "" and not pending(synced)
+                text syncReply font-size="0.875rem" color="muted" role="status" text-align="center" testId="calendar-sync-reply"
+              if calendar.connected
+                button appearance="none" press=askUnlink testId="calendar-disconnect" min-height=48
+                  text "Disconnect Google Calendar" font="-exact-subheadline" font-weight=550 color="danger"
+                button appearance="none" press=manage testId="calendar-manage" min-height=44 display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
+                  text "Manage Google access" font="-exact-footnote" color="muted" text-decoration="underline"
+                  image "symbol:icon.external-link" color="muted" font-size="0.75rem"
+
+      SettingsSheet(sid="settings-cal-off", label="Disconnect Google Calendar?", close=closeUnlink)
+        column padding="24px 20px 16px 20px" gap=8
+          text "Disconnect Google Calendar?" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
+          text "Remove upcoming Lift events from your calendar and disconnect? Past events stay." font="-exact-subheadline" line-height=1.45 color="muted"
+          if unlinkError != "" and not pending(unlinked)
+            text unlinkError font-size="0.875rem" color="danger" role="alert"
+          row gap=8 padding-top=12
+            SettingsButton(label="Cancel", tone="", press=closeUnlink, disabled=false, tid="calendar-off-cancel")
+            SettingsButton(label=(pending(unlinked) ? "Removing…" : "Remove events and disconnect"), tone="danger", press=unlink, disabled=pending(unlinked), tid="calendar-off-confirm")
+
+// --- Display screen ------------------------------------------------------------------------------
+
+// The display screen (the web's ScreenLinkRow and its sheet): a no-sign-in link for a monitor, TV
+// or tablet, and a remote for every screen that has it open.
+component SettingsScreenRemote
+  props
+    me: Account
+    now: number
+    rev: number
+    // The page it opens from: Settings, or Today's shortcut.
+    eyebrow: string
+    back: action
+  state confirm = ""
+  state manage = false
+  state tone = ""
+  state noteText = ""
+  state noteMin = 60
+  state copied = false
+  state drag = -1
+  state linkOp = ""
+  resource link = settingsScreen(rev, floor(now / 60000)) as shape SettingsScreenLink
+  mutation made as shape Reply then afterMade
+  mutation revoked as shape Reply then afterRevoked
+  mutation sent as shape Reply queue then afterChange
+  mutation noted as shape Reply then afterNote
+  mutation browsed as shape BrowserResult
+  derive live = settingsLive(link.seenAt, now)
+  derive showing = live and link.seenMode != "" ? link.seenMode : (link.mode != "" ? link.mode : "clock")
+  derive noteOn = link.note != "" and (link.noteUntil == 0 or link.noteUntil > now)
+  derive ends = noteMin > 0 ? now + noteMin * 60000 : 0
+  derive failCode = match failure(link) { case some(f) => f.code, case none => "" }
+  derive error = match sent { case some(r) => r.error, case none => "" }
+  derive makeError = match made { case some(r) => r.error, case none => "" }
+  derive noteOk = match noted { case some(r) => r.ok, case none => false }
+  derive noteError = pending(noted) ? "" : match noted { case some(r) => r.error, case none => "" }
+  derive revokeError = match revoked { case some(r) => r.error, case none => "" }
+  derive linkError = pending(made) or pending(revoked) ? "" : (linkOp == "off" ? revokeError : (linkOp == "new" ? makeError : ""))
+  derive modes = ["clock", "day", "week", "focus", "health", "recovery", "sleep", "strain", "trends", "training"]
+  derive level = link.brightness >= 0 ? link.brightness : (link.hosted and link.hostBrightness >= 0 ? link.hostBrightness : 100)
+  derive shown = drag >= 0 ? drag : level
+
+  task uncopy when copied key=copied
+    after(1800, clearCopied)
+
+  action clearCopied
+    copied = false
+  action create
+    if not pending(made)
+      send made = settingsScreenCreate()
+  action control(key: string, value: string)
+    haptic("selection")
+    send sent = settingsScreenControl(key, value)
+  action afterChange
+    confirm = ""
+    if not pending(sent)
+      drag = -1
+  action afterMade
+    if match made { case some(r) => r.ok, case none => false }
+      confirm = ""
+  action afterRevoked
+    if match revoked { case some(r) => r.ok, case none => false }
+      confirm = ""
+  action slide(v: number)
+    drag = v
+  action release(v: number)
+    if v != level
+      drag = v
+      control("brightness", `${v}`)
+    else
+      drag = -1
+  action rotateOnly(id: string)
+    let next = modes.filter(m => link.cycleModes.includes(m) ? m != id : m == id)
+    if next.length > 0
+      control("cycleModes", next.join(","))
+  action pickTone(t: string)
+    tone = t
+    noteText = settingsToneText(t)
+    noteMin = settingsToneMinutes(t)
+  action cancelNote
+    tone = ""
+  action typeNote(v: string)
+    noteText = v
+  action pickLength(m: number)
+    noteMin = m
+  action showNote
+    if noteText.trim() != "" and not pending(noted)
+      send noted = settingsScreenNote(noteText.trim(), tone, ends)
+  action afterNote
+    if noteOk
+      haptic("success")
+      tone = ""
+  action extend
+    send noted = settingsScreenNote(link.note, link.noteTone, max(now, link.noteUntil) + 1800000)
+  action clearNote
+    send noted = settingsScreenNote("", "", 0)
+  action toggleManage
+    manage = not manage
+  action copyLink
+    copyText(link.url)
+    haptic("success")
+    copied = true
+  action openLink
+    send browsed = openBrowser(url=link.url)
+  action shareLink
+    share(url=link.url)
+  action newLink
+    if confirm == "new"
+      linkOp = "new"
+      send made = settingsScreenCreate()
+    else
+      confirm = "new"
+  action turnOff
+    if confirm == "off"
+      linkOp = "off"
+      send revoked = settingsScreenRevoke()
+    else
+      confirm = "off"
+  action retry
+    refresh link
+
+  view
+    column flex=1 min-height=0
+      TopBar(title="", back=back)
+      scroll flex=1 min-height=0 testId="screen-scroll"
+        column padding-bottom=40
+          PageTitle(eyebrow=eyebrow, title="Display screen")
+          if not current(link)
+            if failCode != ""
+              ErrorLine(message=settingsFailure(failCode), retry=retry)
+            else
+              Loading()
+          else if not link.has
+            column margin="0 16px" padding=20 border-radius=20 background-color="surface" gap=16 testId="screen-off"
+              row gap=12 align-items="flex-start"
+                column width=44 height=44 border-radius=22 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
+                  image "symbol:icon.monitor-smartphone" color="accent" font-size="1.375rem"
+                text "A live, full-screen view of your day for a monitor, TV or spare tablet: the 24-hour clock, your day, or the week. Once it’s open you control it from here."
+                  flex=1 min-width=0 font-size="0.9375rem" line-height=1.5 color="muted"
+              PrimaryButton(label=(pending(made) ? "Creating…" : "Create screen link"), icon="", press=create, disabled=pending(made), tid="screen-create")
+              if makeError != "" and not pending(made)
+                text makeError font-size="0.875rem" color="danger" role="alert"
+          else
+            // Live state.
+            row gap=8 align-items="center" padding="0 20px" testId="screen-state"
+              column width=8 height=8 border-radius=4 background-color=(live ? "accent" : "faint")
+              text (live ? `Screen is live · showing ${showing}${link.seenFullscreen ? " · full screen" : ""}` : (link.seenAt > 0 ? `Screen last seen ${formatDay(link.seenAt, now, me.offset, "day-time")}` : "No screen has opened the link yet"))
+                flex=1 min-width=0 font-size="0.875rem" color=(live ? "ink" : "muted")
+            SettingsLabel(label="Your day")
+            row gap=8 padding="0 16px"
+              for m in ["clock", "day", "week", "focus"] key=m
+                SettingsMode(label=settingsModeName(m), icon=settingsModeIcon(m), on=(showing == m), press=control("mode", m), tid=`screen-mode-${m}`)
+            SettingsLabel(label="Your body")
+            column gap=8 padding="0 16px"
+              row gap=8
+                for m in ["health", "recovery", "sleep"] key=m
+                  SettingsMode(label=settingsModeName(m), icon=settingsModeIcon(m), on=(showing == m), press=control("mode", m), tid=`screen-mode-${m}`)
+              row gap=8
+                for m in ["strain", "trends", "training"] key=m
+                  SettingsMode(label=settingsModeName(m), icon=settingsModeIcon(m), on=(showing == m), press=control("mode", m), tid=`screen-mode-${m}`)
+            row gap=8 padding="8px 16px 0 16px"
+              button appearance="none" press=control("fullscreen", (link.fullscreen ? "false" : "true")) aria-pressed=link.fullscreen testId="screen-fullscreen"
+                flex=1 height=48 border-radius=16 background-color=(link.fullscreen ? "ink" : "surface") display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
+                image (link.fullscreen ? "symbol:icon.minimize" : "symbol:icon.maximize") color=(link.fullscreen ? "canvas" : "ink") font-size="1rem"
+                text (link.fullscreen ? "Exit full screen" : "Full screen") font-size="0.875rem" font-weight=600 color=(link.fullscreen ? "canvas" : "ink")
+              button appearance="none" press=control("reload", "true") testId="screen-reload"
+                flex=1 height=48 border-radius=16 background-color="surface" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
+                image "symbol:icon.rotate-cw" color="ink" font-size="1rem"
+                text "Reload screen" font-size="0.875rem" font-weight=600 color="ink"
+            if link.fullscreen and live and not link.seenFullscreen
+              text "The screen is asking for one tap or keypress: browsers only go full screen from a touch on that device."
+                font-size="0.8125rem" line-height=1.45 color="subtle" padding="8px 20px 0 20px"
+            if error != "" and not pending(sent)
+              text error font-size="0.875rem" color="danger" role="alert" padding="8px 20px 0 20px"
+
+            SettingsLabel(label="Rotate views")
+            row role="radiogroup" aria-label="Rotate views" appearance="none" margin="0 16px" padding=4 border-radius=14 background-color="surface" gap=4
+              SettingsSeg(label="Off", on=(link.cycleSec == 0), press=control("cycleSec", ""), tid="screen-rotate-off", grow=true)
+              SettingsSeg(label="30s", on=(link.cycleSec == 30), press=control("cycleSec", "30"), tid="screen-rotate-30", grow=true)
+              SettingsSeg(label="1 min", on=(link.cycleSec == 60), press=control("cycleSec", "60"), tid="screen-rotate-60", grow=true)
+              SettingsSeg(label="5 min", on=(link.cycleSec == 300), press=control("cycleSec", "300"), tid="screen-rotate-300", grow=true)
+            if link.cycleSec > 0
+              row gap=8 flex-wrap="wrap" padding="10px 16px 0 16px" testId="screen-rotation"
+                for m in modes key=m
+                  SettingsChip(label=settingsModeName(m), on=link.cycleModes.includes(m), press=rotateOnly(m), tid=`screen-rotate-mode-${m}`)
+
+            SettingsLabel(label="Brightness")
+            column margin="0 16px" padding=14 gap=10 border-radius=20 background-color="surface" testId="screen-brightness"
+              row gap=12 align-items="center"
+                image "symbol:icon.sun" color="muted" font-size="1rem"
+                input type="range" value=shown min=0 max=100 step=5 input=slide change=release aria-label="Screen brightness" testId="screen-brightness-slider"
+                  flex=1 min-width=0
+                text `${shown}` testId="screen-brightness-value" min-width=36 text-align="right" font="-exact-callout" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
+              row gap=8
+                for l in [10, 30, 60, 100] key=l
+                  SettingsChip(label=`${l}`, on=(shown == l), press=control("brightness", `${l}`), tid=`screen-brightness-${l}`)
+              text (link.hosted ? `Sets the monitor’s own backlight. It reports ${link.hostBrightness >= 0 ? `${link.hostBrightness}` : "?"}.` : "No screen host on this monitor, so the screen dims itself instead.")
+                testId="screen-brightness-hint" font-size="0.8125rem" line-height=1.45 color="subtle"
+
+            SettingsLabel(label="Theme")
+            row role="radiogroup" aria-label="Theme" appearance="none" margin="0 16px" padding=4 border-radius=14 background-color="surface" gap=4
+              SettingsSeg(label="Auto", on=(link.theme == "auto"), press=control("theme", "auto"), tid="screen-theme-auto", grow=true)
+              SettingsSeg(label="Dark", on=(link.theme == "dark"), press=control("theme", "dark"), tid="screen-theme-dark", grow=true)
+              SettingsSeg(label="Light", on=(link.theme == "light"), press=control("theme", "light"), tid="screen-theme-light", grow=true)
+            if link.theme == "auto"
+              text "Light from 7:00 to 19:00, dark at night." testId="screen-theme-hint"
+                font-size="0.8125rem" line-height=1.45 color="subtle" padding="8px 20px 0 20px"
+
+            SettingsLabel(label="Status on the screen")
+            column padding="0 16px"
+              if noteOn
+                column border-radius=20 background-color="surface" border-width=1 border-style="solid" border-color=settingsToneColor(link.noteTone) overflow="hidden" testId="screen-note-on"
+                  row gap=12 align-items="center" padding=16
+                    column width=44 height=44 border-radius=22 background-color="raised" align-items="center" justify-content="center"
+                      image settingsToneIcon(link.noteTone) color=settingsToneColor(link.noteTone) font-size="1.25rem"
+                    column flex=1 min-width=0 gap=2
+                      text `${settingsToneLabel(link.noteTone).toUpperCase()} · ON THE SCREEN` font="-exact-caption2" font-weight=700 letter-spacing="0.12em" color=settingsToneColor(link.noteTone)
+                      text link.note font="-exact-callout" font-weight=620 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                      text (link.noteUntil > 0 ? `Until ${formatTime(link.noteUntil, me.offset, "short")} · ${dur(max(1, ceil((link.noteUntil - now) / 60000)))} left` : "Until you clear it")
+                        font-size="0.8125rem" color="muted" font-variant-numeric="tabular-nums"
+                  row border-top-width=1 border-top-style="solid" border-top-color="line"
+                    button appearance="none" press=extend testId="screen-note-extend" flex=1 height=46
+                      text "+30 min" font-size="0.875rem" font-weight=600 color="ink"
+                    button appearance="none" press=clearNote testId="screen-note-clear" flex=1 height=46 border-left-width=1 border-left-style="solid" border-left-color="line"
+                      text "Clear" font-size="0.875rem" font-weight=600 color="danger"
+              else if tone == ""
+                column gap=8
+                  row gap=8
+                    SettingsTone(tone="focus", press=pickTone("focus"))
+                    SettingsTone(tone="call", press=pickTone("call"))
+                  row gap=8
+                    SettingsTone(tone="gym", press=pickTone("gym"))
+                    SettingsTone(tone="dnd", press=pickTone("dnd"))
+                  button appearance="none" press=pickTone("custom") testId="screen-tone-custom" height=48 border-radius=16
+                    border-width=1 border-style="dashed" border-color="line.strong" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
+                    image "symbol:icon.message-square-text" color="muted" font-size="1rem"
+                    text "Write your own" font-size="0.875rem" color="muted"
+              else
+                column padding=14 gap=10 border-radius=20 background-color="surface" border-width=1 border-style="solid" border-color=settingsToneColor(tone) testId="screen-note-form"
+                  row align-items="center" gap=8
+                    image settingsToneIcon(tone) color=settingsToneColor(tone) font-size="1rem"
+                    text settingsToneLabel(tone).toUpperCase() flex=1 font="-exact-caption1" font-weight=700 letter-spacing="0.12em" color=settingsToneColor(tone)
+                    button appearance="none" press=cancelNote testId="screen-note-cancel" height=36 padding="0 6px"
+                      text "Cancel" font="-exact-footnote" color="muted"
+                  input value=noteText input=typeNote submit=showNote maxlength=140 placeholder="What should the screen say?" aria-label="Screen status" testId="screen-note-text"
+                    appearance="none" height=48 padding="0 14px" border-radius=12 background-color="raised" color="ink" font-size="1rem" font-weight=560
+                  row gap=8 flex-wrap="wrap"
+                    for m in [0, 30, 60, 120] key=m
+                      button appearance="none" press=pickLength(m) aria-pressed=(noteMin == m) testId=`screen-len-${m}` flex-shrink=0 height=36 padding="0 14px" border-radius=18
+                        background-color=(noteMin == m ? "ink" : "transparent") border-width=1 border-style="solid" border-color=(noteMin == m ? "ink" : "line.strong")
+                        text settingsLength(m) font="-exact-footnote" font-weight=550 color=(noteMin == m ? "canvas" : "ink") white-space="nowrap"
+                  button appearance="none" press=showNote disabled=(noteText.trim() == "" or pending(noted)) testId="screen-note-send" height=48 border-radius=24
+                    background-color="accent.fill" opacity=(noteText.trim() == "" ? 0.5 : 1)
+                    text (ends > 0 ? `Show on screen until ${formatTime(ends, me.offset, "short")}` : "Show on screen") font="-exact-subheadline" font-weight=650 color="accent.ink"
+              if noteError != ""
+                text noteError font-size="0.875rem" color="danger" role="alert" padding-top=8 testId="screen-note-error"
+
+            button appearance="none" press=toggleManage aria-expanded=manage testId="screen-manage" margin="16px 16px 0 16px" min-height=44
+              display="flex" flex-direction="row" align-items="center" gap=8
+              image (manage ? "symbol:icon.chevron-down" : "symbol:icon.chevron-right") color="muted" font-size="1rem"
+              text "Screen link" font-size="0.875rem" color="muted"
+            if manage
+              column padding="4px 16px 0 16px" gap=10 testId="screen-link"
+                text link.url font-family="ui-monospace, Menlo, monospace" font="-exact-footnote" line-height=1.5 color="ink" overflow-wrap="anywhere" user-select="text"
+                  padding=12 border-radius=14 background-color="surface"
+                row gap=8
+                  column flex=1
+                    SecondaryButton(label=(copied ? "Copied" : "Copy"), icon=(copied ? "symbol:icon.check" : "symbol:icon.copy"), press=copyLink, disabled=false, tid="screen-copy")
+                  column flex=1
+                    SecondaryButton(label="Open", icon="symbol:icon.external-link", press=openLink, disabled=false, tid="screen-open")
+                  column flex=1
+                    SecondaryButton(label="Share", icon="symbol:icon.link-2", press=shareLink, disabled=false, tid="screen-share")
+                text "No sign-in needed on the screen, so treat the link like a key: anyone with it can see your plan (they can’t change anything)."
+                  font-size="0.8125rem" line-height=1.45 color="subtle"
+                if confirm != ""
+                  text (confirm == "new" ? "The current link stops working on every screen that has it open." : "Every screen using this link goes blank until you make a new one.")
+                    font-size="0.875rem" line-height=1.45 color="muted" role="alert"
+                row gap=8
+                  button appearance="none" press=newLink disabled=(pending(made) or pending(revoked)) testId="screen-new" flex=1 height=48 border-radius=24
+                    border-width=1 border-style="solid" border-color="line.strong" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
+                    image "symbol:icon.refresh-cw" color="ink" font-size="1rem"
+                    text (confirm == "new" ? "Make new link" : "New link") font="-exact-subheadline" font-weight=600 color="ink"
+                  button appearance="none" press=turnOff disabled=(pending(made) or pending(revoked)) testId="screen-off-btn" flex=1 height=48 border-radius=24
+                    border-width=1 border-style="solid" border-color="line.strong"
+                    text (confirm == "off" ? "Turn off now" : "Turn off") font="-exact-subheadline" font-weight=600 color="danger"
+                if linkError != ""
+                  text linkError font-size="0.875rem" color="danger" role="alert" testId="screen-link-error"
+
+component SettingsMode
+  props
+    label: string
+    icon: string
+    on: bool
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press aria-pressed=on testId=tid flex=1 height=76 border-radius=16
+      background-color=(on ? "ink" : "surface") display="flex" flex-direction="column" align-items="center" justify-content="center" gap=6
+      image icon color=(on ? "canvas" : "ink") font-size="1.25rem"
+      text label font-size="0.875rem" font-weight=600 color=(on ? "canvas" : "ink")
+
+component SettingsChip
+  props
+    label: string
+    on: bool
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press aria-pressed=on testId=tid flex-shrink=0 height=36 padding="0 14px" border-radius=18
+      background-color=(on ? "ink" : "transparent") border-width=1 border-style="solid" border-color=(on ? "ink" : "line.strong")
+      text label font="-exact-footnote" font-weight=550 color=(on ? "canvas" : "ink") white-space="nowrap" font-variant-numeric="tabular-nums"
+
+component SettingsTone
+  props
+    tone: string
+    press: action
+  view
+    button appearance="none" press=press testId=`screen-tone-${tone}` flex=1 height=58 border-radius=16 padding="0 14px"
+      background-color="surface" border-width=1 border-style="solid" border-color="line"
+      display="flex" flex-direction="row" align-items="center" gap=12 text-align="start"
+      image settingsToneIcon(tone) color=settingsToneColor(tone) font-size="1.125rem"
+      text settingsToneLabel(tone) flex=1 min-width=0 font-size="0.875rem" font-weight=600 color="ink"
+
+// --- Clock style ---------------------------------------------------------------------------------
+
+component SettingsClock
+  props
+    me: Account
+    rev: number
+    back: action
+  state target = "today"
+  state chosenToday = ""
+  state chosenScreen = ""
+  resource profile = settingsProfile(rev) as shape SettingsProfile
+  mutation saved as shape Reply queue then afterSave
+  derive current = target == "today" ? (chosenToday != "" ? chosenToday : profile.clockFace) : (chosenScreen != "" ? chosenScreen : profile.screenFace)
+  derive saveError = match saved { case some(r) => r.error, case none => "" }
+
+  action pickTarget(t: string)
+    target = t
+  action pick(id: string)
+    haptic("success")
+    if target == "today"
+      chosenToday = id
+      send saved = settingsSave("clockFace", id)
+    else
+      chosenScreen = id
+      send saved = settingsSave("screenFace", id)
+  // Ok or refused, the live profile is the truth once nothing else is on its way.
+  action afterSave
+    if not pending(saved)
+      chosenToday = ""
+      chosenScreen = ""
+
+  view
+    column flex=1 min-height=0
+      TopBar(title="", back=back)
+      scroll flex=1 min-height=0
+        column padding-bottom=40
+          PageTitle(eyebrow="Settings", title="Clock style")
+          row role="tablist" aria-label="Where" margin="0 16px" padding=4 border-radius=14 background-color="surface" gap=4
+            SettingsSeg(label="Today", on=(target == "today"), press=pickTarget("today"), tid="clock-target-today", grow=true)
+            SettingsSeg(label="Wall screen", on=(target == "screen"), press=pickTarget("screen"), tid="clock-target-screen", grow=true)
+          if not current(profile)
+            Loading()
+          else
+            column height=12
+            SettingsGroup()
+              for f, i in ["classic", "halo", "island", "origin", "horizon", "tape", "focus", "sentence", "matrix"] key=f
+                button appearance="none" press=pick(f) role="radio" aria-checked=(current == f) testId=`clock-face-${f}`
+                  min-height=64 padding="10px 16px" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start"
+                  border-bottom-width=(i == 8 ? 0 : 1) border-bottom-style="solid" border-bottom-color="line"
+                  column flex=1 min-width=0 gap=2
+                    text settingsFaceName(f) font="-exact-callout" font-weight=(current == f ? 650 : 500) color="ink"
+                    text settingsFaceBlurb(f) font="-exact-footnote" color="muted"
+                  if current == f
+                    image "symbol:icon.check" color="accent" font-size="1.25rem"
+            if saveError != "" and not pending(saved)
+              text saveError font-size="0.875rem" color="danger" role="alert" padding="8px 20px"
+            text (target == "today" ? "The face on Today’s clock, on every device." : "The face the wall screen shows. Set the screen up on the web.")
+              font-size="0.8125rem" color="subtle" padding="12px 20px"
+
+// --- Parts --------------------------------------------------------------------------------------
+
+component SettingsLabel
+  props
+    label: string
+  view
+    text label.toUpperCase() font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted" padding="28px 20px 8px 20px"
+
+// A grouped panel of rows, as the web's settings list on a surface card.
+component SettingsGroup
+  slot
+  view
+    column margin="0 16px" border-radius=20 background-color="surface" overflow="hidden"
+      children
+
+// A row that goes somewhere: a label (and a line under it), its value, a chevron.
+component SettingsRow
+  props
+    label: string
+    value: string
+    sub: string
+    press: action
+    tid: string
+    last: bool
+  view
+    button appearance="none" press=press testId=tid min-height=56 padding="10px 14px 10px 16px"
+      display="flex" flex-direction="row" align-items="center" gap=12 text-align="start"
+      border-bottom-width=(last ? 0 : 1) border-bottom-style="solid" border-bottom-color="line"
+      column flex=1 min-width=0 gap=2
+        text label font="-exact-callout" color="ink"
+        if sub != ""
+          text sub font="-exact-footnote" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+      if value != ""
+        text value font="-exact-subheadline" color="muted" max-width="55%" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" font-variant-numeric="tabular-nums"
+      image "symbol:icon.chevron-right" color="faint" font-size="1rem"
+
+// A row holding a control at its end (a segmented choice).
+component SettingsField
+  props
+    label: string
+    sub: string
+    tid: string
+    last: bool
+  slot
+  view
+    row min-height=60 padding="8px 12px 8px 16px" align-items="center" gap=12
+      border-bottom-width=(last ? 0 : 1) border-bottom-style="solid" border-bottom-color="line"
+      column flex=1 min-width=0 gap=2
+        text label font="-exact-callout" color="ink"
+        if sub != ""
+          text sub font="-exact-footnote" color="muted" testId=tid
+      children
+
+component SettingsSwitch
+  props
+    label: string
+    hint: string
+    on: bool
+    press: action
+    tid: string
+    last: bool
+  view
+    button appearance="none" role="switch" aria-checked=on press=press testId=tid min-height=60 padding="10px 14px 10px 16px"
+      display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" -exact-press-haptic="selection"
+      border-bottom-width=(last ? 0 : 1) border-bottom-style="solid" border-bottom-color="line"
+      column flex=1 min-width=0 gap=2
+        text label font="-exact-callout" color="ink"
+        text hint font="-exact-footnote" color="muted"
+      row width=50 height=30 border-radius=15 flex-shrink=0 background-color=(on ? "accent.fill" : "pressed") padding=3 box-sizing="border-box"
+        justify-content=(on ? "flex-end" : "flex-start")
+        column width=24 height=24 border-radius=12 background-color=(on ? "accent.ink" : "muted")
+
+// One segment of Lift's segmented control: ink-filled when chosen.
+component SettingsSeg
+  props
+    label: string
+    on: bool
+    press: action
+    tid: string
+    grow: bool
+  view
+    button role="radio" aria-checked=on appearance="none" press=press testId=tid flex=(grow ? 1 : 0) min-width=(grow ? 0 : 52) height=36 padding="0 10px" border-radius=9
+      background-color=(on ? "ink" : "transparent")
+      text label font-size="0.875rem" font-weight=600 color=(on ? "canvas" : "muted") font-variant-numeric="tabular-nums" white-space="nowrap"
+
+// An appearance choice: a symbol over its name.
+component SettingsLook
+  props
+    label: string
+    icon: string
+    on: bool
+    press: action
+    tid: string
+  view
+    button role="radio" aria-checked=on appearance="none" press=press testId=tid flex=1 height=72 border-radius=12
+      background-color=(on ? "ink" : "transparent") display="flex" flex-direction="column" align-items="center" justify-content="center" gap=6
+      image icon color=(on ? "canvas" : "muted") font-size="1.375rem"
+      text label font-size="0.875rem" font-weight=600 color=(on ? "canvas" : "muted")
+
+// A sheet's button: raised, mint (accent) or red (danger).
+component SettingsButton
+  props
+    label: string
+    tone: string
+    press: action
+    disabled: bool
+    tid: string
+  view
+    button appearance="none" press=press disabled=disabled testId=tid flex=1 min-height=52 padding="0 12px" border-radius=26
+      background-color=(tone == "accent" ? "accent.fill" : (tone == "danger" ? "danger.dim" : "raised")) opacity=(disabled ? 0.5 : 1)
+      text label font="-exact-callout" font-weight=650 color=(tone == "accent" ? "accent.ink" : (tone == "danger" ? "danger" : "ink")) text-align="center"
+
+// A sheet from the bottom over a dim, in Lift's surface (a tap above it closes it).
+component SettingsSheet
+  props
+    sid: string
+    label: string
+    close: action
+  slot
+  view
+    dialog id=sid closedby="any" aria-label=label testId=sid
+      width="100%" max-width="100%" height="100%" max-height="100%" margin=0 padding=0 border="none" background-color="transparent"
+      column height="100%" justify-content="flex-end"
+        button appearance="none" press=close aria-label="Close" flex=1 min-height=40 tabindex=-1
+        column background-color="surface" border-top-left-radius=24 border-top-right-radius=24
+          padding-bottom="calc(8px + var(--exact-safe-area-inset-bottom))"
+          children

@@ -27,3 +27,13 @@ research/mobbin-r2/*.png
 research/mobbin-r2/*.jpg
 research/current-screens/
 research/screens-r3/
+
+# tools/verify-web.mjs: screenshots, logs, session state
+.verify/
+
+# Formal specs: TLC and Lean build outputs (spec/README.md)
+spec/.tools/
+spec/**/states/
+spec/**/*_TTrace_*.tla
+spec/**/*.bin
+spec/lean/.lake/

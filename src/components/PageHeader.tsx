@@ -68,7 +68,11 @@ export function PageHeader({
         <div className="flex items-center">
           {action}
           {!back && (
-            <Link to="/settings" className="press grid size-12 place-items-center rounded-full lg:hidden" aria-label="Settings">
+            <Link
+              to="/settings"
+              className="press grid size-12 place-items-center rounded-full lg:hidden"
+              aria-label="Settings"
+            >
               <Avatar size={32} />
             </Link>
           )}
@@ -76,7 +80,9 @@ export function PageHeader({
       </div>
       <div className="mb-7 mt-2">
         {eyebrow && <div className="text-[13px] leading-[18px] text-muted">{eyebrow}</div>}
-        <h1 className={`${size === 'large' ? 'text-[32px] leading-[36px]' : 'text-[28px] leading-[34px]'} font-[650] tracking-[-0.03em] ${eyebrow ? 'mt-1' : ''}`}>
+        <h1
+          className={`${size === 'large' ? 'text-[32px] leading-[36px]' : 'text-[28px] leading-[34px]'} font-[650] tracking-[-0.03em] ${eyebrow ? 'mt-1' : ''}`}
+        >
           {title}
         </h1>
         {subtitle && <div className="mt-2 text-[14px] leading-5 text-muted">{subtitle}</div>}

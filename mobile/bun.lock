@@ -1,0 +1,21 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "mobile",
+      "dependencies": {
+        "@exact/convex": "file:.exact/checkout/packages/convex",
+        "@exact/in-app-browser": "file:.exact/checkout/packages/in-app-browser",
+        "@exact/notifications": "file:.exact/checkout/packages/notifications",
+      },
+    },
+  },
+  "packages": {
+    "@exact/convex": ["@exact/convex@file:.exact/checkout/packages/convex", {}],
+
+    "@exact/in-app-browser": ["@exact/in-app-browser@file:.exact/checkout/packages/in-app-browser", {}],
+
+    "@exact/notifications": ["@exact/notifications@file:.exact/checkout/packages/notifications", {}],
+  }
+}

@@ -9,7 +9,9 @@ import { useMe } from '#/lib/me'
 import { tap } from '#/lib/haptics'
 
 export const Route = createFileRoute('/_app/welcome')({
-  head: () => ({ meta: [{ title: 'Choose a program · Lift' }] }), component: Welcome })
+  head: () => ({ meta: [{ title: 'Choose a program · Lift' }] }),
+  component: Welcome,
+})
 
 function Welcome() {
   const me = useMe()
@@ -41,7 +43,9 @@ function Welcome() {
         ...templates.map((t) => ({
           key: t.key,
           title: `${t.daysPerWeek} days a week`,
-          line: [...new Set(t.days.filter((d) => d.kind === 'workout').map((d) => d.title.split(/[ ·(]/)[0]))].join(' / '),
+          line: [...new Set(t.days.filter((d) => d.kind === 'workout').map((d) => d.title.split(/[ ·(]/)[0]))].join(
+            ' / ',
+          ),
           t,
         })),
         { key: 'empty', title: 'Start from scratch', line: 'Build your own week', t: null },
@@ -52,17 +56,28 @@ function Welcome() {
   return (
     <main className="mx-auto min-h-dvh max-w-[560px] px-5 pb-[calc(var(--safe-bottom)+120px)] pt-[calc(var(--safe-top)+48px)]">
       <div className="animate-rise">
-        <h1 className="text-[28px] font-[650] leading-[34px] tracking-[-0.03em]">{switching ? 'Switch program' : 'Choose your week'}</h1>
-        <p className="mt-2 text-[14px] leading-5 text-muted">{switching ? 'Your history and records stay.' : 'You can change it later.'}</p>
+        <h1 className="text-[28px] font-[650] leading-[34px] tracking-[-0.03em]">
+          {switching ? 'Switch program' : 'Choose your week'}
+        </h1>
+        <p className="mt-2 text-[14px] leading-5 text-muted">
+          {switching ? 'Your history and records stay.' : 'You can change it later.'}
+        </p>
       </div>
 
-      <div role="radiogroup" aria-label="Program" className="mt-7 overflow-hidden rounded-[20px] bg-surface animate-rise [animation-delay:60ms]">
+      <div
+        role="radiogroup"
+        aria-label="Program"
+        className="mt-7 overflow-hidden rounded-[20px] bg-surface animate-rise [animation-delay:60ms]"
+      >
         {options === null
           ? [0, 1, 2].map((i) => <div key={i} className="h-20 border-t border-line first:border-0" />)
           : options.map((o, i) => {
               const on = choice === o.key
               return (
-                <div key={o.key} className={`flex items-center ${i > 0 ? 'border-t border-line' : ''} ${on ? 'bg-accent/[0.05]' : ''}`}>
+                <div
+                  key={o.key}
+                  className={`flex items-center ${i > 0 ? 'border-t border-line' : ''} ${on ? 'bg-accent/[0.05]' : ''}`}
+                >
                   <button
                     role="radio"
                     aria-checked={on}
@@ -72,7 +87,10 @@ function Welcome() {
                     }}
                     className="flex min-h-20 min-w-0 flex-1 items-center gap-4 pl-4 text-left"
                   >
-                    <span aria-hidden className={`grid size-5 shrink-0 place-items-center rounded-full border-[1.5px] transition-colors ${on ? 'border-accent bg-accent' : 'border-edge'}`}>
+                    <span
+                      aria-hidden
+                      className={`grid size-5 shrink-0 place-items-center rounded-full border-[1.5px] transition-colors ${on ? 'border-accent bg-accent' : 'border-edge'}`}
+                    >
                       {on && <Check className="size-3 text-accent-ink" strokeWidth={3.5} />}
                     </span>
                     <span className="min-w-0">
@@ -81,7 +99,11 @@ function Welcome() {
                     </span>
                   </button>
                   {o.t && (
-                    <button className="icon-btn mr-2 shrink-0" aria-label={`About ${o.title}`} onClick={() => setInfo(o.key)}>
+                    <button
+                      className="icon-btn mr-2 shrink-0"
+                      aria-label={`About ${o.title}`}
+                      onClick={() => setInfo(o.key)}
+                    >
                       <Info className="size-5" />
                     </button>
                   )}
@@ -118,12 +140,20 @@ function Welcome() {
           )}
           <button disabled={busy || !selected} onClick={go} className="btn btn-primary flex-1">
             {busy ? <Loader2 className="size-5 animate-spin" /> : null}
-            {selected ? (selected.t ? `Use ${selected.t.daysPerWeek}-day plan` : 'Start from scratch') : 'Choose a plan'}
+            {selected
+              ? selected.t
+                ? `Use ${selected.t.daysPerWeek}-day plan`
+                : 'Start from scratch'
+              : 'Choose a plan'}
           </button>
         </div>
       </div>
 
-      <Sheet open={info !== null} onClose={() => setInfo(null)} title={options?.find((o) => o.key === info)?.t?.name ?? ''}>
+      <Sheet
+        open={info !== null}
+        onClose={() => setInfo(null)}
+        title={options?.find((o) => o.key === info)?.t?.name ?? ''}
+      >
         {(() => {
           const t = options?.find((o) => o.key === info)?.t
           if (!t) return null
@@ -139,8 +169,12 @@ function Welcome() {
                   return (
                     <li key={wd} className="flex min-h-11 items-center gap-4 border-b border-line text-[15px]">
                       <span className="w-10 text-[13px] text-muted">{WEEKDAYS[wd]}</span>
-                      <span className={d?.kind === 'workout' ? '' : 'text-muted'}>{d?.kind === 'workout' ? d.title : 'Rest'}</span>
-                      {d?.kind === 'workout' && <span className="num ml-auto text-[13px] text-muted">{d.exercises} ex</span>}
+                      <span className={d?.kind === 'workout' ? '' : 'text-muted'}>
+                        {d?.kind === 'workout' ? d.title : 'Rest'}
+                      </span>
+                      {d?.kind === 'workout' && (
+                        <span className="num ml-auto text-[13px] text-muted">{d.exercises} ex</span>
+                      )}
                     </li>
                   )
                 })}

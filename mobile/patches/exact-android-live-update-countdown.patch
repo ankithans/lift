@@ -1,0 +1,13 @@
+diff --git i/host/android/canvas/src/main/java/dev/exact/canvas/Activities.kt w/host/android/canvas/src/main/java/dev/exact/canvas/Activities.kt
+index 04ed4f602..fe2dd738f 100644
+--- i/host/android/canvas/src/main/java/dev/exact/canvas/Activities.kt
++++ w/host/android/canvas/src/main/java/dev/exact/canvas/Activities.kt
+@@ -264,7 +264,7 @@ object Activities {
+         alert?.let { builder.setTicker(it) }
+         if (ended != null) builder.setTimeoutAfter(ended - now)
+         // Ahead, the chip counts down to it by itself; already past, it is how long the activity has run.
+-        number(row.time)?.toLong()?.let { at -> builder.setWhen(at).setShowWhen(true).setUsesChronometer(ended == null && at <= now) }
++        number(row.time)?.toLong()?.let { at -> builder.setWhen(at).setShowWhen(true).setUsesChronometer(ended == null).setChronometerCountDown(ended == null && at > now) }
+         // 0 to 1, as HTML's `progress` without `max`.
+         progress?.let { fraction ->
+             val percent = (fraction.coerceIn(0.0, 1.0) * 100).roundToInt()

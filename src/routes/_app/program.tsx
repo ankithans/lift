@@ -1,7 +1,20 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Link2, Link2Off, Minus, MoreHorizontal, Pencil, Plus, Repeat, Trash2 } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  Link2,
+  Link2Off,
+  Minus,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Repeat,
+  Trash2,
+} from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -43,7 +56,9 @@ function ProgramEditor() {
   if (program === undefined) {
     return (
       <main className="page space-y-3 pt-24">
-        {[0, 1, 2, 3].map((i) => <BlockSkeleton key={i} h={64} />)}
+        {[0, 1, 2, 3].map((i) => (
+          <BlockSkeleton key={i} h={64} />
+        ))}
       </main>
     )
   }
@@ -77,14 +92,25 @@ function ProgramEditor() {
                 className={`press flex w-full items-center gap-3 px-4 text-left ${d.kind === 'rest' ? 'min-h-14' : 'min-h-16'}`}
               >
                 <span className="w-10 shrink-0 text-[13px] text-muted">
-                  {d.date ? fmtDate(fromDateKey(d.date), { day: 'numeric', month: 'short' }) : d.weekday !== undefined ? WEEKDAYS[d.weekday] : '—'}
+                  {d.date
+                    ? fmtDate(fromDateKey(d.date), { day: 'numeric', month: 'short' })
+                    : d.weekday !== undefined
+                      ? WEEKDAYS[d.weekday]
+                      : '—'}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className={`block truncate text-[16px] ${d.kind === 'rest' ? 'text-muted' : 'font-[550]'}`}>{d.kind === 'rest' ? 'Rest' : d.title}</span>
+                  <span className={`block truncate text-[16px] ${d.kind === 'rest' ? 'text-muted' : 'font-[550]'}`}>
+                    {d.kind === 'rest' ? 'Rest' : d.title}
+                  </span>
                   {d.date && <span className="block text-[13px] text-accent">This date only</span>}
                 </span>
-                {d.kind === 'workout' && <span className="num shrink-0 text-[13px] text-muted">{d.exercises.length} ex</span>}
-                <ChevronDown aria-hidden className={`size-4 shrink-0 text-muted transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
+                {d.kind === 'workout' && (
+                  <span className="num shrink-0 text-[13px] text-muted">{d.exercises.length} ex</span>
+                )}
+                <ChevronDown
+                  aria-hidden
+                  className={`size-4 shrink-0 text-muted transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
+                />
               </button>
               {expanded && (
                 <div className="px-2 pb-2 animate-fade">
@@ -110,10 +136,16 @@ function ProgramEditor() {
                     )
                   })}
                   <div className="mt-1 flex gap-2 px-2">
-                    <button onClick={() => setAdding(d)} className="press flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl text-[14px] font-[600] text-accent hover:bg-raised">
+                    <button
+                      onClick={() => setAdding(d)}
+                      className="press flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl text-[14px] font-[600] text-accent hover:bg-raised"
+                    >
                       <Plus aria-hidden className="size-4" /> Add exercise
                     </button>
-                    <button onClick={() => setDayMenu(d)} className="press flex h-11 flex-1 items-center justify-center rounded-xl text-[14px] font-[550] text-muted hover:bg-raised hover:text-ink">
+                    <button
+                      onClick={() => setDayMenu(d)}
+                      className="press flex h-11 flex-1 items-center justify-center rounded-xl text-[14px] font-[550] text-muted hover:bg-raised hover:text-ink"
+                    >
                       Day settings
                     </button>
                   </div>
@@ -125,12 +157,29 @@ function ProgramEditor() {
       </ul>
 
       <Sheet open={slotMenu !== null} onClose={() => setSlotMenu(null)} title={slotMenu?.slot.exercise.name}>
-        {slotMenu && <SlotEditor key={slotMenu.slot._id} {...slotMenu} close={() => setSlotMenu(null)} onSwap={() => { setSwapping(slotMenu.slot); setSlotMenu(null) }} />}
+        {slotMenu && (
+          <SlotEditor
+            key={slotMenu.slot._id}
+            {...slotMenu}
+            close={() => setSlotMenu(null)}
+            onSwap={() => {
+              setSwapping(slotMenu.slot)
+              setSlotMenu(null)
+            }}
+          />
+        )}
       </Sheet>
 
       <Sheet open={programMenu} onClose={() => setProgramMenu(false)} title={program.name}>
         <div className="pb-2">
-          <SheetAction icon={<Pencil className="size-5" />} label="Rename" onClick={() => { setProgramMenu(false); setRenaming(true) }} />
+          <SheetAction
+            icon={<Pencil className="size-5" />}
+            label="Rename"
+            onClick={() => {
+              setProgramMenu(false)
+              setRenaming(true)
+            }}
+          />
           <SheetAction
             icon={<Repeat className="size-5" />}
             label="Switch program"
@@ -150,7 +199,15 @@ function ProgramEditor() {
       <Sheet
         open={dayMenu !== null}
         onClose={() => setDayMenu(null)}
-        title={dayMenu ? (dayMenu.date ? fmtDate(fromDateKey(dayMenu.date), { weekday: 'long', day: 'numeric', month: 'short' }) : dayMenu.weekday !== undefined ? WEEKDAYS_LONG[dayMenu.weekday] : dayMenu.title) : ''}
+        title={
+          dayMenu
+            ? dayMenu.date
+              ? fmtDate(fromDateKey(dayMenu.date), { weekday: 'long', day: 'numeric', month: 'short' })
+              : dayMenu.weekday !== undefined
+                ? WEEKDAYS_LONG[dayMenu.weekday]
+                : dayMenu.title
+            : ''
+        }
       >
         {dayMenu && <DayEditor key={dayMenu._id} day={dayMenu} close={() => setDayMenu(null)} />}
       </Sheet>
@@ -184,20 +241,58 @@ function ProgramEditor() {
   )
 }
 
-function Stepper({ label, value, onChange, min = 0, max = 50, format = String }: { label: string; value: number; onChange: (v: number) => void; min?: number; max?: number; format?: (n: number) => string }) {
+function Stepper({
+  label,
+  value,
+  onChange,
+  min = 0,
+  max = 50,
+  format = String,
+}: {
+  label: string
+  value: number
+  onChange: (v: number) => void
+  min?: number
+  max?: number
+  format?: (n: number) => string
+}) {
   return (
     <div className="flex items-center justify-between rounded-[16px] bg-raised px-4 py-2">
       <span className="text-[15px] font-[560] text-muted">{label}</span>
       <div className="flex items-center gap-1">
-        <button className="icon-btn size-10" onClick={() => onChange(Math.max(min, value - 1))} aria-label={`Decrease ${label}`}><Minus className="size-4" /></button>
+        <button
+          className="icon-btn size-10"
+          onClick={() => onChange(Math.max(min, value - 1))}
+          aria-label={`Decrease ${label}`}
+        >
+          <Minus className="size-4" />
+        </button>
         <span className="num w-12 text-center text-[19px] font-[650]">{format(value)}</span>
-        <button className="icon-btn size-10" onClick={() => onChange(Math.min(max, value + 1))} aria-label={`Increase ${label}`}><Plus className="size-4" /></button>
+        <button
+          className="icon-btn size-10"
+          onClick={() => onChange(Math.min(max, value + 1))}
+          aria-label={`Increase ${label}`}
+        >
+          <Plus className="size-4" />
+        </button>
       </div>
     </div>
   )
 }
 
-function SlotEditor({ slot, day, index, close, onSwap }: { slot: Slot; day: Day; index: number; close: () => void; onSwap: () => void }) {
+function SlotEditor({
+  slot,
+  day,
+  index,
+  close,
+  onSwap,
+}: {
+  slot: Slot
+  day: Day
+  index: number
+  close: () => void
+  onSwap: () => void
+}) {
   const update = useMutation(api.programs.updateExercise)
   const remove = useMutation(api.programs.removeExercise)
   const move = useMutation(api.programs.moveExercise)
@@ -219,7 +314,12 @@ function SlotEditor({ slot, day, index, close, onSwap }: { slot: Slot; day: Day;
         <div className="px-1 text-[15px] font-[560] text-muted">Rest</div>
         <div className="mt-2 grid grid-cols-5 gap-1.5">
           {[30, 60, 90, 120, 180].map((s) => (
-            <button key={s} onClick={() => save({ restSec: s })} aria-pressed={v.restSec === s} className={`press num h-10 rounded-[12px] text-[14px] font-[600] ${v.restSec === s ? 'bg-ink text-black' : 'bg-pressed text-muted'}`}>
+            <button
+              key={s}
+              onClick={() => save({ restSec: s })}
+              aria-pressed={v.restSec === s}
+              className={`press num h-10 rounded-[12px] text-[14px] font-[600] ${v.restSec === s ? 'bg-ink text-black' : 'bg-pressed text-muted'}`}
+            >
               {fmtClock(s)}
             </button>
           ))}
@@ -249,9 +349,35 @@ function SlotEditor({ slot, day, index, close, onSwap }: { slot: Slot; day: Day;
             }}
           />
         ) : null}
-        {index > 0 && <SheetAction icon={<ArrowUp className="size-4" />} label="Move up" onClick={() => { close(); void move({ slotId: slot._id, position: index - 1 }) }} />}
-        {index < day.exercises.length - 1 && <SheetAction icon={<ArrowDown className="size-4" />} label="Move down" onClick={() => { close(); void move({ slotId: slot._id, position: index + 1 }) }} />}
-        <SheetAction icon={<Trash2 className="size-4" />} label="Remove from day" tone="danger" onClick={() => { close(); void remove({ slotId: slot._id }) }} />
+        {index > 0 && (
+          <SheetAction
+            icon={<ArrowUp className="size-4" />}
+            label="Move up"
+            onClick={() => {
+              close()
+              void move({ slotId: slot._id, position: index - 1 })
+            }}
+          />
+        )}
+        {index < day.exercises.length - 1 && (
+          <SheetAction
+            icon={<ArrowDown className="size-4" />}
+            label="Move down"
+            onClick={() => {
+              close()
+              void move({ slotId: slot._id, position: index + 1 })
+            }}
+          />
+        )}
+        <SheetAction
+          icon={<Trash2 className="size-4" />}
+          label="Remove from day"
+          tone="danger"
+          onClick={() => {
+            close()
+            void remove({ slotId: slot._id })
+          }}
+        />
       </div>
     </div>
   )
@@ -268,7 +394,13 @@ function DayEditor({ day, close }: { day: Day; close: () => void }) {
             key={k}
             role="radio"
             aria-checked={day.kind === k}
-            onClick={() => update({ dayId: day._id as Id<'programDays'>, kind: k, ...(k === 'workout' && day.title === 'Rest' ? { title: 'Workout' } : {}) })}
+            onClick={() =>
+              update({
+                dayId: day._id as Id<'programDays'>,
+                kind: k,
+                ...(k === 'workout' && day.title === 'Rest' ? { title: 'Workout' } : {}),
+              })
+            }
             className={`press h-10 rounded-full text-[14px] font-[600] capitalize ${day.kind === k ? 'bg-ink text-black' : 'text-muted'}`}
           >
             {k === 'workout' ? 'Training day' : 'Rest day'}
@@ -284,30 +416,39 @@ function DayEditor({ day, close }: { day: Day; close: () => void }) {
           }}
           className="flex gap-2"
         >
-          <input value={title} onChange={(e) => setTitle(e.target.value)} className="field" placeholder="Name" aria-label="Day name" />
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className="field"
+            placeholder="Name"
+            aria-label="Day name"
+          />
           <button className="btn btn-primary btn-sm h-[52px]">Save</button>
         </form>
       )}
       {day.date ? (
         <p className="text-[14px] text-muted">This change is only for this date. Your weekly program stays the same.</p>
       ) : (
-      <div>
-        <div className="mb-2 text-[14px] text-muted">Day of the week</div>
-        <div className="grid grid-cols-7 gap-1.5">
-          {WEEKDAYS.map((w, i) => (
-            <button
-              key={w}
-              aria-pressed={day.weekday === i}
-              aria-label={WEEKDAYS_LONG[i]}
-              onClick={() => { void update({ dayId: day._id, weekday: i }); close() }}
-              className={`press h-11 rounded-[12px] text-[13px] font-[650] ${day.weekday === i ? 'bg-ink text-black' : 'bg-raised text-muted'}`}
-            >
-              {w}
-            </button>
-          ))}
+        <div>
+          <div className="mb-2 text-[14px] text-muted">Day of the week</div>
+          <div className="grid grid-cols-7 gap-1.5">
+            {WEEKDAYS.map((w, i) => (
+              <button
+                key={w}
+                aria-pressed={day.weekday === i}
+                aria-label={WEEKDAYS_LONG[i]}
+                onClick={() => {
+                  void update({ dayId: day._id, weekday: i })
+                  close()
+                }}
+                className={`press h-11 rounded-[12px] text-[13px] font-[650] ${day.weekday === i ? 'bg-ink text-black' : 'bg-raised text-muted'}`}
+              >
+                {w}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-[12px] text-subtle">Moving onto a taken day swaps the two.</p>
         </div>
-        <p className="mt-2 text-[12px] text-subtle">Moving onto a taken day swaps the two.</p>
-      </div>
       )}
     </div>
   )
@@ -325,8 +466,17 @@ function RenameProgram({ name, close }: { name: string; close: () => void }) {
         close()
       }}
     >
-      <label htmlFor="program-name" className="sr-only">Program name</label>
-      <input id="program-name" autoFocus value={value} onChange={(e) => setValue(e.target.value)} className="field" maxLength={60} />
+      <label htmlFor="program-name" className="sr-only">
+        Program name
+      </label>
+      <input
+        id="program-name"
+        autoFocus
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        className="field"
+        maxLength={60}
+      />
       <button className="btn btn-primary btn-sm h-[52px]">Save</button>
     </form>
   )

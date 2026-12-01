@@ -99,7 +99,6 @@ export function Sheet({
 
   if (!mounted || typeof document === 'undefined') return null
 
-
   const onPointerDown = (e: React.PointerEvent) => {
     startY.current = e.clientY
     ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
@@ -121,7 +120,9 @@ export function Sheet({
       role="dialog"
       aria-modal="true"
       data-sheet-open={open ? '' : undefined}
-      {...(typeof title === 'string' || typeof title === 'number' ? { 'aria-labelledby': titleId } : { 'aria-label': 'Dialog' })}
+      {...(typeof title === 'string' || typeof title === 'number'
+        ? { 'aria-labelledby': titleId }
+        : { 'aria-label': 'Dialog' })}
     >
       <div
         onClick={onClose}
@@ -135,7 +136,10 @@ export function Sheet({
           style={{
             maxHeight: 'min(92dvh, calc(100dvh - var(--music-video-space, 0px) - var(--safe-top)))',
             transform: visible ? `translateY(${drag}px)` : 'translateY(100%)',
-            transition: startY.current !== null ? 'none' : `transform ${visible ? 240 : 180}ms cubic-bezier(0.22,1,0.36,1), opacity 160ms`,
+            transition:
+              startY.current !== null
+                ? 'none'
+                : `transform ${visible ? 240 : 180}ms cubic-bezier(0.22,1,0.36,1), opacity 160ms`,
           }}
           className={`pointer-events-auto flex w-full max-w-[560px] flex-col rounded-t-[28px] border border-b-0 border-[#303030] bg-surface pb-[var(--safe-bottom)] md:rounded-[28px] md:border-b md:pb-0 ${
             size === 'tall' ? 'h-[92dvh] md:h-[80dvh]' : 'max-h-[92dvh] md:max-h-[80dvh]'
@@ -151,8 +155,18 @@ export function Sheet({
             <div aria-hidden className="mx-auto h-1 w-9 rounded-full bg-[#666] md:hidden" />
             {title !== undefined && (
               <div className="flex min-h-12 items-center justify-between gap-3 pt-3">
-                <h2 id={titleId} className="line-clamp-2 min-w-0 flex-1 text-[18px] font-[600] leading-6 tracking-[-0.01em]">{title}</h2>
-                <button onClick={onClose} className="icon-btn -mr-2" aria-label="Close" onPointerDown={(e) => e.stopPropagation()}>
+                <h2
+                  id={titleId}
+                  className="line-clamp-2 min-w-0 flex-1 text-[18px] font-[600] leading-6 tracking-[-0.01em]"
+                >
+                  {title}
+                </h2>
+                <button
+                  onClick={onClose}
+                  className="icon-btn -mr-2"
+                  aria-label="Close"
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
                   <X className="size-5" />
                 </button>
               </div>

@@ -1,0 +1,305 @@
+// Settings against Lift's real backend, in memory (server.ts): run with
+// LIFT_CONVEX=ws://127.0.0.1:<port> bun exact.mjs test web settings.test.contract.
+// Each test signs Ann in (an onboarded person with a program) and opens Settings from Today.
+
+test "the weight unit saves, shows, and follows a change made on the web"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  expect text "settings-unit-shown" == "Kilograms"
+  tap "settings-unit-lb"
+  clock data
+  expect text "settings-unit-shown" == "Pounds"
+  expect tree missing "settings-save-error"
+  request POST "/test/call" {"path": "profile:update", "kind": "mutation", "args": {"unit": "kg"}} as ann
+  clock data
+  expect text "settings-unit-shown" == "Kilograms"
+
+test "an empty name is refused with its reason and keeps the field; a real one saves"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  expect text "settings-name" == "Ann"
+  tap "settings-profile"
+  clock settle
+  type "settings-name-field" "   "
+  type "settings-name-field" key "Enter"
+  clock data
+  expect text "settings-name-error" == "Your name can’t be empty."
+  expect text "settings-name-field" == "   "
+  expect tree has "settings-name-save"
+  type "settings-name-field" "Ann Lee"
+  tap "settings-name-save"
+  clock data
+  clock settle
+  expect text "settings-name" == "Ann Lee"
+  expect tree missing "settings-name-error"
+
+test "a name changed on the web shows up live"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  expect text "settings-name" == "Ann"
+  request POST "/test/call" {"path": "profile:update", "kind": "mutation", "args": {"displayName": "Annie"}} as ann
+  clock data
+  expect text "settings-name" == "Annie"
+
+test "a token made on the web is listed, and revoking it takes it off"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-ai"
+  clock settle
+  clock data
+  expect tree has "tokens-empty"
+  request POST "/test/call" {"path": "tokens:create", "kind": "action", "args": {"name": "Claude Code"}} as ann
+  clock data
+  clock +100
+  clock data
+  expect tree missing "tokens-empty"
+  tap "Revoke token Claude Code"
+  clock settle
+  expect text "revoke-title" == "Revoke “Claude Code”?"
+  tap "revoke-confirm"
+  clock data
+  clock settle
+  expect tree has "tokens-empty"
+
+test "sign out returns to the sign-in screen, and the next launch is signed out"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-signout"
+  clock settle
+  tap "settings-signout-confirm"
+  clock data
+  clock settle
+  expect tree has "sign-in"
+  expect tree missing "settings-signout-error"
+  reload
+  clock data
+  expect tree has "sign-in"
+  expect tree missing "avatar"
+
+test "connecting music or WHOOP that Lift can't reach yet says why and stays put"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "music-link-spotify"
+  clock settle
+  tap "music-link-connect"
+  clock data
+  expect text "music-link-error" == "This music connection is not configured yet."
+  expect tree has "music-link-connect"
+  tap "music-connection-close"
+  clock settle
+  tap "settings-whoop"
+  clock settle
+  clock data
+  expect text "whoop-status" == "Not connected"
+  tap "whoop-connect"
+  clock data
+  expect text "whoop-link-error" == "WHOOP setup is still being completed. Try again shortly."
+  expect tree has "whoop-connect"
+
+test "the remote sets the screen's brightness, theme and a body view, and Lift has each"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-screen"
+  clock settle
+  clock data
+  tap "screen-create"
+  clock data
+  clock +100
+  clock data
+  expect tree has "screen-state"
+  expect text "screen-brightness-value" == "100"
+  expect text "screen-brightness-hint" == "No screen host on this monitor, so the screen dims itself instead."
+  tap "screen-brightness-30"
+  clock data
+  expect text "screen-brightness-value" == "30"
+  request POST "/test/expect" {"path": "screen:myLink", "args": {}, "has": {"brightness": 30}} as ann
+  expect tree missing "screen-theme-hint"
+  tap "screen-theme-auto"
+  clock data
+  expect tree has "screen-theme-hint"
+  request POST "/test/expect" {"path": "screen:myLink", "args": {}, "has": {"theme": "auto"}} as ann
+  tap "screen-theme-dark"
+  clock data
+  expect tree missing "screen-theme-hint"
+  request POST "/test/expect" {"path": "screen:myLink", "args": {}, "has": {"theme": "dark"}} as ann
+  tap "screen-mode-recovery"
+  clock data
+  request POST "/test/expect" {"path": "screen:myLink", "args": {}, "has": {"mode": "recovery"}} as ann
+  request POST "/test/call" {"path": "screen:control", "kind": "mutation", "args": {"theme": "auto", "brightness": 60}} as ann
+  clock data
+  expect tree has "screen-theme-hint"
+  expect text "screen-brightness-value" == "60"
+
+test "a screen host's report shows, and the rotation steps through the views picked"
+  epoch now
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-screen"
+  clock settle
+  clock data
+  tap "screen-create"
+  clock data
+  clock +100
+  clock data
+  request POST "/test/host" {"brightness": 40} as ann
+  clock data
+  expect text "screen-brightness-value" == "40"
+  expect text "screen-brightness-hint" == "Sets the monitor’s own backlight. It reports 40."
+  expect tree missing "screen-rotation"
+  tap "screen-rotate-60"
+  clock data
+  expect tree has "screen-rotation"
+  tap "screen-rotate-mode-health"
+  clock data
+  request POST "/test/expect" {"path": "screen:myLink", "args": {}, "has": {"cycleSec": 60, "cycleModes": ["clock", "day", "week", "health"]}} as ann
+  tap "screen-rotate-mode-clock"
+  clock data
+  request POST "/test/expect" {"path": "screen:myLink", "args": {}, "has": {"cycleModes": ["day", "week", "health"]}} as ann
+
+test "a status or a link change the remote can't send says why, and the link's warning stays"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-screen"
+  clock settle
+  clock data
+  tap "screen-create"
+  clock data
+  clock +100
+  clock data
+  tap "screen-tone-focus"
+  tap "screen-manage"
+  tap "screen-off-btn"
+  drop stream "ws://127.0.0.1"
+  tap "screen-note-send"
+  clock data
+  expect text "screen-note-error" == "Can’t reach Lift. Check your connection and try again."
+  expect tree has "screen-note-form"
+  tap "screen-off-btn"
+  clock data
+  expect text "screen-link-error" == "Can’t reach Lift. Check your connection and try again."
+  expect text "screen-off-btn" == "Turn off now"
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  tap "screen-note-send"
+  clock data
+  expect tree has "screen-note-on"
+  expect tree missing "screen-note-error"

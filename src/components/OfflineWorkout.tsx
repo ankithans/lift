@@ -35,7 +35,11 @@ export function OfflineWorkout() {
                 <div className="text-[16px] font-[600]">{we.exercise.name}</div>
                 <div className="num mt-1 text-[14px] text-muted">
                   {we.sets
-                    .map((s) => (s.done ? `${s.weightKg ? fmtWeight(s.weightKg, unit) + '×' : ''}${s.reps ?? (s.durationSec ? s.durationSec + 's' : '—')} ✓` : '·'))
+                    .map((s) =>
+                      s.done
+                        ? `${s.weightKg ? fmtWeight(s.weightKg, unit) + '×' : ''}${s.reps ?? (s.durationSec ? s.durationSec + 's' : '—')} ✓`
+                        : '·',
+                    )
                     .join('   ')}
                 </div>
               </li>
@@ -45,7 +49,9 @@ export function OfflineWorkout() {
       ) : (
         <p className="mt-6 text-muted">No saved workout on this device yet.</p>
       )}
-      <button onClick={() => location.reload()} className="btn btn-secondary mt-6 w-full">Try again</button>
+      <button onClick={() => location.reload()} className="btn btn-secondary mt-6 w-full">
+        Try again
+      </button>
     </main>
   )
 }

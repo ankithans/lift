@@ -1,0 +1,26 @@
+{
+  "steps": [
+    ["seed", "program"],
+    ["seed", "workout"],
+    ["signin"],
+    ["open", "/"],
+    ["shot", "smoke-1-today"],
+    ["open", "/train"],
+    ["shot", "smoke-2-train"],
+    ["tap", "Push"],
+    ["tap", "Start Push"],
+    ["tap", "Kilograms"],
+    ["tap", "4"],
+    ["tap", "0"],
+    ["tap", "Next"],
+    ["tap", "8"],
+    ["tap", "Log set"],
+    ["shot", "smoke-3-workout"],
+    ["open", "/history"],
+    ["shot", "smoke-4-history"],
+    ["open", "/progress"],
+    ["shot", "smoke-5-progress"],
+    ["open", "/settings"],
+    ["shot", "smoke-6-settings"]
+  ]
+}

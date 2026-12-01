@@ -69,23 +69,41 @@ export function DayDial({
 
   return (
     <div className="relative mx-auto select-none" style={{ width: size, height: size }}>
-      <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} role="img" aria-label="Your day as a 24-hour clock" className="block overflow-visible">
+      <svg
+        viewBox={`0 0 ${size} ${size}`}
+        width={size}
+        height={size}
+        role="img"
+        aria-label="Your day as a 24-hour clock"
+        className="block overflow-visible"
+      >
         {/* track */}
-        <circle cx={c} cy={c} r={r} fill="none" stroke="#141416" strokeWidth={w} />
+        <circle cx={c} cy={c} r={r} fill="none" stroke="var(--color-dial-track)" strokeWidth={w} />
         {/* night: from the day's last block to its first */}
         {/* night: a darker stretch of the track, from the later of 22:00 / the last block to the earlier of 07:00 / the first */}
         {(() => {
           const from = Math.max(last ?? 0, 22 * 60)
           const to = Math.min(first ?? 7 * 60, 7 * 60)
           if (from >= 1440 || to <= 0) return null
-          return <path d={arc(from, 1440 + to, r)} fill="none" stroke="#08080a" strokeWidth={w} />
+          return <path d={arc(from, 1440 + to, r)} fill="none" stroke="var(--color-dial-night)" strokeWidth={w} />
         })()}
         {/* hour ticks */}
         {Array.from({ length: 24 }, (_, h) => {
           const [x1, y1] = point(h * 60, tickOuter)
           const major = h % 3 === 0
           const [x2, y2] = point(h * 60, tickOuter + (major ? size * 0.026 : size * 0.012))
-          return <line key={h} x1={x1} y1={y1} x2={x2} y2={y2} stroke={major ? '#5c5c64' : '#2e2e33'} strokeWidth={major ? 1.5 : 1} strokeLinecap="round" />
+          return (
+            <line
+              key={h}
+              x1={x1}
+              y1={y1}
+              x2={x2}
+              y2={y2}
+              stroke={major ? '#5c5c64' : '#2e2e33'}
+              strokeWidth={major ? 1.5 : 1}
+              strokeLinecap="round"
+            />
+          )
         })}
         {labels !== 'none' &&
           Array.from({ length: 24 }, (_, h) => h)
@@ -93,14 +111,32 @@ export function DayDial({
             .map((h) => {
               const [x, y] = point(h * 60, labelR + size * 0.03)
               return (
-                <text key={h} x={x} y={y} textAnchor="middle" dominantBaseline="central" fill="#7b7b84" fontSize={Math.max(9, size * 0.032)} fontWeight={600} style={{ fontVariantNumeric: 'tabular-nums' }}>
+                <text
+                  key={h}
+                  x={x}
+                  y={y}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fill="#7b7b84"
+                  fontSize={Math.max(9, size * 0.032)}
+                  fontWeight={600}
+                  style={{ fontVariantNumeric: 'tabular-nums' }}
+                >
                   {h}
                 </text>
               )
             })}
         {/* other calendar events, inner ring */}
         {busy.map((b, i) => (
-          <path key={i} d={arc(b.start + 1, Math.max(b.start + 2, b.end - 1), inner)} fill="none" stroke="#8a8a93" strokeOpacity={0.55} strokeWidth={Math.max(2, w * 0.2)} strokeLinecap="round">
+          <path
+            key={i}
+            d={arc(b.start + 1, Math.max(b.start + 2, b.end - 1), inner)}
+            fill="none"
+            stroke="#8a8a93"
+            strokeOpacity={0.55}
+            strokeWidth={Math.max(2, w * 0.2)}
+            strokeLinecap="round"
+          >
             <title>{`${b.title} · ${span(b.start, b.end)}`}</title>
           </path>
         ))}
@@ -127,10 +163,22 @@ export function DayDial({
               {current ? (
                 <>
                   <path d={arc(s, e, r)} fill="none" stroke={alpha(color, 0.38)} strokeWidth={width} />
-                  <path d={arc(s, Math.max(s + 0.5, Math.min(e, nowMin!)), r)} fill="none" stroke={color} strokeWidth={width} style={{ filter: `drop-shadow(0 0 ${size * 0.02}px ${alpha(color, 0.55)})` }} />
+                  <path
+                    d={arc(s, Math.max(s + 0.5, Math.min(e, nowMin!)), r)}
+                    fill="none"
+                    stroke={color}
+                    strokeWidth={width}
+                    style={{ filter: `drop-shadow(0 0 ${size * 0.02}px ${alpha(color, 0.55)})` }}
+                  />
                 </>
               ) : (
-                <path d={arc(s, e, r)} fill="none" stroke={color} strokeOpacity={past ? 0.38 : 0.92} strokeWidth={width} />
+                <path
+                  d={arc(s, e, r)}
+                  fill="none"
+                  stroke={color}
+                  strokeOpacity={past ? 0.38 : 0.92}
+                  strokeWidth={width}
+                />
               )}
               <title>{`${b.title} · ${span(b.start, b.end)}`}</title>
             </g>
@@ -138,7 +186,16 @@ export function DayDial({
         })}
         {/* now hand */}
         {nowMin !== null && (
-          <NowHand point={point} c={c} from={inner - Math.max(6, size * 0.03)} to={tickOuter + size * 0.035} nowMin={nowMin} size={size} seconds={seconds} r={r + w / 2 + size * 0.012} />
+          <NowHand
+            point={point}
+            c={c}
+            from={inner - Math.max(6, size * 0.03)}
+            to={tickOuter + size * 0.035}
+            nowMin={nowMin}
+            size={size}
+            seconds={seconds}
+            r={r + w / 2 + size * 0.012}
+          />
         )}
       </svg>
       {center && <div className="pointer-events-none absolute inset-0 flex items-center justify-center">{center}</div>}
@@ -170,7 +227,15 @@ function NowHand({
   const [sx, sy] = point((sec / 60) * 1440, r)
   return (
     <g>
-      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--color-accent)" strokeWidth={Math.max(2, size * 0.008)} strokeLinecap="round" />
+      <line
+        x1={x1}
+        y1={y1}
+        x2={x2}
+        y2={y2}
+        stroke="var(--color-accent)"
+        strokeWidth={Math.max(2, size * 0.008)}
+        strokeLinecap="round"
+      />
       <circle cx={x2} cy={y2} r={Math.max(3.5, size * 0.013)} fill="var(--color-accent)" />
       {seconds && <circle cx={sx} cy={sy} r={Math.max(2, size * 0.006)} fill="#f5f5f5" opacity={0.8} />}
     </g>

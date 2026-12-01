@@ -1,0 +1,9 @@
+{
+  "notificationsPurpose": "Tells you when your rest between sets is over.",
+  "channel.live": "Live workout",
+  "channel.live.about": "Your set or rest countdown while a workout is running.",
+  "channel.rest": "Rest timer",
+  "channel.rest.about": "When the rest between sets is over.",
+  "channel.plan": "Plan reminders",
+  "channel.plan.about": "Gym and block reminders, a workout left open, a missed workout."
+}
