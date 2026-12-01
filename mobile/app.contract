@@ -12,7 +12,9 @@ use ConvexLive from "@exact/convex"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 use TodayScreens from "./screens/today.contract"
 use PlanScreens from "./screens/plan.contract"
-use TrainScreens, Welcome from "./screens/train.contract"
+use TrainScreens from "./screens/train.contract"
+use SignIn from "./screens/signin.contract"
+use Onboarding from "./screens/onboarding.contract"
 use WorkoutScreen from "./screens/workout.contract"
 use ProgressScreens from "./screens/progress.contract"
 use HistoryScreens from "./screens/history.contract"
@@ -78,6 +80,7 @@ component Mobile
   state authed = false
   // "system", "dark" or "light" (Settings → Appearance).
   state appearance = "system" persist
+  state onboardingStep = 0 persist
   state notifyPrefs: string[] = ["gym", "open", "missed", "live"] persist
   state notifyTags: string[] = [] persist
   state notifySent: string[] = [] persist
@@ -89,6 +92,7 @@ component Mobile
   state clearTry = 0
   state signinError = ""
   state goodbye = false
+  state signinNotice = ""
   // The socket's reconnect backoff (the convex recipe's), in seconds.
   state waited = 0
   state wait = 1
@@ -313,6 +317,13 @@ component Mobile
           signinError = r.error
       case none
         authed = authed
+  action setOnboardingStep(n: number)
+    onboardingStep = n
+  action signedInHere
+    signinError = ""
+    signinNotice = ""
+    authed = true
+    signin = signin + 1
   action expirePair
     pairing = false
     signinError = "That code expired. Tap Sign in for a new one."
@@ -328,6 +339,7 @@ component Mobile
       case some(r)
         if r.ok
           goodbye = true
+          onboardingStep = 0
           send signedOut = accountSignOut(true)
       case none
         goodbye = false
@@ -356,12 +368,12 @@ component Mobile
       if goodbye
         SettingsGoodbye(gone=gone, done=leaveGoodbye)
       else if not stored.has
-        SignIn(pairing=pairing, code=pairCode, busy=(pending(paired) or pending(finished)), connected=connected, web=(page.platform == "web"),
-          error=signinError, startPair=startPair, reopen=reopen, cancelPair=cancelPair)
+        SignIn(pairing=pairing, code=pairCode, busy=(pending(paired) or pending(finished)), connected=connected, platform=page.platform,
+          error=signinError, notice=signinNotice, startPair=startPair, reopen=reopen, cancelPair=cancelPair, done=signedInHere)
       else if not ready and not closing
         Connecting(connected=connected, error=(authed ? "" : resumeError), signOut=signOut(true))
       else if not me.onboarded and not closing
-        Welcome(me=me, rev=live.rev)
+        Onboarding(me=me, rev=live.rev, platform=page.platform, step=onboardingStep, setStep=setOnboardingStep)
       // Mounted only once signed in: UIKit presents a route's screen even under display="none".
       if not goodbye and ((ready and me.onboarded) or closing)
         column flex=1 min-height=0 position="relative"
@@ -431,47 +443,6 @@ component Mobile
             width=64 height=64 border-radius=22 background-color="accent.fill"
             box-shadow="0 10px 30px var(--shadow)" display="flex" align-items="center" justify-content="center"
             image "symbol:icon.plus" color="accent.ink" font-size="1.625rem"
-
-// Signed out: pair this device with the account on the web.
-component SignIn
-  props
-    pairing: bool
-    code: string
-    busy: bool
-    connected: bool
-    // In a browser the session is kept for this page only (data/account.ts).
-    web: bool
-    error: string
-    startPair: action
-    reopen: action
-    cancelPair: action
-  view
-    scroll flex=1 min-height=0 testId="signin" background-color="canvas"
-      column max-width="26rem" margin="0 auto" padding="0 24px" gap=16
-        column gap=16 padding-top=96 padding-bottom=24
-          image "assets/icon-1024.png" alt="" width=64 height=64 border-radius=16
-          text "Lift" role="heading" aria-level=1 font="-exact-large-title" font-weight=750 letter-spacing="-0.03em" color="ink"
-          text "Your training and your day, wherever you are." font="-exact-body" color="muted"
-        if pairing
-          column gap=16 background-color="surface" border-radius=20 padding=20 testId="pairing"
-            text "Approve this code at lift.ankithans.com/pair" font="-exact-subheadline" color="muted"
-            text code font-size="2.5rem" font-weight=700 letter-spacing="0.12em" font-variant-numeric="tabular-nums" color="ink" testId="pair-code"
-            row gap=10 align-items="center"
-              progress aria-label="Waiting for approval"
-              text "Waiting for approval…" font="-exact-subheadline" color="muted"
-            text "Signed in on a computer instead? Open lift.ankithans.com/pair there and type the code."
-              font="-exact-footnote" color="muted" line-height=1.45
-            row gap=12 flex-wrap="wrap"
-              button appearance="none" press=reopen testId="pair-reopen" min-height=44 padding="0 16px" border-radius=22 background-color="raised"
-                text "Open the page again" font="-exact-subheadline" font-weight=600 color="ink"
-              button appearance="none" press=cancelPair testId="pair-cancel" min-height=44 padding="0 12px"
-                text "Cancel" font="-exact-subheadline" font-weight=600 color="muted"
-        else
-          PrimaryButton(label=(busy ? "Starting…" : "Sign in"), icon="symbol:icon.smartphone", press=startPair, disabled=(busy or not connected), tid="sign-in")
-          text (not connected ? "Connecting to Lift…" : (web ? "You approve this browser at lift.ankithans.com, signed in with Google. It stays signed in until you close or reload this page." : "You approve this phone on the web, signed in with Google. It stays signed in until you sign out here."))
-            font="-exact-footnote" color="muted" line-height=1.45 testId="signin-note"
-        if error != ""
-          text error color="danger" font="-exact-subheadline" role="alert" testId="signin-error"
 
 // Signed in, before the session is open: offline at launch, or Lift is slow. Nothing is lost;
 // it opens by itself once the socket is back.

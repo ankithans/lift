@@ -72,6 +72,14 @@ const tokensFor = (sub: string) => ({
   token: `${b64({ alg: 'none' })}.${b64({ sub, iss: 'stand-in' })}.x`,
   refreshToken: `refresh:${sub}`,
 });
+export const STAND_IN_CODE = '123456';
+const payload = (token: string): Record<string, Json> | null => {
+  try {
+    return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+  } catch {
+    return null;
+  }
+};
 const subject = (token: string): string | null | undefined => {
   try {
     const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
@@ -110,11 +118,27 @@ async function auth(path: string, args: Record<string, Json>, identity: string |
     } | null;
     return { tokens: redeemed ? tokensFor(`${redeemed.userId}|s${++sessions}`) : null };
   }
-  const email = String((args.params as Record<string, Json> | undefined)?.email ?? '');
+  const params = (args.params as Record<string, Json> | undefined) ?? {};
+  if (args.provider === 'apple' || args.provider === 'google-id') {
+    const claims = payload(String(params.token ?? ''));
+    const who = String(claims?.email ?? claims?.sub ?? '').toLowerCase();
+    const name = /^([a-z0-9]+)@/.exec(who)?.[1] ?? who.replace(/[^a-z0-9]/g, '').slice(0, 20);
+    if (!name || !params.nonce) throw new Error('That sign-in could not be checked. Try again.');
+    return { tokens: tokensFor(`${await person(name)}|s${++sessions}`) };
+  }
+  const email = String(params.email ?? '')
+    .trim()
+    .toLowerCase();
   const name = /^([a-z0-9]+)@example\.com$/.exec(email)?.[1];
-  if (args.provider === 'password' && name) return { tokens: tokensFor(`${await person(name)}|s${++sessions}`) };
+  if (args.provider === 'password' && name) {
+    const flow = String(params.flow ?? 'signIn');
+    if (flow === 'signUp' || flow === 'reset') return { tokens: null };
+    if ((flow === 'email-verification' || flow === 'reset-verification') && params.code !== STAND_IN_CODE)
+      throw new Error('Invalid verification code');
+    return { tokens: tokensFor(`${await person(name)}|s${++sessions}`) };
+  }
   throw new Error(
-    `The stand-in signs in with the device provider, a refresh token, or the password provider as <name>@example.com (a test person), not ${JSON.stringify(args.provider)} ${JSON.stringify(email)}.`,
+    `The stand-in signs in with the device provider, a refresh token, Apple or Google by token, or the password provider as <name>@example.com (a test person; code ${STAND_IN_CODE}), not ${JSON.stringify(args.provider)} ${JSON.stringify(email)}.`,
   );
 }
 
@@ -398,10 +422,16 @@ async function seedWhoop(id: Awaited<ReturnType<typeof person>>, days: number) {
   });
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const matches = (got: unknown, want: unknown): boolean =>
+  isRecord(want) && isRecord(got)
+    ? Object.keys(want).every((k) => matches(got[k], want[k]))
+    : JSON.stringify(got) === JSON.stringify(want);
+
 function expected(path: string, value: unknown, has: Json | undefined): Response {
   const got: Record<string, unknown> = value && typeof value === 'object' ? { ...value } : {};
   const want = has && typeof has === 'object' && !Array.isArray(has) ? has : {};
-  const wrong = Object.keys(want).filter((k) => JSON.stringify(got[k]) !== JSON.stringify(want[k]));
+  const wrong = Object.keys(want).filter((k) => !matches(got[k], want[k]));
   return wrong.length
     ? Response.json(
         {

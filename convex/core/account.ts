@@ -4,8 +4,37 @@ import type { Id } from '../_generated/dataModel';
 import type { ActionCtx } from '../_generated/server';
 import { access } from '../lib/access';
 import { defineAction, defineQuery } from '../lib/commands';
-import { revocation, revokeGrant, type Grant, type Revocation } from '../lib/revoke';
+import { MANAGE_AT, revocation, revokeGrant, type Grant, type Revocation } from '../lib/revoke';
 import { fail } from '../lib/util';
+import { revokeApple } from '../accounts/identity';
+
+export const signInMethods = defineQuery(access('account', 'none'), {
+  name: 'get_sign_in_methods',
+  description: 'How the person signs in: email and password, Apple, Google, a paired device.',
+  args: {},
+  returns: v.object({
+    email: v.union(v.null(), v.string()),
+    emailVerified: v.boolean(),
+    password: v.boolean(),
+    apple: v.boolean(),
+    google: v.boolean(),
+  }),
+  run: async (ctx, { userId }) => {
+    const user = await ctx.db.get(userId);
+    const accounts = await ctx.db
+      .query('authAccounts')
+      .withIndex('userIdAndProvider', (q) => q.eq('userId', userId))
+      .take(16);
+    const has = (p: string) => accounts.some((a) => a.provider === p);
+    return {
+      email: user?.email ?? null,
+      emailVerified: user?.emailVerificationTime !== undefined,
+      password: has('password'),
+      apple: has('apple'),
+      google: has('google'),
+    };
+  },
+});
 
 export const CONFIRM_DELETE = 'DELETE';
 const CAP = 2000;
@@ -119,7 +148,7 @@ export const exportData = defineAction(access('account', 'none'), {
 
 export const deleteAccount = defineAction(access('account', 'none'), {
   name: 'delete_account',
-  description: `Delete the account and everything in it, after revoking Lift's access at WHOOP, Google and Spotify. \`confirm\` must be "${CONFIRM_DELETE}". Cannot be undone.`,
+  description: `Delete the account and everything in it, after revoking Lift's access at WHOOP, Google, Spotify and Sign in with Apple. \`confirm\` must be "${CONFIRM_DELETE}". Cannot be undone.`,
   args: { confirm: v.string() },
   returns: v.object({ deleted: v.number(), revoked: v.array(revocation) }),
   run: async (ctx, { userId }, { confirm }): Promise<{ deleted: number; revoked: Revocation[] }> => {
@@ -132,8 +161,14 @@ export async function purgeAccount(
   ctx: ActionCtx,
   userId: Id<'users'>,
 ): Promise<{ deleted: number; revoked: Revocation[] }> {
+  const apple: { refreshToken: string; clientId: string }[] = await ctx.runQuery(internal.account.appleGrants, {
+    userId,
+  });
   const grants: Grant[] = await ctx.runMutation(internal.account.takeGrants, { userId });
-  const revoked: Revocation[] = await Promise.all(grants.map(revokeGrant));
+  const revoked: Revocation[] = [
+    ...(await Promise.all(apple.map(appleRevocation))),
+    ...(await Promise.all(grants.map(revokeGrant))),
+  ];
   let deleted = 0;
   for (let round = 0; round < 10_000; round++) {
     const step: { done: boolean; deleted: number } = await ctx.runMutation(internal.account.erase, { userId });
@@ -141,4 +176,9 @@ export async function purgeAccount(
     if (step.done) return { deleted, revoked };
   }
   return fail('Deleting your account is taking longer than expected. Try again to finish it.');
+}
+
+async function appleRevocation(g: { refreshToken: string; clientId: string }): Promise<Revocation> {
+  const ok = await revokeApple(g.refreshToken, g.clientId).catch(() => false);
+  return { provider: 'apple', outcome: ok ? 'revoked' : 'failed', manageAt: MANAGE_AT.apple };
 }

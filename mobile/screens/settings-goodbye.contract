@@ -12,7 +12,7 @@ shape SettingsGone
   deleted: number
   revoked: SettingsRevoked[]
 
-fn settingsGoneName(p: string): string = p == "whoop" ? "WHOOP" : (p == "google_calendar" ? "Google Calendar" : (p == "youtube" ? "YouTube Music" : "Spotify"))
+fn settingsGoneName(p: string): string = p == "whoop" ? "WHOOP" : (p == "google_calendar" ? "Google Calendar" : (p == "youtube" ? "YouTube Music" : (p == "apple" ? "Sign in with Apple" : "Spotify")))
 fn settingsGoneSaid(o: string): string = o == "revoked" ? "Access revoked" : (o == "already_gone" ? "Access was already gone" : (o == "failed" ? "Couldn’t reach it: remove Lift there" : "Remove Lift there to finish"))
 fn settingsGoneTodo(o: string): bool = o == "failed" or o == "manual"
 

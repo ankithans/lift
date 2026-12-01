@@ -1,7 +1,7 @@
 // Train and the exercise Library against Lift's real backend, in memory (server.ts): run with
 // LIFT_CONVEX=ws://127.0.0.1:3212 bun exact.mjs test web train.test.contract.
 
-test "Welcome: a new person picks a plan and Train shows its week"
+test "Welcome: a new person goes through onboarding, picks a plan, and Train shows its week"
   clock data
   tap "sign-in"
   clock data
@@ -14,6 +14,12 @@ test "Welcome: a new person picks a plan and Train shows its week"
   clock +100
   clock data
   expect tree has "route-welcome"
+  clock data
+  tap "onboarding-next"
+  clock data
+  tap "onboarding-next"
+  tap "onboarding-next"
+  tap "onboarding-next"
   clock data
   tap "template-ulppl"
   tap "choose-go"

@@ -77,11 +77,25 @@ export const ensureProfile = defineMutation(access('account', 'none'), {
   run: async (ctx, { userId }) => (await ensureProfileFor(ctx, userId))._id,
 });
 
+export const GOALS = ['strength', 'muscle', 'fitness', 'habit'];
+
+export const finishOnboarding = defineMutation(access('account', 'none'), {
+  name: 'finish_onboarding',
+  description: 'Mark onboarding done, with or without a program, so the app opens on Today.',
+  args: {},
+  returns: v.null(),
+  run: async (ctx, { userId }) => {
+    const profile = await ensureProfileFor(ctx, userId);
+    if (!profile.onboardedAt) await ctx.db.patch(profile._id, { onboardedAt: Date.now() });
+    return null;
+  },
+});
+
 export const updateProfile = defineMutation(access('account', 'write'), {
   name: 'update_profile',
   syncsCalendar: true,
   description:
-    'Update preferences: display name, unit (kg|lb), week start (0=Sun,1=Mon), default rest seconds, body weight (kg), clock face on Today (clockFace) and on the wall screen (screenFace): classic, halo, island, origin, horizon, tape, focus, sentence or matrix.',
+    'Update preferences: display name, training goal (strength|muscle|fitness|habit), unit (kg|lb), week start (0=Sun,1=Mon), default rest seconds, body weight (kg), clock face on Today (clockFace) and on the wall screen (screenFace): classic, halo, island, origin, horizon, tape, focus, sentence or matrix.',
   args: {
     displayName: v.optional(v.string()),
     unit: v.optional(v.union(v.literal('kg'), v.literal('lb'))),
@@ -91,10 +105,12 @@ export const updateProfile = defineMutation(access('account', 'write'), {
     bodyweightKg: v.optional(v.number()),
     clockFace: v.optional(v.string()),
     screenFace: v.optional(v.string()),
+    goal: v.optional(v.string()),
   },
   returns: v.null(),
   run: async (ctx, { userId }, patch) => {
     const profile = await ensureProfileFor(ctx, userId);
+    if (patch.goal !== undefined && !GOALS.includes(patch.goal)) fail(`Goal must be one of ${GOALS.join(', ')}`);
     const faces = ['classic', 'halo', 'island', 'origin', 'horizon', 'tape', 'focus', 'sentence', 'matrix'];
     if (
       (patch.clockFace !== undefined && !faces.includes(patch.clockFace)) ||

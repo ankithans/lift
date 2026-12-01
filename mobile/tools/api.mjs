@@ -12,6 +12,8 @@ import ts from 'typescript';
 // The backend modules the app may call. A module not listed here is not reachable from mobile/.
 const MODULES = [
   'auth',
+  'signin',
+  'account',
   'pairing',
   'profile',
   'planner',
@@ -25,7 +27,6 @@ const MODULES = [
   'spotify',
   'tokens',
   'screen',
-  'account',
 ];
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..');

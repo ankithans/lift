@@ -18,6 +18,7 @@ afterEach(() => {
 const SHARED_TABLES: Partial<Record<TableNames, string>> = {
   users: 'the person themselves: deleted last',
   oauthClients: 'an app (ChatGPT, Claude): names no person',
+  signInNonces: 'a one-time Sign in with Apple nonce: names no person, gone within minutes',
   oauthRequests: 'an authorization request before anyone consents: names no person, gone within minutes',
 };
 
@@ -237,6 +238,15 @@ async function seedEveryTable(ctx: MutationCtx, userId: Id<'users'>, tag: string
   );
   add(await ctx.db.insert('activity', { userId, actor: 'user', command: 'x', summary: 'did x', at: 1 }));
   add(await ctx.db.insert('userKeys', { userId, wrapped: 'mk1:a:b', createdAt: 1 }));
+  add(
+    await ctx.db.insert('appleGrants', {
+      userId,
+      sub: `${tag}-apple`,
+      clientId: 'com.ankithans.lift',
+      refreshToken: '',
+      createdAt: 1,
+    }),
+  );
   const grantId = add(
     await ctx.db.insert('oauthGrants', {
       userId,

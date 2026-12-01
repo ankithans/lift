@@ -5,11 +5,12 @@ import * as c from './core/account';
 import { userAction, userQuery } from './lib/commands';
 import { NOT_EXPORTED, OWNED_TABLES, REDACTED_FIELDS, rowsOf, type OwnedTable } from './lib/owned';
 import { grant, revocation, type Grant } from './lib/revoke';
-import { openTokens } from './lib/vault';
+import { open, openTokens } from './lib/vault';
 
 export const exportData = userAction(c.exportData);
 export const deleteAccount = userAction(c.deleteAccount);
 export const data = userQuery(c.accountData);
+export const signInMethods = userQuery(c.signInMethods);
 
 const EXPORTED = OWNED_TABLES.filter((t) => !NOT_EXPORTED.has(t));
 const BATCH = 400;
@@ -44,6 +45,25 @@ export const exportUser = internalQuery({
   handler: async (ctx, { userId }) => {
     const user = await ctx.db.get(userId);
     return user && redact(user);
+  },
+});
+
+export const appleGrants = internalQuery({
+  args: { userId: v.id('users') },
+  returns: v.array(v.object({ refreshToken: v.string(), clientId: v.string() })),
+  handler: async (ctx, { userId }) => {
+    const rows = await ctx.db
+      .query('appleGrants')
+      .withIndex('by_userId', (q) => q.eq('userId', userId))
+      .take(16);
+    return await Promise.all(
+      rows
+        .filter((g) => g.refreshToken !== '')
+        .map(async (g) => ({
+          refreshToken: await open(ctx, userId, 'appleGrants', 'refreshToken', g.refreshToken),
+          clientId: g.clientId,
+        })),
+    );
   },
 });
 

@@ -44,6 +44,7 @@ export const OWNED = {
   userKeys: (db, u) => db.query('userKeys').withIndex('by_userId', (q) => q.eq('userId', u)),
   oauthTokens: (db, u) => db.query('oauthTokens').withIndex('by_userId', (q) => q.eq('userId', u)),
   oauthGrants: (db, u) => db.query('oauthGrants').withIndex('by_userId', (q) => q.eq('userId', u)),
+  appleGrants: (db, u) => db.query('appleGrants').withIndex('by_userId', (q) => q.eq('userId', u)),
 } satisfies Partial<Record<TableNames, Finder>>;
 export type OwnedTable = keyof typeof OWNED;
 export const OWNED_TABLES = Object.keys(OWNED) as OwnedTable[];

@@ -76,6 +76,7 @@ export const sources: Pick<
         restSec: p?.defaultRestSec ?? 120,
         clockFace: p?.clockFace || 'classic',
         screenFace: p?.screenFace || 'classic',
+        goal: p?.goal ?? '',
         mcpUrl: MCP_URL,
         web: WEB,
       };
@@ -103,6 +104,10 @@ export const sources: Pick<
         return write(api.profile.update, { clockFace: value });
       case 'screenFace':
         return write(api.profile.update, { screenFace: value });
+      case 'goal':
+        return write(api.profile.update, { goal: value });
+      case 'onboarded':
+        return write(api.profile.finishOnboarding, {});
       default:
         return refusal('Lift can’t change that here.');
     }

@@ -10,13 +10,14 @@ export const grant = v.object({
 export type Grant = Infer<typeof grant>;
 
 export const revocation = v.object({
-  provider: grant.fields.provider,
+  provider: v.union(grant.fields.provider, v.literal('apple')),
   outcome: v.union(v.literal('revoked'), v.literal('already_gone'), v.literal('failed'), v.literal('manual')),
   manageAt: v.string(),
 });
 export type Revocation = Infer<typeof revocation>;
 
-export const MANAGE_AT: Record<Grant['provider'], string> = {
+export const MANAGE_AT: Record<Revocation['provider'], string> = {
+  apple: 'https://account.apple.com/account/manage',
   whoop: 'https://app.whoop.com/settings/integrations',
   google_calendar: 'https://myaccount.google.com/connections',
   youtube: 'https://myaccount.google.com/connections',

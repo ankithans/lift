@@ -98,6 +98,21 @@ export async function act<A extends Action>(ref: A, args: FunctionArgs<A>): Prom
   }
 }
 
+export type SessionTokens = { token: string; refreshToken: string };
+export type SignInAnswer = { tokens: SessionTokens | null; error: string; offline: boolean };
+
+export async function authSignIn(provider: string, params: Record<string, string>): Promise<SignInAnswer> {
+  try {
+    const answer = await cx.action(api.auth.signIn, { provider, params });
+    return { tokens: answer.tokens ?? null, error: '', offline: false };
+  } catch (e) {
+    if (isBake(e)) throw e;
+    const why = explain(e);
+    const raw = e instanceof Error ? e.message : String(e);
+    return { tokens: null, error: why.code === 'server' ? raw : why.message, offline: why.code === 'offline' };
+  }
+}
+
 /** A reply from a mutation's or an action's outcome: ok, or the reason in words (a sheet keeps what was typed). */
 export async function replyOf(pending: Promise<unknown>): Promise<Reply> {
   try {

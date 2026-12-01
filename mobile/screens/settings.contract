@@ -17,6 +17,7 @@ shape SettingsProfile
   restSec: number
   clockFace: string
   screenFace: string
+  goal: string
   mcpUrl: string
   web: string
 
@@ -102,7 +103,7 @@ fn settingsFailure(code: string): string = code == "offline" ? "Can’t reach Li
 fn settingsWhoopLabel(status: string): string = status == "disconnected" ? "Connect" : (status == "reconnect" ? "Reconnect" : (status == "syncing" ? "Syncing…" : "Connected"))
 fn settingsCount(c: SettingsCount, one: string, many: string): string = `${c.n}${c.more ? "+" : ""} ${c.n == 1 and not c.more ? one : many}`
 fn settingsTokensErased(n: number): string = n == 0 ? "No AI tokens" : `${n} AI ${n == 1 ? "token" : "tokens"}`
-fn settingsProviderName(p: string): string = p == "whoop" ? "WHOOP" : (p == "google_calendar" ? "Google Calendar" : (p == "youtube" ? "YouTube Music" : "Spotify"))
+fn settingsProviderName(p: string): string = p == "whoop" ? "WHOOP" : (p == "google_calendar" ? "Google Calendar" : (p == "youtube" ? "YouTube Music" : (p == "apple" ? "Sign in with Apple" : "Spotify")))
 fn settingsCalendarLabel(c: SettingsCalendar): string = not c.connected ? "Connect" : (c.status == "reconnect" ? "Reconnect" : (c.error != "" ? "Needs attention" : "Connected"))
 
 component SettingsScreens
@@ -125,6 +126,7 @@ component SettingsScreens
     deleting: bool
     notify: string[]
     setNotify: action
+  resource profile = settingsProfile(rev) as shape SettingsProfile
   view
     column flex=1 min-height=0 testId=`route-${route}`
       if route == "settingsTokens"

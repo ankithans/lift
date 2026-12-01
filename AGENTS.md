@@ -35,8 +35,9 @@ a screenshot of it, and with `console` empty.
 
 | Route | What a person does there | Files | Backend |
 |---|---|---|---|
-| `/signin` | Sign in with Google or email | `src/routes/signin.tsx` | `auth` |
-| `/welcome` | Choose a program template and unit | `src/routes/_app/welcome.tsx` | `programs`, `profile` |
+| `/signin` | Sign in or up: Google, Apple, email with a code, password reset | `src/routes/signin.tsx`, `src/lib/apple.ts` | `auth`, `signin` |
+| `/delete-account` | How to delete the account (public); delete it, with a copy first | `src/routes/delete-account.tsx` | `account` |
+| `/welcome` | Choose a program template and unit, or skip | `src/routes/_app/welcome.tsx` | `programs`, `profile` |
 | `/` Today | The day's clock and time blocks; set up the week | `src/routes/_app/index.tsx`, `src/components/plan/` | `planner` |
 | `/plan` | The usual week (Rhythm) and bending one day | `src/routes/_app/plan.tsx`, `src/components/plan/` | `planner`, `calendar` |
 | `/train` | Today's session, start it; the week, arrange it | `src/routes/_app/train.tsx` | `programs`, `workouts` |

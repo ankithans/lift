@@ -10,6 +10,7 @@ export const PROVIDER_NAMES = {
   google_calendar: 'Google Calendar',
   youtube: 'YouTube Music',
   spotify: 'Spotify',
+  apple: 'Sign in with Apple',
 } as const
 
 export type Goodbye = FunctionReturnType<typeof api.account.deleteAccount>

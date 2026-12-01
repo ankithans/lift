@@ -4,6 +4,7 @@
 import type { Answer, Sources } from './app.contract.d.ts';
 import { CONVEX } from './data/core.ts';
 import { PAIR, SESSION, sources as account } from './data/account.ts';
+import { APPLE_SERVICES_ID, GOOGLE_WEB_CLIENT, sources as signin } from './data/signin.ts';
 import { sources as today } from './data/today.ts';
 import { sources as plan } from './data/plan.ts';
 import { sources as train } from './data/train.ts';
@@ -20,6 +21,8 @@ export const grants = [
   `net.websocket ${CONVEX}`,
   `secret.keep ${SESSION}`,
   `secret.keep ${PAIR}`,
+  `auth.apple ${APPLE_SERVICES_ID}`,
+  `auth.google ${GOOGLE_WEB_CLIENT}`,
   // The workout's set outbox (data/workout.ts), so sets logged offline survive a relaunch.
   'fs.read app:/data/workout-outbox.json',
   'fs.write app:/data/workout-outbox.json',
@@ -31,6 +34,7 @@ export const grants = [
 
 const sources: Sources = {
   ...account,
+  ...signin,
   ...today,
   ...plan,
   ...train,

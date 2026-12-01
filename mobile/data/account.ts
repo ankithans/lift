@@ -52,7 +52,8 @@ function safeGet(store: Store, name: string) {
 }
 
 /** Use a session's tokens: the JWT for the socket, the refresh token kept for next time. */
-function begin(store: Store, tokens: Tokens): boolean {
+export const signedInGeneration = () => generation;
+export function begin(store: Store, tokens: Tokens): boolean {
   if (!tokens) return false;
   keep(store, tokens.refreshToken);
   cx.setAuth(tokens.token);
@@ -61,6 +62,24 @@ function begin(store: Store, tokens: Tokens): boolean {
 }
 
 type SessionReply = Result<'accountResume'>;
+
+async function endHere(store: Store, storage: Parameters<Sources['accountSignOut']>[2]): Promise<SignOutReply> {
+  generation++;
+  cx.setAuth(undefined);
+  keep(store, null);
+  store.forget(PAIR);
+  forgetMusic();
+  const cleared = forgetWidgets(storage);
+  await forgetOutbox(storage);
+  try {
+    await cleared;
+  } catch (e) {
+    if (isBake(e)) throw e;
+    console.log(`account: the widgets' snapshot was not cleared: ${String(e)}`);
+    return { ...refusal(WIDGETS_KEPT), ended: true };
+  }
+  return { ...ok, ended: true };
+}
 type SignOutReply = Result<'accountSignOut'>;
 export const WIDGETS_KEPT =
   'Signed out, but this phone’s widgets still show your day: Lift clears them as soon as it can write to this phone.';
@@ -165,21 +184,7 @@ export const sources: Pick<
         };
       }
     }
-    generation++;
-    cx.setAuth(undefined);
-    keep(store, null);
-    store.forget(PAIR);
-    forgetMusic();
-    const cleared = forgetWidgets(storage);
-    await forgetOutbox(storage);
-    try {
-      await cleared;
-    } catch (e) {
-      if (isBake(e)) throw e;
-      console.log(`account: the widgets' snapshot was not cleared: ${String(e)}`);
-      return { ...refusal(WIDGETS_KEPT), ended: true };
-    }
-    return { ...ok, ended: true };
+    return await endHere(store, storage);
   },
 
   // `hour` (the view's clock in hours) re-reads the zone's offset as it changes (DST, travel).
