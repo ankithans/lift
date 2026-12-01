@@ -236,3 +236,52 @@ describe('PR flags follow the history in time order', () => {
     expect((await f.user.query(api.workouts.get, { workoutId: second })).stats?.prs).toBe(0);
   });
 });
+
+describe('a workout has at most one PR per exercise, the one a rebuild picks', () => {
+  async function completeHourlyAtSameLoad(f: Fixture, setIds: Id<'sets'>[]) {
+    const results = [];
+    for (const [i, setId] of setIds.entries()) {
+      vi.setSystemTime(T0 + (i + 1) * HOUR);
+      results.push((await f.user.mutation(api.workouts.completeSet, { setId, weightKg: 110, reps: 5 })).isPr);
+    }
+    return results;
+  }
+  const setsOfSlot = async (f: Fixture, workoutId: Id<'workouts'>, weId: Id<'workoutExercises'>) =>
+    (await f.user.query(api.workouts.get, { workoutId })).exercises.find((e) => e._id === weId)!.sets;
+
+  test('the same exercise in two slots of one workout: one PR, on the best set done first', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+    const f = await workoutFixture();
+    await past(f, f.press, 100, 1);
+    const workoutId = await f.user.mutation(api.workouts.start, {});
+    const first = await f.user.mutation(api.workouts.addExercise, { workoutId, exerciseId: f.press, sets: 1 });
+    const second = await f.user.mutation(api.workouts.addExercise, { workoutId, exerciseId: f.press, sets: 1 });
+    const [a] = await setsOfSlot(f, workoutId, first);
+    const [b] = await setsOfSlot(f, workoutId, second);
+    expect(await completeHourlyAtSameLoad(f, [b._id, a._id])).toEqual([true, false]);
+    expect((await prFlags(f)).map((s) => s.id)).toEqual([b._id]);
+    vi.setSystemTime(T0 + 3 * HOUR);
+    await f.user.mutation(api.workouts.finish, { workoutId });
+    expect((await prFlags(f)).map((s) => s.id)).toEqual([b._id]);
+    expect((await f.user.query(api.workouts.get, { workoutId })).stats?.prs).toBe(1);
+    const kept = await trainingState(f.t, f.me);
+    expect(await rebuilt(f)).toEqual(kept);
+  });
+
+  test('a tie within one slot goes to the set done first, not the one listed first', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+    const f = await workoutFixture();
+    await past(f, f.press, 100, 1);
+    const workoutId = await f.user.mutation(api.workouts.start, {});
+    const weId = await f.user.mutation(api.workouts.addExercise, { workoutId, exerciseId: f.press, sets: 2 });
+    const [top, bottom] = await setsOfSlot(f, workoutId, weId);
+    expect(await completeHourlyAtSameLoad(f, [bottom._id, top._id])).toEqual([true, false]);
+    vi.setSystemTime(T0 + 3 * HOUR);
+    await f.user.mutation(api.workouts.finish, { workoutId });
+    expect((await prFlags(f)).map((s) => s.id)).toEqual([bottom._id]);
+    const kept = await trainingState(f.t, f.me);
+    expect(await rebuilt(f)).toEqual(kept);
+  });
+});
