@@ -1,19 +1,33 @@
-import { Link, useRouterState } from '@tanstack/react-router'
-import { BookOpen, CalendarClock, ChartNoAxesColumn, Clock3, Dumbbell, History, type LucideIcon } from 'lucide-react'
-import type { CSSProperties, ReactNode } from 'react'
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
+import { useQuery } from 'convex/react'
+import {
+  BookOpen,
+  CalendarClock,
+  ChartNoAxesColumn,
+  Clock3,
+  Dumbbell,
+  History,
+  Inbox,
+  Plus,
+  type LucideIcon,
+} from 'lucide-react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
+import { api } from '../../convex/_generated/api'
 import { useMe } from '#/lib/me'
+import { CaptureSheet } from './inbox/CaptureSheet'
 import { Logo } from './Logo'
 import { Avatar } from './Avatar'
 import { WorkoutBar } from './WorkoutBar'
 
 type Tab = {
-  to: '/' | '/plan' | '/train' | '/library' | '/progress' | '/history'
+  to: '/' | '/inbox' | '/plan' | '/train' | '/library' | '/progress' | '/history'
   label: string
   icon: LucideIcon
   desktopOnly?: boolean
 }
 const TABS: Tab[] = [
   { to: '/', label: 'Today', icon: Clock3 },
+  { to: '/inbox', label: 'Inbox', icon: Inbox, desktopOnly: true },
   { to: '/plan', label: 'Plan', icon: CalendarClock },
   { to: '/train', label: 'Train', icon: Dumbbell },
   { to: '/library', label: 'Library', icon: BookOpen, desktopOnly: true },
@@ -21,9 +35,7 @@ const TABS: Tab[] = [
   { to: '/history', label: 'History', icon: History },
 ]
 
-/** Full-screen tasks: no navigation chrome at all. */
 const FULLSCREEN = ['/workout', '/welcome']
-/** Pushed detail routes: no tab bar (back returns to the tab), dock still available. */
 const PUSHED = [/^\/day\//, /^\/history\/.+/, /^\/library\/.+/, /^\/program/, /^\/settings/, /^\/activity/]
 
 function isActive(pathname: string, to: string) {
@@ -34,12 +46,16 @@ function isActive(pathname: string, to: string) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const navigate = useNavigate()
   const me = useMe()
+  const [captureOpen, setCaptureOpen] = useState(false)
+  const inboxSummary = useQuery(api.inbox.summary, {})
+  const waiting = inboxSummary?.waiting ?? 0
   const fullscreen = FULLSCREEN.some((p) => pathname.startsWith(p))
   const pushed = PUSHED.some((r) => r.test(pathname))
-  // Train shows its own Resume hero, so the dock would be a duplicate there.
   const dock = Boolean(me.activeWorkout) && !fullscreen && pathname !== '/train' && !pathname.startsWith('/day/')
   const tabs = !fullscreen && !pushed
+  const showFab = !fullscreen && !pathname.startsWith('/inbox')
 
   const vars = {
     '--dock': dock ? '72px' : '0px',
@@ -48,14 +64,22 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div id="app-root" className="min-h-dvh bg-black lg:flex" style={vars}>
-      {/* Desktop sidebar */}
       {!fullscreen && (
         <aside className="sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col border-r border-line px-4 py-6 lg:flex">
           <Link to="/" className="flex min-h-11 items-center gap-3 px-2">
             <Logo size={30} />
             <span className="text-[19px] font-[680] tracking-[-0.03em]">Lift</span>
           </Link>
-          <nav className="mt-8 flex flex-col gap-1" aria-label="Main">
+          <button
+            type="button"
+            data-testid="sidebar-capture"
+            aria-label="Capture"
+            onClick={() => setCaptureOpen(true)}
+            className="btn btn-primary mt-6 h-10 w-full text-sm"
+          >
+            <Plus className="size-4" /> Capture
+          </button>
+          <nav className="mt-4 flex flex-col gap-1" aria-label="Main">
             {TABS.map(({ to, label, icon: Icon }) => {
               const on = isActive(pathname, to)
               return (
@@ -67,7 +91,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                   }`}
                 >
                   <Icon className={`size-[19px] ${on ? 'text-accent' : ''}`} strokeWidth={1.75} />
-                  {label}
+                  <span className="flex-1">{label}</span>
+                  {to === '/inbox' && waiting > 0 && (
+                    <span
+                      data-testid="sidebar-inbox-count"
+                      className="num inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-dim px-1.5 text-xs font-[650] text-accent"
+                    >
+                      {waiting}
+                      {inboxSummary?.more ? '+' : ''}
+                    </span>
+                  )}
                 </Link>
               )
             })}
@@ -92,7 +125,19 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="min-w-0 flex-1">{children}</div>
 
-      {/* Mobile: dock lane + tab bar */}
+      {showFab && (
+        <button
+          type="button"
+          data-testid="fab-capture"
+          aria-label="Capture"
+          onClick={() => setCaptureOpen(true)}
+          className="press fixed right-4 z-40 grid size-14 place-items-center rounded-[20px] bg-accent text-accent-ink shadow-lg lg:hidden"
+          style={{ bottom: 'calc(var(--tabbar-h, 0px) + var(--dock, 0px) + var(--safe-bottom) + 16px)' }}
+        >
+          <Plus className="size-6" strokeWidth={2.25} />
+        </button>
+      )}
+
       {(dock || tabs) && (
         <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden" style={{ viewTransitionName: 'tabbar' }}>
           {dock && (
@@ -121,6 +166,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         </div>
       )}
+
+      <CaptureSheet
+        open={captureOpen}
+        onClose={() => setCaptureOpen(false)}
+        onOpenInbox={pathname === '/inbox' ? undefined : () => void navigate({ to: '/inbox' })}
+      />
     </div>
   )
 }

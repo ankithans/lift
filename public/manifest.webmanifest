@@ -15,7 +15,18 @@
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
   ],
   "shortcuts": [
+    { "name": "Capture", "url": "/inbox?capture=1" },
+    { "name": "Inbox", "url": "/inbox" },
     { "name": "Resume workout", "url": "/workout" },
     { "name": "History", "url": "/history" }
-  ]
+  ],
+  "share_target": {
+    "action": "/inbox",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }
