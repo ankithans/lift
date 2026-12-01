@@ -32,6 +32,11 @@ const WORKOUTS_READ = 1000;
 const STREAK_DAYS = 730;
 
 const IST = 'Asia/Kolkata';
+const ZONE_SKEW_DAYS = 1;
+
+function startFrom(zoneToday: string, asked: string | undefined) {
+  return asked !== undefined && isDate(asked) && asked <= addDays(zoneToday, ZONE_SKEW_DAYS) ? asked : zoneToday;
+}
 
 async function zoneOf(ctx: Ctx, userId: Id<'users'>) {
   return (await getProfile(ctx, userId))?.timezone ?? IST;
@@ -259,10 +264,12 @@ async function dayAfter(ctx: MutationCtx, userId: Id<'users'>, h: Doc<'habits'>,
 
 async function checkable(ctx: MutationCtx, userId: Id<'users'>, habitId: string, asked: string | undefined) {
   const h = await own(ctx, userId, 'habits', habitId);
-  const { tz, today } = await todayOf(ctx, userId);
-  const date = asked ?? today;
+  const { tz, today: zoneToday } = await todayOf(ctx, userId);
+  const date = asked ?? zoneToday;
   if (!isDate(date)) fail('date must be YYYY-MM-DD');
-  if (date > today) fail("That day hasn't come yet: check a habit off on the day, or after it.");
+  if (date > addDays(zoneToday, ZONE_SKEW_DAYS))
+    fail("That day hasn't come yet: check a habit off on the day, or after it.");
+  const today = date > zoneToday ? date : zoneToday;
   if (h.endDate !== undefined && date >= h.endDate) fail(`${quoted(h.name)} was deleted, so it no longer counts.`);
   if (date < h.startDate) fail(`${quoted(h.name)} counts from ${dayLabel(h.startDate)}.`);
   return { h, tz, today, date };
@@ -356,13 +363,14 @@ const PALETTE_ORDER = ['2', '7', '6', '3', '5', '4', '9', '10', '1', '11', '8'];
 
 export const createHabit = defineMutation(access('habits', 'write'), {
   name: 'create_habit',
-  description: `Add a daily habit (a non-negotiable) to Today's habit card, at the end; at most ${MAX_HABITS}. \`days\`: weekdays it is due, 0 = Sunday … 6 = Saturday (default every day; the others are rest days, which never break a streak). \`link\` 'workout' makes it check itself off on any day a workout is logged (its days default to the program's training days). \`icon\`: ${HABIT_ICONS.join(', ')}. \`colorId\` "1".."11", a planner area colour.`,
+  description: `Add a daily habit (a non-negotiable) to Today's habit card, at the end; at most ${MAX_HABITS}. \`days\`: weekdays it is due, 0 = Sunday … 6 = Saturday (default every day; the others are rest days, which never break a streak). \`link\` 'workout' makes it check itself off on any day a workout is logged (its days default to the program's training days). \`icon\`: ${HABIT_ICONS.join(', ')}. \`colorId\` "1".."11", a planner area colour. \`today\`: the person's local date as their device sees it (it counts from then; default today in their zone).`,
   args: {
     name: v.string(),
     icon: v.optional(v.string()),
     colorId: v.optional(v.string()),
     days: v.optional(v.array(v.number())),
     link: v.optional(habitLink),
+    today: v.optional(v.string()),
   },
   returns: v.object({ habitId: v.id('habits'), name: v.string() }),
   run: async (ctx, { userId }, a) => {
@@ -382,7 +390,7 @@ export const createHabit = defineMutation(access('habits', 'write'), {
       order: habits.reduce((m, h) => Math.max(m, h.order + 1), 0),
       schedule: { days: cleanDays(a.days ?? (a.link === 'workout' ? await trainingDays(ctx, userId) : EVERY_DAY)) },
       ...(a.link ? { link: a.link } : {}),
-      startDate: today,
+      startDate: startFrom(today, a.today),
     });
     return { habitId, name };
   },

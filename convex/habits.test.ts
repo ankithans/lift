@@ -254,12 +254,26 @@ describe('the habit card', () => {
     expect((await week()).streak).toBe(1);
     await user.mutation(api.habits.check, { habitId: read, date: TUE });
     expect((await week()).streak).toBe(2);
-    await expect(user.mutation(api.habits.check, { habitId: read, date: '2026-12-03' })).rejects.toThrow(
+    await expect(user.mutation(api.habits.check, { habitId: read, date: '2026-12-04' })).rejects.toThrow(
       /hasn't come yet/,
     );
     await expect(user.mutation(api.habits.check, { habitId: read, date: '2026-11-29' })).rejects.toThrow(
       /counts from Mon 30 Nov/,
     );
+  });
+
+  test("a device a zone ahead may start and check a habit on its own today, one day past the server's", async () => {
+    at(new Date(`${TUE}T17:00:00Z`));
+    const { user } = await fixture();
+    const read = await user.mutation(api.habits.create, { name: 'Read', today: WED }).then((r) => r.habitId);
+    expect((await user.query(api.habits.list, {}))[0].startDate).toBe(WED);
+    expect(await user.mutation(api.habits.check, { habitId: read, date: WED })).toMatchObject({
+      allDone: true,
+      streak: 1,
+      isToday: true,
+    });
+    const far = await user.mutation(api.habits.create, { name: 'Walk', today: '2026-12-09' });
+    expect((await user.query(api.habits.list, {})).find((h) => h._id === far.habitId)?.startDate).toBe(TUE);
   });
 
   test('Today holds six habits at most', async () => {

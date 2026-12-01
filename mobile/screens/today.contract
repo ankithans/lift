@@ -12,6 +12,7 @@ use openBrowser, BrowserResult from "@exact/in-app-browser"
 use SettingsScreenRemote from "./settings.contract"
 use TodayMoney from "./money.contract"
 use TodayInbox from "./inbox.contract"
+use TodayHabits from "./habits.contract"
 use TodayNutrition from "./nutrition.contract"
 
 shape TodayDay
@@ -264,6 +265,7 @@ component TodayHome
             column margin="0 20px" min-height=380 border-radius=24 background-color="surface" testId="today-loading"
           else if rhythm.areas.length == 0
             column padding="0 16px"
+              TodayHabits(today=today, rev=rev, open=open)
               TodayInbox(rev=rev, open=open)
               TodayNutrition(today=today, rev=rev, open=open)
             column margin="0 16px" padding=24 border-radius=24 background-color="surface" gap=8 testId="today-setup"
@@ -276,6 +278,7 @@ component TodayHome
               TodayMoney(today=today, rev=rev, open=open)
           else
             column padding="0 16px"
+              TodayHabits(today=today, rev=rev, open=open)
               TodayInbox(rev=rev, open=open)
               TodayCheckIn(day=day, nm=nm, whoop=whoop, energy=energy, goMinimum=goMinimum, adjust=adjust)
               if nm >= 1230 and not day.closed
