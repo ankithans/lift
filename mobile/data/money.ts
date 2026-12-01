@@ -1,6 +1,7 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
 import { act, api, explain, isBake, MONTHS, MONTHS_LONG, mutate, read, refusal, WEEKDAYS, write } from './core.ts';
+import { spendSources } from './money-spend.ts';
 
 type RawList = FunctionReturnType<typeof api.money.list>;
 type RawTxn = RawList['items'][number];
@@ -49,15 +50,18 @@ const accountText = (t: { accountName: string; last4: string }) =>
 function rowOf(t: RawTxn) {
   const credit = t.direction === 'credit';
   const account = accountText(t);
+  const tag = t.selfTransfer ? 'Self-transfer' : t.splits.length > 0 ? `Split (${t.splits.length})` : t.categoryName;
   return {
     id: t.id,
     merchant: t.merchant,
     initial: initialOf(t.merchant),
-    sub: account === '' ? t.categoryName : `${t.categoryName} · ${account}`,
+    sub: account === '' ? tag : `${tag} · ${account}`,
     amount: inr(t.amountPaise, credit ? '+' : '−'),
     credit,
     tint: t.tint,
     note: t.note,
+    selfTransfer: t.selfTransfer,
+    splitCount: t.splits.length,
   };
 }
 
@@ -69,7 +73,7 @@ function listOf(raw: RawList, month: string, today: string): Result<'moneyList'>
       day = { key: t.date, label: dayLabelOf(t.date, today), total: '', spent: 0, rows: [] };
       days.push(day);
     }
-    if (t.direction === 'debit' && t.kind === 'spend') day.spent += t.amountPaise;
+    if (!t.selfTransfer) day.spent += t.spendPaise;
     day.rows.push(rowOf(t));
   }
   for (const d of days) d.total = d.spent > 0 ? inr(d.spent, '−') : '';
@@ -114,6 +118,12 @@ function overviewOf(o: FunctionReturnType<typeof api.money.overview>, today: str
     prev: shiftMonth(o.month, -1),
     next: o.month < today.slice(0, 7) ? shiftMonth(o.month, 1) : '',
     segments,
+    hasBudgets: o.hasBudgets,
+    safeToday: o.safeTodayPaise >= 0 ? inr(o.safeTodayPaise) : '',
+    safeTodayPaise: o.safeTodayPaise,
+    budgetLine: o.budgetLine,
+    overLine: o.overLine,
+    overCount: o.overCount,
   };
 }
 
@@ -125,6 +135,7 @@ function txnOf(t: RawTxn, today: string) {
     merchant: t.merchant,
     initial: initialOf(t.merchant),
     amount: inr(t.amountPaise, credit ? '+' : '−'),
+    amountPaise: t.amountPaise,
     credit,
     date: t.date,
     dateLabel: dayLabelOf(t.date, today),
@@ -145,6 +156,16 @@ function txnOf(t: RawTxn, today: string) {
             ? 'Cash'
             : '',
     source: t.source,
+    selfTransfer: t.selfTransfer,
+    transferPeerId: t.transferPeerId,
+    splits: t.splits.map((p) => ({
+      categoryKey: p.categoryKey,
+      categoryName: p.categoryName,
+      tint: p.tint,
+      amount: inr(p.amountPaise),
+      amountPaise: p.amountPaise,
+      note: p.note,
+    })),
   };
 }
 
@@ -154,6 +175,7 @@ const noTxn = {
   merchant: '',
   initial: '',
   amount: '',
+  amountPaise: 0,
   credit: false,
   date: '',
   dateLabel: '',
@@ -165,6 +187,9 @@ const noTxn = {
   account: '',
   via: '',
   source: '',
+  selfTransfer: false,
+  transferPeerId: '',
+  splits: [],
 };
 
 const shortDate = (date: string) => {
@@ -249,7 +274,7 @@ const noStatement = {
   lines: [],
 };
 
-function gone<T>(run: () => T | Promise<T>, fallback: T): T | Promise<T> {
+export function gone<T>(run: () => T | Promise<T>, fallback: T): T | Promise<T> {
   const missing = (e: unknown) => {
     if (isBake(e)) throw e;
     if (explain(e).message.includes('not found')) return fallback;
@@ -280,7 +305,16 @@ export const sources: Pick<
   | 'moneyDiscard'
   | 'moneyImport'
   | 'moneyPreview'
+  | 'moneyBreakdown'
+  | 'moneyCategory'
+  | 'moneyBudgets'
+  | 'moneySetBudget'
+  | 'moneyTransferMatch'
+  | 'moneyMarkTransfer'
+  | 'moneySplitCheck'
+  | 'moneySplit'
 > = {
+  ...spendSources,
   moneyOverview: ([month, today, rev]) => read(rev, api.money.overview, { month, today }, (o) => overviewOf(o, today)),
   moneyList: ([month, categoryKey, search, today, rev]) =>
     read(

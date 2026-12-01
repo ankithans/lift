@@ -36,9 +36,13 @@ import { Route as AppHistoryIndexRouteImport } from './routes/_app/history/index
 import { Route as AppHistoryWorkoutIdRouteImport } from './routes/_app/history/$workoutId'
 import { Route as AppLibraryIndexRouteImport } from './routes/_app/library/index'
 import { Route as AppLibrarySlugRouteImport } from './routes/_app/library/$slug'
+import { Route as AppMoneyIndexRouteImport } from './routes/_app/money/index'
+import { Route as AppMoneyIdRouteImport } from './routes/_app/money/$id'
+import { Route as AppMoneyImportRouteImport } from './routes/_app/money/import'
 import { Route as AppPairIndexRouteImport } from './routes/_app/pair.index'
 import { Route as AppPairCodeRouteImport } from './routes/_app/pair.$code'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as AppMoneyCategoryKeyRouteImport } from './routes/_app/money/category.$key'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -174,6 +178,21 @@ const AppLibrarySlugRoute = AppLibrarySlugRouteImport.update({
   path: '/library/$slug',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMoneyIndexRoute = AppMoneyIndexRouteImport.update({
+  id: '/money/',
+  path: '/money/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMoneyIdRoute = AppMoneyIdRouteImport.update({
+  id: '/money/$id',
+  path: '/money/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMoneyImportRoute = AppMoneyImportRouteImport.update({
+  id: '/money/import',
+  path: '/money/import',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPairIndexRoute = AppPairIndexRouteImport.update({
   id: '/pair/',
   path: '/pair/',
@@ -188,6 +207,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppMoneyCategoryKeyRoute = AppMoneyCategoryKeyRouteImport.update({
+  id: '/money/category/$key',
+  path: '/money/category/$key',
+  getParentRoute: () => AppRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -215,11 +239,15 @@ export interface FileRoutesByFullPath {
   '/day/$dayId': typeof AppDayDayIdRoute
   '/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/library/$slug': typeof AppLibrarySlugRoute
+  '/money/$id': typeof AppMoneyIdRoute
+  '/money/import': typeof AppMoneyImportRoute
   '/pair/$code': typeof AppPairCodeRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/history/': typeof AppHistoryIndexRoute
   '/library/': typeof AppLibraryIndexRoute
+  '/money/': typeof AppMoneyIndexRoute
   '/pair/': typeof AppPairIndexRoute
+  '/money/category/$key': typeof AppMoneyCategoryKeyRoute
 }
 export interface FileRoutesByTo {
   '/beta': typeof BetaRoute
@@ -246,11 +274,15 @@ export interface FileRoutesByTo {
   '/day/$dayId': typeof AppDayDayIdRoute
   '/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/library/$slug': typeof AppLibrarySlugRoute
+  '/money/$id': typeof AppMoneyIdRoute
+  '/money/import': typeof AppMoneyImportRoute
   '/pair/$code': typeof AppPairCodeRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/history': typeof AppHistoryIndexRoute
   '/library': typeof AppLibraryIndexRoute
+  '/money': typeof AppMoneyIndexRoute
   '/pair': typeof AppPairIndexRoute
+  '/money/category/$key': typeof AppMoneyCategoryKeyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -279,11 +311,15 @@ export interface FileRoutesById {
   '/_app/day/$dayId': typeof AppDayDayIdRoute
   '/_app/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/_app/library/$slug': typeof AppLibrarySlugRoute
+  '/_app/money/$id': typeof AppMoneyIdRoute
+  '/_app/money/import': typeof AppMoneyImportRoute
   '/_app/pair/$code': typeof AppPairCodeRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/_app/history/': typeof AppHistoryIndexRoute
   '/_app/library/': typeof AppLibraryIndexRoute
+  '/_app/money/': typeof AppMoneyIndexRoute
   '/_app/pair/': typeof AppPairIndexRoute
+  '/_app/money/category/$key': typeof AppMoneyCategoryKeyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -312,11 +348,15 @@ export interface FileRouteTypes {
     | '/day/$dayId'
     | '/history/$workoutId'
     | '/library/$slug'
+    | '/money/$id'
+    | '/money/import'
     | '/pair/$code'
     | '/api/auth/$'
     | '/history/'
     | '/library/'
+    | '/money/'
     | '/pair/'
+    | '/money/category/$key'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/beta'
@@ -343,11 +383,15 @@ export interface FileRouteTypes {
     | '/day/$dayId'
     | '/history/$workoutId'
     | '/library/$slug'
+    | '/money/$id'
+    | '/money/import'
     | '/pair/$code'
     | '/api/auth/$'
     | '/history'
     | '/library'
+    | '/money'
     | '/pair'
+    | '/money/category/$key'
   id:
     | '__root__'
     | '/_app'
@@ -375,11 +419,15 @@ export interface FileRouteTypes {
     | '/_app/day/$dayId'
     | '/_app/history/$workoutId'
     | '/_app/library/$slug'
+    | '/_app/money/$id'
+    | '/_app/money/import'
     | '/_app/pair/$code'
     | '/api/auth/$'
     | '/_app/history/'
     | '/_app/library/'
+    | '/_app/money/'
     | '/_app/pair/'
+    | '/_app/money/category/$key'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -589,6 +637,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLibrarySlugRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/money/': {
+      id: '/_app/money/'
+      path: '/money'
+      fullPath: '/money/'
+      preLoaderRoute: typeof AppMoneyIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/money/$id': {
+      id: '/_app/money/$id'
+      path: '/money/$id'
+      fullPath: '/money/$id'
+      preLoaderRoute: typeof AppMoneyIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/money/import': {
+      id: '/_app/money/import'
+      path: '/money/import'
+      fullPath: '/money/import'
+      preLoaderRoute: typeof AppMoneyImportRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/pair/': {
       id: '/_app/pair/'
       path: '/pair'
@@ -610,6 +679,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/money/category/$key': {
+      id: '/_app/money/category/$key'
+      path: '/money/category/$key'
+      fullPath: '/money/category/$key'
+      preLoaderRoute: typeof AppMoneyCategoryKeyRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -627,10 +703,14 @@ interface AppRouteChildren {
   AppDayDayIdRoute: typeof AppDayDayIdRoute
   AppHistoryWorkoutIdRoute: typeof AppHistoryWorkoutIdRoute
   AppLibrarySlugRoute: typeof AppLibrarySlugRoute
+  AppMoneyIdRoute: typeof AppMoneyIdRoute
+  AppMoneyImportRoute: typeof AppMoneyImportRoute
   AppPairCodeRoute: typeof AppPairCodeRoute
   AppHistoryIndexRoute: typeof AppHistoryIndexRoute
   AppLibraryIndexRoute: typeof AppLibraryIndexRoute
+  AppMoneyIndexRoute: typeof AppMoneyIndexRoute
   AppPairIndexRoute: typeof AppPairIndexRoute
+  AppMoneyCategoryKeyRoute: typeof AppMoneyCategoryKeyRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -647,10 +727,14 @@ const AppRouteChildren: AppRouteChildren = {
   AppDayDayIdRoute: AppDayDayIdRoute,
   AppHistoryWorkoutIdRoute: AppHistoryWorkoutIdRoute,
   AppLibrarySlugRoute: AppLibrarySlugRoute,
+  AppMoneyIdRoute: AppMoneyIdRoute,
+  AppMoneyImportRoute: AppMoneyImportRoute,
   AppPairCodeRoute: AppPairCodeRoute,
   AppHistoryIndexRoute: AppHistoryIndexRoute,
   AppLibraryIndexRoute: AppLibraryIndexRoute,
+  AppMoneyIndexRoute: AppMoneyIndexRoute,
   AppPairIndexRoute: AppPairIndexRoute,
+  AppMoneyCategoryKeyRoute: AppMoneyCategoryKeyRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

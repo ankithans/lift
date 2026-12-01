@@ -1,5 +1,14 @@
 import { Link, useRouterState } from '@tanstack/react-router'
-import { BookOpen, CalendarClock, ChartNoAxesColumn, Clock3, Dumbbell, History, type LucideIcon } from 'lucide-react'
+import {
+  BookOpen,
+  CalendarClock,
+  ChartNoAxesColumn,
+  Clock3,
+  Dumbbell,
+  History,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react'
 import type { CSSProperties, ReactNode } from 'react'
 import { useMe } from '#/lib/me'
 import { Logo } from './Logo'
@@ -7,7 +16,7 @@ import { Avatar } from './Avatar'
 import { WorkoutBar } from './WorkoutBar'
 
 type Tab = {
-  to: '/' | '/plan' | '/train' | '/library' | '/progress' | '/history'
+  to: '/' | '/plan' | '/train' | '/library' | '/progress' | '/history' | '/money'
   label: string
   icon: LucideIcon
   desktopOnly?: boolean
@@ -19,12 +28,21 @@ const TABS: Tab[] = [
   { to: '/library', label: 'Library', icon: BookOpen, desktopOnly: true },
   { to: '/progress', label: 'Progress', icon: ChartNoAxesColumn },
   { to: '/history', label: 'History', icon: History },
+  { to: '/money', label: 'Money', icon: Wallet, desktopOnly: true },
 ]
 
 /** Full-screen tasks: no navigation chrome at all. */
 const FULLSCREEN = ['/workout', '/welcome']
 /** Pushed detail routes: no tab bar (back returns to the tab), dock still available. */
-const PUSHED = [/^\/day\//, /^\/history\/.+/, /^\/library\/.+/, /^\/program/, /^\/settings/, /^\/activity/]
+const PUSHED = [
+  /^\/day\//,
+  /^\/history\/.+/,
+  /^\/library\/.+/,
+  /^\/money\/.+/,
+  /^\/program/,
+  /^\/settings/,
+  /^\/activity/,
+]
 
 function isActive(pathname: string, to: string) {
   if (to === '/') return pathname === '/'

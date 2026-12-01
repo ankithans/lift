@@ -1,5 +1,5 @@
-import { useNavigate } from '@tanstack/react-router'
-import { useMutation } from 'convex/react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import {
   ArrowLeftRight,
@@ -14,6 +14,7 @@ import {
   Sparkles,
   Trash2,
   Undo2,
+  Wallet,
   Zap,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -620,6 +621,7 @@ export function CloseoutSheet({
   tomorrow: DayData | undefined
 }) {
   const close = useMutation(api.planner.closeout)
+  const money = useQuery(api.money.overview, open && date ? { month: date.slice(0, 7), today: date } : 'skip')
   const [skipped, setSkipped] = useState<Set<string>>(new Set())
   const [intent, setIntent] = useState('')
   const [note, setNote] = useState('')
@@ -665,6 +667,20 @@ export function CloseoutSheet({
           {duration(doneMin)}{' '}
           <span className="text-[15px] font-[500] text-muted">of {duration(plannedMin)} planned</span>
         </div>
+        {money?.overLine && (
+          <Link
+            to="/money"
+            onClick={onClose}
+            data-testid="close-money-over"
+            className="mt-3 flex items-center gap-3 rounded-2xl bg-danger/15 px-3.5 py-3 text-left"
+          >
+            <Wallet className="size-4 shrink-0 text-danger" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-ink">{money.overLine}</span>
+              <span className="block text-xs text-muted">Open Budgets in Money when you’re ready.</span>
+            </span>
+          </Link>
+        )}
         <div className="mt-3 divide-y divide-line">
           {blocks.map((b) => {
             const off = skipped.has(b.key)

@@ -50,6 +50,7 @@ routes nav
     money "/money"
     moneyAdd "/money/add"
     moneyImport "/money/import"
+    moneyCategory "/money/category/:date/:key"
     moneyTxn "/money/txn/:id"
     moneyStatement "/money/statement/:id"
   tab plan "/plan"
@@ -401,7 +402,7 @@ component Mobile
                       me=me, now=now, today=today, rev=live.rev, active=active, shown=(nav.tab == "today"),
                       front=(nav.tab == "today" and top(nav).id == e.id), open=open, back=back)
                   if ready and e.name.startsWith("money")
-                    MoneyScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=live.rev, open=open, go=follow, back=back)
+                    MoneyScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, me=me, now=now, today=today, rev=live.rev, open=open, go=follow, back=back)
                   if (ready or closing) and e.name.startsWith("settings")
                     SettingsScreens(route=e.name, entry=e.id, me=me, now=now, rev=live.rev, appearance=appearance,
                       open=open, back=back, setAppearance=setAppearance, signOut=signOut, signOutError=signOutError,

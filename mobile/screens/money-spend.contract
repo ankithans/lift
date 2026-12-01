@@ -1,0 +1,634 @@
+use Reply from "../shapes.contract"
+use TopBar, PrimaryButton, SecondaryButton, TextButton, ErrorLine, plural from "../parts.contract"
+use MoneySheet, MoneyAvatar, MoneyCategory from "./money-import.contract"
+
+shape MoneySplitPart
+  categoryKey: string
+  categoryName: string
+  tint: string
+  amount: string
+  amountPaise: number
+  note: string
+
+shape MoneyRow
+  id: string
+  merchant: string
+  initial: string
+  sub: string
+  amount: string
+  credit: bool
+  tint: string
+  note: string
+  selfTransfer: bool
+  splitCount: number
+
+shape MoneyDay
+  key: string
+  label: string
+  total: string
+  spent: number
+  rows: MoneyRow[]
+
+shape MoneyList
+  month: string
+  label: string
+  days: MoneyDay[]
+  count: number
+  more: bool
+
+shape MoneySpendCat
+  key: string
+  name: string
+  tint: string
+  amount: string
+  paise: number
+  prevAmount: string
+  delta: string
+  deltaTone: string
+  frac: number
+  prevFrac: number
+  count: number
+  budgetText: string
+  budgetFrac: number
+  budgetOver: bool
+
+shape MoneyMerchant
+  name: string
+  amount: string
+  count: number
+
+shape MoneyFlowChart
+  has: bool
+  w: number
+  h: number
+  line: string
+  prevLine: string
+  area: string
+  endX: number
+  endY: number
+  zeroY: number
+  hasZero: bool
+  first: string
+  last: string
+  latest: string
+  summary: string
+
+shape MoneyBreakdown
+  has: bool
+  month: string
+  label: string
+  spent: string
+  income: string
+  net: string
+  netPositive: bool
+  vsLast: string
+  vsTone: string
+  spentFrac: number
+  incomeFrac: number
+  count: number
+  transfers: string
+  transferCount: number
+  categories: MoneySpendCat[]
+  merchants: MoneyMerchant[]
+  spendChart: MoneyFlowChart
+  netChart: MoneyFlowChart
+
+shape MoneyBudgetLine
+  key: string
+  name: string
+  tint: string
+  monthly: string
+  monthlyPaise: number
+  monthlyInput: string
+  carry: string
+  carryNote: string
+  available: string
+  spent: string
+  left: string
+  leftLabel: string
+  frac: number
+  rollover: bool
+  status: string
+  barTone: string
+
+shape MoneySafe
+  has: bool
+  today: string
+  perDay: string
+  over: string
+  daysLeft: number
+  isOver: bool
+
+shape MoneyUnbudgeted
+  key: string
+  name: string
+  tint: string
+  spent: string
+
+shape MoneyBudgets
+  month: string
+  label: string
+  hasAny: bool
+  hasOverall: bool
+  overall: MoneyBudgetLine
+  lines: MoneyBudgetLine[]
+  unbudgeted: MoneyUnbudgeted[]
+  safe: MoneySafe
+  totalAvailable: string
+  totalSpent: string
+  totalLeft: string
+  spent: string
+
+shape MoneyWeekBar
+  label: string
+  amount: string
+  frac: number
+
+shape MoneyCategoryDetail
+  found: bool
+  key: string
+  name: string
+  tint: string
+  spent: string
+  prevSpent: string
+  delta: string
+  deltaTone: string
+  share: string
+  count: number
+  hasBudget: bool
+  budget: MoneyBudgetLine
+  merchants: MoneyMerchant[]
+  weeks: MoneyWeekBar[]
+
+shape MoneyTransferPeer
+  found: bool
+  id: string
+  date: string
+  amount: string
+  credit: bool
+  merchant: string
+  account: string
+
+shape MoneySplitCheck
+  ok: bool
+  remaining: string
+  remainingPaise: number
+  over: bool
+  error: string
+
+component MoneySeg
+  props
+    label: string
+    on: bool
+    press: action
+    tid: string
+  view
+    button appearance="none" role="radio" aria-checked=on press=press testId=tid height=36 padding="0 16px" border-radius=11
+      background-color=(on ? "ink" : "transparent") -exact-press-haptic="selection"
+      text label font="-exact-subheadline" font-weight=600 color=(on ? "canvas" : "muted")
+
+component MoneyRowView
+  props
+    r: MoneyRow
+    first: bool
+    press: action
+  view
+    button appearance="none" press=press testId=`money-row-${r.id}` aria-label=`${r.merchant}, ${r.amount}, ${r.sub}`
+      display="flex" flex-direction="row" align-items="center" gap=12 padding="12px 16px" text-align="left" background-color="surface"
+      border-top-width=(first ? 0 : 1) border-top-style="solid" border-top-color="line" opacity=(r.selfTransfer ? 0.65 : 1)
+      :active
+        background-color = "pressed"
+      MoneyAvatar(initial=r.initial, tint=r.tint, size=40)
+      column flex=1 min-width=0 gap=2
+        text r.merchant font="-exact-callout" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        text (r.note != "" ? `${r.sub} · ${r.note}` : r.sub) font="-exact-footnote" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+      text r.amount font="-exact-callout" font-weight=650 color=(r.selfTransfer ? "muted" : (r.credit ? "success" : "ink"))
+        text-decoration-line=(r.selfTransfer ? "line-through" : "none") font-variant-numeric="tabular-nums" flex-shrink=0
+        testId=`money-amount-${r.id}`
+
+component MoneyFlowView
+  props
+    chart: MoneyFlowChart
+    tone: string
+    showPrev: bool
+    tid: string
+  view
+    column gap=6 testId=tid
+      svg width="100%" viewBox=`0 0 ${chart.w} ${chart.h}` role="img" aria-label=chart.summary overflow="visible" color=tone
+        defs
+          linearGradient id=`${tid}-fill` x1=0 x2=0 y1=0 y2=1
+            stop offset=0 stop-color="currentColor" stop-opacity=0.22
+            stop offset=1 stop-color="currentColor" stop-opacity=0
+        if chart.hasZero
+          line x1=8 x2=(chart.w - 8) y1=chart.zeroY y2=chart.zeroY stroke="line.strong" stroke-width=1 stroke-dasharray="3 4"
+        if showPrev and chart.prevLine != ""
+          path d=chart.prevLine fill="none" stroke="edge" stroke-width=1.5 stroke-dasharray="4 4" stroke-linejoin="round" stroke-linecap="round"
+        if chart.area != ""
+          path d=chart.area fill=`url(#${tid}-fill)`
+        if chart.line != ""
+          path d=chart.line fill="none" stroke="currentColor" stroke-width=2.5 stroke-linejoin="round" stroke-linecap="round"
+        if chart.has
+          circle cx=chart.endX cy=chart.endY r=4.5 fill="currentColor" stroke="surface" stroke-width=2
+      row justify-content="space-between"
+        text chart.first font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums"
+        text chart.last font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums"
+
+component MoneyOverviewPanel
+  props
+    month: string
+    today: string
+    rev: number
+    hasBudgets: bool
+    safeToday: string
+    openCategory: action
+    openBudgets: action
+    openList: action
+  state mode = "net"
+  resource b = moneyBreakdown(month, today, rev) when today != "" as shape MoneyBreakdown else empty(has=false, categories=[], merchants=[])
+  action setMode(m: string)
+    haptic("selection")
+    mode = m
+  action retry
+    refresh b
+  view
+    column padding="12px 16px 0 16px" gap=14 testId="money-overview"
+      if failed(b) and not b.has
+        ErrorLine(message=(match failure(b) { case some(f) => f.message, case none => "" }), retry=retry)
+      else if not current(b) and not b.has
+        column height=180 border-radius=20 background-color="surface" aria-label="Loading" role="status"
+      else if b.count == 0 and b.categories.length == 0
+        column background-color="surface" border-radius=20 padding="28px 20px" align-items="center" gap=8 testId="money-overview-empty"
+          image "symbol:icon.chart-no-axes-column" font-size="1.75rem" color="faint"
+          text `Nothing in ${b.label}` font="-exact-body" font-weight=600 color="ink"
+          text "Import that month’s statement, or add a transaction by hand." font="-exact-subheadline" color="muted" text-align="center"
+      else
+        if hasBudgets and safeToday != ""
+          button appearance="none" press=openBudgets testId="money-safe-pill" padding="12px 16px" border-radius=18 background-color="surface"
+            display="flex" flex-direction="row" align-items="center" gap=10 text-align="left"
+            column width=36 height=36 border-radius=12 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
+              image "symbol:icon.sliders-horizontal" font-size="1.125rem" color="accent"
+            column flex=1 min-width=0 gap=1
+              text "Safe to spend today" font="-exact-caption1" font-weight=600 color="muted"
+              text safeToday font="-exact-callout" font-weight=700 color="ink" font-variant-numeric="tabular-nums"
+            image "symbol:icon.chevron-right" font-size="1rem" color="muted"
+        column background-color="surface" border-radius=20 padding=16 gap=14 testId="money-in-out"
+          row align-items="baseline" justify-content="space-between" gap=8
+            text "INCOME VS SPEND" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+            if b.vsLast != ""
+              text b.vsLast font="-exact-caption1" font-weight=600 color=b.vsTone font-variant-numeric="tabular-nums" testId="money-vs-last"
+          column gap=10
+            column gap=4
+              row justify-content="space-between" align-items="baseline"
+                text "Income" font="-exact-footnote" color="muted"
+                text b.income font="-exact-subheadline" font-weight=650 color="success" font-variant-numeric="tabular-nums" testId="money-ov-income"
+              row height=8 border-radius=4 background-color="raised" overflow="hidden"
+                column width=`${max(2, round(b.incomeFrac * 100))}%` background-color="success" border-radius=4
+            column gap=4
+              row justify-content="space-between" align-items="baseline"
+                text "Spent" font="-exact-footnote" color="muted"
+                text b.spent font="-exact-subheadline" font-weight=650 color="ink" font-variant-numeric="tabular-nums" testId="money-ov-spent"
+              row height=8 border-radius=4 background-color="raised" overflow="hidden"
+                column width=`${max(2, round(b.spentFrac * 100))}%` background-color="accent" border-radius=4
+          row padding-top=10 border-top-width=1 border-top-style="solid" border-top-color="line" justify-content="space-between" align-items="baseline"
+            text "Net cash flow" font="-exact-footnote" font-weight=600 color="muted"
+            text b.net font="-exact-callout" font-weight=700 color=(b.netPositive ? "success" : "danger") font-variant-numeric="tabular-nums" testId="money-ov-net"
+        if b.netChart.has or b.spendChart.has
+          column background-color="surface" border-radius=20 padding=16 gap=12 testId="money-flow-card"
+            row align-items="center" justify-content="space-between" gap=8
+              column gap=1
+                text (mode == "net" ? "CASH FLOW" : "SPEND PACE") font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+                text (mode == "net" ? b.netChart.latest : b.spendChart.latest) font="-exact-title3" font-weight=700 color="ink" font-variant-numeric="tabular-nums"
+              row role="radiogroup" aria-label="Chart view" padding=2 border-radius=10 background-color="raised" gap=2
+                button appearance="none" role="radio" aria-checked=(mode == "net") press=setMode("net") testId="money-chart-net" height=28 padding="0 10px" border-radius=8
+                  background-color=(mode == "net" ? "ink" : "transparent")
+                  text "Cash flow" font="-exact-caption1" font-weight=600 color=(mode == "net" ? "canvas" : "muted")
+                button appearance="none" role="radio" aria-checked=(mode == "spend") press=setMode("spend") testId="money-chart-spend" height=28 padding="0 10px" border-radius=8
+                  background-color=(mode == "spend" ? "ink" : "transparent")
+                  text "vs Last mo" font="-exact-caption1" font-weight=600 color=(mode == "spend" ? "canvas" : "muted")
+            if mode == "net"
+              MoneyFlowView(chart=b.netChart, tone=(b.netPositive ? "success" : "warning"), showPrev=false, tid="money-flow-net")
+            else
+              MoneyFlowView(chart=b.spendChart, tone="accent", showPrev=true, tid="money-flow-spend")
+              row gap=14 align-items="center"
+                row gap=6 align-items="center"
+                  column width=12 height=3 border-radius=2 background-color="accent"
+                  text b.label font="-exact-caption1" color="muted"
+                row gap=6 align-items="center"
+                  column width=12 height=2 background-color="edge"
+                  text "Last month" font="-exact-caption1" color="muted"
+        if b.categories.length > 0
+          column background-color="surface" border-radius=20 overflow="hidden" testId="money-cats-card"
+            row padding="16px 16px 8px 16px" justify-content="space-between" align-items="baseline"
+              text "SPEND BY CATEGORY" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+              text "Tap for details" font="-exact-caption1" color="subtle"
+            for c, i in b.categories key=c.key
+              button appearance="none" press=openCategory(c.key) testId=`money-cat-bar-${c.key}`
+                display="flex" flex-direction="column" gap=6 padding="12px 16px" text-align="left" background-color="surface"
+                border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+                aria-label=`${c.name}, ${c.amount}, ${c.delta}`
+                :active
+                  background-color = "pressed"
+                row align-items="center" gap=8
+                  column width=10 height=10 border-radius=5 background-color=c.tint flex-shrink=0
+                  text c.name flex=1 min-width=0 font="-exact-subheadline" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                  text c.amount font="-exact-subheadline" font-weight=650 color="ink" font-variant-numeric="tabular-nums"
+                  image "symbol:icon.chevron-right" font-size="0.875rem" color="muted"
+                row height=8 border-radius=4 background-color="raised" overflow="hidden"
+                  column width=`${c.paise > 0 ? max(3, round(c.frac * 100)) : 0}%` background-color=c.tint border-radius=4
+                row justify-content="space-between" align-items="baseline" gap=8
+                  text (c.budgetText != "" ? c.budgetText : plural(c.count, "payment", "payments")) font="-exact-caption1"
+                    color=(c.budgetOver ? "danger" : "muted") font-variant-numeric="tabular-nums"
+                  if c.delta != ""
+                    text c.delta font="-exact-caption1" font-weight=550 color=c.deltaTone font-variant-numeric="tabular-nums"
+        if b.merchants.length > 0
+          column background-color="surface" border-radius=20 overflow="hidden" testId="money-merchants-card"
+            row padding="16px 16px 8px 16px" justify-content="space-between" align-items="baseline"
+              text "TOP MERCHANTS" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+              button appearance="none" press=openList testId="money-see-txns"
+                text "All transactions" font="-exact-caption1" font-weight=600 color="accent"
+            for m, i in b.merchants key=m.name
+              row padding="12px 16px" align-items="center" gap=12 border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+                text `${i + 1}` width="1.25rem" text-align="center" font="-exact-footnote" font-weight=650 color="subtle" font-variant-numeric="tabular-nums"
+                column flex=1 min-width=0 gap=1
+                  text m.name font="-exact-callout" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                  text plural(m.count, "payment", "payments") font="-exact-caption1" color="muted"
+                text m.amount font="-exact-callout" font-weight=650 color="ink" font-variant-numeric="tabular-nums"
+        if b.transferCount > 0
+          row padding="12px 14px" border-radius=16 background-color="surface" align-items="center" gap=10 testId="money-transfers-note"
+            image "symbol:icon.arrow-left-right" font-size="1rem" color="muted"
+            text `Excluded ${plural(b.transferCount, "self-transfer", "self-transfers")} (${b.transfers})` font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+
+component MoneyBudgetsPanel
+  props
+    entry: number
+    month: string
+    today: string
+    rev: number
+    openCategory: action
+  state editKey = ""
+  state editName = ""
+  state editAmount = ""
+  state editRollover = false
+  state editExists = false
+  resource b = moneyBudgets(month, today, rev) when today != "" as shape MoneyBudgets else empty(hasAny=false, hasOverall=false, lines=[], unbudgeted=[])
+  mutation saved as shape Reply then afterSave
+  derive sheetId = `money-budget-${entry}`
+  derive saveError = pending(saved) ? "" : match saved { case some(r) => r.error, case none => "" }
+  action openOverall
+    editKey = "all"
+    editName = "Everything"
+    editAmount = b.hasOverall ? b.overall.monthlyInput : ""
+    editRollover = b.hasOverall ? b.overall.rollover : false
+    editExists = b.hasOverall
+    showModal(sheetId)
+  action openEdit(l: MoneyBudgetLine)
+    editKey = l.key
+    editName = l.name
+    editAmount = l.monthlyInput
+    editRollover = l.rollover
+    editExists = true
+    showModal(sheetId)
+  action openNew(key: string, name: string)
+    editKey = key
+    editName = name
+    editAmount = ""
+    editRollover = false
+    editExists = false
+    showModal(sheetId)
+  action closeSheet
+    close(sheetId)
+  action typeAmount(v: string)
+    editAmount = v
+  action toggleRollover
+    haptic("selection")
+    editRollover = not editRollover
+  action saveBudget
+    if not pending(saved)
+      send saved = moneySetBudget(editKey, month, editAmount, editRollover)
+  action removeBudget
+    if not pending(saved)
+      send saved = moneySetBudget(editKey, month, "0", false)
+  action afterSave
+    if saveError == ""
+      haptic("success")
+      close(sheetId)
+  action retry
+    refresh b
+  view
+    column padding="12px 16px 0 16px" gap=14 testId="money-budgets"
+      if failed(b) and not b.hasAny
+        ErrorLine(message=(match failure(b) { case some(f) => f.message, case none => "" }), retry=retry)
+      else if not current(b) and b.lines.length == 0 and b.unbudgeted.length == 0
+        column height=160 border-radius=20 background-color="surface" aria-label="Loading" role="status"
+      else
+        if not b.hasAny
+          column background-color="surface" border-radius=20 padding=20 gap=12 align-items="center" testId="money-budgets-empty"
+            column width=56 height=56 border-radius=18 background-color="accent.dim" align-items="center" justify-content="center"
+              image "symbol:icon.sliders-horizontal" font-size="1.625rem" color="accent"
+            text "Set monthly budgets" font="-exact-title3" font-weight=650 color="ink" text-align="center"
+            text "Pick a monthly limit for the categories you care about. Lift tracks what’s safe to spend today and warns you before you go over."
+              font="-exact-subheadline" color="muted" text-align="center" line-height=1.45
+            PrimaryButton(label="Set an overall budget", icon="symbol:icon.plus", press=openOverall, disabled=false, tid="money-budget-start")
+        else
+          if b.safe.has
+            column background-color="surface" border-radius=20 padding=16 gap=8 testId="money-safe-card"
+              row align-items="center" justify-content="space-between"
+                text "SAFE TO SPEND TODAY" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+                text plural(b.safe.daysLeft, "day left", "days left") font="-exact-caption1" color="muted" font-variant-numeric="tabular-nums"
+              text (b.safe.isOver ? `${b.safe.over} over budget` : b.safe.today) font-size="2.25rem" font-weight=750 letter-spacing="-0.03em"
+                color=(b.safe.isOver ? "danger" : "accent") font-variant-numeric="tabular-nums" testId="money-safe-amount"
+              text (b.safe.isOver ? `${b.totalSpent} spent of ${b.totalAvailable} budgeted` : `${b.safe.perDay} a day · ${b.totalLeft} left of ${b.totalAvailable}`)
+                font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+          if b.hasOverall
+            MoneyBudgetRow(l=b.overall, first=true, press=openOverall, tid="money-budget-all")
+          else
+            button appearance="none" press=openOverall testId="money-budget-add-all" padding="12px 16px" border-radius=16 background-color="surface"
+              display="flex" flex-direction="row" align-items="center" gap=10 text-align="left"
+              image "symbol:icon.plus" font-size="1rem" color="accent"
+              text "Set an overall monthly budget" flex=1 font="-exact-subheadline" font-weight=600 color="ink"
+          if b.lines.length > 0
+            column background-color="surface" border-radius=20 overflow="hidden" testId="money-budget-lines"
+              row padding="16px 16px 8px 16px" justify-content="space-between" align-items="baseline"
+                text "CATEGORY BUDGETS" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+                text "Tap to edit" font="-exact-caption1" color="subtle"
+              for l, i in b.lines key=l.key
+                MoneyBudgetRow(l=l, first=(i == 0), press=openEdit(l), tid=`money-budget-${l.key}`)
+        if b.unbudgeted.length > 0
+          column background-color="surface" border-radius=20 overflow="hidden" testId="money-budget-unbudgeted"
+            row padding="16px 16px 8px 16px" justify-content="space-between" align-items="baseline"
+              text "ADD A CATEGORY BUDGET" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+              text b.label font="-exact-caption1" color="subtle"
+            for u, i in b.unbudgeted key=u.key
+              button appearance="none" press=openNew(u.key, u.name) testId=`money-budget-add-${u.key}`
+                display="flex" flex-direction="row" align-items="center" gap=12 padding="12px 16px" text-align="left" background-color="surface"
+                border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+                column width=10 height=10 border-radius=5 background-color=u.tint flex-shrink=0
+                column flex=1 min-width=0 gap=1
+                  text u.name font="-exact-callout" font-weight=600 color="ink"
+                  text `${u.spent} spent this month` font="-exact-caption1" color="muted" font-variant-numeric="tabular-nums"
+                row padding="5px 10px" border-radius=999 background-color="raised" align-items="center" gap=4
+                  image "symbol:icon.plus" font-size="0.875rem" color="ink"
+                  text "Set" font="-exact-caption1" font-weight=650 color="ink"
+      MoneySheet(sid=sheetId, title=(editExists ? `${editName} budget` : `Budget · ${editName}`), close=closeSheet)
+        column gap=14 padding-bottom=8
+          column gap=6
+            text `Monthly limit from ${b.label}` font="-exact-footnote" font-weight=600 color="muted"
+            input value=editAmount input=typeAmount submit=saveBudget type="decimal" placeholder="e.g. 10000" aria-label="Monthly budget in rupees"
+              testId="money-budget-amount" appearance="none" height=52 padding="0 16px" border-radius=14 background-color="raised" color="ink" font-size="1.25rem" font-weight=650
+          button appearance="none" role="switch" aria-checked=editRollover press=toggleRollover testId="money-budget-rollover" min-height=56
+            display="flex" flex-direction="row" align-items="center" gap=12 text-align="left" -exact-press-haptic="selection"
+            column flex=1 min-width=0 gap=2
+              text "Roll over unused balance" font="-exact-callout" color="ink"
+              text "Off by default. When on, what’s left (or overspent) carries into next month." font="-exact-footnote" color="muted" line-height=1.35
+            row width=50 height=30 border-radius=15 flex-shrink=0 background-color=(editRollover ? "accent.fill" : "pressed") padding=3
+              box-sizing="border-box" justify-content=(editRollover ? "flex-end" : "flex-start")
+              column width=24 height=24 border-radius=12 background-color=(editRollover ? "accent.ink" : "muted")
+          if saveError != ""
+            text saveError font-size="0.875rem" color="danger" role="alert" testId="money-budget-error"
+          PrimaryButton(label=(pending(saved) ? "Saving…" : "Save budget"), icon="", press=saveBudget, disabled=(editAmount.trim() == "" or pending(saved)), tid="money-budget-save")
+          if editExists
+            TextButton(label="Remove budget", icon="symbol:icon.trash-2", press=removeBudget, danger=true, tid="money-budget-remove")
+
+component MoneyBudgetRow
+  props
+    l: MoneyBudgetLine
+    first: bool
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press testId=tid display="flex" flex-direction="column" gap=8 padding="14px 16px" text-align="left"
+      background-color="surface" border-radius=(first and l.key == "all" ? 20 : 0)
+      border-top-width=(first ? 0 : 1) border-top-style="solid" border-top-color="line"
+      :active
+        background-color = "pressed"
+      row align-items="center" gap=8
+        column width=10 height=10 border-radius=5 background-color=l.tint flex-shrink=0
+        text l.name flex=1 min-width=0 font="-exact-callout" font-weight=650 color="ink"
+        if l.rollover
+          row padding="2px 8px" border-radius=999 background-color="raised" align-items="center" gap=4
+            image "symbol:icon.repeat" font-size="0.75rem" color="muted"
+            text "Rollover" font="-exact-caption1" font-weight=600 color="muted"
+        text l.leftLabel font="-exact-subheadline" font-weight=650 color=(l.status == "over" ? "danger" : (l.status == "near" ? "warning" : "ink")) font-variant-numeric="tabular-nums"
+      row height=8 border-radius=4 background-color="raised" overflow="hidden"
+        column width=`${min(100, max(2, round(l.frac * 100)))}%` background-color=l.barTone border-radius=4
+      row justify-content="space-between" align-items="baseline" gap=8
+        text `${l.spent} of ${l.available}` font="-exact-caption1" color="muted" font-variant-numeric="tabular-nums"
+        if l.carryNote != ""
+          text l.carryNote font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums"
+
+component MoneyCategoryScreen
+  props
+    entry: number
+    month: string
+    categoryKey: string
+    today: string
+    rev: number
+    go: action
+    back: action
+  state editAmount = ""
+  state editRollover = false
+  derive shownMonth = month == "" ? today.slice(0, 7) : month
+  resource d = moneyCategory(shownMonth, categoryKey, today, rev) when today != "" and categoryKey != "" as shape MoneyCategoryDetail else empty(found=false, merchants=[], weeks=[])
+  resource list = moneyList(shownMonth, categoryKey, "", today, rev) when today != "" and categoryKey != "" as shape MoneyList else empty(days=[], count=0, more=false)
+  mutation saved as shape Reply then afterSave
+  derive sheetId = `money-cat-budget-${entry}`
+  derive saveError = pending(saved) ? "" : match saved { case some(r) => r.error, case none => "" }
+  action openBudget
+    editAmount = d.hasBudget ? d.budget.monthlyInput : ""
+    editRollover = d.hasBudget ? d.budget.rollover : false
+    showModal(sheetId)
+  action closeBudget
+    close(sheetId)
+  action typeAmount(v: string)
+    editAmount = v
+  action toggleRollover
+    haptic("selection")
+    editRollover = not editRollover
+  action saveBudget
+    if not pending(saved)
+      send saved = moneySetBudget(categoryKey, shownMonth, editAmount, editRollover)
+  action removeBudget
+    if not pending(saved)
+      send saved = moneySetBudget(categoryKey, shownMonth, "0", false)
+  action afterSave
+    if saveError == ""
+      haptic("success")
+      close(sheetId)
+  action openTxn(id: string)
+    go(`/money/txn/${id}`)
+  view
+    column flex=1 min-height=0 position="relative" testId="money-category-screen"
+      TopBar(title=(d.found ? d.name : "Category"), back=back)
+      if not current(d) and not d.found
+        column flex=1 align-items="center" justify-content="center"
+          progress aria-label="Loading"
+      else if not d.found
+        column flex=1 align-items="center" justify-content="center" gap=8 padding=32
+          text "Category not found" font="-exact-body" font-weight=600 color="ink"
+      else
+        scroll flex=1 min-height=0
+          column padding="8px 16px 48px 16px" gap=16
+            column align-items="center" gap=6 padding="8px 0"
+              row gap=8 align-items="center"
+                column width=10 height=10 border-radius=5 background-color=d.tint
+                text d.name font="-exact-subheadline" font-weight=600 color="muted"
+              text d.spent font-size="2.5rem" font-weight=750 letter-spacing="-0.03em" color="ink" font-variant-numeric="tabular-nums" testId="money-cat-spent"
+              row gap=10 align-items="center"
+                if d.share != ""
+                  text d.share font="-exact-footnote" color="muted"
+                if d.delta != ""
+                  text d.delta font="-exact-footnote" font-weight=600 color=d.deltaTone font-variant-numeric="tabular-nums"
+            if d.hasBudget
+              MoneyBudgetRow(l=d.budget, first=true, press=openBudget, tid="money-cat-budget")
+            else
+              button appearance="none" press=openBudget testId="money-cat-set-budget" padding="12px 16px" border-radius=18 background-color="surface"
+                display="flex" flex-direction="row" align-items="center" gap=10 text-align="left"
+                image "symbol:icon.sliders-horizontal" font-size="1rem" color="accent"
+                text `Set a monthly budget for ${d.name}` flex=1 font="-exact-subheadline" font-weight=600 color="ink"
+                image "symbol:icon.chevron-right" font-size="1rem" color="muted"
+            if d.weeks.length > 0
+              column background-color="surface" border-radius=20 padding=16 gap=12 testId="money-cat-weeks"
+                text "BY WEEK OF MONTH" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+                row gap=8 align-items="flex-end" height=110
+                  for w in d.weeks key=w.label
+                    column flex=1 align-items="center" gap=6 height="100%" justify-content="flex-end"
+                      text w.amount font-size="0.6875rem" color="muted" font-variant-numeric="tabular-nums"
+                      column width="100%" max-width=36 height=`${max(6, round(w.frac * 64))}px` border-radius=8 background-color=(w.frac > 0 ? d.tint : "raised")
+                      text w.label font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums"
+            if d.merchants.length > 0
+              column background-color="surface" border-radius=20 overflow="hidden" testId="money-cat-merchants"
+                text "TOP MERCHANTS" padding="16px 16px 8px 16px" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+                for m, i in d.merchants key=m.name
+                  row padding="12px 16px" align-items="center" gap=12 border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+                    column flex=1 min-width=0 gap=1
+                      text m.name font="-exact-callout" font-weight=600 color="ink"
+                      text plural(m.count, "payment", "payments") font="-exact-caption1" color="muted"
+                    text m.amount font="-exact-callout" font-weight=650 color="ink" font-variant-numeric="tabular-nums"
+            if list.days.length > 0
+              column gap=4
+                text "TRANSACTIONS" padding="4px 4px 0 4px" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
+                for day in list.days key=day.key
+                  column
+                    row align-items="baseline" padding="12px 4px 6px 4px"
+                      text day.label flex=1 font="-exact-footnote" font-weight=600 color="muted"
+                      text day.total font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+                    column background-color="surface" border-radius=20 overflow="hidden"
+                      for r, i in day.rows key=r.id
+                        MoneyRowView(r=r, first=(i == 0), press=openTxn(r.id))
+      MoneySheet(sid=sheetId, title=(d.hasBudget ? `${d.name} budget` : `Budget · ${d.name}`), close=closeBudget)
+        column gap=14 padding-bottom=8
+          input value=editAmount input=typeAmount submit=saveBudget type="decimal" placeholder="e.g. 10000" aria-label="Monthly budget in rupees"
+            testId="money-cat-budget-amount" appearance="none" height=52 padding="0 16px" border-radius=14 background-color="raised" color="ink" font-size="1.25rem" font-weight=650
+          button appearance="none" role="switch" aria-checked=editRollover press=toggleRollover testId="money-cat-budget-rollover" min-height=56
+            display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
+            column flex=1 min-width=0 gap=2
+              text "Roll over unused balance" font="-exact-callout" color="ink"
+              text "Off by default. Carries leftover or overspent balance into next month." font="-exact-footnote" color="muted"
+            row width=50 height=30 border-radius=15 flex-shrink=0 background-color=(editRollover ? "accent.fill" : "pressed") padding=3
+              box-sizing="border-box" justify-content=(editRollover ? "flex-end" : "flex-start")
+              column width=24 height=24 border-radius=12 background-color=(editRollover ? "accent.ink" : "muted")
+          if saveError != ""
+            text saveError font-size="0.875rem" color="danger" role="alert"
+          PrimaryButton(label=(pending(saved) ? "Saving…" : "Save budget"), icon="", press=saveBudget, disabled=(editAmount.trim() == "" or pending(saved)), tid="money-cat-budget-save")
+          if d.hasBudget
+            TextButton(label="Remove budget", icon="symbol:icon.trash-2", press=removeBudget, danger=true, tid="money-cat-budget-remove")
