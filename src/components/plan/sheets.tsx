@@ -216,6 +216,7 @@ export function BlockSheet({
       open={open}
       onClose={onClose}
       aboveKeyboard
+      focusField={creating}
       title={
         <span className="flex items-center gap-2">
           <span className="size-3 rounded-full" style={{ background: color }} />

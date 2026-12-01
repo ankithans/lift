@@ -64,8 +64,10 @@ one line, an Add button, and under it chips for what Lift read.
 - Enter adds. The toast says what was added and where ("Added Gym · Tomorrow 7:15") and links to it.
 - The longer capture form (note, link, reminder) is one link away and keeps what was typed.
 
-**Swipe on Today's rows.** Right: Done (or not done). Left: Skip today, Delete. Each leaves the
-toast with Undo, which restores the day exactly. On the web the same buttons are reachable with Tab.
+**Swipe on Today's rows.** In the app: right for Done (or not done), left for Skip today and
+Delete. On the web: left shows all three (one side, so a row rests where the browser puts it and
+needs no script to position it); the same buttons are reachable with Tab. Each leaves the toast
+with Undo, which restores the day exactly.
 
 **The block editor.** The title is the first thing, large, edited in place. Under it one row of
 small actions: Done, Skip today, Swap, Delete. Then Area and Time. What exactly, Steps, Reminder

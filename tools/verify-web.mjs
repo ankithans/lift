@@ -25,7 +25,10 @@ const HELP = {
   open: ['open <route>', 'Go to a route, e.g. / or /train, and wait until the page settles.'],
   tap: ['tap <text|testid>', 'Click the element with that data-testid, else the button, link or text with that name.'],
   type: ['type <label> <text>', 'Fill the field with that label or placeholder.'],
-  swipe: ['swipe <text|testid> left|right', 'Swipe the row that element is in, to show the actions on that side.'],
+  swipe: [
+    'swipe <text|testid> left|right',
+    'Swipe the row that element is in: left shows its actions, right hides them.',
+  ],
   text: ['text', "The page's visible text, to read a screen without a screenshot."],
   shot: ['shot <name> [full]', 'Save what the screen shows to .verify/<name>.png; full: the whole page.'],
   console: ['console', 'Console errors and warnings (and uncaught page errors) since the session started.'],
@@ -283,6 +286,7 @@ async function serve(opts) {
     }
   });
   page.on('pageerror', (e) => log.push({ type: 'pageerror', text: String(e.stack ?? e.message) }));
+  page.on('crash', () => log.push({ type: 'pageerror', text: 'the page crashed' }));
   page.on('requestfailed', (r) => {
     if (!local(r.url()) || streams(r) || r.failure()?.errorText === 'net::ERR_ABORTED') return;
     log.push({ type: 'error', text: `request failed: ${r.url()} (${r.failure()?.errorText})` });

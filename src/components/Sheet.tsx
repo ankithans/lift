@@ -18,6 +18,7 @@ export function Sheet({
   className = '',
   label,
   aboveKeyboard = false,
+  focusField = true,
 }: {
   open: boolean
   onClose: () => void
@@ -28,6 +29,7 @@ export function Sheet({
   className?: string
   label?: string
   aboveKeyboard?: boolean
+  focusField?: boolean
 }) {
   const [mounted, setMounted] = useState(open)
   const [visible, setVisible] = useState(false)
@@ -57,11 +59,13 @@ export function Sheet({
   useEffect(() => {
     if (!open || !mounted) return
     const id = requestAnimationFrame(() => {
-      const first = panel.current?.querySelector<HTMLElement>('[autofocus], input, textarea, [data-autofocus]')
+      const first = focusField
+        ? panel.current?.querySelector<HTMLElement>('[autofocus], input, textarea, [data-autofocus]')
+        : null
       ;(first ?? panel.current)?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(id)
-  }, [open, mounted])
+  }, [open, mounted, focusField])
 
   useEffect(() => {
     if (open) {
@@ -78,11 +82,13 @@ export function Sheet({
   useEffect(() => {
     if (!open || !mounted) return
     const id = requestAnimationFrame(() => {
-      const first = panel.current?.querySelector<HTMLElement>('[autofocus], input, textarea, [data-autofocus]')
+      const first = focusField
+        ? panel.current?.querySelector<HTMLElement>('[autofocus], input, textarea, [data-autofocus]')
+        : null
       ;(first ?? panel.current)?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(id)
-  }, [open, mounted])
+  }, [open, mounted, focusField])
 
   // Back button / gesture closes the sheet instead of leaving the page.
   const closeRef = useRef(onClose)

@@ -21,7 +21,7 @@ export type AgendaActions = {
   skip: (b: AgendaBlock) => void
   remove: (b: AgendaBlock) => void
 }
-const ACTION_WIDTH = 76
+const ACTION_WIDTH = 68
 
 type Row =
   | { t: 'block'; b: AgendaBlock; start: number }
@@ -241,35 +241,30 @@ export function Agenda({
 }
 
 function SwipeRow({ block, actions, children }: { block: AgendaBlock; actions: AgendaActions; children: ReactNode }) {
-  const rest = (el: HTMLDivElement | null) => {
-    if (!el || el.dataset.rested) return
-    el.dataset.rested = 'true'
-    el.scrollLeft = ACTION_WIDTH
-  }
   const act = (run: (b: AgendaBlock) => void) => (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.currentTarget.closest('[data-swipe]')?.scrollTo({ left: ACTION_WIDTH, behavior: 'smooth' })
+    e.currentTarget.closest('[data-swipe]')?.scrollTo({ left: 0, behavior: 'smooth' })
     run(block)
   }
   const action = 'press flex shrink-0 flex-col items-center justify-center gap-0.5 text-xs font-[650]'
+  const isDone = block.status === 'done'
   return (
     <div
-      ref={rest}
       data-swipe
       data-testid={`agenda-swipe-${block.key}`}
       className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-[14px]"
     >
-      <button
-        type="button"
-        aria-label={block.status === 'done' ? `Mark ${block.title} not done` : `Mark ${block.title} done`}
-        onClick={act(actions.done)}
-        style={{ width: ACTION_WIDTH }}
-        className={`${action} snap-start bg-accent text-accent-ink`}
-      >
-        {block.status === 'done' ? <Undo2 className="size-4" /> : <Check className="size-4" strokeWidth={2.6} />}
-        {block.status === 'done' ? 'Undo' : 'Done'}
-      </button>
       <div className="w-full shrink-0 snap-start">{children}</div>
-      <div className="flex shrink-0 snap-start">
+      <div className="flex shrink-0 snap-end" role="group" aria-label={`Actions for ${block.title}`}>
+        <button
+          type="button"
+          aria-label={isDone ? `Mark ${block.title} not done` : `Mark ${block.title} done`}
+          onClick={act(actions.done)}
+          style={{ width: ACTION_WIDTH }}
+          className={`${action} bg-accent text-accent-ink`}
+        >
+          {isDone ? <Undo2 className="size-4" /> : <Check className="size-4" strokeWidth={2.6} />}
+          {isDone ? 'Undo' : 'Done'}
+        </button>
         <button
           type="button"
           aria-label={`Skip ${block.title} today`}

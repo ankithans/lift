@@ -491,7 +491,7 @@ component Mobile
             image "symbol:icon.play" color="accent.ink" font-size="1.25rem"
             text elapsed(now - active.startedAt) font="-exact-callout" font-weight=650 color="accent.ink" font-variant-numeric="tabular-nums"
         else
-          button appearance="none" press=openCapture testId="fab" aria-label="Capture"
+          button appearance="none" press=openCapture testId="fab" aria-label="New"
             width=64 height=64 border-radius=22 background-color="accent.fill"
             box-shadow="0 10px 30px var(--shadow)" display="flex" align-items="center" justify-content="center"
             image "symbol:icon.plus" color="accent.ink" font-size="1.625rem"
