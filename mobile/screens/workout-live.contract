@@ -342,23 +342,34 @@ component ForgetReminders
     tags: string[]
     done: action
   state closing = 0
+  state tries = 0
+  state given: string[] = []
   resource acts = exactActivities() as shape LiveActivities
-  mutation ended as shape LiveHandle
+  mutation ended as shape LiveHandle then afterEnd
   derive owned = tags.map(k => tagOf(k)).concat(["lift-rest", "lift-open", "lift-saved"])
-  derive actIds = acts.activities.filter(a => a.kind == "workout" and (a.activityState == "active" or a.activityState == "stale" or a.activityState == "pending")).map(a => a.id)
-  task run when current(acts) or failed(acts) key=closing
+  derive shown = acts.activities.filter(a => a.kind == "workout" and a.activityState != "dismissed" and given.indexOf(a.id) < 0).map(a => a.id)
+  derive known = current(acts) or failed(acts)
+  task run when known and tries == 0 and not pending(ended) key=`${closing}-${shown.join(",")}`
     after(1, step)
+  task retry when known and tries > 0 and not pending(ended) key=`${closing}-${shown.join(",")}-${tries}`
+    after(1000, step)
   action step
     match owned.at(closing)
       case some(t)
         closeNotification(tag=t)
         closing = closing + 1
       case none
-        match first(actIds)
+        match first(shown)
           case some(id)
-            send ended = endActivity(id, liveBlank(), "immediate")
+            if tries < 3
+              tries = tries + 1
+              send ended = endActivity(id, liveBlank(), "immediate")
+            else
+              given = given.concat([id])
+              tries = 0
           case none
-            closing = closing
-        done()
+            done()
+  action afterEnd
+    tries = 0
   view
     column display="none" testId="forget-reminders"
