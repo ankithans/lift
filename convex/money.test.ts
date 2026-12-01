@@ -6,9 +6,16 @@ import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import schema from './schema';
 import { sha256Hex } from './lib/crypto';
-import { fixture as bytesOf } from './money/fixtures';
 
 const modules = import.meta.glob('./**/*.ts');
+const fixtureFiles = import.meta.glob<string>('./money/fixtures/*', {
+  query: '?inline',
+  import: 'default',
+  eager: true,
+});
+const bytesOf = (name: string): Uint8Array<ArrayBuffer> =>
+  Uint8Array.from(atob((fixtureFiles[`./money/fixtures/${name}`] ?? '').split(',')[1] ?? ''), (c) => c.charCodeAt(0));
+
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();

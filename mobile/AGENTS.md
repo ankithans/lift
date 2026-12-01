@@ -85,6 +85,7 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 | Progress | `progress*` | `screens/progress*.contract` | `data/progress.ts` | `progress`, `library` | `records.test.contract` |
 | Settings | `settings*` | `screens/settings*.contract` | `data/settings.ts` | `profile`, `calendar`, `native` | `settings.test.contract` |
 | Music | (sheet, workout header) | `screens/music*.contract` | `data/music.ts` | `native` (Spotify, YouTube) | `settings.test.contract` |
+| Money (from Today's card) | `money*` | `screens/money*.contract` | `data/money.ts` | `money` (`docs/finance-track.md`) | `money.test.contract` |
 
 ## Rules and what enforces them
 

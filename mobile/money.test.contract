@@ -1,0 +1,121 @@
+epoch "2026-11-10T06:30:00Z"
+time-zone "Asia/Kolkata"
+
+test "a first statement: Today offers Money, the file is read, reviewed, one row left out, and the rest added once"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  clock settle
+  expect tree has "today-money-start"
+  tap "today-money-start"
+  clock data
+  expect tree has "money-choose"
+  tap "money-file"
+  pick "money-file" "fixtures/money-axis.csv"
+  clock data
+  clock data
+  clock settle
+  expect text "money-statement-title" == "Axis Bank ••5566"
+  expect text "money-stat-rows" == "7"
+  expect text "money-stat-new" == "7"
+  tap "money-line-toggle-1"
+  clock data
+  expect text "money-confirm" == "Add 6 transactions"
+  tap "money-confirm"
+  clock data
+  clock settle
+  expect text "money-imported-count" == "6 transactions added"
+  tap "money-see-all"
+  clock data
+  clock settle
+  expect text "money-spent" == "₹7,836"
+  expect text "money-summary" == "spent · ₹52,000 in · 6 transactions"
+  tap "back"
+  clock data
+  clock settle
+  expect text "today-money-month" == "₹7,836"
+  tap "today-money"
+  clock data
+  tap "money-import"
+  clock data
+  tap "money-file"
+  pick "money-file" "fixtures/money-axis.csv"
+  clock data
+  clock settle
+  expect tree has "money-already"
+
+test "a password-protected PDF asks once, says when it's wrong, and opens with the right one"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  clock settle
+  tap "today-money-start"
+  clock data
+  tap "money-file"
+  pick "money-file" "fixtures/money-hdfc-locked.pdf"
+  clock data
+  clock settle
+  expect tree has "money-password"
+  type "money-password-field" "WRONG"
+  tap "money-unlock"
+  clock data
+  clock settle
+  expect tree has "money-password-error"
+  type "money-password-field" "TEST1234"
+  tap "money-unlock"
+  clock data
+  clock settle
+  expect text "money-statement-title" == "HDFC Bank ••5678"
+  expect text "money-stat-rows" == "25"
+
+test "money spent by hand: an amount on the keypad, a category, saved and listed"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  clock settle
+  request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-11-09", "amountPaise": 9900, "direction": "debit", "merchant": "Chai Point"}} as ann
+  clock data
+  clock settle
+  expect text "today-money-yesterday" == "₹99"
+  tap "today-money"
+  clock data
+  tap "money-add"
+  clock data
+  tap "money-key-1"
+  tap "money-key-2"
+  tap "money-key-5"
+  tap "money-key-dot"
+  tap "money-key-5"
+  expect text "money-add-amount" == "₹125.5"
+  type "money-add-merchant" "Blue Tokai"
+  tap "money-add-cat-dining"
+  tap "money-add-save"
+  clock data
+  clock settle
+  expect tree missing "money-add-error"
+  expect tree missing "money-add-screen"
+  expect text "money-spent" == "₹224.50"

@@ -360,6 +360,7 @@ const PREFIX = {
   'mobile/data/account.ts': ['account', 'live', 'activeBrief'],
   'mobile/data/notify.ts': ['notify'],
   'mobile/data/widgets.ts': ['widgets'],
+  'mobile/data/money.ts': ['money'],
 };
 for (const file of mobileData.filter((f) => /Pick<\s*Sources/.test(read(f)))) {
   const prefixes = PREFIX[file];

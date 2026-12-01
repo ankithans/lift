@@ -7,7 +7,9 @@ import { prepareLines } from './prepare';
 import { readStatement } from './statement';
 import { readTable, StatementError } from './table';
 
-import { fixture } from './fixtures';
+const fixtureFiles = import.meta.glob<string>('./fixtures/*', { query: '?inline', import: 'default', eager: true });
+const fixture = (name: string): Uint8Array<ArrayBuffer> =>
+  Uint8Array.from(atob((fixtureFiles[`./fixtures/${name}`] ?? '').split(',')[1] ?? ''), (c) => c.charCodeAt(0));
 
 async function parse(name: string, password?: string) {
   const { format, rows } = await readTable(fixture(name), name, password);

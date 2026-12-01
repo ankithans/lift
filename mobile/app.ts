@@ -14,6 +14,7 @@ import { sources as library } from './data/library.ts';
 import { sources as settings } from './data/settings.ts';
 import { sources as music } from './data/music.ts';
 import { sources as notify } from './data/notify.ts';
+import { PICKED, sources as money } from './data/money.ts';
 import { WIDGETS_FILE, sources as widgets } from './data/widgets.ts';
 
 export const grants = [
@@ -27,6 +28,7 @@ export const grants = [
   'device.notifications notificationsPurpose',
   `fs.read ${WIDGETS_FILE}`,
   `fs.write ${WIDGETS_FILE}`,
+  `fs.read ${PICKED}`,
 ].join('\n');
 
 const sources: Sources = {
@@ -42,6 +44,7 @@ const sources: Sources = {
   ...music,
   ...notify,
   ...widgets,
+  ...money,
 };
 
 export const answer: Answer = (source, args, store, storage, native) => sources[source](args, store, storage, native);
