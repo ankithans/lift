@@ -47,6 +47,7 @@ a screenshot of it, and with `console` empty.
 | `/progress` | Week summary, muscle coverage, records, body weight | `src/routes/_app/progress.tsx`, `LineChart.tsx` | `progress` |
 | `/library`, `/library/$slug` | Browse exercises, one exercise's history | `src/routes/_app/library/`, `ExerciseDetail.tsx` | `library` |
 | `/settings` | Profile, unit, rest, clock face, display screen, calendar, WHOOP, music, API tokens | `src/routes/_app/settings.tsx`, `src/components/{calendar,whoop,music}/` | `profile`, `tokens` |
+| `/activity` | What your AI did: agent changes as sentences, undo for 24 h | `src/routes/_app/activity.tsx`, `src/components/activity/` | `activity` |
 | `/pair`, `/pair/$code` | Approve the native app's sign-in | `src/routes/_app/pair.*.tsx`, `PairDevice.tsx` | `pairing` |
 | `/screen/$token` | The wall display (no sign-in) | `src/routes/screen.$token.tsx` | `screen` |
 

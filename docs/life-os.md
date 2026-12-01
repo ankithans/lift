@@ -43,6 +43,27 @@ sources ─▶ items ─▶ modules ─▶ Daily Brief (morning) / Daily Close (
    which side follows and when.
 8. **Dark and light.** Colors come from the theme tokens; screenshots of both themes go with the PR.
 
+## What your AI did: activity and undo
+
+Settings → What your AI did (web `/activity`, native `activity`) reads `activity.feed`: each row is a
+sentence, the actor's name plus the command's `summarize` ("Claude moved Push A to Thursday").
+
+- **Every agent-writable command says what it did**, in the past tense, naming things as the person
+  sees them; `summarize(args, result, look)` can read what a write changed (`look.get` returns a
+  document as it was before the call). `convex/activity.test.ts` fails for a command without one.
+- **Undo for 24 hours.** For an agent's call, `runMutationCommand` records each document it wrote
+  (`Recorder` in `convex/lib/undo.ts`) and keeps the reverse change in `activityChanges` (forgotten
+  after 48 hours). `undo_activity` reverts only the fields and the keyed list items (a day's blocks)
+  the agent changed, so the person's later edits elsewhere stay; it refuses, saying which change to
+  undo first, when the same thing changed since, or when the person added to something the agent made.
+- **Say when it can't be undone.** A command whose effect can't be put back declares
+  `irreversible: '<what to do instead>'` (disconnects, revokes, syncs); actions happen outside Lift and
+  are never undoable. Only tables in `UNDOABLE_TABLES` are restored, and nothing in `REDACTED_FIELDS`
+  is copied into the undo log.
+- **The chip.** `activity.marks` lists ids an agent created or changed in the last 30 days (documents,
+  and the `touches` a command reports, like a block's key); the web's `AgentChip` and the app show
+  "by Claude" on them.
+
 ## Naming
 
 "Lift" is a working name and may change. New user-facing strings that name the product go through
@@ -59,7 +80,9 @@ Money, email (inbox) and notes are **sensitive modules** (`SENSITIVE_MODULES`).
 - **Read-only for agents by default.** A sensitive command declares `'read'`. Letting agents write
   needs `access('money', 'write', '<why>')`: the third argument is the opt-in; the gate fails without it.
 - **Agent reads are logged.** Reading a sensitive module through MCP writes an `activity` row, like
-  a write does, so the person can see what an agent looked at (built with the first sensitive module).
+  a write does, so the person can see what an agent looked at: the MCP endpoint runs such a query
+  through `runLoggedQueryTool` (`runLoggedQuery`), and its `summarize` says what was read
+  ("looked at your November statements").
 - **Least exposure.** Agents get summaries before raw records, never secrets (tokens, account
   numbers), and nothing sensitive goes into a notification, widget or wall screen without an opt-in.
 - **No new data leaves.** No sensitive field is sent to a third party, a log line or an error message.

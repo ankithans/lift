@@ -259,8 +259,50 @@ type Step =
   | { kind: 'revert'; id: Id<TableNames>; patch: Row }
   | { kind: 'remove'; id: Id<TableNames> };
 
+async function childrenOf(ctx: MutationCtx, table: TableNames, id: string): Promise<string[]> {
+  const out: { _id: string }[] = [];
+  const program = ctx.db.normalizeId('programs', id);
+  const day = ctx.db.normalizeId('programDays', id);
+  const workout = ctx.db.normalizeId('workouts', id);
+  const exercise = ctx.db.normalizeId('workoutExercises', id);
+  if (table === 'programs' && program)
+    out.push(
+      ...(await ctx.db
+        .query('programDays')
+        .withIndex('by_programId_and_order', (q) => q.eq('programId', program))
+        .take(100)),
+    );
+  if (table === 'programDays' && day)
+    out.push(
+      ...(await ctx.db
+        .query('programExercises')
+        .withIndex('by_programDayId_and_order', (q) => q.eq('programDayId', day))
+        .take(100)),
+    );
+  if (table === 'workouts' && workout)
+    out.push(
+      ...(await ctx.db
+        .query('sets')
+        .withIndex('by_workoutId', (q) => q.eq('workoutId', workout))
+        .take(400)),
+      ...(await ctx.db
+        .query('workoutExercises')
+        .withIndex('by_workoutId_and_order', (q) => q.eq('workoutId', workout))
+        .take(100)),
+    );
+  if (table === 'workoutExercises' && exercise)
+    out.push(
+      ...(await ctx.db
+        .query('sets')
+        .withIndex('by_workoutExerciseId_and_order', (q) => q.eq('workoutExerciseId', exercise))
+        .take(100)),
+    );
+  return out.map((d) => d._id);
+}
+
 export async function planUndo(ctx: MutationCtx, rows: Stored[]): Promise<{ conflict: Stored } | { steps: Step[] }> {
   const steps: Step[] = [];
+  const created = new Set(rows.filter((r) => !r.before && r.after).map((r) => r.docId));
   for (const row of rows) {
     const table = asTable(row.table);
     if (!table) continue;
@@ -273,6 +315,7 @@ export async function planUndo(ctx: MutationCtx, rows: Stored[]): Promise<{ conf
     if (!id || !now) continue;
     if (!row.before) {
       if (!same(clean(now), row.after ?? null)) return { conflict: row };
+      if ((await childrenOf(ctx, table, row.docId)).some((child) => !created.has(child))) return { conflict: row };
       steps.push({ kind: 'remove', id });
       continue;
     }

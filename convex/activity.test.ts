@@ -331,6 +331,16 @@ describe('undo, for each command group', () => {
     ).toEqual({ workouts: 0, sets: 0, stats: 0, metrics: 0 });
   });
 
+  test('training: a workout an agent started stays while it holds sets the person logged', async () => {
+    const { user, call, latest, press } = await fixture();
+    const workoutId = await call('start_workout', { title: 'Quick push' });
+    const row = await latest();
+    const we = await user.mutation(api.workouts.addExercise, { workoutId, exerciseId: press });
+    await user.mutation(api.workouts.addSet, { workoutExerciseId: we });
+    await expect(user.mutation(api.activity.undo, { id: row._id })).rejects.toThrow(/changed again since/);
+    expect(await user.query(api.workouts.get, { workoutId })).not.toBeNull();
+  });
+
   test('training: a custom exercise an agent made goes away', async () => {
     const { t, call, undoLatest } = await fixture();
     await call('create_custom_exercise', { name: 'Landmine Press', primaryGroups: ['Shoulders'] });
