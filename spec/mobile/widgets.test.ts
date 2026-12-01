@@ -3,7 +3,7 @@
 // snapshot that a refresh reads back as the same day.
 import fc from 'fast-check';
 import { getFunctionName, type FunctionReference } from 'convex/server';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Storage, Store } from '../../mobile/app.contract.d.ts';
 import {
   clockTimeline,
@@ -62,6 +62,7 @@ const block = (key: string, title: string, start: number, end: number, extra: ob
 const session = (i: number, extra: Partial<SnapSession> = {}): SnapSession => ({
   date: `2026-11-${30 + i > 30 ? `0${i}` : '30'}`.replace('2026-11-0', '2026-12-0'),
   midnight: MIDNIGHT + i * DAY,
+  end: MIDNIGHT + (i + 1) * DAY,
   weekday: (1 + i) % 7,
   status: i === 0 ? 'today' : 'upcoming',
   rest: false,
@@ -98,7 +99,8 @@ const night = (date: string, extra: Partial<SnapWhoopDay> = {}): SnapWhoopDay =>
 
 function snapshot(extra: Partial<Snapshot> = {}): Snapshot {
   return {
-    v: 2,
+    v: 3,
+    shifts: [{ at: MIDNIGHT - 30 * DAY, offset: 330 }],
     signedIn: true,
     apple: true,
     unit: 'kg',
@@ -106,6 +108,7 @@ function snapshot(extra: Partial<Snapshot> = {}): Snapshot {
       {
         date: '2026-11-30',
         midnight: MIDNIGHT,
+        end: MIDNIGHT + DAY,
         mode: 'normal',
         blocks: [
           block('a', 'Morning routine', 420, 480, { status: 'done' }),
@@ -114,7 +117,13 @@ function snapshot(extra: Partial<Snapshot> = {}): Snapshot {
           block('d', 'Gym', 1050, 1140),
         ],
       },
-      { date: '2026-12-01', midnight: MIDNIGHT + DAY, mode: 'normal', blocks: [block('e', 'Wake', 420, 450)] },
+      {
+        date: '2026-12-01',
+        midnight: MIDNIGHT + DAY,
+        end: MIDNIGHT + 2 * DAY,
+        mode: 'normal',
+        blocks: [block('e', 'Wake', 420, 450)],
+      },
     ],
     sessions: Array.from({ length: 14 }, (_, i) => session(i, i % 2 ? { rest: true, dayId: '', title: 'Rest' } : {})),
     active: null,
@@ -131,6 +140,7 @@ function snapshot(extra: Partial<Snapshot> = {}): Snapshot {
       midnight: MIDNIGHT,
       end: MIDNIGHT + 7 * DAY,
       number: 49,
+      nextNumber: 50,
       done: 3,
       planned: 4,
       nextPlanned: 5,
@@ -142,9 +152,9 @@ function snapshot(extra: Partial<Snapshot> = {}): Snapshot {
       muscles: [{ name: 'Chest', done: 9, target: 12, region: 1 }],
     },
     weights: [
-      { at: MIDNIGHT - 20 * DAY, value: 82.4 },
-      { at: MIDNIGHT - 10 * DAY, value: 81.9 },
-      { at: MIDNIGHT + 400 * MIN, value: 81.2 },
+      { at: MIDNIGHT - 20 * DAY, date: '2026-11-10', value: 82.4 },
+      { at: MIDNIGHT - 10 * DAY, date: '2026-11-20', value: 81.9 },
+      { at: MIDNIGHT + 400 * MIN, date: '2026-11-30', value: 81.2 },
     ],
     ...extra,
   };
@@ -234,19 +244,15 @@ describe('Now & Next', () => {
 describe('Clock', () => {
   const minutes = (dates: number[]) => dates.map((d) => (d - MIDNIGHT) / MIN);
 
-  test('the hand moves every five minutes for three hours, then every quarter hour, and at every boundary', () => {
-    const now = MIDNIGHT + 602 * MIN;
+  test('the hand moves every minute, so it is never a minute behind, and an entry lands on every boundary', () => {
+    const now = MIDNIGHT + 700.5 * MIN;
     const entries = clockTimeline(snapshot(), now);
     const at = minutes(entries.map((e) => e.date));
-    expect(at.slice(0, 5)).toEqual([602, 605, 610, 615, 620]);
+    expect(at.slice(0, 4)).toEqual([700.5, 701, 702, 703]);
+    expect(entries).toHaveLength(100);
     expect(at).toContain(750);
-    expect(at).toContain(810);
-    expect(at).toContain(1050);
-    expect(at).toContain(1140);
-    const later = at.filter((m) => m > 602 + 180 && ![810, 1050, 1140, 1440].includes(m));
-    expect(later.every((m) => m % 15 === 0)).toBe(true);
-    at.forEach((m, i) => i && expect(m - at[i - 1]).toBeLessThanOrEqual(15));
-    expect(entries.map((e) => e.props.n)).toEqual(at.map((m) => m % 1440));
+    at.forEach((m, i) => i && expect(m - at[i - 1]).toBeLessThanOrEqual(1));
+    expect(entries.map((e) => e.props.n)).toEqual(at);
   });
 
   test('in a block: its title in its area, the minutes left, and the next; the arcs are the live blocks', () => {
@@ -331,6 +337,20 @@ describe('Next Session, Readiness, Training Week', () => {
     });
     expect(rested.date).toBe(MIDNIGHT + 90_000);
     expect(rested.props.restEndsAt).toBe(0);
+  });
+
+  test('a change in recovery is against the day before only: after a day with no record there is none', () => {
+    const s = snapshot();
+    s.whoop.days = s.whoop.days.filter((d) => d.date !== '2026-11-29');
+    expect(readinessTimeline(s, MIDNIGHT + 600 * MIN)[0].props).toMatchObject({ value: '67%', delta: '' });
+  });
+
+  test('a workout still planned at midnight is missed the next day, not rest, until Lift says otherwise', () => {
+    const s = snapshot();
+    const next = sessionTimeline(s, MIDNIGHT + DAY + 60 * MIN)[0].props;
+    expect(next.week[0]).toMatchObject({ key: '2026-11-30', mark: 'missed' });
+    s.sessions[0].status = 'before';
+    expect(sessionTimeline(s, MIDNIGHT + DAY + 60 * MIN)[0].props.week[0].mark).toBe('rest');
   });
 
   test('recovery with its band and change since yesterday; pending after midnight, never blank', () => {
@@ -623,6 +643,88 @@ describe('the snapshot the app writes (mobile/data/widgets.ts)', () => {
     expect(snap.sessions[0].exercises.map((e: { name: string }) => e.name)).toEqual(['Squat']);
     expect(snap.sessions[0].split).toEqual([0, 0, 3, 0]);
     expect(snap.week.muscles.map((m: { name: string; target: number }) => [m.name, m.target])).toEqual([['Quads', 3]]);
+  });
+
+  describe('in New York, across the changes of offset in March and November', () => {
+    const H = 3600_000;
+    beforeEach(async () => {
+      const { setZone } = await import('../../mobile/data/core.ts');
+      setZone('America/New_York', Date.UTC(2026, 2, 8));
+    });
+    afterEach(async () => {
+      const { setZone } = await import('../../mobile/data/core.ts');
+      setZone('Asia/Calcutta', 0);
+    });
+    const day = (date: string, blocks: object[]) => ({
+      date,
+      mode: 'normal',
+      note: null,
+      custom: false,
+      blocks,
+      energy: null,
+      closedAt: null,
+      busy: [],
+    });
+    const standup = { key: 's', title: 'Standup', start: 540, end: 600, status: 'planned', kind: 'block', area: null };
+
+    test('on the 23-hour day a 09:00 block runs at 09:00 on the clocks, and the Clock reads 9:00', async () => {
+      const { openWidgets, sources } = await import('../../mobile/data/widgets.ts');
+      openWidgets();
+      answers.set('planner:day', (args) => day(String(args.date), args.date === '2026-03-08' ? [standup] : []));
+      await sources.widgetsSync([50, '2026-03-08', 'kg', 1, 'ios'], store, storage);
+      const nine = Date.UTC(2026, 2, 8, 13);
+      const [now] = await sources.widgetsNowNext([nine], store, storage);
+      expect(now.props).toMatchObject({ state: 'now', title: 'Standup', till: 'till 10:00' });
+      const before = await sources.widgetsNowNext([nine - 30 * MIN], store, storage);
+      expect(before.map((e) => e.date)).toEqual(expect.arrayContaining([nine, nine + H]));
+      expect(before[0].props).toMatchObject({ state: 'free', till: 'till 9:00' });
+      const [clock] = await sources.widgetsClock([nine], store, storage);
+      expect(clock.props).toMatchObject({ state: 'now', n: 540, midnight: nine - 540 * MIN });
+      const ticks = await sources.widgetsClock([Date.UTC(2026, 2, 8, 6, 30)], store, storage);
+      expect(ticks.find((e) => e.date === Date.UTC(2026, 2, 8, 7))?.props.n).toBe(180);
+    });
+
+    test("past the short day's real midnight, a missing tomorrow does not keep yesterday's recovery", async () => {
+      const { openWidgets, sources } = await import('../../mobile/data/widgets.ts');
+      openWidgets();
+      answers.set('planner:day', (args) => {
+        if (args.date !== '2026-03-08') throw new Error('offline');
+        return day('2026-03-08', [standup]);
+      });
+      const record = (date: string, recovery: number) => ({ date, recovery, hrvMs: 50, restingHr: 50, sleepHours: 7 });
+      answers.set('whoop:summary', () => ({
+        status: 'connected',
+        days: [record('2026-03-07', 60), record('2026-03-08', 40), record('2026-03-09', 80)],
+      }));
+      await sources.widgetsSync([51, '2026-03-08', 'kg', 1, 'ios'], store, storage);
+      const [after] = await sources.widgetsReadiness([Date.UTC(2026, 2, 9, 4, 30)], store, storage);
+      expect(after.props).toMatchObject({ value: '80%', delta: '+40 vs yesterday' });
+    });
+
+    test('a weigh-in from 00:15 the day before the 25-hour night is yesterday at the next midnight', async () => {
+      const { openWidgets, sources } = await import('../../mobile/data/widgets.ts');
+      openWidgets();
+      answers.set('planner:day', (args) => day(String(args.date), []));
+      answers.set('progress:bodyMetrics', () => [
+        { measuredAt: Date.UTC(2026, 10, 1, 4, 15), value: 80, kind: 'weight' },
+      ]);
+      await sources.widgetsSync([52, '2026-11-02', 'kg', 1, 'ios'], store, storage);
+      const [entry] = await sources.widgetsWeight([Date.UTC(2026, 10, 2, 5)], store, storage);
+      expect(entry.props).toMatchObject({ value: '80.0', ago: 'Yesterday' });
+    });
+  });
+
+  test('the week after Christmas 2026 is week 53, not week 1', async () => {
+    const { openWidgets, sources } = await import('../../mobile/data/widgets.ts');
+    openWidgets();
+    program({ _id: 'core', kind: 'workout' });
+    await sync(42);
+    const week = written().week;
+    await sources.widgetsSync([43, '2026-12-23', 'kg', 1, 'ios'], store, storage);
+    const christmas = written().week;
+    expect([week.number, christmas.number, christmas.nextNumber]).toEqual([49, 52, 53]);
+    const [, ...later] = await sources.widgetsWeek([christmas.end - MIN], store, storage);
+    expect(later.find((e) => e.date === christmas.end)?.props.label).toBe('Week 53');
   });
 
   test('a phone with no snapshot yet asks to open Lift', async () => {

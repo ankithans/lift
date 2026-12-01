@@ -1,6 +1,9 @@
 import type { Result } from '../app.contract.d.ts';
 import {
+  at,
   DAY_MS,
+  dayBefore,
+  dayNumber,
   hoursMinutes,
   midnights,
   pad2,
@@ -10,6 +13,7 @@ import {
   type Entry,
   type Snapshot,
   type SnapWhoopDay,
+  wallDateAt,
 } from './widget-timeline.ts';
 
 export type ReadinessProps = Result<'widgetsReadiness'>[number]['props'];
@@ -40,12 +44,8 @@ const ADVICE = [
 ];
 
 function dateAt(s: Snapshot, t: number) {
-  const lists: { date: string; midnight: number }[][] = [s.days, s.sessions];
-  for (const list of lists) {
-    const d = list.find((x, i) => t >= x.midnight && t < (list[i + 1]?.midnight ?? x.midnight + DAY_MS));
-    if (d) return d;
-  }
-  return null;
+  const day = s.days[at(s.days, t)] ?? s.sessions[at(s.sessions, t)];
+  return day ? day.date : wallDateAt(s, t);
 }
 
 function usual(days: SnapWhoopDay[], k: number, pick: (d: SnapWhoopDay) => number) {
@@ -116,7 +116,7 @@ function readinessAt(s: Snapshot, t: number): ReadinessProps {
       inline: 'WHOOP not linked',
     };
   }
-  const date = dateAt(s, t)?.date ?? '';
+  const date = dateAt(s, t);
   const all = s.whoop.days;
   const k = all.findIndex((d) => d.date === date);
   const w = all[k];
@@ -174,7 +174,7 @@ function readinessAt(s: Snapshot, t: number): ReadinessProps {
   }
   const r = Math.round(w.recovery);
   const b = band(r);
-  const before = k > 0 ? all[k - 1] : undefined;
+  const before = k > 0 && all[k - 1].date === dayBefore(date) ? all[k - 1] : undefined;
   const change = before && before.recovery >= 0 ? r - Math.round(before.recovery) : null;
   const [lo, hi] = AIM[b];
   const reached = strain >= hi;
@@ -227,7 +227,7 @@ function sleepAt(s: Snapshot, t: number): SleepProps {
   if (!s.whoop.connected) {
     return { ...base, state: 'off', hours: 'Connect WHOOP', link: '/settings/whoop', inline: 'WHOOP not linked' };
   }
-  const date = dateAt(s, t)?.date ?? '';
+  const date = dateAt(s, t);
   const all = s.whoop.days;
   const k = all.findIndex((d) => d.date === date);
   const end = k < 0 ? all.length : k + 1;
@@ -299,12 +299,11 @@ function weightAt(s: Snapshot, t: number): WeightProps {
   const readings = s.weights.filter((r) => r.at <= t);
   const latest = readings[readings.length - 1];
   if (!latest) return { ...base, state: 'empty', value: 'Log weight', inline: 'No weigh-in yet' };
-  const midnight = dateAt(s, t)?.midnight ?? t - (t % DAY_MS);
-  const age = latest.at >= midnight ? 0 : Math.ceil((midnight - latest.at) / DAY_MS);
+  const age = Math.max(0, dayNumber(dateAt(s, t)) - dayNumber(latest.date));
   const ago = age === 0 ? 'Today' : age === 1 ? 'Yesterday' : `${age} days ago`;
   const month = readings.filter((r) => r.at >= latest.at - 30 * DAY_MS);
   const first = month[0];
-  const days = Math.max(1, Math.round((latest.at - first.at) / DAY_MS));
+  const days = Math.max(1, dayNumber(latest.date) - dayNumber(first.date));
   const diff = Math.round((latest.value - first.value) * 10) / 10;
   const shown = readings.slice(-14);
   const values = shown.map((r) => r.value);

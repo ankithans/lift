@@ -193,6 +193,22 @@ export function localTime(date: string, minutes: number) {
   const third = wall - offsetAt(zone, second) * 60000;
   return third === second ? second : Math.max(first, second);
 }
+export function offsetShifts(from: number, to: number) {
+  const STEP = 6 * 3600000;
+  const shifts = [{ at: from, offset: offsetAt(zone, from) }];
+  for (let lo = from; lo < to; lo += STEP) {
+    const before = shifts[shifts.length - 1].offset;
+    let [a, b] = [lo, Math.min(lo + STEP, to)];
+    if (offsetAt(zone, b) === before) continue;
+    while (b - a > 60000) {
+      const mid = a + Math.floor((b - a) / 120000) * 60000;
+      if (offsetAt(zone, mid) === before) a = mid;
+      else b = mid;
+    }
+    shifts.push({ at: b, offset: offsetAt(zone, b) });
+  }
+  return shifts;
+}
 /** `date` moved by `days`, as a key. */
 export function addDays(date: string, days: number) {
   const { y, m, d } = ymd(date);

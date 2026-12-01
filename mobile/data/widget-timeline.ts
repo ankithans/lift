@@ -11,11 +11,13 @@ export type SnapBlock = {
   todosDone: number;
   todosTotal: number;
 };
-export type SnapDay = { date: string; midnight: number; mode: string; blocks: SnapBlock[] };
+export type SnapDay = { date: string; midnight: number; end: number; mode: string; blocks: SnapBlock[] };
+export type SnapShift = { at: number; offset: number };
 export type SnapExercise = { name: string; slug: string; scheme: string; last: string; load: string; region: number };
 export type SnapSession = {
   date: string;
   midnight: number;
+  end: number;
   weekday: number;
   status: string;
   rest: boolean;
@@ -64,6 +66,7 @@ export type SnapWeek = {
   midnight: number;
   end: number;
   number: number;
+  nextNumber: number;
   done: number;
   planned: number;
   nextPlanned: number;
@@ -74,9 +77,10 @@ export type SnapWeek = {
   prList: SnapPr[];
   muscles: SnapMuscle[];
 };
-export type SnapWeight = { at: number; value: number };
+export type SnapWeight = { at: number; date: string; value: number };
 export type Snapshot = {
-  v: 2;
+  v: 3;
+  shifts: SnapShift[];
   signedIn: boolean;
   apple: boolean;
   unit: string;
@@ -89,7 +93,8 @@ export type Snapshot = {
 };
 
 export const SIGNED_OUT: Snapshot = {
-  v: 2,
+  v: 3,
+  shifts: [],
   signedIn: false,
   apple: true,
   unit: 'kg',
@@ -149,19 +154,44 @@ const REGIONS: Record<string, number> = {
 };
 export const regionOf = (group: string | undefined) => REGIONS[(group ?? '').toLowerCase()] ?? 0;
 
-function endOf<T extends { midnight: number }>(list: T[], i: number) {
-  return list[i + 1]?.midnight ?? list[i].midnight + DAY_MS;
+type Span = { date: string; midnight: number; end: number };
+export function at<T extends Span>(list: T[], t: number): number {
+  return list.findIndex((d) => t >= d.midnight && t < d.end);
 }
-export function at<T extends { midnight: number }>(list: T[], t: number): number {
-  return list.findIndex((d, i) => t >= d.midnight && t < endOf(list, i));
+
+export const wallMidnight = (date: string) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+};
+export const dayNumber = (date: string) => Math.round(wallMidnight(date) / DAY_MS);
+const dateOfWall = (wall: number) => new Date(wall).toISOString().slice(0, 10);
+export const dayBefore = (date: string) => dateOfWall(wallMidnight(date) - DAY_MS);
+
+export function offsetIn(shifts: SnapShift[], t: number) {
+  let offset = shifts[0]?.offset ?? 0;
+  for (const x of shifts) if (x.at <= t) offset = x.offset;
+  return offset;
 }
+export const wallDateAt = (s: Snapshot, t: number) => dateOfWall(t + offsetIn(s.shifts, t) * 60000);
+export const minuteOf = (s: Snapshot, date: string, t: number) =>
+  (t + offsetIn(s.shifts, t) * 60000 - wallMidnight(date)) / 60000;
+export function instantOf(s: Snapshot, date: string, minutes: number) {
+  const wall = wallMidnight(date) + minutes * 60000;
+  const first = wall - offsetIn(s.shifts, wall) * 60000;
+  const second = wall - offsetIn(s.shifts, first) * 60000;
+  if (second === first) return first;
+  const third = wall - offsetIn(s.shifts, second) * 60000;
+  return third === second ? second : Math.max(first, second);
+}
+
+export const shiftsOf = (s: Snapshot) => s.shifts.slice(1).map((x) => x.at);
 
 export function timeline<P>(now: number, instants: number[], props: (t: number) => P): Entry<P>[] {
   const dates = [...new Set(instants.filter((t) => t > now))].sort((a, b) => a - b).slice(0, MAX_ENTRIES - 1);
   return [now, ...dates].map((date) => ({ date, props: props(date) }));
 }
-export function midnights<T extends { midnight: number }>(list: T[]) {
-  return list.flatMap((d, i) => [d.midnight, endOf(list, i)]);
+export function midnights<T extends Span>(list: T[]) {
+  return list.flatMap((d) => [d.midnight, d.end]);
 }
 function dateLabel(date: string) {
   const [y, m, d] = date.split('-').map(Number);
@@ -235,7 +265,7 @@ function nowNextAt(s: Snapshot, t: number): NowNextProps {
   const i = at(s.days, t);
   if (i < 0) return { ...base, state: 'empty', title: 'Open Lift', intent: 'to load your plan', inline: 'Lift' };
   const day = s.days[i];
-  const min = (t - day.midnight) / 60000;
+  const min = minuteOf(s, day.date, t);
   const blocks = day.blocks;
   const tomorrow = s.days[i + 1]?.blocks.filter((b) => b.status !== 'skipped').slice(0, 1) ?? [];
   const done = blocks.filter((b) => b.status === 'done').length;
@@ -322,9 +352,9 @@ export function nowNextTimeline(s: Snapshot, now: number): Entry<NowNextProps>[]
   const instants = s.days.flatMap((d) => {
     const { from, to } = span(d.blocks);
     const quarters = Array.from({ length: Math.max(0, (to - from) / QUARTER) }, (_, k) => from + k * QUARTER);
-    return [...d.blocks.flatMap((b) => [b.start, b.end]), ...quarters].map((m) => d.midnight + m * 60000);
+    return [...d.blocks.flatMap((b) => [b.start, b.end]), ...quarters].map((m) => instantOf(s, d.date, m));
   });
-  return timeline(now, [...instants, ...midnights(s.days)], (t) => nowNextAt(s, t));
+  return timeline(now, [...instants, ...midnights(s.days), ...shiftsOf(s)], (t) => nowNextAt(s, t));
 }
 
 const sessionLink = (x: SnapSession) =>
@@ -342,7 +372,9 @@ function markOfDay(x: SnapSession, k: number, today: number, activeToday: boolea
           : x.status === 'missed'
             ? 'missed'
             : k < today
-              ? 'rest'
+              ? x.status === 'before'
+                ? 'rest'
+                : 'missed'
               : 'plan';
 }
 
@@ -532,7 +564,7 @@ function weekAt(s: Snapshot, t: number): WeekProps {
   return {
     ...base,
     state: total ? 'week' : 'empty',
-    label: `Week ${fresh ? (w.number % 52) + 1 : w.number}`,
+    label: `Week ${fresh ? w.nextNumber : w.number}`,
     done,
     planned,
     sessions: total ? `${done}/${total}` : '0',
@@ -555,9 +587,7 @@ export function weekTimeline(s: Snapshot, now: number): Entry<WeekProps>[] {
   return timeline(now, [...(s.week ? [s.week.end] : []), ...midnights(s.sessions)], (t) => weekAt(s, t));
 }
 
-const CLOCK_NEAR = 5 * 60000;
-const CLOCK_FAR = 15 * 60000;
-const CLOCK_NEAR_SPAN = 3 * 3600000;
+const CLOCK_STEP = 60000;
 const dur = (min: number) => {
   const { h, m } = hoursMinutes(min);
   return !h ? `${m}m` : m ? `${h}h ${m}m` : `${h}h`;
@@ -565,17 +595,11 @@ const dur = (min: number) => {
 
 function clockAt(s: Snapshot, t: number): ClockProps {
   const i = at(s.days, t);
-  const first = s.days[0];
-  const midnight =
-    i >= 0
-      ? s.days[i].midnight
-      : first
-        ? first.midnight + Math.floor((t - first.midnight) / DAY_MS) * DAY_MS
-        : t - (t % DAY_MS);
+  const n = minuteOf(s, i >= 0 ? s.days[i].date : wallDateAt(s, t), t);
   const base: ClockProps = {
     state: 'out',
-    n: (t - midnight) / 60000,
-    midnight,
+    n,
+    midnight: t - n * 60000,
     blocks: [],
     title: 'Open Lift',
     area: 0,
@@ -588,7 +612,6 @@ function clockAt(s: Snapshot, t: number): ClockProps {
   if (!s.signedIn) return base;
   if (i < 0) return { ...base, state: 'empty' };
   const day = s.days[i];
-  const n = base.n;
   const live = day.blocks.filter((b) => b.status !== 'skipped');
   const blocks = live.map((b) => ({ key: b.key, start: b.start, end: b.end, area: b.area }));
   const cur = live.find((b) => b.start <= n && b.end > n);
@@ -625,14 +648,11 @@ function clockAt(s: Snapshot, t: number): ClockProps {
 }
 
 export function clockTimeline(s: Snapshot, now: number): Entry<ClockProps>[] {
+  const steps = Array.from({ length: MAX_ENTRIES }, (_, k) => (Math.floor(now / CLOCK_STEP) + k + 1) * CLOCK_STEP);
+  const until = steps[steps.length - 1];
   const boundaries = s.days.flatMap((d) =>
-    d.blocks.flatMap((b) => [b.start, b.end].map((m) => d.midnight + m * 60000)),
+    d.blocks.flatMap((b) => [b.start, b.end].map((m) => instantOf(s, d.date, m))),
   );
-  const steps: number[] = [];
-  for (let t = Math.floor(now / CLOCK_NEAR) * CLOCK_NEAR + CLOCK_NEAR; t < now + DAY_MS;) {
-    steps.push(t);
-    t += t < now + CLOCK_NEAR_SPAN ? CLOCK_NEAR : CLOCK_FAR;
-    if (t >= now + CLOCK_NEAR_SPAN) t = Math.ceil(t / CLOCK_FAR) * CLOCK_FAR;
-  }
-  return timeline(now, [...boundaries, ...midnights(s.days), ...steps], (t) => clockAt(s, t));
+  const marks = [...boundaries, ...midnights(s.days), ...shiftsOf(s)].filter((t) => t > now && t < until);
+  return timeline(now, [...marks, ...steps], (t) => clockAt(s, t));
 }

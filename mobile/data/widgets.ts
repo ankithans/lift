@@ -1,6 +1,6 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { Sources, Storage } from '../app.contract.d.ts';
-import { addDays, api, isBake, midnightOf, read, refusal, write, ymd } from './core.ts';
+import { addDays, api, dayKeyOf, isBake, midnightOf, offsetShifts, read, refusal, write, ymd } from './core.ts';
 import { fmtDuration, fmtSet, fmtVolume, fmtWeight, toDisplayWeight, unitOf, type Unit } from './history.ts';
 import { readinessTimeline, sleepTimeline, weightTimeline } from './widget-health.ts';
 import {
@@ -68,7 +68,7 @@ function planDay(d: PlanDay): SnapDay {
       todosDone: (b.todos ?? []).filter((t) => t.done).length,
       todosTotal: (b.todos ?? []).length,
     }));
-  return { date: d.date, midnight: midnightOf(d.date), mode: d.mode, blocks };
+  return { date: d.date, midnight: midnightOf(d.date), end: midnightOf(addDays(d.date, 1)), mode: d.mode, blocks };
 }
 
 const repsText = (lo: number, hi: number) => (lo && hi && lo !== hi ? `${lo}–${hi}` : String(hi || lo || ''));
@@ -125,6 +125,7 @@ function sessionsOf(
       return {
         date: d.date,
         midnight: d.start,
+        end: midnightOf(addDays(d.date, 1)),
         weekday: d.weekday,
         status: d.status === 'missed' && program && d.start + 86400000 <= program._creationTime ? 'before' : d.status,
         rest,
@@ -216,6 +217,7 @@ function weekOf(start: string, week: Week, next: Week | null, details: Details, 
     midnight: from,
     end: midnightOf(addDays(start, 7)),
     number: isoWeek(addDays(start, 3)),
+    nextNumber: isoWeek(addDays(start, 10)),
     done: week.days.filter((d) => d.status === 'done').length,
     planned: planned(week),
     nextPlanned: next ? planned(next) : planned(week),
@@ -261,7 +263,7 @@ function whoopOf(w: Whoop | null): Snapshot['whoop'] {
 function weightsOf(list: Metrics | null, unit: Unit) {
   return [...(list ?? [])]
     .sort((a, b) => a.measuredAt - b.measuredAt)
-    .map((m) => ({ at: m.measuredAt, value: toDisplayWeight(m.value, unit) ?? 0 }));
+    .map((m) => ({ at: m.measuredAt, date: dayKeyOf(m.measuredAt), value: toDisplayWeight(m.value, unit) ?? 0 }));
 }
 
 let generation = 0;
@@ -306,7 +308,7 @@ export function forgetWidgets(storage: Storage): Promise<void> {
   });
 }
 
-const isSnapshot = (x: unknown): x is Snapshot => typeof x === 'object' && x !== null && 'v' in x && x.v === 2;
+const isSnapshot = (x: unknown): x is Snapshot => typeof x === 'object' && x !== null && 'v' in x && x.v === 3;
 
 async function load(storage: Storage): Promise<Snapshot> {
   let bytes: ArrayBuffer;
@@ -368,13 +370,19 @@ export const sources: Pick<
       [...oneOffs].map((dayId) => optional(() => read(rev, api.programs.day, { dayId }, (d) => d))),
     ))
       if (day) details.set(day._id, day);
+    const days = plans.map(planDay);
+    const sessions = week && next ? sessionsOf([week, next], program, details, plans, unit) : [];
+    const spans = [...days, ...sessions];
+    const from = Math.min(midnightOf(today), ...spans.map((d) => d.midnight));
+    const to = Math.max(midnightOf(addDays(today, 2)), ...spans.map((d) => d.end));
     const snapshot: Snapshot = {
-      v: 2,
+      v: 3,
+      shifts: offsetShifts(from, to),
       signedIn: true,
       apple: platform === 'ios' || platform === 'macos',
       unit,
-      days: plans.map(planDay),
-      sessions: week && next ? sessionsOf([week, next], program, details, plans, unit) : [],
+      days,
+      sessions,
       active: workout ? workoutOf(workout, unit) : null,
       whoop: whoopOf(whoop),
       week: week ? weekOf(first, week, next, details, { muscles, prs, summary }, unit) : null,
