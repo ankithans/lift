@@ -48,6 +48,8 @@ export const OWNED = {
   oauthGrants: (db, u) => db.query('oauthGrants').withIndex('by_userId', (q) => q.eq('userId', u)),
   appleGrants: (db, u) => db.query('appleGrants').withIndex('by_userId', (q) => q.eq('userId', u)),
   moneyAccounts: (db, u) => db.query('moneyAccounts').withIndex('by_userId', (q) => q.eq('userId', u)),
+  moneyBudgets: (db, u) =>
+    db.query('moneyBudgets').withIndex('by_userId_and_categoryKey_and_from', (q) => q.eq('userId', u)),
   moneyCategories: (db, u) => db.query('moneyCategories').withIndex('by_userId_and_key', (q) => q.eq('userId', u)),
   moneyCategoryRules: (db, u) => db.query('moneyCategoryRules').withIndex('by_userId', (q) => q.eq('userId', u)),
   moneyTransactions: (db, u) => db.query('moneyTransactions').withIndex('by_userId_and_date', (q) => q.eq('userId', u)),

@@ -27,7 +27,7 @@ Today card or Daily Brief line, tests and the gate green, screenshots in both th
 
 ## Batches
 
-### F1 — Foundation: accounts, transactions, statement import (this batch)
+### F1 — Foundation: accounts, transactions, statement import (done, PR #6)
 
 - Schema: `accounts` (bank, kind, masked last four), `transactions` (paise, direction, date,
   merchant, VPA, category, dedup hash, source), `categories`, `categoryRules`, `statements`
@@ -51,15 +51,37 @@ Today card or Daily Brief line, tests and the gate green, screenshots in both th
   `list_money_categories`, read-only; agent reads logged.
 - Today: a Money card (this month's spend, today's spend, rows waiting for review, last import).
 
-### F2 — Spend overview, budgets, the web
+### F2 — Spend overview, budgets, the web (done)
 
-- Month overview: spend by category (bars, not a pie), vs last month, top merchants, income vs
-  spend, a cash-flow line. Category drill-down.
-- Budgets per category per month with rollover off by default; "safe to spend today".
-- Today / Daily Brief: "₹1,240 spent yesterday, ₹8,300 left in Food this month"; an over-budget
-  nudge in the Daily Close.
-- Web parity: `/money` list, detail, import (drag and drop) and the Today card in `src/`.
-- Split a transaction; mark transfers between own accounts (self-transfers excluded from spend).
+- Month overview (`get_spend_breakdown`): spend by category (horizontal bars, not a pie), vs last
+  month, top merchants, income vs spend, and a cash-flow line (net cash flow + cumulative spend pace
+  against last month). Category drill-down (`get_spend_category`) with weekly bars, top merchants,
+  budget progress and filtered transactions.
+- Budgets (`moneyBudgets`, `list_budgets`, `set_budget`) per category (and overall `all`) per month
+  with rollover off by default (carrying leftover/overspent balance up to 3 months when toggled on);
+  "safe to spend today" (remaining budgeted amount shared over days left, minus today's spend).
+- Today / Daily Brief: `"₹1,240 spent yesterday · ₹8,300 left in Food this month"` (or the over-budget
+  callout when a budget is exceeded) + safe-to-spend strip on both native and web; an over-budget
+  nudge in the Daily Close (`PlanCloseScreen` / `CloseoutSheet`). Nothing sensitive reaches
+  notifications, widgets or the wall screen.
+- Web parity (`src/`): `/money` (Overview, Budgets, Transactions tabs + manual add sheet),
+  `/money/$id` (detail, recategorise + rule, split editor, self-transfer pairing, delete),
+  `/money/category/$key` (drill-down), `/money/import` (drag-and-drop CSV/XLS/XLSX/PDF + locked PDF
+  prompt + staged review table), and the Today card (`TodayMoneyCard`) + Daily Close nudge.
+- Split a transaction (`split_transaction`, parts in integer paise summing exactly to the total);
+  mark transfers between own accounts (`get_transfer_match`, `mark_self_transfer`, paired within 3
+  days across different accounts; self-transfers excluded from spend and income).
+- Account export & deletion covers `moneyBudgets` alongside F1's money tables (`convex/lib/owned.ts`).
+- Agent read-only tools (`get_spend_breakdown`, `get_spend_category`, `list_budgets`,
+  `get_transfer_match`) logged to `activity` via Day 3's `readClause` (`"looked at your …"`).
+- **Mobbin references for new surfaces:** Monarch Money / Copilot Money (horizontal category spend
+  bars with vs-last-month deltas, safe-to-spend daily card, budget progress rows with rollover badge,
+  and multi-part transaction split sheet).
+- **Deferred / noted:**
+  - The signed-in web app (`src/`) is dark-only globally (matching the rest of `src/`); native
+    (`mobile/`) renders full light and dark themes from `app.forma` tokens.
+  - Statement drag-and-drop import on web uses the same `api.money.importStatement` action and
+    staged review flow as native; bulk multi-file drop can follow in F3/F7 if needed.
 
 ### F3 — Bank alert emails by forwarding
 

@@ -305,6 +305,16 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
     }),
   );
   add(
+    await ctx.db.insert('moneyBudgets', {
+      userId,
+      categoryKey: 'food',
+      from: '2026-11',
+      monthlyPaise: 500000,
+      rollover: false,
+      updatedAt: 1,
+    }),
+  );
+  add(
     await ctx.db.insert('moneyCategoryRules', {
       userId,
       match: 'merchant',

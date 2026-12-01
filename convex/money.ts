@@ -1,5 +1,6 @@
 import * as c from './core/money';
 import * as s from './core/statements';
+import * as sp from './core/spend';
 import { userAction, userMutation, userQuery } from './lib/commands';
 
 export const overview = userQuery(c.getMoneyOverview);
@@ -17,3 +18,10 @@ export const confirm = userMutation(s.confirmStatement);
 export const discard = userMutation(s.discardStatement);
 export const keepOriginal = userMutation(s.keepStatementOriginal);
 export const importStatement = userAction(s.importStatement);
+export const split = userMutation(c.splitTransaction);
+export const markTransfer = userMutation(c.markSelfTransfer);
+export const transferMatch = userQuery(c.getTransferMatch);
+export const breakdown = userQuery(sp.getSpendBreakdown);
+export const category = userQuery(sp.getSpendCategory);
+export const budgets = userQuery(sp.listBudgets);
+export const setBudget = userMutation(sp.setBudget);
