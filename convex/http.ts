@@ -2,7 +2,7 @@ import { httpRouter } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { internal } from './_generated/api';
 import { httpAction, type ActionCtx } from './_generated/server';
-import { toolListing } from './agent';
+import { logsReads, toolListing } from './agent';
 import { auth } from './auth';
 import { validateArgs } from './lib/commands';
 import { TOOL_BY_NAME } from './tools/registry';
@@ -34,7 +34,7 @@ const INSTRUCTIONS = `Lift is the user's strength-training log and program, and 
 - get_week / get_program show the plan; list_workouts + get_workout show history; get_exercise shows per-exercise history and PRs.
 - get_whoop shows recovery, sleep, strain and activities (check it before planning a hard session). Music: get_music_connections, browse_music, get_spotify_playback, control_spotify. connect_whoop / connect_music return a link the user must open.
 - To change the workout for one date only ("just this week"), use override_day, then edit the returned day; never edit the weekly program for a one-off change. clear_day_override goes back to the usual plan.
-- Changes you make are recorded in the activity log (list_activity) and attributed to this token. The token may be limited to some areas (scopes); tools/list shows only the tools it may call.
+- Changes you make are recorded in the activity log (list_activity) and attributed to this token; the person sees each as a sentence in Lift → Activity and can undo it for 24 hours. The token may be limited to some areas (scopes); tools/list shows only the tools it may call.
 - Be conservative with destructive tools (delete_workout, remove_*, disconnect_*, revoke_api_token). Confirm with the user first.`;
 
 const CORS = {
@@ -98,7 +98,15 @@ async function handle(
       if (!tool) return rpcError(id, -32602, `Unknown tool: ${name}`);
       try {
         let result: unknown;
-        if (tool.kind === 'query') {
+        if (logsReads(tool)) {
+          result = await ctx.runMutation(internal.agent.runLoggedQueryTool, {
+            tokenId: caller.tokenId,
+            userId: caller.userId,
+            actorName: caller.name,
+            tool: name,
+            args,
+          });
+        } else if (tool.kind === 'query') {
           result = await ctx.runQuery(internal.agent.runQueryTool, {
             tokenId: caller.tokenId,
             userId: caller.userId,

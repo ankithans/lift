@@ -233,7 +233,19 @@ async function seedEveryTable(ctx: MutationCtx, userId: Id<'users'>, tag: string
       approvedAt: 2,
     }),
   );
-  add(await ctx.db.insert('activity', { userId, actor: 'user', command: 'x', summary: 'did x', at: 1 }));
+  const activityId = add(
+    await ctx.db.insert('activity', { userId, actor: 'user', command: 'x', summary: 'did x', at: 1 }),
+  );
+  add(
+    await ctx.db.insert('activityChanges', {
+      userId,
+      activityId,
+      table: 'bodyMetrics',
+      docId: `${tag}-doc`,
+      after: { value: 1 },
+      at: 1,
+    }),
+  );
   add(await ctx.db.insert('userKeys', { userId, wrapped: 'mk1:a:b', createdAt: 1 }));
   const sessionId = add(await ctx.db.insert('authSessions', { userId, expirationTime: 9e15 }));
   add(await ctx.db.insert('authRefreshTokens', { sessionId, expirationTime: 9e15 }));

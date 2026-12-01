@@ -287,5 +287,28 @@ export default defineSchema({
     command: v.string(),
     summary: v.string(),
     at: v.number(),
-  }).index('by_userId_and_at', ['userId', 'at']),
+    kind: v.optional(v.union(v.literal('write'), v.literal('read'), v.literal('undo'))),
+    module: v.optional(v.string()),
+    touched: v.optional(v.array(v.string())),
+    undoable: v.optional(v.boolean()),
+    irreversible: v.optional(v.string()),
+    undoneAt: v.optional(v.number()),
+    undoOf: v.optional(v.id('activity')),
+  })
+    .index('by_userId_and_at', ['userId', 'at'])
+    .index('by_userId_and_actor_and_at', ['userId', 'actor', 'at']),
+
+  activityChanges: defineTable({
+    userId: v.id('users'),
+    activityId: v.id('activity'),
+    table: v.string(),
+    docId: v.string(),
+    before: v.optional(v.any()),
+    after: v.optional(v.any()),
+    at: v.number(),
+  })
+    .index('by_activityId', ['activityId'])
+    .index('by_userId_and_docId_and_at', ['userId', 'docId', 'at'])
+    .index('by_userId_and_at', ['userId', 'at'])
+    .index('by_at', ['at']),
 });

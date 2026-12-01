@@ -4,4 +4,5 @@ const crons = cronJobs();
 crons.interval('Sync WHOOP every 30 minutes', { minutes: 30 }, internal.whoopStore.sweep, {});
 crons.interval('Expire music OAuth state and library cache', { hours: 1 }, internal.musicStore.cleanup, {});
 crons.interval('Google Calendar: roll the window, pick up clashes', { hours: 1 }, internal.calendarSync.sweep, {});
+crons.interval('Forget the undo of agent changes after two days', { hours: 6 }, internal.activity.prune, {});
 export default crons;

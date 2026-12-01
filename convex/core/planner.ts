@@ -6,6 +6,7 @@ import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import { access } from '../lib/access';
+import { blockTitle, dayLabel, quoted, timeLabel } from '../lib/sentence';
 import { defineMutation, defineQuery } from '../lib/commands';
 import { isDate, localDate, tzOffsetMs } from '../lib/time';
 import { fail, own, type Ctx } from '../lib/util';
@@ -453,7 +454,8 @@ export const addBlock = defineMutation(access('plan', 'write'), {
     await saveBlocks(ctx, row, [...row.blocks, b]);
     return key;
   },
-  summarize: (a) => `Added “${a.title}” on ${a.date}`,
+  summarize: (a) => `added ${quoted(a.title)} to ${dayLabel(a.date)} at ${timeLabel(a.start)}`,
+  touches: (_a, key) => [key],
 });
 
 export const updateBlock = defineMutation(access('plan', 'write'), {
@@ -517,8 +519,18 @@ export const updateBlock = defineMutation(access('plan', 'write'), {
     }
     return null;
   },
-  summarize: (a) =>
-    a.status === 'done' ? 'Marked a block done' : a.status === 'skipped' ? 'Skipped a block' : 'Changed a block',
+  summarize: async (a, _r, look) => {
+    const title = await blockTitle(look, a.date, a.key);
+    const day = dayLabel(a.date);
+    const rhythm = a.alsoRhythm ? ', and in the usual week' : '';
+    if (a.status === 'done') return `marked ${title} done on ${day}`;
+    if (a.status === 'skipped') return `skipped ${title} on ${day}`;
+    if (a.start !== undefined) return `moved ${title} on ${day} to ${timeLabel(a.start)}${rhythm}`;
+    if (a.title !== undefined) return `renamed ${title} to ${quoted(a.title)} on ${day}${rhythm}`;
+    if (a.intent) return `set ${title} on ${day} to “${a.intent}”`;
+    return `changed ${title} on ${day}${rhythm}`;
+  },
+  touches: (a) => [a.key],
 });
 
 export const removeBlock = defineMutation(access('plan', 'write'), {
@@ -539,7 +551,7 @@ export const removeBlock = defineMutation(access('plan', 'write'), {
     );
     return null;
   },
-  summarize: (a) => `Removed a block on ${a.date}`,
+  summarize: async (a, _r, look) => `removed ${await blockTitle(look, a.date, a.key)} from ${dayLabel(a.date)}`,
 });
 
 export const shiftDay = defineMutation(access('plan', 'write'), {
@@ -558,7 +570,7 @@ export const shiftDay = defineMutation(access('plan', 'write'), {
     await saveBlocks(ctx, row, [...blocks, ...overflow.map((b) => ({ ...b, status: 'skipped' as const }))]);
     return { skipped: overflow.map((b) => b.title) };
   },
-  summarize: (a) => `Pushed the rest of ${a.date} by ${a.minutes} min`,
+  summarize: (a) => `pushed the rest of ${dayLabel(a.date)} back ${Math.round(a.minutes)} min`,
 });
 
 export const extendBlock = defineMutation(access('plan', 'write'), {
@@ -580,7 +592,9 @@ export const extendBlock = defineMutation(access('plan', 'write'), {
     await saveBlocks(ctx, row, [...result, ...overflow.map((o) => ({ ...o, status: 'skipped' as const }))]);
     return { skipped: overflow.map((o) => o.title) };
   },
-  summarize: (a) => `Gave a block ${a.minutes} more minutes`,
+  summarize: async (a, _r, look) =>
+    `gave ${await blockTitle(look, a.date, a.key)} ${Math.round(a.minutes)} more minutes on ${dayLabel(a.date)}`,
+  touches: (a) => [a.key],
 });
 
 export const setDayMode = defineMutation(access('plan', 'write'), {
@@ -611,10 +625,10 @@ export const setDayMode = defineMutation(access('plan', 'write'), {
   },
   summarize: (a) =>
     a.mode === 'minimum'
-      ? `Minimum day on ${a.date}`
+      ? `made ${dayLabel(a.date)} a minimum day`
       : a.mode === 'off'
-        ? `Day off on ${a.date}`
-        : `Back to the usual plan on ${a.date}`,
+        ? `took ${dayLabel(a.date)} off`
+        : `brought the usual plan back on ${dayLabel(a.date)}`,
 });
 
 export const resetDay = defineMutation(access('plan', 'write'), {
@@ -630,7 +644,7 @@ export const resetDay = defineMutation(access('plan', 'write'), {
     if (row) await ctx.db.delete(row._id);
     return null;
   },
-  summarize: (a) => `Reset ${a.date} to the Rhythm`,
+  summarize: (a) => `reset ${dayLabel(a.date)} to the usual week`,
 });
 
 export const swapBlocks = defineMutation(access('plan', 'write'), {
@@ -669,7 +683,9 @@ export const swapBlocks = defineMutation(access('plan', 'write'), {
     );
     return null;
   },
-  summarize: () => 'Swapped two blocks',
+  summarize: async (a, _r, look) =>
+    `swapped ${await blockTitle(look, a.date, a.a)} and ${await blockTitle(look, a.date, a.b)} on ${dayLabel(a.date)}`,
+  touches: (a) => [a.a, a.b],
 });
 
 export const restoreDay = defineMutation(access('plan', 'write'), {
@@ -684,6 +700,7 @@ export const restoreDay = defineMutation(access('plan', 'write'), {
     await saveBlocks(ctx, row, snapshot.blocks, { mode: snapshot.mode });
     return null;
   },
+  summarize: (a) => `put ${dayLabel(a.date)} back as it was`,
 });
 
 export const checkIn = defineMutation(access('plan', 'write'), {
@@ -697,6 +714,7 @@ export const checkIn = defineMutation(access('plan', 'write'), {
     await ctx.db.patch(row._id, { energy: Math.max(1, Math.min(5, Math.round(energy))) });
     return null;
   },
+  summarize: (a) => `logged your energy as ${Math.round(a.energy)} of 5 on ${dayLabel(a.date)}`,
 });
 
 export const closeout = defineMutation(access('plan', 'write'), {
@@ -742,7 +760,7 @@ export const closeout = defineMutation(access('plan', 'write'), {
     }
     return null;
   },
-  summarize: (a) => `Closed out ${a.date}`,
+  summarize: (a) => `closed out ${dayLabel(a.date)}`,
 });
 
 // ---------------------------------------------------------------------------
@@ -794,7 +812,10 @@ export const upsertRhythmBlock = defineMutation(access('plan', 'write'), {
     }
     return await ctx.db.insert('rhythmBlocks', doc);
   },
-  summarize: (a) => `${a.id ? 'Changed' : 'Added'} “${a.title}” in the usual week`,
+  summarize: (a) =>
+    a.id
+      ? `changed ${quoted(a.title)} in the usual week`
+      : `added ${quoted(a.title)} to the usual week at ${timeLabel(a.start)}`,
 });
 
 export const removeRhythmBlock = defineMutation(access('plan', 'write'), {
@@ -809,7 +830,7 @@ export const removeRhythmBlock = defineMutation(access('plan', 'write'), {
     await ctx.db.delete(r._id);
     return null;
   },
-  summarize: () => 'Removed a block from the usual week',
+  summarize: async (a, _r, look) => `removed ${quoted((await look.get(a.id))?.title)} from the usual week`,
 });
 
 export const applyRhythmToDay = defineMutation(access('plan', 'write'), {
@@ -832,7 +853,7 @@ export const applyRhythmToDay = defineMutation(access('plan', 'write'), {
     });
     return null;
   },
-  summarize: (a) => `Applied the usual week to ${a.date}`,
+  summarize: (a) => `put the usual week back on ${dayLabel(a.date)}`,
 });
 
 export const upsertArea = defineMutation(access('plan', 'write'), {
@@ -866,7 +887,7 @@ export const upsertArea = defineMutation(access('plan', 'write'), {
     if (count >= 30) fail('Too many areas');
     return await ctx.db.insert('areas', { userId, name, colorId: a.colorId, order: a.order ?? count });
   },
-  summarize: (a) => `${a.id ? 'Changed' : 'Added'} area “${a.name}”`,
+  summarize: (a) => `${a.id ? 'changed' : 'added'} the area ${quoted(a.name)}`,
 });
 
 const STARTER: { name: string; colorId: string }[] = [
@@ -904,7 +925,7 @@ export const setupPlanner = defineMutation(access('plan', 'write'), {
     });
     return null;
   },
-  summarize: () => 'Set up the planner',
+  summarize: () => 'set up the planner',
 });
 
 // Exposed for tests.

@@ -9,6 +9,7 @@
  */
 
 import type * as account from "../account.js";
+import type * as activity from "../activity.js";
 import type * as agent from "../agent.js";
 import type * as auth from "../auth.js";
 import type * as calendar from "../calendar.js";
@@ -19,6 +20,7 @@ import type * as calendar_trigger from "../calendar/trigger.js";
 import type * as calendarHttp from "../calendarHttp.js";
 import type * as calendarSync from "../calendarSync.js";
 import type * as core_account from "../core/account.js";
+import type * as core_activity from "../core/activity.js";
 import type * as core_calendar from "../core/calendar.js";
 import type * as core_library from "../core/library.js";
 import type * as core_music from "../core/music.js";
@@ -40,7 +42,9 @@ import type * as lib_commands from "../lib/commands.js";
 import type * as lib_crypto from "../lib/crypto.js";
 import type * as lib_owned from "../lib/owned.js";
 import type * as lib_revoke from "../lib/revoke.js";
+import type * as lib_sentence from "../lib/sentence.js";
 import type * as lib_time from "../lib/time.js";
+import type * as lib_undo from "../lib/undo.js";
 import type * as lib_util from "../lib/util.js";
 import type * as lib_vault from "../lib/vault.js";
 import type * as library from "../library.js";
@@ -84,6 +88,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   account: typeof account;
+  activity: typeof activity;
   agent: typeof agent;
   auth: typeof auth;
   calendar: typeof calendar;
@@ -94,6 +99,7 @@ declare const fullApi: ApiFromModules<{
   calendarHttp: typeof calendarHttp;
   calendarSync: typeof calendarSync;
   "core/account": typeof core_account;
+  "core/activity": typeof core_activity;
   "core/calendar": typeof core_calendar;
   "core/library": typeof core_library;
   "core/music": typeof core_music;
@@ -115,7 +121,9 @@ declare const fullApi: ApiFromModules<{
   "lib/crypto": typeof lib_crypto;
   "lib/owned": typeof lib_owned;
   "lib/revoke": typeof lib_revoke;
+  "lib/sentence": typeof lib_sentence;
   "lib/time": typeof lib_time;
+  "lib/undo": typeof lib_undo;
   "lib/util": typeof lib_util;
   "lib/vault": typeof lib_vault;
   library: typeof library;

@@ -271,7 +271,7 @@ describe('MCP covers WHOOP, music and tokens', () => {
     );
     expect(log.map((a) => [a.command, a.summary, a.actorName])).toContainEqual([
       'control_spotify',
-      'Spotify: pause',
+      'paused Spotify',
       'Claude',
     ]);
   });

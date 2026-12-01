@@ -3,6 +3,17 @@ import type { Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import { access } from '../lib/access';
 import { defineMutation, defineQuery } from '../lib/commands';
+
+const PROFILE_WORDS = {
+  displayName: 'name',
+  unit: 'unit',
+  weekStartsOn: 'first day of the week',
+  defaultRestSec: 'default rest',
+  timezone: 'time zone',
+  bodyweightKg: 'body weight',
+  clockFace: 'clock face',
+  screenFace: 'wall screen face',
+};
 import { fail, type Ctx } from '../lib/util';
 import schema from '../schema';
 
@@ -107,5 +118,11 @@ export const updateProfile = defineMutation(access('account', 'write'), {
     if (patch.defaultRestSec !== undefined) patch.defaultRestSec = Math.max(0, Math.min(900, patch.defaultRestSec));
     await ctx.db.patch(profile._id, patch);
     return null;
+  },
+  summarize: (a) => {
+    const what = Object.entries(PROFILE_WORDS)
+      .filter(([k]) => k in a)
+      .map(([, w]) => w);
+    return what.length ? `changed your ${what.join(', ')}` : 'changed your profile';
   },
 });

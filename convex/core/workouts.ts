@@ -4,6 +4,7 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import { setKind } from '../schema';
 import { access } from '../lib/access';
+import { exerciseName, quoted, setLabel, workoutExerciseName, workoutTitle } from '../lib/sentence';
 import { defineMutation, defineQuery } from '../lib/commands';
 import {
   e1rm,
@@ -286,7 +287,7 @@ export const startWorkout = defineMutation(access('training', 'write'), {
     }
     return workoutId;
   },
-  summarize: (a) => `Started workout ${a.title ?? ''}`.trim(),
+  summarize: async (_a, id, look) => `started ${quoted(await workoutTitle(look, id))}`,
 });
 
 // ---------------------------------------------------------------------------
@@ -424,6 +425,18 @@ export const updateSet = defineMutation(access('training', 'write'), {
     await afterHistoryEdit(ctx, workout, [set.exerciseId]);
     return null;
   },
+  summarize: async (a, _r, look) => {
+    const { exercise, set } = await setLabel(look, a.setId);
+    const to = [
+      typeof a.weightKg === 'number' ? `${a.weightKg} kg` : null,
+      typeof a.reps === 'number' ? `${a.reps} reps` : null,
+      typeof a.rir === 'number' ? `RIR ${a.rir}` : null,
+    ].filter((p) => p !== null);
+    return `changed set ${set ?? ''} of ${exercise}${to.length ? ` to ${to.join(', ')}` : ''}`.replace(
+      'set  of',
+      'a set of',
+    );
+  },
 });
 
 export const completeSet = defineMutation(access('training', 'write'), {
@@ -464,6 +477,10 @@ export const completeSet = defineMutation(access('training', 'write'), {
     }
     return { isPr, restSec };
   },
+  summarize: async (a, r, look) => {
+    const { exercise, set } = await setLabel(look, a.setId);
+    return `ticked off set ${set ?? ''} of ${exercise}${r.isPr ? ', a new record' : ''}`.replace('set  of', 'a set of');
+  },
 });
 
 export const uncompleteSet = defineMutation(access('training', 'write'), {
@@ -488,6 +505,10 @@ export const uncompleteSet = defineMutation(access('training', 'write'), {
     await afterHistoryEdit(ctx, workout, [set.exerciseId]);
     return null;
   },
+  summarize: async (a, _r, look) => {
+    const { exercise, set } = await setLabel(look, a.setId);
+    return `unticked set ${set ?? ''} of ${exercise}`.replace('set  of', 'a set of');
+  },
 });
 
 export const addSet = defineMutation(access('training', 'write'), {
@@ -510,6 +531,7 @@ export const addSet = defineMutation(access('training', 'write'), {
       done: false,
     });
   },
+  summarize: async (a, _r, look) => `added a set to ${await workoutExerciseName(look, a.workoutExerciseId)}`,
 });
 
 export const removeSet = defineMutation(access('training', 'write'), {
@@ -523,6 +545,10 @@ export const removeSet = defineMutation(access('training', 'write'), {
     const workout = (await ctx.db.get(set.workoutId))!;
     await afterHistoryEdit(ctx, workout, [set.exerciseId]);
     return null;
+  },
+  summarize: async (a, _r, look) => {
+    const { exercise, set } = await setLabel(look, a.setId);
+    return `removed set ${set ?? ''} of ${exercise}`.replace('set  of', 'a set of');
   },
 });
 
@@ -564,7 +590,8 @@ export const addWorkoutExercise = defineMutation(access('training', 'write'), {
       restSec: exercise.defaults.restSec || profile?.defaultRestSec || 90,
     });
   },
-  summarize: () => 'Added exercise to workout',
+  summarize: async (a, _r, look) =>
+    `added ${await exerciseName(look, a.exerciseId)} to ${quoted(await workoutTitle(look, a.workoutId))}`,
 });
 
 export const removeWorkoutExercise = defineMutation(access('training', 'write'), {
@@ -582,7 +609,10 @@ export const removeWorkoutExercise = defineMutation(access('training', 'write'),
     await afterHistoryEdit(ctx, workout, [we.exerciseId]);
     return null;
   },
-  summarize: () => 'Removed exercise from workout',
+  summarize: async (a, _r, look) => {
+    const we = await look.get(a.workoutExerciseId);
+    return `removed ${await exerciseName(look, we?.exerciseId)} from ${quoted(await workoutTitle(look, we?.workoutId))}`;
+  },
 });
 
 export const swapWorkoutExercise = defineMutation(access('training', 'write'), {
@@ -611,7 +641,8 @@ export const swapWorkoutExercise = defineMutation(access('training', 'write'), {
     await afterHistoryEdit(ctx, workout, [we.exerciseId, exercise._id]);
     return null;
   },
-  summarize: () => 'Swapped exercise',
+  summarize: async (a, _r, look) =>
+    `swapped ${await workoutExerciseName(look, a.workoutExerciseId)} for ${await exerciseName(look, a.exerciseId)}`,
 });
 
 export const updateWorkoutExercise = defineMutation(access('training', 'write'), {
@@ -656,6 +687,7 @@ export const updateWorkoutExercise = defineMutation(access('training', 'write'),
     await normalizeGroups(ctx, we.workoutId);
     return null;
   },
+  summarize: async (a, _r, look) => `changed ${await workoutExerciseName(look, a.workoutExerciseId)} in the workout`,
 });
 
 // ---------------------------------------------------------------------------
@@ -686,6 +718,7 @@ export const setRest = defineMutation(access('training', 'write'), {
     });
     return null;
   },
+  summarize: (a) => (a.skip ? 'skipped the rest timer' : `added ${Math.round(a.addSec ?? 0)} s to the rest timer`),
 });
 
 // ---------------------------------------------------------------------------
@@ -836,13 +869,14 @@ export const finishWorkout = defineMutation(access('training', 'write'), {
     await finalizeWorkout(ctx, workout, Date.now(), notes);
     return workout._id;
   },
-  summarize: () => 'Finished workout',
+  summarize: async (a, _r, look) => `finished ${quoted(await workoutTitle(look, a.workoutId))}`,
 });
 
 export const discardWorkout = defineMutation(access('training', 'write'), {
   name: 'delete_workout',
   syncsCalendar: true,
-  description: 'Delete a workout (active or completed) and all its sets. Irreversible.',
+  description:
+    'Delete a workout (active or completed) and all its sets. When an agent does it, the person can undo it from Activity for 24 hours.',
   args: { workoutId: v.id('workouts') },
   audit: true,
   returns: v.null(),
@@ -864,7 +898,7 @@ export const discardWorkout = defineMutation(access('training', 'write'), {
       }
     return null;
   },
-  summarize: () => 'Deleted workout',
+  summarize: async (a, _r, look) => `deleted the workout ${quoted(await workoutTitle(look, a.workoutId))}`,
 });
 
 export const updateWorkout = defineMutation(access('training', 'write'), {
@@ -888,6 +922,7 @@ export const updateWorkout = defineMutation(access('training', 'write'), {
     }
     return null;
   },
+  summarize: async (a, _r, look) => `edited the workout ${quoted(await workoutTitle(look, a.workoutId))}`,
 });
 
 // ---------------------------------------------------------------------------
@@ -994,5 +1029,5 @@ export const logWorkout = defineMutation(access('training', 'write'), {
   audit: true,
   returns: v.id('workouts'),
   run: async (ctx, { userId, actor }, { workout }) => insertCompletedWorkout(ctx, userId, workout, actor),
-  summarize: (a) => `Logged workout “${a.workout.title}”`,
+  summarize: (a) => `logged the workout ${quoted(a.workout.title)}`,
 });

@@ -382,7 +382,8 @@ export const syncWhoop = defineMutation(access('health', 'write'), {
     await ctx.runMutation(internal.whoopStore.enqueue, { userId });
     return null;
   },
-  summarize: () => 'Asked WHOOP to sync',
+  irreversible: 'A sync only fetches from WHOOP, so there is nothing to undo.',
+  summarize: () => 'asked WHOOP for new data',
 });
 
 export const connectWhoop = defineAction(access('health', 'write'), {
@@ -396,7 +397,7 @@ export const connectWhoop = defineAction(access('health', 'write'), {
     if (!app) fail('WHOOP connection is not configured yet.');
     return { url: await whoopConnectUrl(ctx, userId, app), note: 'Open this link to approve WHOOP access.' };
   },
-  summarize: () => 'Created a WHOOP connect link',
+  summarize: () => 'made a link to connect WHOOP',
 });
 
 export const disconnectWhoopTool = defineMutation(access('health', 'write'), {
@@ -410,5 +411,6 @@ export const disconnectWhoopTool = defineMutation(access('health', 'write'), {
     await disconnectWhoop(ctx, userId);
     return null;
   },
-  summarize: () => 'Disconnected WHOOP',
+  irreversible: 'Connect WHOOP again from Settings.',
+  summarize: () => 'disconnected WHOOP',
 });

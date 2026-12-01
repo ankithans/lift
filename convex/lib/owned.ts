@@ -39,6 +39,7 @@ export const OWNED = {
   apiTokens: (db, u) => db.query('apiTokens').withIndex('by_userId', (q) => q.eq('userId', u)),
   devicePairings: (db, u) => db.query('devicePairings').withIndex('by_approvedBy', (q) => q.eq('approvedBy', u)),
   activity: (db, u) => db.query('activity').withIndex('by_userId_and_at', (q) => q.eq('userId', u)),
+  activityChanges: (db, u) => db.query('activityChanges').withIndex('by_userId_and_at', (q) => q.eq('userId', u)),
   authSessions: (db, u) => db.query('authSessions').withIndex('userId', (q) => q.eq('userId', u)),
   authAccounts: (db, u) => db.query('authAccounts').withIndex('userIdAndProvider', (q) => q.eq('userId', u)),
   userKeys: (db, u) => db.query('userKeys').withIndex('by_userId', (q) => q.eq('userId', u)),

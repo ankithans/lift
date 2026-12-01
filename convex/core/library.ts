@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import { access } from '../lib/access';
+import { quoted } from '../lib/sentence';
 import { defineMutation, defineQuery } from '../lib/commands';
 import { e1rm, exerciseSummary, fail, readableExercise, round1, type Ctx, exerciseSummaryV } from '../lib/util';
 import { statsFor } from './workouts';
@@ -286,5 +287,5 @@ export const createExercise = defineMutation(access('training', 'write'), {
       source: 'custom',
     });
   },
-  summarize: (a) => `Created exercise “${a.name}”`,
+  summarize: (a) => `created the exercise ${quoted(a.name)}`,
 });

@@ -14,7 +14,7 @@ export const api = {
   },
   pairing: {
     start: makeFunctionReference<'action', { device: string; }, { code: string; secret: string; url: string; expiresAt: number; }>('pairing:start'),
-    status: makeFunctionReference<'query', { secret: string; }, "pending" | "approved" | "expired">('pairing:status'),
+    status: makeFunctionReference<'query', { secret: string; }, "expired" | "pending" | "approved">('pairing:status'),
     lookup: makeFunctionReference<'query', { code: string; }, { code: string; deviceName: string; createdAt: number; expiresAt: number; approved: boolean; } | null>('pairing:lookup'),
     approve: makeFunctionReference<'mutation', { code: string; }, { deviceName: string; }>('pairing:approve'),
   },
@@ -95,7 +95,7 @@ export const api = {
     bodyMetrics: makeFunctionReference<'query', { kind?: "weight" | "bodyFat" | "waist" | "chest" | "arm" | "thigh" | undefined; limit?: number | undefined; }, { _id: Id<"bodyMetrics">; _creationTime: number; notes?: string | undefined; kind: "weight" | "bodyFat" | "waist" | "chest" | "arm" | "thigh"; userId: Id<"users">; unit: string; source: "agent" | "user" | "import" | "system"; value: number; measuredAt: number; }[]>('progress:bodyMetrics'),
     logBodyMetric: makeFunctionReference<'mutation', { notes?: string | undefined; measuredAt?: number | undefined; kind: "weight" | "bodyFat" | "waist" | "chest" | "arm" | "thigh"; value: number; }, string & { __tableName: "bodyMetrics"; }>('progress:logBodyMetric'),
     deleteBodyMetric: makeFunctionReference<'mutation', { metricId: Id<"bodyMetrics">; }, null>('progress:deleteBodyMetric'),
-    activity: makeFunctionReference<'query', { limit?: number | undefined; }, { _id: Id<"activity">; _creationTime: number; actorName?: string | undefined; at: number; userId: Id<"users">; summary: string; actor: "agent" | "user" | "import" | "system"; command: string; }[]>('progress:activity'),
+    activity: makeFunctionReference<'query', { limit?: number | undefined; }, { _id: Id<"activity">; _creationTime: number; kind?: "undo" | "read" | "write" | undefined; actorName?: string | undefined; module?: string | undefined; touched?: string[] | undefined; undoable?: boolean | undefined; irreversible?: string | undefined; undoneAt?: number | undefined; undoOf?: Id<"activity"> | undefined; at: number; userId: Id<"users">; summary: string; actor: "agent" | "user" | "import" | "system"; command: string; }[]>('progress:activity'),
   },
   calendar: {
     status: makeFunctionReference<'query', {}, { status: "connected" | "reconnect" | "disconnecting" | null; connected: boolean; email: string | null; lastSyncedAt: number | null; syncing: boolean; error: string | null; }>('calendar:status'),

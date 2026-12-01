@@ -15,9 +15,12 @@ test('agents keep exactly the tools they had before access was declared', () => 
     'ensure_profile',
     'export_my_data',
     'get_account_data',
+    'get_activity_feed',
+    'get_agent_marks',
     'get_spotify_sdk_token',
     'get_whoop_week',
     'get_whoop_workout_records',
+    'undo_activity',
   ]);
   expect(TOOLS.length).toBe(COMMANDS.length - peopleOnly.length);
 });
