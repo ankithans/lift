@@ -260,6 +260,16 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
       createdAt: 1,
     }),
   );
+  add(
+    await ctx.db.insert('betaSignups', {
+      name: tag,
+      email,
+      platform: 'android',
+      usesAi: true,
+      whoop: false,
+      status: 'waiting',
+    }),
+  );
   const moneyAccountId = add(
     await ctx.db.insert('moneyAccounts', {
       userId,

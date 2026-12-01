@@ -163,6 +163,14 @@ async function eraseChildren(ctx: MutationCtx, userId: Id<'users'>, budget: numb
     await ctx.db.patch(statement._id, { rawFileId: undefined, rawDeleteAt: undefined });
   }
   const user = await ctx.db.get(userId);
+  // The beta waitlist is keyed by email (people join before they have an account).
+  const email = user?.email?.trim().toLowerCase();
+  if (email && deleted < budget)
+    for (const row of await ctx.db
+      .query('betaSignups')
+      .withIndex('by_email', (q) => q.eq('email', email))
+      .take(budget - deleted))
+      await drop(row._id);
   for (const identifier of [user?.email, user?.phone]) {
     if (!identifier || deleted >= budget) continue;
     for (const row of await ctx.db

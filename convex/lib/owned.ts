@@ -65,6 +65,7 @@ export const CHILD_TABLES = {
   authVerifiers: 'authSessions',
   authVerificationCodes: 'authAccounts',
   authRateLimits: 'users',
+  betaSignups: 'users',
 } as const satisfies Partial<Record<TableNames, TableNames>>;
 
 export const NOT_EXPORTED: ReadonlySet<TableNames> = new Set<TableNames>([
@@ -74,6 +75,7 @@ export const NOT_EXPORTED: ReadonlySet<TableNames> = new Set<TableNames>([
   'authVerifiers',
   'authVerificationCodes',
   'authRateLimits',
+  'betaSignups',
   'musicCache',
 ]);
 
