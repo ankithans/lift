@@ -11,3 +11,4 @@ export const appendJournal = userMutation(c.appendToJournal);
 export const update = userMutation(c.updateNote);
 export const remove = userMutation(c.deleteNote);
 export const writeJournal = userMutation(c.writeJournal);
+export const fromInboxItem = userMutation(c.noteFromInboxItem);

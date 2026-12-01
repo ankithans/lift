@@ -4,6 +4,7 @@ import type { MutationCtx } from '../_generated/server';
 import { access } from '../lib/access';
 import { defineMutation, defineQuery, type Actor } from '../lib/commands';
 import { dayLabel } from '../lib/sentence';
+import { addDays } from '../calendar/render';
 import { isDate, localDate } from '../lib/time';
 import { fail, own, type Ctx } from '../lib/util';
 import { fingerprinter, openField, seal } from '../lib/vault';
@@ -387,9 +388,17 @@ export const getNote = defineQuery(access('notes', 'read'), {
 export const notesForDay = defineQuery(access('notes', 'read'), {
   name: 'get_notes_for_day',
   description:
-    "What Today shows from notes for `date` (YYYY-MM-DD, default today): the day's journal in full (null until the day is closed or something was added to it) and the notes linked to that day.",
+    "What Today shows from notes for `date` (YYYY-MM-DD, default today): the day's journal in full (null until the day is closed or something was added to it), the notes linked to that day, and `lastNight`: the previous day's energy and its one thing to change.",
   args: { date: v.optional(v.string()) },
-  returns: v.object({ date: v.string(), journal: v.union(v.null(), noteView), notes: v.array(noteSummary) }),
+  returns: v.object({
+    date: v.string(),
+    journal: v.union(v.null(), noteView),
+    notes: v.array(noteSummary),
+    lastNight: v.union(
+      v.null(),
+      v.object({ date: v.string(), change: v.union(v.string(), v.null()), energy: v.union(v.number(), v.null()) }),
+    ),
+  }),
   run: async (ctx, { userId }, a) => {
     const date = checkDate(a.date) ?? (await todayOf(ctx, userId));
     const areas = await areasOf(ctx, userId);
@@ -401,7 +410,13 @@ export const notesForDay = defineQuery(access('notes', 'read'), {
     const notes = [];
     for (const n of linked.filter((x) => x.kind === 'note').sort((x, y) => y.updatedAt - x.updatedAt))
       notes.push(summaryOf(n, await openNote(ctx, n), areas));
-    return { date, journal: journal ? await viewOf(ctx, journal, areas) : null, notes };
+    const before = await journalOn(ctx, userId, addDays(date, -1));
+    const opened = before ? await openNote(ctx, before) : null;
+    const lastNight =
+      before && opened && (opened.change || before.energy !== undefined)
+        ? { date: before.date ?? addDays(date, -1), change: opened.change, energy: before.energy ?? null }
+        : null;
+    return { date, journal: journal ? await viewOf(ctx, journal, areas) : null, notes, lastNight };
   },
   summarize: (_a, r) => `looked at your journal and notes for ${dayLabel(r.date)}`,
 });
@@ -533,20 +548,22 @@ export const deleteNote = defineMutation(access('notes', 'none'), {
 export const writeJournal = defineMutation(access('notes', 'none'), {
   name: 'write_journal',
   description:
-    "The 60-second close of a day: energy 1–5, one win, one thing to change, and an optional note added to the day's journal. Writing again for the same day replaces energy, win and change.",
+    "The 60-second close of a day: energy 1–5, one win, one thing to change, and an optional note added to the day's journal. Writing again for the same day replaces energy, win and change. With nothing to write, no journal is started (id null).",
   args: {
     date: v.string(),
-    energy: v.number(),
+    energy: v.optional(v.number()),
     win: v.optional(v.string()),
     change: v.optional(v.string()),
     note: v.optional(v.string()),
   },
-  returns: v.object({ id: v.id('notes') }),
+  returns: v.object({ id: v.union(v.id('notes'), v.null()) }),
   run: async (ctx, { userId, actor }, a) => {
     const date = checkDate(a.date) ?? fail('date must be YYYY-MM-DD');
     const energy = checkEnergy(a.energy);
     const existing = await journalOn(ctx, userId, date);
     const note = cleanBody(a.note);
+    if (!existing && energy === undefined && !oneLine(a.win, LINE_MAX) && !oneLine(a.change, LINE_MAX) && !note)
+      return { id: null };
     if (!existing) {
       const made = await insertNote(ctx, userId, actor, {
         kind: 'journal',
@@ -566,6 +583,29 @@ export const writeJournal = defineMutation(access('notes', 'none'), {
       ...(note && !o.body.includes(note) ? { body: appended(o.body, note) } : {}),
     });
     return { id: existing._id };
+  },
+});
+
+export const noteFromInboxItem = defineMutation(access('notes', 'none'), {
+  name: 'note_from_inbox_item',
+  description:
+    "Turn an inbox item into a note: its title and text become the note, linked to the item, and the item is marked done. Returns the note's id.",
+  args: { itemId: v.id('items') },
+  returns: v.object({ id: v.id('notes') }),
+  run: async (ctx, { userId, actor }, { itemId }) => {
+    const item = await own(ctx, userId, 'items', itemId);
+    const title = (await openField(ctx, userId, 'items', 'title', item.title)) ?? '';
+    const summary = (await openField(ctx, userId, 'items', 'summary', item.summary)) ?? '';
+    const url = item.links.find((l) => l.kind === 'url');
+    const link = url?.kind === 'url' ? ((await openField(ctx, userId, 'items', 'url', url.url)) ?? '') : '';
+    const note = await insertNote(ctx, userId, actor, {
+      kind: 'note',
+      title,
+      body: [summary, link && link !== title ? link : ''].filter(Boolean).join('\n\n'),
+      itemIds: [item._id],
+    });
+    if (item.status !== 'done') await ctx.db.patch(item._id, { status: 'done', triagedAt: Date.now() });
+    return { id: note._id };
   },
 });
 

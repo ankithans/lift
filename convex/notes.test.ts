@@ -151,7 +151,8 @@ describe('notes', () => {
 describe('the 60-second journal', () => {
   test('closing the day writes energy, a win and a change; Today shows it; writing again replaces them', async () => {
     const { user, raw, search } = await fixture();
-    expect(await user.query(api.notes.forDay, {})).toEqual({ date: TUE, journal: null, notes: [] });
+    expect(await user.query(api.notes.forDay, {})).toEqual({ date: TUE, journal: null, notes: [], lastNight: null });
+    expect(await user.mutation(api.notes.writeJournal, { date: TUE })).toEqual({ id: null });
     const { id } = await user.mutation(api.notes.writeJournal, { date: TUE, energy: 4, win: 'Hit a squat PR' });
     const day = await user.query(api.notes.forDay, { date: TUE });
     expect(day.journal).toMatchObject({
@@ -163,7 +164,7 @@ describe('the 60-second journal', () => {
       change: null,
       body: '',
     });
-    expect((await raw(id))?.win?.startsWith('enc1:')).toBe(true);
+    expect((await raw(id!))?.win?.startsWith('enc1:')).toBe(true);
     expect((await search('squat')).map((n) => n._id)).toEqual([id]);
     await user.mutation(api.notes.writeJournal, {
       date: TUE,
@@ -181,6 +182,23 @@ describe('the 60-second journal', () => {
     expect(await search('squat ')).toEqual([]);
     expect((await search('bedroom')).map((n) => n._id)).toEqual([id]);
     expect((await user.query(api.notes.list, { kind: 'journal' })).map((n) => n._id)).toEqual([id]);
+    expect((await user.query(api.notes.forDay, { date: '2026-12-02' })).lastNight).toEqual({
+      date: TUE,
+      change: 'Phone out of the bedroom',
+      energy: 2,
+    });
+  });
+
+  test('an inbox item becomes a note linked to it, and the item is done', async () => {
+    const { user } = await fixture();
+    const item = await user.mutation(api.inbox.capture, { text: 'Gift ideas for Mum\nScarf, a book' });
+    const { id } = await user.mutation(api.notes.fromInboxItem, { itemId: item.id });
+    expect(await user.query(api.notes.get, { id })).toMatchObject({
+      title: 'Gift ideas for Mum',
+      body: 'Scarf, a book',
+      items: [{ _id: item.id, status: 'done' }],
+    });
+    expect(await user.query(api.inbox.list, {})).toEqual([]);
   });
 });
 
