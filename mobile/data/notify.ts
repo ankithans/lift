@@ -296,9 +296,10 @@ function planOf(
           data: dayId,
         });
       }
-      if (on('missed') && missedBefore(d.date) < MISSED_PER_WEEK) {
+      const missedAt = Math.max(MISSED_AT, g.end + 120);
+      if (on('missed') && missedBefore(d.date) < MISSED_PER_WEEK && !quiet(missedAt)) {
         missedDates.add(d.date);
-        add(1, Math.max(MISSED_AT, g.end + 120), {
+        add(1, missedAt, {
           tag: `missed-${d.date}`,
           kind: 'missed',
           title: 'No workout logged',

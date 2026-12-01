@@ -94,3 +94,10 @@ test('a check sent today counts once, for the day after as well as for today', (
   expect(tags).toContain('missed-2026-03-05');
   expect(tags).not.toContain('missed-2026-03-06');
 });
+
+test('a missed-workout check quiet hours leave out does not use up the week', () => {
+  const days = [day('2026-03-05', [gym(19 * 60 + 30)]), day('2026-03-06', [gym(9 * 60)])];
+  const tags = plan('2026-03-05', days, ['missed-2026-03-02|1']).items.map((i) => i.tag);
+  expect(tags).not.toContain('missed-2026-03-05');
+  expect(tags).toContain('missed-2026-03-06');
+});
