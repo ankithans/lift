@@ -11,6 +11,7 @@ import { convexToJson, jsonToConvex } from 'convex/values';
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server';
 import type { Result } from '../app.contract.d.ts';
 import { api } from './api.gen.ts';
+import { hoursMinutes } from './widget-timeline.ts';
 
 export { api };
 
@@ -215,22 +216,27 @@ export function whenLabel(ms: number) {
 // --- Formatting (the web's src/lib/format.ts, src/components/plan/colors.ts) -------------------
 
 export const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
+export { hoursMinutes };
 /** Minutes from midnight as 24-hour "07:30". */
-export const hm = (min: number) => `${pad2(Math.floor(min / 60) % 24)}:${pad2(Math.round(min) % 60)}`;
+export const hm = (min: number) => {
+  const { h, m } = hoursMinutes(min);
+  return `${pad2(h % 24)}:${pad2(m)}`;
+};
 /** Minutes from midnight as the planner's compact "7:30". */
 export const clock = (min: number) => {
-  const h = Math.floor(min / 60) % 24,
-    m = Math.round(min % 60);
-  return `${h}:${pad2(m)}`;
+  const { h, m } = hoursMinutes(min);
+  return `${h % 24}:${pad2(m)}`;
 };
 /** A duration in minutes as "1h 30m". */
 export const duration = (min: number) => {
-  const h = Math.floor(min / 60),
-    m = Math.round(min % 60);
+  const { h, m } = hoursMinutes(min);
   return !h ? `${m}m` : m ? `${h}h ${m}m` : `${h}h`;
 };
 /** Seconds as "2:00". */
-export const restText = (sec: number) => `${Math.floor(sec / 60)}:${pad2(Math.round(sec % 60))}`;
+export const restText = (sec: number) => {
+  const { h: min, m: s } = hoursMinutes(sec);
+  return `${min}:${pad2(s)}`;
+};
 export const thousands = (n: number) =>
   Math.round(n)
     .toString()

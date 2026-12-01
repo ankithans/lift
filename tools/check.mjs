@@ -292,6 +292,15 @@ rule(
   "a size inside an svg is a number in the drawing's units (font-size=11); Android draws nothing for rem or a text style there",
 );
 
+// Round a time to whole minutes (or seconds) once, then split it: rounding the remainder after taking
+// the hours showed 7:59:45 as "7h 00m" or "7:60" (PR #1, widget-health.ts sleepText).
+rule(
+  'minutes-carry',
+  [...code, ...contracts],
+  (l) => /\bround\([^()]*%\s*60\)|\bround\(\(\w+\s*%\s*1\)\s*\*\s*60\)/.test(l) && !comment(l),
+  'round the whole count once and split it: hoursMinutes() (mobile/data/core.ts, src/components/plan/colors.ts), so 59.6 minutes is 1:00, not 0:60',
+);
+
 // The native app reaches Lift through mobile/data/core.ts alone, and never production by default.
 rule(
   'one-door',

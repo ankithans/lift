@@ -118,7 +118,14 @@ const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
 const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
-export const clock = (min: number) => `${Math.floor(min / 60) % 24}:${pad2(Math.round(min % 60))}`;
+export const hoursMinutes = (min: number) => {
+  const whole = Math.round(min);
+  return { h: Math.floor(whole / 60), m: whole % 60 };
+};
+export const clock = (min: number) => {
+  const { h, m } = hoursMinutes(min);
+  return `${h % 24}:${pad2(m)}`;
+};
 export const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
 const REGIONS: Record<string, number> = {
@@ -551,12 +558,10 @@ export function weekTimeline(s: Snapshot, now: number): Entry<WeekProps>[] {
 const CLOCK_NEAR = 5 * 60000;
 const CLOCK_FAR = 15 * 60000;
 const CLOCK_NEAR_SPAN = 3 * 3600000;
-const dur = (min: number) =>
-  min < 60
-    ? `${Math.round(min)}m`
-    : Math.round(min % 60) === 0
-      ? `${Math.floor(min / 60)}h`
-      : `${Math.floor(min / 60)}h ${Math.round(min % 60)}m`;
+const dur = (min: number) => {
+  const { h, m } = hoursMinutes(min);
+  return !h ? `${m}m` : m ? `${h}h ${m}m` : `${h}h`;
+};
 
 function clockAt(s: Snapshot, t: number): ClockProps {
   const i = at(s.days, t);

@@ -14,7 +14,7 @@ fn hm(min: number): string = `${pad2(floor(min / 60) % 24)}:${pad2(floor(min) % 
 // A duration in ms as "4:05" or "1:02:03".
 fn elapsed(ms: number): string = ms < 3600000 ? `${floor(ms / 60000)}:${pad2(floor(ms / 1000) % 60)}` : `${floor(ms / 3600000)}:${pad2(floor(ms / 60000) % 60)}:${pad2(floor(ms / 1000) % 60)}`
 // A duration in minutes as "1h 30m".
-fn dur(min: number): string = min < 60 ? `${round(min)}m` : (round(min % 60) == 0 ? `${floor(min / 60)}h` : `${floor(min / 60)}h ${round(min % 60)}m`)
+fn dur(min: number): string = round(min) < 60 ? `${round(min)}m` : (round(min) % 60 == 0 ? `${floor(round(min) / 60)}h` : `${floor(round(min) / 60)}h ${round(min) % 60}m`)
 fn plural(n: number, one: string, many: string): string = n == 1 ? `1 ${one}` : `${n} ${many}`
 
 // A screen's large header: an eyebrow line over a bold title, as PageHeader draws it.

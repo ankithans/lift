@@ -11,6 +11,7 @@ import {
   api,
   dayKeyOf,
   explain,
+  hoursMinutes,
   isBake,
   localDay,
   midnightOf,
@@ -224,7 +225,11 @@ function whoopOf(w: Whoop, todays: Whoop | null, first: string, today: string): 
   if (w.status === 'disconnected') return none;
   const val = (n: number | null | undefined) => (typeof n === 'number' && Number.isFinite(n) ? n : null);
   const band = (n: number | null) => (n === null ? 'muted' : n >= 67 ? 'success' : n >= 34 ? 'warning' : 'danger');
-  const sleep = (h: number | null) => (h === null ? '—' : `${Math.floor(h)}h ${Math.round((h % 1) * 60)}m`);
+  const sleep = (hours: number | null) => {
+    if (hours === null) return '—';
+    const { h, m } = hoursMinutes(hours * 60);
+    return `${h}h ${m}m`;
+  };
   const avg = (xs: (number | null)[]) => {
     const v = xs.filter((x): x is number => x !== null);
     return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;

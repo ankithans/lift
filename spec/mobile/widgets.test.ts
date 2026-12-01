@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Storage, Store } from '../../mobile/app.contract.d.ts';
 import {
   clockTimeline,
+  hoursMinutes,
   nowNextTimeline,
   sessionTimeline,
   SIGNED_OUT,
@@ -397,6 +398,24 @@ describe('the day as a strip, sleep and body weight', () => {
     ]);
     expect(entry.props.nights.map((n) => n.today)).toEqual([false, false, false, true]);
     expect(sleepTimeline(snapshot({ whoop: { connected: false, days: [] } }), MIDNIGHT)[0].props.state).toBe('off');
+  });
+
+  test('a night just short of an hour reads that hour: 7h 59m 45s is 8h 00m, a usual of 7.997 h is 8:00', () => {
+    const nights = [
+      ...Array.from({ length: 28 }, (_, i) => night(`2026-10-${String(i + 3).padStart(2, '0')}`, { sleepHours: 8 })),
+      night('2026-10-31', { sleepHours: 7.9 }),
+      night('2026-11-30', { sleepHours: 7 + 59 / 60 + 45 / 3600 }),
+    ];
+    const s = snapshot({ whoop: { connected: true, days: nights } });
+    const [entry] = sleepTimeline(s, MIDNIGHT + 600 * MIN);
+    expect(entry.props).toMatchObject({ hours: '8h 00m', usual: 'usual 8:00' });
+    fc.assert(
+      fc.property(fc.double({ min: 0, max: 5000, noNaN: true }), (min) => {
+        const { h, m } = hoursMinutes(min);
+        expect(h * 60 + m).toBe(Math.round(min));
+        expect(m >= 0 && m < 60).toBe(true);
+      }),
+    );
   });
 
   test("the latest weigh-in, the month's change, and a tap that weighs in", () => {

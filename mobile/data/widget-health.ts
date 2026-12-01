@@ -1,6 +1,7 @@
 import type { Result } from '../app.contract.d.ts';
 import {
   DAY_MS,
+  hoursMinutes,
   midnights,
   pad2,
   timeline,
@@ -18,7 +19,11 @@ type Vital = ReadinessProps['vitals'][number];
 
 export const band = (r: number) => (r < 0 ? 0 : r <= 33 ? 1 : r < 67 ? 2 : 3);
 const sleepBand = (p: number) => (p < 0 ? 0 : p >= 85 ? 3 : p >= 70 ? 2 : 1);
-export const sleepText = (h: number) => (h < 0 ? '—' : `${Math.floor(h)}h ${pad2(Math.round((h % 1) * 60) % 60)}m`);
+export const sleepText = (hours: number) => {
+  if (hours < 0) return '—';
+  const { h, m } = hoursMinutes(hours * 60);
+  return `${h}h ${pad2(m)}m`;
+};
 const num = (n: number, digits = 0) => (n < 0 ? '—' : n.toFixed(digits));
 const WORDS = ['', 'Low', 'Moderate', 'Recovered'];
 const AIM = [
@@ -72,7 +77,10 @@ function vital(
     good: flat ? 0 : diff > 0 === higherIsBetter ? 1 : -1,
   };
 }
-const hm = (h: number) => `${Math.floor(h)}:${pad2(Math.round((h % 1) * 60) % 60)}`;
+const hm = (hours: number) => {
+  const { h, m } = hoursMinutes(hours * 60);
+  return `${h}:${pad2(m)}`;
+};
 
 function readinessAt(s: Snapshot, t: number): ReadinessProps {
   const base: ReadinessProps = {

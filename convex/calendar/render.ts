@@ -128,8 +128,9 @@ export function fmtRest(sec: number) {
 }
 
 export function fmtMinutes(min: number) {
-  const h = Math.floor(min / 60),
-    m = Math.round(min % 60);
+  const whole = Math.round(min);
+  const h = Math.floor(whole / 60),
+    m = whole % 60;
   return h ? `${h}h${m ? ` ${String(m).padStart(2, '0')}m` : ''}` : `${m} min`;
 }
 
