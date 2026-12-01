@@ -38,6 +38,7 @@ export const OWNED = {
   musicStates: (db, u) => db.query('musicStates').withIndex('by_userId_and_provider', (q) => q.eq('userId', u)),
   apiTokens: (db, u) => db.query('apiTokens').withIndex('by_userId', (q) => q.eq('userId', u)),
   devicePairings: (db, u) => db.query('devicePairings').withIndex('by_approvedBy', (q) => q.eq('approvedBy', u)),
+  items: (db, u) => db.query('items').withIndex('by_userId_and_status_and_occurredAt', (q) => q.eq('userId', u)),
   activity: (db, u) => db.query('activity').withIndex('by_userId_and_at', (q) => q.eq('userId', u)),
   activityChanges: (db, u) => db.query('activityChanges').withIndex('by_userId_and_at', (q) => q.eq('userId', u)),
   authSessions: (db, u) => db.query('authSessions').withIndex('userId', (q) => q.eq('userId', u)),

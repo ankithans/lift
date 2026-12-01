@@ -3,7 +3,7 @@
 
 # Lift MCP tools
 
-Server: `https://lift.ankithans.com/mcp` (Streamable HTTP). 97 tools in all.
+Server: `https://lift.ankithans.com/mcp` (Streamable HTTP). 100 tools in all.
 
 ## Directory set (34 tools)
 
@@ -47,7 +47,7 @@ scopes the person allowed on the consent screen. Read-only tools need `<module>:
 | `finish_workout` | Finish workout | `training:write` |  | yes |  |  | Finish the active workout: drops sets that were not done, records PRs and stats. Returns the workout id. |
 | `log_workout` | Log completed workout | `training:write` |  |  |  |  | Record an already-completed workout in one call (e.g. from memory or another app). Exercise ids come from search_exercises. Weights in kg. |
 
-## Personal access tokens only (63 more)
+## Personal access tokens only (66 more)
 
 A token made in Lift → Settings → AI access sees these as well (power users: Claude Code, Codex, scripts).
 
@@ -58,6 +58,9 @@ A token made in Lift → Settings → AI access sees these as well (power users:
 | `disconnect_google_calendar` | Disconnect Google Calendar | `calendar:write` |  | yes | yes |  | Stop syncing to Google Calendar: removes upcoming Lift events from the calendar, then forgets the Google connection. Past events stay. Confirm with the user first. |
 | `connect_google_calendar` | Connect Google Calendar | `calendar:write` |  |  |  |  | Link (or re-link) the user's Google Calendar so the planner's blocks are mirrored there. Returns a URL the USER must open in their browser to approve access. `timezone` is an IANA zone (the device's); `returnTo` is the Lift page to come back to (default Settings). |
 | `list_connected_apps` | List connected apps | `account:read` | yes |  | yes |  | Apps connected to Lift by sign-in (OAuth), such as ChatGPT or Claude: name, what each may see and change, when it was connected and last used. |
+| `capture_to_inbox` | Capture to inbox | `inbox:write` |  |  |  |  | Capture a note, task or reminder into the person's Lift inbox, for them to triage later (done, schedule into the day, keep, dismiss). `text`: the first line is the title, the rest its body. `kind` note \| task \| reminder \| link (guessed when left out); `dueAt` epoch ms for a reminder; `url` a page it is about; `sourceId` your own id for the thing (a message id, a URL), so capturing it again never makes a second item. The same words captured twice while the first is still open is one item too: the reply says `duplicate: true`. |
+| `list_inbox` | List inbox items | `inbox:read` | yes |  | yes |  | The person's inbox, newest first: `view` inbox (waiting for triage, the default) \| kept (kept for later and scheduled into the plan) \| done (done and dismissed). Each item: kind, title, summary, due time, the link it is about, and the planner block it was scheduled into (date, key). |
+| `get_inbox_summary` | Get inbox summary | `inbox:read` | yes |  | yes |  | How much is waiting in the inbox (capped at 99, with `more`), how many open items are due by the end of today, and the newest three titles: what Today shows. |
 | `list_recent_exercises` | List recent exercises | `training:read` | yes |  | yes |  | Exercises the user has logged, most recently used first. |
 | `create_custom_exercise` | Create custom exercise | `training:write` |  |  |  |  | Create a custom exercise for this user when the library has no match. |
 | `get_money_overview` | Get money overview | `money:read` | yes |  | yes |  | The person's money at a glance for a month (YYYY-MM): spent (debits in spend categories, in integer paise), income, today's and yesterday's spend, the top categories, how many statements wait for review, and when they last imported one. `today` is their local date (YYYY-MM-DD). Start here before listing transactions. |

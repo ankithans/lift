@@ -12,6 +12,11 @@ export const SECRET_FIELDS = {
 } as const satisfies Partial<Record<TableNames, readonly string[]>>;
 export type SecretTable = keyof typeof SECRET_FIELDS;
 
+export const SEALED_FIELDS = {
+  items: ['title', 'summary', 'url'],
+} as const satisfies Partial<Record<TableNames, readonly string[]>>;
+export type SealedTable = keyof typeof SEALED_FIELDS;
+
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -156,4 +161,30 @@ export async function openTokens<T extends { userId: Id<'users'>; accessToken: s
     accessToken: await open(ctx, row.userId, table, 'accessToken', row.accessToken),
     refreshToken: await open(ctx, row.userId, table, 'refreshToken', row.refreshToken),
   };
+}
+
+export async function fingerprint(userId: Id<'users'>, purpose: string, value: string) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    masterKeyBytes() as BufferSource,
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const mac = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    enc.encode(`lift-fp|${userId}|${purpose}|${value}`) as BufferSource,
+  );
+  return b64(new Uint8Array(mac)).slice(0, 32);
+}
+
+export async function openField(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<'users'>,
+  table: SealedTable,
+  field: string,
+  stored: string | undefined,
+) {
+  return stored === undefined ? undefined : await open(ctx, userId, table, field, stored);
 }

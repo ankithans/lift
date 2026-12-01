@@ -92,6 +92,7 @@ describe('the vault: OAuth tokens are sealed at rest', () => {
       { table: 'whoopConnections', rows: 1, plaintextFields: 0 },
       { table: 'musicConnections', rows: 1, plaintextFields: 0 },
       { table: 'calendarConnections', rows: 1, plaintextFields: 0 },
+      { table: 'items', rows: 0, plaintextFields: 0 },
     ]);
     const opened = await t.run(async (ctx) => {
       const w = (await ctx.db.query('whoopConnections').first())!;
@@ -204,10 +205,10 @@ describe('the vault: OAuth tokens are sealed at rest', () => {
       }
       return ids;
     });
-    expect((await t.query(internal.vault.audit, {})).map((r) => r.plaintextFields)).toEqual([6, 3, 6]);
+    expect((await t.query(internal.vault.audit, {})).map((r) => r.plaintextFields)).toEqual([6, 3, 6, 0]);
     await t.mutation(internal.vault.migrate, {});
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect((await t.query(internal.vault.audit, {})).map((r) => r.plaintextFields)).toEqual([0, 0, 0]);
+    expect((await t.query(internal.vault.audit, {})).map((r) => r.plaintextFields)).toEqual([0, 0, 0, 0]);
     expect(await everyDocumentAsTheDashboardShowsIt(t)).not.toMatch(/legacy-/);
     const back = await t.run(async (ctx) => {
       const c = (await ctx.db
