@@ -229,10 +229,10 @@ index cdec680ed..decd3fbd5 100644
                  SnapshotProgressView(node: node, environment: environment)
 diff --git i/host/apple/Sources/ExactSnapshot/SnapshotSvg.swift w/host/apple/Sources/ExactSnapshot/SnapshotSvg.swift
 new file mode 100644
-index 000000000..0d3880983
+index 000000000..c3d72506f
 --- /dev/null
 +++ w/host/apple/Sources/ExactSnapshot/SnapshotSvg.swift
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,273 @@
 +// An `svg` in a widget (LLP 1126.003 D2): the scene the `svg` op carries
 +// (host/apple/src/svg.rs, as ExactSvg's layers take it), painted with Core
 +// Graphics into one picture under the widget's scheme. The extension links
@@ -358,17 +358,51 @@ index 000000000..0d3880983
 +        }
 +    }
 +
-+    /// `{"s":[[path, evenodd],…],"n":…}`: the union of its shapes, then the next clip.
++    /// `{"s":[[path, evenodd],…],"n":…}`: the union of its shapes, each filled by its own rule, then the next clip.
 +    private static func clip(_ clip: [String: Any], in cg: CGContext, shifted pos: [CGFloat]) {
 +        if pos.count == 2 { cg.translateBy(x: pos[0], y: pos[1]) }
-+        let union = CGMutablePath()
-+        for case let pair as [Any] in clip["s"] as? [Any] ?? [] {
-+            if let first = pair.first { union.addPath(path(first)) }
++        let shapes: [ClipShape] = (clip["s"] as? [Any] ?? []).compactMap { item in
++            guard let pair = item as? [Any], let first = pair.first else { return nil }
++            return ClipShape(path: path(first), rule: pair.count > 1 && num(pair[1]) != 0 ? .evenOdd : .winding)
 +        }
-+        cg.addPath(union)
-+        cg.clip()
++        if shapes.count == 1, let only = shapes.first {
++            cg.addPath(only.path)
++            cg.clip(using: only.rule)
++        } else if let mask = unionMask(shapes, in: cg) {
++            cg.clip(to: mask.rect, mask: mask.image)
++        } else {
++            cg.clip(to: CGRect.zero)
++        }
 +        if pos.count == 2 { cg.translateBy(x: -pos[0], y: -pos[1]) }
 +        if let then = clip["n"] as? [String: Any] { self.clip(then, in: cg, shifted: []) }
++    }
++
++    struct ClipShape {
++        let path: CGPath
++        let rule: CGPathFillRule
++    }
++
++    /// The union of shapes that keep their own fill rules, as a device-resolution grey mask over their bounds
++    /// (one clip path takes one rule, so an even-odd hole would otherwise fill); nil when they cover nothing.
++    static func unionMask(_ shapes: [ClipShape], in cg: CGContext) -> (rect: CGRect, image: CGImage)? {
++        let rect = shapes.reduce(CGRect.null) { $0.union($1.path.boundingBoxOfPath) }
++        guard !rect.isNull, rect.width > 0, rect.height > 0 else { return nil }
++        let device = cg.userSpaceToDeviceSpaceTransform
++        let scale = max(1, abs(device.a * device.d - device.b * device.c).squareRoot())
++        let width = Int((rect.width * scale).rounded(.up)), height = Int((rect.height * scale).rounded(.up))
++        guard width * height <= maxPixels,
++              let mask = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
++                                   space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
++        else { return nil }
++        mask.scaleBy(x: CGFloat(width) / rect.width, y: CGFloat(height) / rect.height)
++        mask.translateBy(x: -rect.minX, y: -rect.minY)
++        mask.setFillColor(gray: 1, alpha: 1)
++        for shape in shapes {
++            mask.addPath(shape.path)
++            mask.fillPath(using: shape.rule)
++        }
++        guard let image = mask.makeImage() else { return nil }
++        return (rect, image)
 +    }
 +
 +    /// Each chunk anchored by its runs' advance and set on its baseline, as ExactSvg's `SvgText` does.
