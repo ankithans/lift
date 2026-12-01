@@ -52,7 +52,7 @@ iOS Simulator and Android emulator.
 ```sh
 npm run gate                           # from the repository root: rules, build, the app's tests on Lift's backend in memory, backend tests
 npm run check                          # from the repository root: the rules alone (tools/check.mjs)
-node tools/android.mjs --no-install    # APK (arm64), with patches/ applied to Exact first
+node tools/android.mjs --no-install    # APK (arm64); before_build applies patches/ to Exact first
 bun exact.mjs ios                      # iOS Simulator .app (cross-compiled)
 bun exact.mjs web                      # dev server
 ```
@@ -80,7 +80,7 @@ Some Android builds (vivo's OriginOS 7) keep an app's `OnBackInvokedCallback` of
 | `data/<area>.ts` | That area's sources: live reads with `read()` and writes with `write()` / `mutate()` / `act()` from `data/core.ts`. |
 | `data/api.gen.ts` | The Convex functions the app calls, typed; `node tools/api.mjs` writes it from `convex/`. |
 | `server.ts` | The tests' Convex: Lift's real backend in memory (convex-test) behind the sync protocol. |
-| `tools/` | `api.mjs` (writes `data/api.gen.ts`) and `android.mjs`. The gate and the rules are the repository's: `../tools/gate.mjs` (`npm run gate`) and `../tools/check.mjs` (`npm run check`). |
+| `tools/` | `api.mjs` (writes `data/api.gen.ts`), `android.mjs`, and `patches.mjs` (app.json's `before_build`: applies `patches/` to Exact before every build). The gate and the rules are the repository's: `../tools/gate.mjs` (`npm run gate`) and `../tools/check.mjs` (`npm run check`). |
 
 ### Building a screen
 

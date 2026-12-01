@@ -50,8 +50,9 @@ jobs:
           git clone --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/exact"
           git -C "$RUNNER_TEMP/exact" checkout "$EXACT_REF"
           mkdir -p mobile/.exact && ln -s "$RUNNER_TEMP/exact" mobile/.exact/checkout
-      - name: Exact's patches (mobile/patches, as tools/android.mjs applies them)
-        run: for patch in mobile/patches/*.patch; do git -C "$RUNNER_TEMP/exact" apply "$PWD/$patch"; done
+      - name: Exact's patches (mobile/patches, by app.json's before_build helper)
+        working-directory: mobile
+        run: node tools/patches.mjs
       - run: bun install --frozen-lockfile
       - working-directory: mobile
         run: bun install && bun .exact/checkout/scripts/exact.mjs setup --platform web

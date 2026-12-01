@@ -311,6 +311,18 @@ rule(
   (l) => /LIFT_CONVEX \?\?/.test(l) && !/127\.0\.0\.1/.test(l),
   'the default backend is the local stand-in; production is chosen explicitly (LIFT_CONVEX=wss://…)',
 );
+// Exact's patches go on through one helper, which app.json's before_build runs before every build verb:
+// a path that applied them itself let `bun exact.mjs ios` build an unpatched Exact (PR #1).
+if (JSON.stringify(JSON.parse(read('mobile/app.json')).before_build) !== '["node","tools/patches.mjs"]')
+  failures.push(
+    'mobile/app.json: patches-before-build: set "before_build": ["node", "tools/patches.mjs"], so ios, share, android, contract build and test all build a patched Exact',
+  );
+rule(
+  'one-patcher',
+  [...all.filter((f) => f !== 'mobile/tools/patches.mjs' && f !== 'tools/check.mjs'), '.github/workflows/ci.yml'],
+  (l) => /\bgit\b.*\bapply\b|['"]apply['"]|\.patch\b.*\bapply\b/.test(l) && !comment(l),
+  'apply mobile/patches only through mobile/tools/patches.mjs (applyPatches, or app.json before_build), never a copy',
+);
 rule(
   'no-refresh-counter',
   contracts,

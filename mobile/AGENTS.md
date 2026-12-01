@@ -42,7 +42,7 @@ npm run gate                 # from the repository root: everything (rules, buil
 npm run gate -- --fast       # without the web smoke and the app's tests
 npm run check                # the rules alone (../tools/check.mjs)
 node tools/api.mjs           # after changing a Convex function the app calls: rewrites data/api.gen.ts
-node tools/android.mjs --prod --no-install --release   # a production APK, with patches/ applied to Exact first
+node tools/android.mjs --prod --no-install --release   # a production APK (every build verb applies patches/ first)
 source ~/.local/opt/exact-ios-env.sh; bun exact.mjs ios   # the iOS Simulator app, cross-compiled
 ```
 
@@ -102,7 +102,7 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 | Inside an svg, text is sized in the drawing's numbers and filled with a colour | check.mjs svg-type, svg-text-fill |
 | A form closes only on an ok reply | the area's tests |
 | Tests and drives never reach production | the default `LIFT_CONVEX` is the local stand-in (check.mjs safe-default); production is named explicitly |
-| Android builds apply `patches/` | `tools/android.mjs` |
+| Every build (ios, share, android, contract build, test, CI) applies `patches/`, through one helper | app.json `before_build` runs `tools/patches.mjs`; check.mjs patches-before-build, one-patcher |
 
 A rule that is only prose here is a candidate for a check; add one when a mistake repeats.
 
@@ -119,7 +119,7 @@ A rule that is only prose here is a candidate for a check; add one when a mistak
   `display="none"`: the root mounts tab screens only once signed in.
 - **Lucide's stroke icons do not draw on Android.** Icons in `assets/icons/` are filled outlines.
 - **Back left the app on some Android phones** (vivo's OriginOS ignores the back callback):
-  `patches/exact-android-legacy-back.patch`, applied by `tools/android.mjs`; it belongs upstream.
+  `patches/exact-android-legacy-back.patch`, applied by `tools/patches.mjs`; it belongs upstream.
 - **Android draws nothing for svg text in rem or a text style, or filled with a gradient** (a
   clock face vanished): check.mjs's svg-type and svg-text-fill.
 - **Grants are literal**: `app.ts`'s `grants` may join constants, not call code.
