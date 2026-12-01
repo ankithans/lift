@@ -1,7 +1,7 @@
 import { getFunctionName, type FunctionReference } from 'convex/server';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Storage, Store } from '../../mobile/app.contract.d.ts';
-import { PAIR, SESSION, sources as account } from '../../mobile/data/account.ts';
+import { PAIR, SESSION, sources as account, WIDGETS_KEPT } from '../../mobile/data/account.ts';
 import { sources as music } from '../../mobile/data/music.ts';
 
 type Answer = (args: Record<string, unknown>) => unknown;
@@ -25,7 +25,12 @@ vi.mock('../../mobile/data/core.ts', async (load) => {
   };
 });
 vi.mock('../../mobile/data/workout.ts', () => ({ forgetOutbox: async () => {} }));
-vi.mock('../../mobile/data/widgets.ts', () => ({ forgetWidgets: () => {} }));
+const widgets = vi.hoisted(() => ({ clear: async () => {} }));
+vi.mock('../../mobile/data/widgets.ts', () => ({
+  forgetWidgets: () => widgets.clear(),
+  openWidgets: () => {},
+  closeWidgets: () => {},
+}));
 
 function phone() {
   const kept = new Map<string, string>();
@@ -39,6 +44,7 @@ function phone() {
 }
 
 beforeEach(() => {
+  widgets.clear = async () => {};
   lift.auth = [];
   lift.calls.clear();
 });
@@ -49,7 +55,7 @@ test('a renewal Lift answers after this phone signed out restores nothing', asyn
   let answer: (v: unknown) => void = () => {};
   lift.calls.set('auth:signIn', () => new Promise((resolve) => (answer = resolve)));
   const resuming = account.accountResume([], store, storage);
-  expect(await account.accountSignOut([true], store, storage)).toEqual({ ok: true, error: '' });
+  expect(await account.accountSignOut([true], store, storage)).toEqual({ ok: true, error: '', ended: true });
   answer({ tokens: { token: 'jwt-2', refreshToken: 'refresh-2' } });
   expect(await resuming).toEqual({ signedIn: false, error: '' });
   expect(kept.has(SESSION)).toBe(false);
@@ -136,7 +142,37 @@ test('signing out while the paired session sets up its profile leaves the phone 
   lift.calls.set('profile:ensure', () => new Promise((resolve) => (ensured = resolve)));
   const pairing = account.accountPairFinish([], store, storage);
   await vi.waitFor(() => expect(kept.get(SESSION)).toBe('refresh'));
-  expect(await account.accountSignOut([true], store, storage)).toEqual({ ok: true, error: '' });
+  expect(await account.accountSignOut([true], store, storage)).toEqual({ ok: true, error: '', ended: true });
   ensured(null);
   expect(await pairing).toEqual({ signedIn: false, error: '' });
+});
+
+test('sign-out answers only once the widgets are cleared on disk, and says so when they are not', async () => {
+  const { kept, store, storage } = phone();
+  kept.set(SESSION, 'refresh-1');
+  let land: () => void = () => {};
+  widgets.clear = () => new Promise<void>((resolve) => (land = resolve));
+  let answered = false;
+  const out = Promise.resolve(account.accountSignOut([true], store, storage)).then((r) => ((answered = true), r));
+  await vi.waitFor(() => expect(kept.has(SESSION)).toBe(false));
+  expect(answered).toBe(false);
+  land();
+  expect(await out).toEqual({ ok: true, error: '', ended: true });
+
+  kept.set(SESSION, 'refresh-2');
+  widgets.clear = async () => {
+    throw new Error('disk full');
+  };
+  expect(await account.accountSignOut([true], store, storage)).toEqual({ ok: false, error: WIDGETS_KEPT, ended: true });
+  expect(kept.has(SESSION)).toBe(false);
+});
+
+test('a sign-out Lift refuses ends nothing here', async () => {
+  const { kept, store, storage } = phone();
+  kept.set(SESSION, 'refresh-1');
+  lift.calls.set('auth:signOut', () => {
+    throw new Error('offline');
+  });
+  expect(await account.accountSignOut([false], store, storage)).toMatchObject({ ok: false, ended: false });
+  expect(kept.get(SESSION)).toBe('refresh-1');
 });

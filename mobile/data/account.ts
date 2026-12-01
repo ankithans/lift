@@ -23,11 +23,10 @@ import {
   setZone,
   currentZone,
   offsetAt,
-  type Reply,
 } from './core.ts';
 import { forgetMusic } from './music.ts';
 import { forgetOutbox } from './workout.ts';
-import { forgetWidgets } from './widgets.ts';
+import { closeWidgets, forgetWidgets, openWidgets } from './widgets.ts';
 
 export const SESSION = 'lift.session';
 export const PAIR = 'lift.pairing';
@@ -57,10 +56,14 @@ function begin(store: Store, tokens: Tokens): boolean {
   if (!tokens) return false;
   keep(store, tokens.refreshToken);
   cx.setAuth(tokens.token);
+  openWidgets();
   return true;
 }
 
 type SessionReply = Result<'accountResume'>;
+type SignOutReply = Result<'accountSignOut'>;
+export const WIDGETS_KEPT =
+  'Signed out, but this phone’s widgets still show your day: Lift clears them as soon as it can write to this phone.';
 const session = (signedIn: boolean, error = ''): SessionReply => ({ signedIn, error });
 
 export const sources: Pick<
@@ -97,6 +100,7 @@ export const sources: Pick<
       if (begin(store, tokens)) return session(true);
       keep(store, null); // the session ended: signed out on the web, or expired
       cx.setAuth(undefined);
+      closeWidgets();
       forgetMusic();
       return session(false, 'You were signed out. Sign in again.');
     } catch (e) {
@@ -147,15 +151,18 @@ export const sources: Pick<
     return session(asked === generation);
   },
 
-  // End the session on Lift too, so a lost phone holds nothing that works. Offline, that can't
-  // happen: the reply says so, and `localOnly` signs out on this device alone.
-  accountSignOut: async ([localOnly], store, storage): Promise<Reply> => {
+  // End the session on Lift too, so a lost phone holds nothing that works; offline, `localOnly` ends it
+  // here alone. `ended`: this phone's session is over; ok only once the widgets' snapshot is cleared on disk.
+  accountSignOut: async ([localOnly], store, storage): Promise<SignOutReply> => {
     if (!localOnly) {
       try {
         await act(api.auth.signOut, {});
       } catch (e) {
         if (isBake(e)) throw e;
-        return refusal(`${explain(e).message} Until Lift hears from this phone, its session stays open.`);
+        return {
+          ...refusal(`${explain(e).message} Until Lift hears from this phone, its session stays open.`),
+          ended: false,
+        };
       }
     }
     generation++;
@@ -163,9 +170,16 @@ export const sources: Pick<
     keep(store, null);
     store.forget(PAIR);
     forgetMusic();
-    forgetWidgets(storage);
+    const cleared = forgetWidgets(storage);
     await forgetOutbox(storage);
-    return ok;
+    try {
+      await cleared;
+    } catch (e) {
+      if (isBake(e)) throw e;
+      console.log(`account: the widgets' snapshot was not cleared: ${String(e)}`);
+      return { ...refusal(WIDGETS_KEPT), ended: true };
+    }
+    return { ...ok, ended: true };
   },
 
   // `hour` (the view's clock in hours) re-reads the zone's offset as it changes (DST, travel).

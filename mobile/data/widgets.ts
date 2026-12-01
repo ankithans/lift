@@ -258,19 +258,46 @@ function weightsOf(list: Metrics | null, unit: Unit) {
     .map((m) => ({ at: m.measuredAt, value: toDisplayWeight(m.value, unit) ?? 0 }));
 }
 
-function save(storage: Storage, snapshot: Snapshot) {
-  const json = JSON.stringify(snapshot);
-  if (json === written) return false;
-  written = json;
-  storage.fs.atomicWriteFile(WIDGETS_FILE, encode(json)).catch((e: unknown) => {
-    written = '';
-    console.log(`widgets: the snapshot was not saved: ${String(e)}`);
-  });
-  return true;
+let generation = 0;
+let open = false;
+let queue: Promise<unknown> = Promise.resolve();
+const settled = () => 'settled';
+
+function serially<T>(work: () => Promise<T>): Promise<T> {
+  const next = queue.then(work, work);
+  queue = next.then(settled, settled);
+  return next;
 }
 
-export function forgetWidgets(storage: Storage) {
-  return save(storage, SIGNED_OUT);
+export function openWidgets() {
+  generation++;
+  open = true;
+}
+
+export function closeWidgets() {
+  generation++;
+  open = false;
+}
+
+function publish(storage: Storage, snapshot: Snapshot, asked: number) {
+  return serially(async () => {
+    if (!open || asked !== generation) return false;
+    const json = JSON.stringify(snapshot);
+    if (json === written) return false;
+    await storage.fs.atomicWriteFile(WIDGETS_FILE, encode(json));
+    written = json;
+    return true;
+  });
+}
+
+export function forgetWidgets(storage: Storage): Promise<void> {
+  closeWidgets();
+  written = '';
+  return serially(async () => {
+    const json = JSON.stringify(SIGNED_OUT);
+    await storage.fs.atomicWriteFile(WIDGETS_FILE, encode(json));
+    written = json;
+  });
 }
 
 const isSnapshot = (x: unknown): x is Snapshot => typeof x === 'object' && x !== null && 'v' in x && x.v === 2;
@@ -294,6 +321,7 @@ function weekStart(today: string, weekStartsOn: number) {
 export const sources: Pick<
   Sources,
   | 'widgetsSync'
+  | 'widgetsClear'
   | 'widgetsNowNext'
   | 'widgetsSession'
   | 'widgetsReadiness'
@@ -305,6 +333,7 @@ export const sources: Pick<
   | 'widgetsClock'
 > = {
   widgetsSync: async ([rev, today, unitName, weekStartsOn, platform], _store, storage) => {
+    const asked = generation;
     const unit = unitOf(unitName);
     const first = weekStart(today, weekStartsOn);
     const second = addDays(first, 7);
@@ -335,7 +364,18 @@ export const sources: Pick<
       week: week ? weekOf(first, week, next, program, { muscles, prs, summary }, unit) : null,
       weights: weightsOf(weights, unit),
     };
-    return { saved: save(storage, snapshot) };
+    try {
+      return { saved: await publish(storage, snapshot, asked) };
+    } catch (e) {
+      if (isBake(e)) throw e;
+      console.log(`widgets: the snapshot was not saved: ${String(e)}`);
+      return { saved: false };
+    }
+  },
+  widgetsClear: async (_args, _store, storage) => {
+    if (open || !(await load(storage)).signedIn) return { saved: false };
+    await forgetWidgets(storage);
+    return { saved: true };
   },
   widgetsNowNext: async ([date], _store, storage) => nowNextTimeline(await load(storage), date),
   widgetsSession: async ([date], _store, storage) => sessionTimeline(await load(storage), date),

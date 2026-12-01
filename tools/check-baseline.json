@@ -1,5 +1,5 @@
 {
-  "eslint:no-empty": 2,
+  "eslint:no-empty": 1,
   "eslint:no-restricted-imports": 20,
   "eslint:no-useless-assignment": 1,
   "eslint:no-useless-escape": 1,

@@ -6,7 +6,7 @@
 //
 // Every query is live: a screen's resources take `rev` (this root's `live.rev`) and show a change
 // from anywhere (this phone, the web, an agent) as it lands. Nothing polls, and a write needs no refresh.
-use Reply, Account, ActiveBrief, Pairing, PairStatus, Session, Stored, Time, Page, WidgetsSaved from "./shapes.contract"
+use Reply, SignOut, Account, ActiveBrief, Pairing, PairStatus, Session, Stored, Time, Page, WidgetsSaved from "./shapes.contract"
 use elapsed, PrimaryButton from "./parts.contract"
 use ConvexLive from "@exact/convex"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
@@ -85,6 +85,7 @@ component Mobile
   state intent = ""
   state intentData = ""
   state pairing = false
+  state clearTry = 0
   state signinError = ""
   // The socket's reconnect backoff (the convex recipe's), in seconds.
   state waited = 0
@@ -98,6 +99,7 @@ component Mobile
   resource me = account(live.rev, floor(now / 3600000)) when authed as shape Account else empty(signedIn=false, offset=330, unit="kg", restSec=120, weekStartsOn=1, onboarded=true)
   resource active = activeBrief(live.rev) when authed as shape ActiveBrief else empty(has=false)
   resource widgetsSaved = widgetsSync(live.rev, today, me.unit, me.weekStartsOn, page.platform) when ready and today != "" as shape WidgetsSaved else empty(saved=false)
+  resource widgetsCleared = widgetsClear(signin, clearTry) when current(stored) and not stored.has as shape WidgetsSaved else empty(saved=false)
   derive connected = live.status == "open" or live.status == "ready"
   // Signed in: on the shell once the session is open and who it is has arrived.
   derive ready = authed and me.signedIn and current(me)
@@ -111,7 +113,7 @@ component Mobile
   mutation paired as shape Pairing then afterPair
   mutation finished as shape Session then afterFinish
   mutation browsed as shape BrowserResult
-  mutation signedOut as shape Reply then afterSignOut
+  mutation signedOut as shape SignOut then afterSignOut
   mutation zoned as shape Reply
   mutation kicked as shape Reply then afterKick
   mutation restMore as shape WorkoutDone then afterRest
@@ -152,6 +154,8 @@ component Mobile
     after(1, setZone)
   task press when pressed != "" and ready and today != "" and current(active) key=pressed
     after(1, runPress)
+  task clearAgain when current(stored) and not stored.has and failed(widgetsCleared)
+    every(10000, retryClear)
   task pairDone when pairing and pairStatus.status == "approved"
     after(1, finishPair)
   task pairExpired when pairing and pairStatus.status == "expired"
@@ -313,14 +317,21 @@ component Mobile
   action signOut(localOnly: bool)
     send signedOut = accountSignOut(localOnly)
   action afterSignOut
-    if signOutError == ""
-      forgetting = true
-      forgetTags = forgetTags.concat(notifyTags)
-      notifyTags = []
-      notifySent = []
-      authed = false
-      signin = signin + 1
-      nav = select(nav, "today")
+    match signedOut
+      case some(r)
+        if r.ended
+          forgetting = true
+          forgetTags = forgetTags.concat(notifyTags)
+          notifyTags = []
+          notifySent = []
+          authed = false
+          signinError = r.error
+          signin = signin + 1
+          nav = select(nav, "today")
+      case none
+        signinError = signinError
+  action retryClear
+    clearTry = clearTry + 1
 
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow notificationclick=notified testId="app" width="100%" height="100%"

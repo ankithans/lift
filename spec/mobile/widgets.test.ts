@@ -457,7 +457,8 @@ describe('the snapshot the app writes (mobile/data/widgets.ts)', () => {
   });
 
   test('written after a sync and read back by every refresh; a failed read leaves the rest', async () => {
-    const { sources } = await import('../../mobile/data/widgets.ts');
+    const { openWidgets, sources } = await import('../../mobile/data/widgets.ts');
+    openWidgets();
     const saved = await sources.widgetsSync([1, '2026-11-30', 'kg', 1, 'android'], store, storage);
     expect(saved).toEqual({ saved: true });
     const day = JSON.parse(new TextDecoder().decode(file!));
@@ -469,6 +470,76 @@ describe('the snapshot the app writes (mobile/data/widgets.ts)', () => {
     expect(entry.props).toMatchObject({ state: 'now', title: 'Focus', till: 'till 12:00' });
     const again = await sources.widgetsSync([2, '2026-11-30', 'kg', 1, 'android'], store, storage);
     expect(again).toEqual({ saved: false });
+  });
+
+  const signedIn = () => JSON.parse(new TextDecoder().decode(file!)).signedIn;
+  const sync = async (rev: number) => {
+    const { sources } = await import('../../mobile/data/widgets.ts');
+    return sources.widgetsSync([rev, '2026-11-30', 'kg', 1, 'android'], store, storage);
+  };
+
+  test('a sync whose reads answer after sign-out writes nothing: the signed-out snapshot stays', async () => {
+    const { forgetWidgets, openWidgets } = await import('../../mobile/data/widgets.ts');
+    openWidgets();
+    let answer: ((v: unknown) => void) | null = null;
+    answers.set('whoop:summary', () => new Promise((resolve) => (answer = resolve)));
+    const late = sync(10);
+    await vi.waitFor(() => expect(answer).not.toBe(null));
+    await forgetWidgets(storage);
+    expect(signedIn()).toBe(false);
+    answer!({ status: 'disconnected', days: [] });
+    expect(await late).toEqual({ saved: false });
+    expect(signedIn()).toBe(false);
+    answers.set('whoop:summary', () => ({ status: 'disconnected', days: [] }));
+    expect(await sync(11)).toEqual({ saved: false });
+    expect(signedIn()).toBe(false);
+  });
+
+  test('sign-out waits for a write already under way, and writes last', async () => {
+    const { forgetWidgets, openWidgets } = await import('../../mobile/data/widgets.ts');
+    openWidgets();
+    const order: boolean[] = [];
+    let land: () => void = () => {};
+    const write = fs.atomicWriteFile;
+    fs.atomicWriteFile = async (path, data) => {
+      order.push(JSON.parse(new TextDecoder().decode(data)).signedIn);
+      if (order.length === 1) await new Promise<void>((resolve) => (land = resolve));
+      return write(path, data);
+    };
+    try {
+      const first = sync(20);
+      await vi.waitFor(() => expect(order).toEqual([true]));
+      let cleared = false;
+      const clearing = forgetWidgets(storage).then(() => (cleared = true));
+      await Promise.resolve();
+      expect(cleared).toBe(false);
+      land();
+      await Promise.all([first, clearing]);
+      expect(order).toEqual([true, false]);
+      expect(signedIn()).toBe(false);
+    } finally {
+      fs.atomicWriteFile = write;
+    }
+  });
+
+  test('a clear that fails is reported, and the signed-out app writes it again until it is on disk', async () => {
+    const { forgetWidgets, openWidgets, sources } = await import('../../mobile/data/widgets.ts');
+    openWidgets();
+    expect(await sync(30)).toEqual({ saved: true });
+    const write = fs.atomicWriteFile;
+    fs.atomicWriteFile = async () => {
+      throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+    };
+    try {
+      await expect(forgetWidgets(storage)).rejects.toThrow('disk full');
+      expect(signedIn()).toBe(true);
+      await expect(sources.widgetsClear([1, 0], store, storage)).rejects.toThrow('disk full');
+    } finally {
+      fs.atomicWriteFile = write;
+    }
+    expect(await sources.widgetsClear([1, 1], store, storage)).toEqual({ saved: true });
+    expect(signedIn()).toBe(false);
+    expect(await sources.widgetsClear([1, 2], store, storage)).toEqual({ saved: false });
   });
 
   test('a phone with no snapshot yet asks to open Lift', async () => {

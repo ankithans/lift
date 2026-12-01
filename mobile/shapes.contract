@@ -5,6 +5,11 @@ shape Reply
   ok: bool
   error: string
 
+shape SignOut
+  ok: bool
+  error: string
+  ended: bool
+
 shape Account
   signedIn: bool
   userId: string

@@ -20,7 +20,7 @@ export { api };
 export const CONVEX = import.meta.env.LIFT_CONVEX ?? 'ws://127.0.0.1:3210';
 export const cx = convex(CONVEX, { getFunctionName, convexToJson, jsonToConvex });
 
-export type Reply = Result<'accountSignOut'>;
+export type Reply = Result<'accountSetZone'>;
 export const ok: Reply = { ok: true, error: '' };
 export const refusal = (error: string): Reply => ({ ok: false, error });
 
