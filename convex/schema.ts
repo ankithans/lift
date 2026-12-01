@@ -5,6 +5,7 @@ import { whoopTables } from './whoop/model';
 import { musicTables } from './music/model';
 import { calendarTables } from './calendar/model';
 import { plannerTables } from './planner/model';
+import { moneyTables } from './money/model';
 
 /**
  * Lift data model.
@@ -57,6 +58,7 @@ export default defineSchema({
   ...musicTables,
   ...calendarTables,
   ...plannerTables,
+  ...moneyTables,
 
   profiles: defineTable({
     userId: v.id('users'),

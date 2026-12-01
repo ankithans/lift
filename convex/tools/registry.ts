@@ -9,12 +9,14 @@ import * as activity from '../core/activity';
 import * as calendar from '../core/calendar';
 import * as connections from '../core/connections';
 import * as library from '../core/library';
+import * as money from '../core/money';
 import * as music from '../core/music';
 import * as planner from '../core/planner';
 import * as profile from '../core/profile';
 import * as programs from '../core/programs';
 import * as progress from '../core/progress';
 import * as screen from '../core/screen';
+import * as statements from '../core/statements';
 import * as tokens from '../core/tokens';
 import * as whoop from '../core/whoop';
 import * as workouts from '../core/workouts';
@@ -25,12 +27,14 @@ export const CORE_MODULES = {
   calendar,
   connections,
   library,
+  money,
   music,
   planner,
   profile,
   programs,
   progress,
   screen,
+  statements,
   tokens,
   whoop,
   workouts,

@@ -28,6 +28,7 @@ const MODULES = [
   'tokens',
   'screen',
   'activity',
+  'money',
 ];
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..');

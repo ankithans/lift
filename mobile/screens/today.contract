@@ -10,6 +10,7 @@ use TodayTodo, TodayBlock, TodayFace, todayMin, tc, tspan, isLive, isNowB, maxEn
 use PlanRhythm, PlanSync, PlanConnect, PlanToast, PlanBlockScreen, PlanAdjustScreen, PlanCloseScreen from "./planner.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 use SettingsScreenRemote from "./settings.contract"
+use TodayMoney from "./money.contract"
 
 shape TodayDay
   date: string
@@ -266,6 +267,8 @@ component TodayHome
                 font-size="0.9375rem" line-height=1.5 color="muted"
               column padding-top=16
                 PrimaryButton(label="Set up my week", icon="symbol:icon.calendar-range", press=open("/plan"), disabled=false, tid="today-setup-go")
+            column padding="0 16px"
+              TodayMoney(today=today, rev=rev, open=open)
           else
             column padding="0 16px"
               TodayCheckIn(day=day, nm=nm, whoop=whoop, energy=energy, goMinimum=goMinimum, adjust=adjust)
@@ -330,6 +333,8 @@ component TodayHome
                 column margin-top=32 testId="today-tomorrow"
                   TodaySectionHead(title=`Tomorrow · ${next.weekday}`, meta="Open in Plan", link=true, press=planTomorrow)
                   TodayAgenda(items=next.items, marks=marks, n=-1, fold=false, showPast=true, togglePast=togglePast, tappable=false, openBlock=openBlock, add=add)
+            column padding="8px 16px 0 16px"
+              TodayMoney(today=today, rev=rev, open=open)
             if week.length > 0
               TodayWeekPulse(rows=week)
       PlanToast(rev=rev, shown=shown, error=writeError, dismissError=dismissError)

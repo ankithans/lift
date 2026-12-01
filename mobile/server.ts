@@ -17,6 +17,7 @@ import { convexTest } from 'convex-test';
 import { Glob } from 'bun';
 import { dirname, join } from 'node:path';
 import { makeFunctionReference, type FunctionReference } from 'convex/server';
+import { jsonToConvex } from 'convex/values';
 import { api } from '../convex/_generated/api';
 import schema from '../convex/schema';
 
@@ -148,12 +149,13 @@ async function call(kind: Kind, path: string, args: Json, identity: string | nul
     if (path.startsWith('auth:')) return { ok: true, value: await auth(path, args as Record<string, Json>, identity) };
     const who = identity && !revoked.has(identity) ? t.withIdentity({ subject: identity }) : t;
     const fn = ref(kind, path) as never;
+    const input = jsonToConvex(args);
     const value =
       kind === 'query'
-        ? await who.query(fn, args as never)
+        ? await who.query(fn, input as never)
         : kind === 'mutation'
-          ? await who.mutation(fn, args as never)
-          : await who.action(fn, args as never);
+          ? await who.mutation(fn, input as never)
+          : await who.action(fn, input as never);
     return { ok: true, value: (value ?? null) as Json };
   } catch (e) {
     const data = (e as { data?: Json }).data;

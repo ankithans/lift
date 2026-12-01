@@ -165,3 +165,7 @@ icons
   icon.trending-down = icon(svg "icons/trending-down.svg")
   icon.minimize = icon(svg "icons/minimize.svg")
   icon.rotate-cw = icon(svg "icons/rotate-cw.svg")
+  icon.wallet = icon(svg "icons/wallet.svg")
+  icon.file-up = icon(svg "icons/file-up.svg")
+  icon.file-check = icon(svg "icons/file-check.svg")
+  icon.landmark = icon(svg "icons/landmark.svg")

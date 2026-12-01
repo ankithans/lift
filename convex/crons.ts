@@ -6,4 +6,10 @@ crons.interval('Expire music OAuth state and library cache', { hours: 1 }, inter
 crons.interval('Google Calendar: roll the window, pick up clashes', { hours: 1 }, internal.calendarSync.sweep, {});
 crons.interval('OAuth: drop expired codes, tokens and requests', { hours: 1 }, internal.oauth.cleanup, {});
 crons.interval('Forget the undo of agent changes after two days', { hours: 6 }, internal.activity.prune, {});
+crons.interval(
+  'Money: delete statement originals past their retention window',
+  { hours: 1 },
+  internal.moneyStore.dropExpiredRaw,
+  {},
+);
 export default crons;

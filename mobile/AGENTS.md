@@ -92,6 +92,7 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 | Settings | `settings*` | `screens/settings*.contract` | `data/settings.ts` | `profile`, `calendar`, `native` | `settings.test.contract` |
 | What your AI did, the by-Claude chip | `activity` (from Settings) | `screens/activity.contract`, `AgentChip` in `parts.contract` | `data/settings.ts` (feed, undo), `data/account.ts` (`accountMarks`) | `activity` | `activity.test.contract` |
 | Music | (sheet, workout header) | `screens/music*.contract` | `data/music.ts` | `native` (Spotify, YouTube) | `settings.test.contract` |
+| Money (from Today's card) | `money*` | `screens/money*.contract` | `data/money.ts` | `money` (`docs/finance-track.md`) | `money.test.contract` |
 
 ## Rules and what enforces them
 

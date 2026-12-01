@@ -3,7 +3,7 @@
 
 # Lift MCP tools
 
-Server: `https://lift.ankithans.com/mcp` (Streamable HTTP). 90 tools in all.
+Server: `https://lift.ankithans.com/mcp` (Streamable HTTP). 97 tools in all.
 
 ## Directory set (34 tools)
 
@@ -47,7 +47,7 @@ scopes the person allowed on the consent screen. Read-only tools need `<module>:
 | `finish_workout` | Finish workout | `training:write` |  | yes |  |  | Finish the active workout: drops sets that were not done, records PRs and stats. Returns the workout id. |
 | `log_workout` | Log completed workout | `training:write` |  |  |  |  | Record an already-completed workout in one call (e.g. from memory or another app). Exercise ids come from search_exercises. Weights in kg. |
 
-## Personal access tokens only (56 more)
+## Personal access tokens only (63 more)
 
 A token made in Lift → Settings → AI access sees these as well (power users: Claude Code, Codex, scripts).
 
@@ -60,6 +60,11 @@ A token made in Lift → Settings → AI access sees these as well (power users:
 | `list_connected_apps` | List connected apps | `account:read` | yes |  | yes |  | Apps connected to Lift by sign-in (OAuth), such as ChatGPT or Claude: name, what each may see and change, when it was connected and last used. |
 | `list_recent_exercises` | List recent exercises | `training:read` | yes |  | yes |  | Exercises the user has logged, most recently used first. |
 | `create_custom_exercise` | Create custom exercise | `training:write` |  |  |  |  | Create a custom exercise for this user when the library has no match. |
+| `get_money_overview` | Get money overview | `money:read` | yes |  | yes |  | The person's money at a glance for a month (YYYY-MM): spent (debits in spend categories, in integer paise), income, today's and yesterday's spend, the top categories, how many statements wait for review, and when they last imported one. `today` is their local date (YYYY-MM-DD). Start here before listing transactions. |
+| `list_transactions` | List transactions | `money:read` | yes |  | yes |  | Transactions, newest first. With `month` (YYYY-MM): that month, optionally only one `categoryKey`, or those whose merchant, narration or note contains `search`. Without `month`: the latest ones. Amounts are integer paise; `direction` is debit (money out) or credit (money in). Account numbers are only ever their last four digits. |
+| `get_transaction` | Get transaction | `money:read` | yes |  | yes |  | One transaction by id: its amount (integer paise), merchant, category, note and the bank’s narration (long numbers masked). |
+| `list_money_categories` | List money categories | `money:read` | yes |  | yes |  | The spending and income categories (key, name, kind: spend, income, transfer or invest). |
+| `list_money_accounts` | List money accounts | `money:read` | yes |  | yes |  | Bank accounts, cards and UPI apps statements came from: name, bank, kind and the last four digits only. |
 | `get_music_connections` | Get music connections | `music:read` | yes |  | yes |  | Which music services the user has linked to Lift (spotify, youtube), whether each needs reconnecting, and whether Spotify has Premium (needed for playback control). YouTube is read-only: its music plays inside the Lift app, not through these tools. |
 | `connect_music` | Connect Spotify or YouTube | `music:write` |  |  |  |  | Link Spotify or YouTube to Lift. Returns a URL the USER must open in their browser to approve access; it expires in 10 minutes. Nothing is linked until they approve. `returnTo` is the Lift page to come back to (its home, workout or settings; default home). |
 | `disconnect_music` | Disconnect music service | `music:write` |  | yes | yes |  | Unlink Spotify or YouTube from Lift. connect_music links it again. |
@@ -95,6 +100,8 @@ A token made in Lift → Settings → AI access sees these as well (power users:
 | `create_screen_link` | Create display screen link | `screen:write` |  | yes |  |  | Make a new display-screen link (any old link stops working) and return its url. Open the url on a monitor or TV. |
 | `revoke_screen_link` | Turn off display screen link | `screen:write` |  | yes | yes |  | Turn off the user's display-screen link; open screens stop showing the plan until a new link is made. |
 | `control_screen` | Control display screen | `screen:write` |  |  | yes |  | Remote-control every open display screen: mode (clock \| day \| week \| health \| recovery \| sleep \| strain \| trends \| training \| focus), cycleSec (null stops cycling) and cycleModes (the views it rotates through), brightness 0–100 (sets the monitor's own backlight where a screen host runs, else the page dims), theme (auto \| dark \| light), fullscreen, reload, and a status note (note; null clears it) with noteTone (focus \| call \| gym \| dnd \| custom) and noteUntil (epoch ms; null = until cleared). |
+| `list_statements` | List imported statements | `money:read` | yes |  | yes |  | Imported bank statements, newest first: the bank, period, how many rows were new or duplicates, and the parse status. |
+| `get_statement` | Get imported statement | `money:read` | yes |  | yes |  | One statement and, while it waits for review, its parsed rows (duplicates marked). |
 | `list_api_tokens` | List API tokens | `account:read` | yes |  | yes |  | The user's active Lift API tokens (Settings → AI access): name, prefix, created and last used. Secrets are never shown. New tokens can only be created in the app. |
 | `revoke_api_token` | Revoke API token | `account:write` |  | yes | yes |  | Revoke a Lift API token so it stops working immediately. Revoking the token making this call ends this connection’s access. |
 | `get_whoop_for_workout` | Get WHOOP data for a workout | `health:read` | yes |  | yes |  | The WHOOP activity recorded during a Lift workout (strain, heart rate, zones, calories), if WHOOP tracked it. |
