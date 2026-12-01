@@ -1,4 +1,5 @@
 import { CalendarDays, Check, ChevronDown, Dumbbell, Lock, Plus } from 'lucide-react'
+import { AgentChip } from '#/components/activity/AgentChip'
 import { useState } from 'react'
 import { alpha, areaColor, clock, duration } from './colors'
 
@@ -174,6 +175,7 @@ export function Agenda({
                   <Dumbbell className={`${lg ? 'size-6' : 'size-4'} shrink-0`} style={{ color }} />
                 )}
                 <span className="truncate">{b.title}</span>
+                {!lg && <AgentChip ids={[b.key]} />}
                 {b.fixed && <Lock className={`${lg ? 'size-4' : 'size-3'} shrink-0 text-subtle`} />}
                 {isNow && (
                   <span

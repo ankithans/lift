@@ -1,4 +1,5 @@
 import { Check, Dumbbell, Lock } from 'lucide-react'
+import { AgentChip } from '#/components/activity/AgentChip'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { tap } from '#/lib/haptics'
 import { alpha, areaColor, clock, span } from './colors'
@@ -345,6 +346,7 @@ export function Timeline({
                         {b.done && <Check aria-hidden className="size-3 shrink-0" style={{ color }} strokeWidth={3} />}
                         {b.workout && !b.done && <Dumbbell aria-hidden className="size-3 shrink-0" style={{ color }} />}
                         <span className={`truncate ${b.done ? 'text-ink/80' : ''}`}>{b.title}</span>
+                        <AgentChip ids={[b.id, b.id.split('|').pop()]} compact />
                         {compact && (
                           <span className="num ml-auto shrink-0 pl-1 text-[10.5px] font-[500] text-ink/60">
                             {clock(it.start)}

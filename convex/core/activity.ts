@@ -10,6 +10,7 @@ import { fail, own } from '../lib/util';
 
 const MARK_DAYS = 30;
 const PAGE = 60;
+const MAX_PAGE = 300;
 
 const undoState = v.union(v.literal('ready'), v.literal('done'), v.literal('never'), v.literal('expired'));
 
@@ -64,26 +65,31 @@ export const activityFeed = defineQuery(access('account', 'none'), {
   name: 'get_activity_feed',
   description:
     'What happened in Lift, newest first, as sentences ("Claude moved Push A to Thursday"), with whether each agent change can still be undone. `only: "agents"` keeps agent changes and reads.',
-  args: { only: v.optional(v.union(v.literal('agents'), v.literal('all'))), before: v.optional(v.number()) },
+  args: {
+    only: v.optional(v.union(v.literal('agents'), v.literal('all'))),
+    before: v.optional(v.number()),
+    limit: v.optional(v.number()),
+  },
   returns: v.object({ items: v.array(feedItem), next: v.union(v.number(), v.null()) }),
-  run: async (ctx, { userId }, { only, before }) => {
+  run: async (ctx, { userId }, { only, before, limit }) => {
     const until = before ?? Number.MAX_SAFE_INTEGER;
+    const take = Math.max(1, Math.min(Math.round(limit ?? PAGE), MAX_PAGE));
     const rows =
       only === 'all'
         ? await ctx.db
             .query('activity')
             .withIndex('by_userId_and_at', (q) => q.eq('userId', userId).lt('at', until))
             .order('desc')
-            .take(PAGE)
+            .take(take)
         : await ctx.db
             .query('activity')
             .withIndex('by_userId_and_actor_and_at', (q) => q.eq('userId', userId).eq('actor', 'agent').lt('at', until))
             .order('desc')
-            .take(PAGE);
+            .take(take);
     const now = Date.now();
     return {
       items: rows.map((r) => item(r, now)),
-      next: rows.length === PAGE ? rows[rows.length - 1].at : null,
+      next: rows.length === take ? rows[rows.length - 1].at : null,
     };
   },
 });

@@ -15,6 +15,7 @@ import { Route as McpRouteImport } from './routes/mcp'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppActivityRouteImport } from './routes/_app/activity'
 import { Route as AppPlanRouteImport } from './routes/_app/plan'
 import { Route as AppProgramRouteImport } from './routes/_app/program'
 import { Route as AppProgressRouteImport } from './routes/_app/progress'
@@ -59,6 +60,11 @@ const SigninRoute = SigninRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppActivityRoute = AppActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPlanRoute = AppPlanRouteImport.update({
@@ -148,6 +154,7 @@ export interface FileRoutesByFullPath {
   '/mcp': typeof McpRoute
   '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
+  '/activity': typeof AppActivityRoute
   '/plan': typeof AppPlanRoute
   '/program': typeof AppProgramRoute
   '/progress': typeof AppProgressRoute
@@ -170,6 +177,7 @@ export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
   '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
+  '/activity': typeof AppActivityRoute
   '/plan': typeof AppPlanRoute
   '/program': typeof AppProgramRoute
   '/progress': typeof AppProgressRoute
@@ -195,6 +203,7 @@ export interface FileRoutesById {
   '/mcp': typeof McpRoute
   '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
+  '/_app/activity': typeof AppActivityRoute
   '/_app/plan': typeof AppPlanRoute
   '/_app/program': typeof AppProgramRoute
   '/_app/progress': typeof AppProgressRoute
@@ -221,6 +230,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/privacy'
     | '/signin'
+    | '/activity'
     | '/plan'
     | '/program'
     | '/progress'
@@ -243,6 +253,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/privacy'
     | '/signin'
+    | '/activity'
     | '/plan'
     | '/program'
     | '/progress'
@@ -267,6 +278,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/privacy'
     | '/signin'
+    | '/_app/activity'
     | '/_app/plan'
     | '/_app/program'
     | '/_app/progress'
@@ -338,6 +350,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/activity': {
+      id: '/_app/activity'
+      path: '/activity'
+      fullPath: '/activity'
+      preLoaderRoute: typeof AppActivityRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/plan': {
@@ -456,6 +475,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppActivityRoute: typeof AppActivityRoute
   AppPlanRoute: typeof AppPlanRoute
   AppProgramRoute: typeof AppProgramRoute
   AppProgressRoute: typeof AppProgressRoute
@@ -474,6 +494,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppActivityRoute: AppActivityRoute,
   AppPlanRoute: AppPlanRoute,
   AppProgramRoute: AppProgramRoute,
   AppProgressRoute: AppProgressRoute,

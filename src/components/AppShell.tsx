@@ -24,7 +24,7 @@ const TABS: Tab[] = [
 /** Full-screen tasks: no navigation chrome at all. */
 const FULLSCREEN = ['/workout', '/welcome']
 /** Pushed detail routes: no tab bar (back returns to the tab), dock still available. */
-const PUSHED = [/^\/day\//, /^\/history\/.+/, /^\/library\/.+/, /^\/program/, /^\/settings/]
+const PUSHED = [/^\/day\//, /^\/history\/.+/, /^\/library\/.+/, /^\/program/, /^\/settings/, /^\/activity/]
 
 function isActive(pathname: string, to: string) {
   if (to === '/') return pathname === '/'

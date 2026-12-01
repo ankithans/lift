@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { PageHeader } from '#/components/PageHeader'
+import { AgentChip } from '#/components/activity/AgentChip'
 import { Sheet } from '#/components/Sheet'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { announce } from '#/lib/announce'
@@ -670,6 +671,7 @@ function DayRow({
             }`}
           >
             {floating ?? title}
+            {!floating && <AgentChip ids={[planned?._id, workout?._id]} className="ml-2" />}
             {!floating && !moved && slot.usual && <span className="font-[450] text-muted"> · this week only</span>}
           </span>
           {showSensor && <WhoopMetricLine day={sensor} today={slot.isToday} />}

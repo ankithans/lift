@@ -3,6 +3,7 @@ import { usePaginatedQuery } from 'convex/react'
 import { ChevronRight, History as HistoryIcon, Medal } from 'lucide-react'
 import { api } from '../../../../convex/_generated/api'
 import { Empty } from '#/components/Empty'
+import { AgentChip } from '#/components/activity/AgentChip'
 import { PageHeader } from '#/components/PageHeader'
 import { ListSkeleton } from '#/components/Skeletons'
 import { fmtDate, fmtDuration } from '#/lib/format'
@@ -59,7 +60,10 @@ function HistoryList() {
                         <div className="num">{new Date(w.startedAt).getDate()}</div>
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="text-[16px] font-[550] leading-[22px]">{w.title}</div>
+                        <div className="text-[16px] font-[550] leading-[22px]">
+                          {w.title}
+                          <AgentChip ids={[w._id]} className="ml-2" />
+                        </div>
                         {w.stats && (
                           <div className="num text-[13px] text-muted">
                             {fmtDuration(w.stats.durationSec)} · {w.stats.sets} sets
