@@ -11,6 +11,7 @@ import { direction } from '../money/model';
 import type { Rule } from '../money/prepare';
 import { canSeal, seal } from '../money/seal';
 import { catMap, categoriesOf, checkCategory, ensureCategories, INSTITUTION_NAMES, isDuplicate } from '../money/store';
+import { findTwin } from '../money/match';
 
 const MONEY = access('money', 'read');
 
@@ -96,6 +97,8 @@ export const getStatement = defineQuery(MONEY, {
         tint: v.string(),
         duplicate: v.boolean(),
         skip: v.boolean(),
+        guess: v.boolean(),
+        confirms: v.boolean(),
       }),
     ),
   }),
@@ -120,6 +123,8 @@ export const getStatement = defineQuery(MONEY, {
         tint: cats.get(l.categoryKey)?.tint ?? 'area.c8',
         duplicate: l.duplicate,
         skip: l.skip,
+        guess: l.guess === true,
+        confirms: l.confirmsId !== undefined,
       })),
     };
   },
@@ -157,6 +162,61 @@ export const setStatementLine = defineMutation(MONEY, {
   },
 });
 
+async function confirmLine(
+  ctx: MutationCtx,
+  userId: Id<'users'>,
+  s: Doc<'moneyStatements'>,
+  l: Doc<'moneyStatementLines'>,
+  now: number,
+): Promise<'added' | 'duplicate' | 'skipped'> {
+  const accountId = l.accountId ?? s.accountId;
+  if (l.confirmsId && !l.skip) {
+    const alert = await ctx.db.get(l.confirmsId);
+    if (alert && alert.userId === userId) {
+      await ctx.db.patch(alert._id, {
+        statementId: s._id,
+        ...(alert.upiRef === undefined && l.upiRef ? { upiRef: l.upiRef } : {}),
+        ...(alert.balancePaise === undefined && l.balancePaise !== undefined ? { balancePaise: l.balancePaise } : {}),
+        ...(alert.accountId === undefined && accountId ? { accountId } : {}),
+      });
+      return 'duplicate';
+    }
+  }
+  if (l.duplicate || (await isDuplicate(ctx, userId, l))) return 'duplicate';
+  if (s.format === 'alerts') {
+    const twin = await findTwin(ctx, userId, {
+      date: l.date,
+      amountPaise: l.amountPaise,
+      direction: l.direction,
+      ...(accountId ? { accountId } : {}),
+      ...(l.upiRef ? { upiRef: l.upiRef } : {}),
+    });
+    if (twin && twin.strength !== 'weak') return 'duplicate';
+  }
+  if (l.skip) return 'skipped';
+  const id = await ctx.db.insert('moneyTransactions', {
+    userId,
+    ...(accountId ? { accountId } : {}),
+    date: l.date,
+    amountPaise: l.amountPaise,
+    direction: l.direction,
+    merchant: l.merchant,
+    narration: l.narration,
+    ...(l.vpa ? { vpa: l.vpa } : {}),
+    channel: l.channel,
+    categoryKey: l.categoryKey,
+    dedupHash: l.dedupHash,
+    ...(l.upiRef ? { upiRef: l.upiRef } : {}),
+    ...(l.balancePaise !== undefined ? { balancePaise: l.balancePaise } : {}),
+    source: s.format === 'alerts' ? 'sms' : 'statement',
+    ...(s.format === 'alerts' ? {} : { statementId: s._id }),
+    ...(l.alertId ? { alertId: l.alertId } : {}),
+    createdAt: now,
+  });
+  if (l.alertId) await ctx.db.patch(l.alertId, { transactionId: id });
+  return 'added';
+}
+
 export const confirmStatement = defineMutation(MONEY, {
   name: 'confirm_statement',
   description:
@@ -174,28 +234,15 @@ export const confirmStatement = defineMutation(MONEY, {
     let duplicates = 0;
     const now = Date.now();
     for (const l of lines) {
-      const dup = l.duplicate || (await isDuplicate(ctx, userId, l));
-      if (dup) duplicates++;
-      if (!dup && !l.skip) {
-        await ctx.db.insert('moneyTransactions', {
-          userId,
-          ...(s.accountId ? { accountId: s.accountId } : {}),
-          date: l.date,
-          amountPaise: l.amountPaise,
-          direction: l.direction,
-          merchant: l.merchant,
-          narration: l.narration,
-          ...(l.vpa ? { vpa: l.vpa } : {}),
-          channel: l.channel,
-          categoryKey: l.categoryKey,
-          dedupHash: l.dedupHash,
-          ...(l.upiRef ? { upiRef: l.upiRef } : {}),
-          ...(l.balancePaise !== undefined ? { balancePaise: l.balancePaise } : {}),
-          source: 'statement',
-          statementId: s._id,
-          createdAt: now,
-        });
-        added++;
+      const outcome = await confirmLine(ctx, userId, s, l, now);
+      if (outcome === 'duplicate') duplicates++;
+      if (outcome === 'added') added++;
+      if (l.alertId) {
+        const alert = await ctx.db.get(l.alertId);
+        if (alert && alert.status === 'review')
+          await ctx.db.patch(alert._id, {
+            status: outcome === 'added' ? 'confirmed' : outcome === 'duplicate' ? 'duplicate' : 'dismissed',
+          });
       }
       await ctx.db.delete(l._id);
     }
@@ -222,7 +269,11 @@ export const discardStatement = defineMutation(MONEY, {
       .query('moneyStatementLines')
       .withIndex('by_statementId_and_order', (q) => q.eq('statementId', s._id))
       .take(5000);
-    for (const l of lines) await ctx.db.delete(l._id);
+    for (const l of lines) {
+      const alert = l.alertId ? await ctx.db.get(l.alertId) : null;
+      if (alert && alert.status === 'review') await ctx.db.patch(alert._id, { status: 'dismissed' });
+      await ctx.db.delete(l._id);
+    }
     if (s.rawFileId) await ctx.storage.delete(s.rawFileId);
     await ctx.db.patch(s._id, { status: 'discarded', rawFileId: undefined, rawDeleteAt: undefined, keepRaw: false });
     return null;

@@ -512,6 +512,9 @@ const withCors = (response: Response) => {
   return new Response(response.body, { status: response.status, headers });
 };
 
+const isShortcutAlert = (request: Request, pathname: string) =>
+  pathname === '/money/alerts' && request.method === 'POST';
+
 Bun.serve<Session, never>({
   hostname: '127.0.0.1',
   port: Number(process.env.PORT ?? 3210),
@@ -533,6 +536,11 @@ Bun.serve<Session, never>({
     if (kind && request.method === 'POST') return withCors(await httpCall(kind, request));
     const own = await testRoute(request, pathname);
     if (own) return withCors(own);
+    if (isShortcutAlert(request, pathname)) {
+      return withCors(
+        await t.fetch(pathname, { method: 'POST', headers: request.headers, body: await request.text() }),
+      );
+    }
     return withCors(
       new Response('Lift’s backend in memory, for the app’s tests (mobile/server.ts).', {
         status: pathname === '/' ? 200 : 404,

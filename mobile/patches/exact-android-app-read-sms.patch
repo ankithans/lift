@@ -1,0 +1,21 @@
+--- a/scripts/android-manifest.mjs
++++ b/scripts/android-manifest.mjs
+@@ -143,6 +143,10 @@
+   'android.permission.RUN_USER_INITIATED_JOBS',
+ ]);
+ 
++// Runtime permissions an app (never a package) may declare for its own Kotlin, which asks for them itself:
++// READ_SMS for SMS-based money management (Google Play's SMS permission exception, declared in Play Console).
++export const APP_RUNTIME_PERMISSIONS = new Set(['android.permission.READ_SMS']);
++
+ // Only the package providing the POI service may declare its map permission.
+ const MAP_TEMPLATES = 'androidx.car.app.MAP_TEMPLATES';
+ 
+@@ -235,6 +239,7 @@
+   const problems = [];
+   for (const name of new Set(list)) {
+     if (NORMAL_PERMISSIONS.has(name) || (ownsCar && name === MAP_TEMPLATES)) continue;
++    if (!owner && APP_RUNTIME_PERMISSIONS.has(name)) continue;
+     if (owner) return [name === MAP_TEMPLATES ? `${owner} asks for ${name} without its own carAppService (LLP 1133.030 D9)` :
+       fragment(`asks for ${JSON.stringify(name)}, which is not on the list`)];
+     if (name === MAP_TEMPLATES) {

@@ -41,6 +41,7 @@ import { Route as AppLibraryIndexRouteImport } from './routes/_app/library/index
 import { Route as AppLibrarySlugRouteImport } from './routes/_app/library/$slug'
 import { Route as AppMoneyIndexRouteImport } from './routes/_app/money/index'
 import { Route as AppMoneyIdRouteImport } from './routes/_app/money/$id'
+import { Route as AppMoneyAlertsRouteImport } from './routes/_app/money/alerts'
 import { Route as AppMoneyImportRouteImport } from './routes/_app/money/import'
 import { Route as AppPairIndexRouteImport } from './routes/_app/pair.index'
 import { Route as AppPairCodeRouteImport } from './routes/_app/pair.$code'
@@ -206,6 +207,11 @@ const AppMoneyIdRoute = AppMoneyIdRouteImport.update({
   path: '/money/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMoneyAlertsRoute = AppMoneyAlertsRouteImport.update({
+  id: '/money/alerts',
+  path: '/money/alerts',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppMoneyImportRoute = AppMoneyImportRouteImport.update({
   id: '/money/import',
   path: '/money/import',
@@ -261,6 +267,7 @@ export interface FileRoutesByFullPath {
   '/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/library/$slug': typeof AppLibrarySlugRoute
   '/money/$id': typeof AppMoneyIdRoute
+  '/money/alerts': typeof AppMoneyAlertsRoute
   '/money/import': typeof AppMoneyImportRoute
   '/pair/$code': typeof AppPairCodeRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -299,6 +306,7 @@ export interface FileRoutesByTo {
   '/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/library/$slug': typeof AppLibrarySlugRoute
   '/money/$id': typeof AppMoneyIdRoute
+  '/money/alerts': typeof AppMoneyAlertsRoute
   '/money/import': typeof AppMoneyImportRoute
   '/pair/$code': typeof AppPairCodeRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -339,6 +347,7 @@ export interface FileRoutesById {
   '/_app/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/_app/library/$slug': typeof AppLibrarySlugRoute
   '/_app/money/$id': typeof AppMoneyIdRoute
+  '/_app/money/alerts': typeof AppMoneyAlertsRoute
   '/_app/money/import': typeof AppMoneyImportRoute
   '/_app/pair/$code': typeof AppPairCodeRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -379,6 +388,7 @@ export interface FileRouteTypes {
     | '/history/$workoutId'
     | '/library/$slug'
     | '/money/$id'
+    | '/money/alerts'
     | '/money/import'
     | '/pair/$code'
     | '/api/auth/$'
@@ -417,6 +427,7 @@ export interface FileRouteTypes {
     | '/history/$workoutId'
     | '/library/$slug'
     | '/money/$id'
+    | '/money/alerts'
     | '/money/import'
     | '/pair/$code'
     | '/api/auth/$'
@@ -456,6 +467,7 @@ export interface FileRouteTypes {
     | '/_app/history/$workoutId'
     | '/_app/library/$slug'
     | '/_app/money/$id'
+    | '/_app/money/alerts'
     | '/_app/money/import'
     | '/_app/pair/$code'
     | '/api/auth/$'
@@ -708,6 +720,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMoneyIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/money/alerts': {
+      id: '/_app/money/alerts'
+      path: '/money/alerts'
+      fullPath: '/money/alerts'
+      preLoaderRoute: typeof AppMoneyAlertsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/money/import': {
       id: '/_app/money/import'
       path: '/money/import'
@@ -764,6 +783,7 @@ interface AppRouteChildren {
   AppHistoryWorkoutIdRoute: typeof AppHistoryWorkoutIdRoute
   AppLibrarySlugRoute: typeof AppLibrarySlugRoute
   AppMoneyIdRoute: typeof AppMoneyIdRoute
+  AppMoneyAlertsRoute: typeof AppMoneyAlertsRoute
   AppMoneyImportRoute: typeof AppMoneyImportRoute
   AppPairCodeRoute: typeof AppPairCodeRoute
   AppHistoryIndexRoute: typeof AppHistoryIndexRoute
@@ -791,6 +811,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppHistoryWorkoutIdRoute: AppHistoryWorkoutIdRoute,
   AppLibrarySlugRoute: AppLibrarySlugRoute,
   AppMoneyIdRoute: AppMoneyIdRoute,
+  AppMoneyAlertsRoute: AppMoneyAlertsRoute,
   AppMoneyImportRoute: AppMoneyImportRoute,
   AppPairCodeRoute: AppPairCodeRoute,
   AppHistoryIndexRoute: AppHistoryIndexRoute,

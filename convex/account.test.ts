@@ -427,6 +427,31 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
       ...line,
     }),
   );
+  add(
+    await ctx.db.insert('moneyCapture', {
+      userId,
+      android: true,
+      tokenHash: `${tag}-alert-key-hash`,
+      tokenHint: 'ab12',
+      tokenAt: 1,
+      autoAdd: true,
+      aiAssist: false,
+      createdAt: 1,
+    }),
+  );
+  add(
+    await ctx.db.insert('moneyAlerts', {
+      userId,
+      fingerprint: `${tag}-alert`,
+      via: 'android',
+      bank: 'hdfc',
+      receivedAt: 1,
+      status: 'review',
+      parser: 'hdfc',
+      statementId,
+      createdAt: 1,
+    }),
+  );
   const grantId = add(
     await ctx.db.insert('oauthGrants', {
       userId,

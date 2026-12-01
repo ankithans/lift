@@ -3,7 +3,7 @@
 
 # Lift MCP tools
 
-Server: `https://lift.ankithans.com/mcp` (Streamable HTTP). 124 tools in all.
+Server: `https://lift.ankithans.com/mcp` (Streamable HTTP). 125 tools in all.
 
 ## Directory set (34 tools)
 
@@ -47,12 +47,13 @@ scopes the person allowed on the consent screen. Read-only tools need `<module>:
 | `finish_workout` | Finish workout | `training:write` |  | yes |  |  | Finish the active workout: drops sets that were not done, records PRs and stats. Returns the workout id. |
 | `log_workout` | Log completed workout | `training:write` |  |  |  |  | Record an already-completed workout in one call (e.g. from memory or another app). Exercise ids come from search_exercises. Weights in kg. |
 
-## Personal access tokens only (90 more)
+## Personal access tokens only (91 more)
 
 A token made in Lift → Settings → AI access sees these as well (power users: Claude Code, Codex, scripts).
 
 | Tool | Title | Scope | readOnly | destructive | idempotent | openWorld | Description |
 |---|---|---|---|---|---|---|---|
+| `get_alert_capture` | Get bank alert capture | `money:read` | yes |  | yes |  | How bank SMS alerts reach the person's money: whether Android SMS capture and the iPhone Shortcut are on, whether clear alerts are added straight away, and the last 30 days of alerts (bank, amount in integer paise, what happened to each: added, waiting for review, already there, or unreadable). Never shows a message's text or the Shortcut's key. |
 | `get_calendar_sync` | Get calendar sync status | `calendar:read` | yes |  | yes |  | Google Calendar sync status: connected or not, the Google account, last sync and any error. The planner and workouts are mirrored to the primary calendar, one event per block, coloured by area. |
 | `sync_calendar` | Sync Google Calendar now | `calendar:write` |  |  | yes |  | Bring Google Calendar up to date now (Lift also syncs on every change and every hour). |
 | `disconnect_google_calendar` | Disconnect Google Calendar | `calendar:write` |  | yes | yes |  | Stop syncing to Google Calendar: removes upcoming Lift events from the calendar, then forgets the Google connection. Past events stay. Confirm with the user first. |
@@ -68,7 +69,7 @@ A token made in Lift → Settings → AI access sees these as well (power users:
 | `add_health_record` | Add health record | `medical:write` |  |  |  |  | Add a private health record sealed at rest: kind (lab \| injury \| note), date (YYYY-MM-DD), title, optional provider (lab or doctor), notes, labValues (array of { marker, value, unit, refRange?, flag?: low\|normal\|high }), and for injuries bodyPart, severity (mild\|moderate\|severe) and injuryStatus (active\|recovering\|resolved). |
 | `update_health_record` | Update health record | `medical:write` |  |  | yes |  | Update a private health record (date, title, notes, provider, bodyPart, severity, injuryStatus, or labValues). Pass null to clear optional fields. |
 | `delete_health_record` | Delete health record | `medical:write` |  | yes | yes |  | Delete a private health record (bloodwork, injury or medical note). |
-| `get_money_overview` | Get money overview | `money:read` | yes |  | yes |  | The person's money at a glance for a month (YYYY-MM): spent (debits in spend categories, in integer paise; transfers between their own accounts excluded, split transactions counted by part), income, today's and yesterday's spend, the top categories, budgets (what's left, safe to spend today, any over), how many statements wait for review, and when they last imported one. `today` is their local date (YYYY-MM-DD). Start here before listing transactions. |
+| `get_money_overview` | Get money overview | `money:read` | yes |  | yes |  | The person's money at a glance for a month (YYYY-MM): how many transactions bank SMS alerts added in the last 24 hours (`fromAlerts`), spent (debits in spend categories, in integer paise; transfers between their own accounts excluded, split transactions counted by part), income, today's and yesterday's spend, the top categories, budgets (what's left, safe to spend today, any over), how many statements wait for review, and when they last imported one. `today` is their local date (YYYY-MM-DD). Start here before listing transactions. |
 | `list_transactions` | List transactions | `money:read` | yes |  | yes |  | Transactions, newest first. With `month` (YYYY-MM): that month, optionally only one `categoryKey` (a split transaction shows under each of its parts’ categories), or those whose merchant, narration or note contains `search`. Without `month`: the latest ones. Amounts are integer paise; `direction` is debit (money out) or credit (money in). Account numbers are only ever their last four digits. |
 | `get_transaction` | Get transaction | `money:read` | yes |  | yes |  | One transaction by id: its amount (integer paise), merchant, category, note and the bank’s narration (long numbers masked). |
 | `list_money_categories` | List money categories | `money:read` | yes |  | yes |  | The spending and income categories (key, name, kind: spend, income, transfer or invest). |

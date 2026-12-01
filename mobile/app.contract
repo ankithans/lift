@@ -54,6 +54,7 @@ routes nav
     money "/money"
     moneyAdd "/money/add"
     moneyImport "/money/import"
+    moneyAlerts "/money/alerts"
     moneyCategory "/money/category/:date/:key"
     moneyTxn "/money/txn/:id"
     moneyStatement "/money/statement/:id"
