@@ -36,7 +36,16 @@ const TABS: Tab[] = [
 ]
 
 const FULLSCREEN = ['/workout', '/welcome']
-const PUSHED = [/^\/day\//, /^\/history\/.+/, /^\/library\/.+/, /^\/program/, /^\/settings/, /^\/activity/]
+const PUSHED = [
+  /^\/day\//,
+  /^\/history\/.+/,
+  /^\/library\/.+/,
+  /^\/program/,
+  /^\/settings/,
+  /^\/activity/,
+  /^\/nutrition/,
+  /^\/medical/,
+]
 
 function isActive(pathname: string, to: string) {
   if (to === '/') return pathname === '/'
