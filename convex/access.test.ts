@@ -31,7 +31,10 @@ test('agents keep exactly the tools they had before access was declared', () => 
     'get_whoop_workout_records',
     'import_statement',
     'keep_statement_original',
+    'mark_self_transfer',
+    'set_budget',
     'set_statement_line',
+    'split_transaction',
     'undo_activity',
     'update_transaction',
   ]);
