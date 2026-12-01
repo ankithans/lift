@@ -51,6 +51,9 @@ shape LiveActivities
 shape LiveHandle
   id: string
 
+shape Visible
+  visibilityState: string
+
 shape RemindItem
   tag: string
   kind: string
@@ -342,33 +345,35 @@ component ForgetReminders
     tags: string[]
     done: action
   state closing = 0
+  state triedFor = ""
   state tries = 0
-  state given: string[] = []
   resource acts = exactActivities() as shape LiveActivities
+  resource page = exactPage() as shape Visible
   mutation ended as shape LiveHandle then afterEnd
   derive owned = tags.map(k => tagOf(k)).concat(["lift-rest", "lift-open", "lift-saved"])
-  derive shown = acts.activities.filter(a => a.kind == "workout" and a.activityState != "dismissed" and given.indexOf(a.id) < 0).map(a => a.id)
+  derive shown = acts.activities.filter(a => a.kind == "workout" and a.activityState != "dismissed").map(a => a.id)
+  derive target = match first(shown) { case some(id) => id, case none => "" }
+  derive attempts = triedFor == target ? tries : 0
   derive known = current(acts) or failed(acts)
-  task run when known and tries == 0 and not pending(ended) key=`${closing}-${shown.join(",")}`
+  derive idle = known and not pending(ended)
+  task run when idle and attempts == 0 key=`${closing}-${target}`
     after(1, step)
-  task retry when known and tries > 0 and not pending(ended) key=`${closing}-${shown.join(",")}-${tries}`
+  task retry when idle and attempts > 0 and attempts < 3 key=`${target}-${attempts}`
     after(1000, step)
+  task later when idle and attempts >= 3 and page.visibilityState != "hidden" key=`${target}-${attempts}-${page.visibilityState}`
+    after(30000, step)
   action step
     match owned.at(closing)
       case some(t)
         closeNotification(tag=t)
         closing = closing + 1
       case none
-        match first(shown)
-          case some(id)
-            if tries < 3
-              tries = tries + 1
-              send ended = endActivity(id, liveBlank(), "immediate")
-            else
-              given = given.concat([id])
-              tries = 0
-          case none
-            done()
+        if target == ""
+          done()
+        else
+          tries = attempts + 1
+          triedFor = target
+          send ended = endActivity(target, liveBlank(), "immediate")
   action afterEnd
     tries = 0
   view
