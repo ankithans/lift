@@ -117,6 +117,7 @@ export type Entry<P> = { date: number; props: P };
 
 export const DAY_MS = 86400000;
 const MAX_ENTRIES = 100;
+const ROWS = 12;
 const QUARTER = 15;
 export const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -271,6 +272,8 @@ function nowNextAt(s: Snapshot, t: number): NowNextProps {
   const done = blocks.filter((b) => b.status === 'done').length;
   const later = tomorrow.map((b) => row(b, 'planned', 'Tomorrow'));
   const current = blocks.findIndex((b) => b.start <= min && min < b.end && b.status === 'planned');
+  const anchor = current >= 0 ? current : blocks.findIndex((b) => b.end > min);
+  const kept = Math.min(anchor < 0 ? blocks.length : anchor, Math.max(0, blocks.length - ROWS));
   const { from, to } = span(blocks);
   const dayParts = {
     done,
@@ -280,7 +283,7 @@ function nowNextAt(s: Snapshot, t: number): NowNextProps {
     from: blocks.length ? clock(from) : '',
     to: blocks.length ? clock(to) : '',
     label: dateLabel(day.date),
-    rows: blocks.slice(0, 12).map((b, k) => row(b, markOf(b, k === current, min), '')),
+    rows: blocks.slice(kept).map((b, k) => row(b, markOf(b, kept + k === current, min), '')),
   };
   if (day.mode === 'off') {
     return {

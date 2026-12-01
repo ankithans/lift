@@ -276,6 +276,8 @@ component DayRowView
         text r.todos font="-exact-caption1" font-variant-numeric="tabular-nums" color="light-dark(#6e6e73, #8a8a90)"
       if r.status == "done"
         text "Done" font="-exact-caption1" font-weight=600 color="light-dark(#15803d, #75d99b)"
+      if r.status == "skipped"
+        text "Skipped" font="-exact-caption1" font-weight=600 color="light-dark(#6e6e73, #8a8a90)"
       if r.day != ""
         text r.day font="-exact-caption1" color="light-dark(#6e6e73, #8a8a90)"
 
@@ -349,6 +351,9 @@ component NowNextWidget
     snapshot_viewport: WidgetViewport
   derive v = snapshot_viewport
   derive second = till != "" ? (todos != "" ? `${till} · ${todos}` : till) : intent
+  derive fitRows = max(1, floor((v.height - (state == "now" ? 76 : 118)) / 35))
+  derive aheadRows = rows.filter(r => r.status == "now" or r.status == "plan")
+  derive shownRows = rows.length <= fitRows ? rows : (aheadRows.length > 0 ? aheadRows : rows.slice(rows.length - fitRows, rows.length))
   view
     link href=link display="flex" flex-direction="column" width=v.width height=v.height background-color=(widgetAccessory(v) ? "transparent" : "light-dark(#ffffff, #101010)")
       if widgetInline(v)
@@ -409,7 +414,7 @@ component NowNextWidget
               if second != ""
                 text second font="-exact-footnote" font-variant-numeric="tabular-nums" color="light-dark(#5c5c60, #a3a3a3)"
           column gap=1
-            for r in rows.slice(0, max(1, floor((v.height - (state == "now" ? 76 : 118)) / 35))) key=r.key
+            for r in shownRows.slice(0, fitRows) key=r.key
               DayRowView(r=r)
             if state == "over" or state == "off" or state == "empty"
               for n in next.slice(0, 1) key=n.key

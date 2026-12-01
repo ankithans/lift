@@ -212,6 +212,20 @@ describe('Now & Next', () => {
     expect(nowNextTimeline(SIGNED_OUT, MIDNIGHT)[0].props.state).toBe('out');
   });
 
+  test('on a long day the rows start no later than the running block and keep every block after it', () => {
+    const s = snapshot();
+    s.days[0].blocks = Array.from({ length: 20 }, (_, i) => block(`k${i}`, `B${i}`, 360 + i * 30, 390 + i * 30));
+    const late = nowNextTimeline(s, MIDNIGHT + (360 + 16 * 30 + 5) * MIN)[0].props;
+    expect(late.state).toBe('now');
+    expect(late.rows.map((r) => r.key)).toEqual(Array.from({ length: 12 }, (_, i) => `k${i + 8}`));
+    expect(late.rows.find((r) => r.status === 'now')?.key).toBe('k16');
+    const early = nowNextTimeline(s, MIDNIGHT + 300 * MIN)[0].props;
+    expect(early.rows).toHaveLength(20);
+    const done = nowNextTimeline(s, MIDNIGHT + 1300 * MIN)[0].props;
+    expect(done.rows.map((r) => r.key).slice(-1)).toEqual(['k19']);
+    expect(done.rows).toHaveLength(12);
+  });
+
   test('every timeline is one to a hundred entries, dated strictly increasing, from now', () => {
     fc.assert(
       fc.property(
