@@ -3,7 +3,7 @@
 
 # Lift MCP tools
 
-Server: `https://lift.ankithans.com/mcp` (Streamable HTTP). 124 tools in all.
+Server: `https://lift.ankithans.com/mcp` (Streamable HTTP). 131 tools in all.
 
 ## Directory set (34 tools)
 
@@ -47,7 +47,7 @@ scopes the person allowed on the consent screen. Read-only tools need `<module>:
 | `finish_workout` | Finish workout | `training:write` |  | yes |  |  | Finish the active workout: drops sets that were not done, records PRs and stats. Returns the workout id. |
 | `log_workout` | Log completed workout | `training:write` |  |  |  |  | Record an already-completed workout in one call (e.g. from memory or another app). Exercise ids come from search_exercises. Weights in kg. |
 
-## Personal access tokens only (90 more)
+## Personal access tokens only (97 more)
 
 A token made in Lift → Settings → AI access sees these as well (power users: Claude Code, Codex, scripts).
 
@@ -82,6 +82,13 @@ A token made in Lift → Settings → AI access sees these as well (power users:
 | `list_spotify_devices` | List Spotify devices | `music:read` | yes |  | yes | yes | The user's available Spotify devices (phone, computer, speakers) with ids for control_spotify. |
 | `get_spotify_queue` | Get Spotify queue | `music:read` | yes |  | yes | yes | The next tracks in the user's Spotify queue (up to 50). |
 | `control_spotify` | Control Spotify playback | `music:write` |  |  |  | yes | Control Spotify playback (needs Premium and an active device). `command`: play, pause, next, previous, or transfer (move playback to `deviceId`). For play, optionally pass `contextUri` (spotify:playlist:… or spotify:album:…) or `uris` (up to 50 spotify:track:…), not both; without either it resumes. `deviceId` (from list_spotify_devices) targets a device. |
+| `list_notes` | List notes and journal entries | `notes:read` | yes |  | yes |  | The person's notes, most recently changed first: each with its heading, a short preview, the day it is about (`date`), its area, word count and who wrote it. `kind` note \| journal narrows it (a journal is one per day: the nightly 60-second close, energy 1–5, one win, one thing to change, and any notes); `date` (YYYY-MM-DD) or `areaId` narrows it to one day or area. Read one in full with get_note. |
+| `search_notes` | Search notes | `notes:read` | yes |  | yes |  | Find the person's notes and journal entries by any word in them (title, text, a journal's win or change), newest first, each with a snippet around the match. Every word must match; the last word also matches as the start of a word while it is being typed (no trailing space). `kind` note \| journal narrows it. Read one in full with get_note. |
+| `get_note` | Get note | `notes:read` | yes |  | yes |  | One note in full: its markdown `body`, the day and area it is linked to, the inbox items it is linked to (title, status), and for a journal entry its energy (1–5), win and change. |
+| `get_notes_for_day` | Get a day's journal and notes | `notes:read` | yes |  | yes |  | What Today shows from notes for `date` (YYYY-MM-DD, default today): the day's journal in full (null until the day is closed or something was added to it) and the notes linked to that day. |
+| `create_note` | Create note | `notes:write` |  |  |  |  | Start a new note. `body` is markdown; `title` is optional (the first words stand in for it). Link it to a day with `date` (YYYY-MM-DD), to an area of the plan with `areaId` (from get_rhythm), or to inbox items with `itemIds` (from list_inbox). Returns its id, for append_to_note. |
+| `append_to_note` | Add to the end of a note | `notes:write` |  |  |  |  | Add markdown `text` to the end of one of the person's notes (a new paragraph). What is already there is never changed. |
+| `append_to_journal` | Add to the day's journal | `notes:write` |  |  |  |  | Add markdown `text` to the person's journal for `date` (YYYY-MM-DD, default today in their time zone), as a new paragraph; the day's journal is started if there is none yet. The person's energy, win and change are theirs to set when they close the day, so this only adds text. |
 | `get_nutrition_targets` | Get nutrition targets | `nutrition:read` | yes |  | yes |  | Daily nutrition targets: calories (kcal), protein/carbs/fat/fiber (g), caffeine cap (mg), water (ml), notes. |
 | `set_nutrition_targets` | Set daily nutrition targets | `nutrition:write` |  |  | yes |  | Set or update daily nutrition targets: calories (kcal), proteinG, carbsG, fatG, fiberG (grams), caffeineMaxMg (mg), waterMl (ml), notes. Pass null to clear a field. |
 | `get_nutrition_day` | Get daily nutrition | `nutrition:read` | yes |  | yes |  | Everything logged for one date (YYYY-MM-DD, defaults to today): daily targets, totals (calories, protein/carbs/fat/fiber, caffeine mg, alcohol drinks), remaining vs targets, and every meal, supplement, caffeine and alcohol entry. |

@@ -15,6 +15,7 @@ export type SecretTable = keyof typeof SECRET_FIELDS;
 export const SEALED_FIELDS = {
   items: ['title', 'summary', 'url'],
   healthRecords: ['title', 'notes', 'provider', 'bodyPart', 'marker', 'value', 'unit', 'refRange'],
+  notes: ['title', 'body', 'win', 'change'],
 } as const satisfies Partial<Record<TableNames, readonly string[]>>;
 export type SealedTable = keyof typeof SEALED_FIELDS;
 
@@ -164,20 +165,25 @@ export async function openTokens<T extends { userId: Id<'users'>; accessToken: s
   };
 }
 
-export async function fingerprint(userId: Id<'users'>, purpose: string, value: string) {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    masterKeyBytes() as BufferSource,
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  );
-  const mac = await crypto.subtle.sign(
+const hmacKey = () =>
+  crypto.subtle.importKey('raw', masterKeyBytes() as BufferSource, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+
+async function mac(key: CryptoKey, userId: Id<'users'>, purpose: string, value: string, length: number) {
+  const out = await crypto.subtle.sign(
     'HMAC',
     key,
     enc.encode(`lift-fp|${userId}|${purpose}|${value}`) as BufferSource,
   );
-  return b64(new Uint8Array(mac)).slice(0, 32);
+  return b64(new Uint8Array(out)).slice(0, length);
+}
+
+export async function fingerprint(userId: Id<'users'>, purpose: string, value: string) {
+  return await mac(await hmacKey(), userId, purpose, value, 32);
+}
+
+export async function fingerprinter(userId: Id<'users'>, purpose: string) {
+  const key = await hmacKey();
+  return (value: string) => mac(key, userId, purpose, value, 22);
 }
 
 export async function openField(
