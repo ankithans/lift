@@ -316,7 +316,7 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
 async function seedWhoop(id: Awaited<ReturnType<typeof person>>, days: number) {
   let seed = 7;
   const rand = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
-  const today = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+  const today = Date.parse(`${new Date(Date.now()).toISOString().slice(0, 10)}T00:00:00Z`);
   await t.run(async (ctx) => {
     await ctx.db.insert('whoopConnections', {
       userId: id,
