@@ -19,6 +19,22 @@ function buildVersion(id: string): Plugin {
   };
 }
 
+// Lift's public pages are static files in public/ (privacy.html, terms.html, support.html) so they read without
+// JavaScript. Cloudflare serves each at its clean path (/privacy); the dev server does the same here.
+const STATIC_PAGES = /^\/(privacy|terms|support)\/?(\?.*)?$/;
+function staticPages(): Plugin {
+  return {
+    name: 'lift:static-pages',
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        const m = req.url?.match(STATIC_PAGES);
+        if (m) req.url = `/${m[1]}.html${m[2] ?? ''}`;
+        next();
+      });
+    },
+  };
+}
+
 // The config module is loaded more than once per build; the process env keeps every load on one id.
 const BUILD_STAMP = (process.env.LIFT_BUILD_ID ??= Date.now().toString(36));
 
@@ -28,6 +44,7 @@ const config = defineConfig(({ command }) => {
     resolve: { tsconfigPaths: true },
     define: { __BUILD_ID__: JSON.stringify(buildId) },
     plugins: [
+      staticPages(),
       devtools(),
       cloudflare({ viteEnvironment: { name: 'ssr' } }),
       tailwindcss(),

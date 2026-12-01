@@ -10,6 +10,7 @@
 
 import type * as agent from "../agent.js";
 import type * as auth from "../auth.js";
+import type * as beta from "../beta.js";
 import type * as calendar from "../calendar.js";
 import type * as calendar_google from "../calendar/google.js";
 import type * as calendar_model from "../calendar/model.js";
@@ -78,6 +79,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   agent: typeof agent;
   auth: typeof auth;
+  beta: typeof beta;
   calendar: typeof calendar;
   "calendar/google": typeof calendar_google;
   "calendar/model": typeof calendar_model;

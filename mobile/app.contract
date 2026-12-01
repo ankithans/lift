@@ -445,7 +445,7 @@ component SignIn
                 text "Cancel" font="-exact-subheadline" font-weight=600 color="muted"
         else
           PrimaryButton(label=(busy ? "Starting…" : "Sign in"), icon="symbol:icon.smartphone", press=startPair, disabled=(busy or not connected), tid="sign-in")
-          text (not connected ? "Connecting to Lift…" : (web ? "You approve this browser at lift.ankithans.com, signed in with Google. It stays signed in until you close or reload this page." : "You approve this phone on the web, signed in with Google. It stays signed in until you sign out here."))
+          text (not connected ? "Connecting to Lift…" : (web ? "You approve this browser at lift.ankithans.com, where you sign in or create an account. It stays signed in until you close or reload this page." : "You approve this phone on lift.ankithans.com, where you sign in or create an account. It stays signed in until you sign out here."))
             font="-exact-footnote" color="muted" line-height=1.45 testId="signin-note"
         if error != ""
           text error color="danger" font="-exact-subheadline" role="alert" testId="signin-error"

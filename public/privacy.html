@@ -1,1 +1,363 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacy policy · Lift</title><meta name="description" content="Lift is a personal workout tracker. Learn about Lift, its privacy practices, and terms."><style>*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#10120f;color:#f4f5ef;font:17px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:760px;margin:auto;padding:64px 24px 100px}a{color:#c9f46d;text-underline-offset:4px}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:70px}header>a{font-size:27px;font-weight:750;color:#f4f5ef;text-decoration:none;letter-spacing:-1px}header nav{display:flex;gap:22px;font-size:14px}.eyebrow{color:#c9f46d;font-size:12px;letter-spacing:2px;text-transform:uppercase;font-weight:650}h1{font-size:clamp(40px,7vw,64px);line-height:1.08;letter-spacing:-2px;margin:18px 0 28px}h2{font-size:23px;line-height:1.3;margin-top:38px;letter-spacing:-.4px}p,li{color:#bdc4b6}strong{color:#f4f5ef}.date{font-size:14px;color:#929c89}footer{border-top:1px solid #30372b;margin-top:60px;padding-top:22px;font-size:14px;display:flex;flex-wrap:wrap;gap:24px}.note{border:1px solid #37452b;border-radius:16px;padding:20px 24px;margin-top:35px;background:#172010}.note p{margin:0}.lede{font-size:21px}</style></head><body><main><header><a href="/">Lift<span style="color:#c9f46d">.</span></a><nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></header><div class="eyebrow">Your information</div><h1>Privacy policy</h1><p class="date">Effective October 22, 2026</p><p>Lift is a personal workout tracking app operated by Ankit Hans. This policy explains how Lift handles information when you visit the website or use the workout app.</p><h2>Information you provide</h2><p>When you sign in with Google, Lift receives your Google account identifier, email address, and basic profile information, such as your name and profile image. Google sign-in requests <strong>openid, email, and profile</strong> permissions. Optional music authorization is separate, as described below. Lift does not request Gmail, Drive, or contacts access.</p><p>When workout features are available, Lift stores the training information you choose to enter, such as exercises, sets, repetitions, weights, workout dates, and notes. Please avoid entering information that is unnecessary for your training log.</p><h2>Optional music connections</h2><p>Spotify authorization lets Lift read favourites, playlists and playback, and send the playback commands you choose. Separate YouTube authorization requests youtube.readonly to list your playlists and liked videos, which may include non-music content. Tokens stay on Convex servers, except a short-lived Spotify playback token held only in browser memory. Library metadata is cached for five minutes; expired cache entries are removed within an hour.</p><p>Disconnect in Settings → Connections to stop Lift access immediately and delete connection tokens and cached metadata. You may also revoke access in your Spotify account or <a href="https://myaccount.google.com/permissions">Google Account permissions</a>. The official YouTube player processes playback/device information and may show ads, under <a href="https://www.youtube.com/t/terms">YouTube Terms</a> and <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. Lift follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including Limited Use. Lift does not sell music data or use it to train AI models.</p><h2>How information is used</h2><p>Lift uses your information to sign you in, associate your workout history with your account, display your training records, maintain security, and respond to support or deletion requests. Google account information is used for authentication and account features. Lift does not sell personal information or use Google account information for advertising.</p><h2>Service providers</h2><p>Cloudflare hosts the website and processes requests, including technical information such as IP addresses and request metadata needed to deliver and secure the service. Convex provides the application backend, authentication, and storage for account and workout data. Google handles Google sign-in. These providers may process information in countries other than your own, including the United States.</p><h2>Cookies and browser storage</h2><p>Lift uses browser storage and authentication session information as needed to keep you signed in and operate the app. The current landing and policy pages do not set advertising cookies or include third-party analytics scripts.</p><h2>Retention and your choices</h2><p>Account and workout data are retained while your account is active and as needed to operate the service. You may request access, correction, export, or deletion by emailing <a href="mailto:ankithans1947@gmail.com">ankithans1947@gmail.com</a> from your account email. We may verify your identity before acting on a request. Limited records may be retained when needed for security, legal obligations, or provider backup retention.</p><p>You may stop using Lift at any time and revoke its Google access through your Google Account settings. Revoking Google access does not by itself delete an existing Lift account or workout records; contact us to request deletion.</p><h2>Security and age</h2><p>Lift uses encrypted HTTPS connections and account access controls. No online service can guarantee complete security. Lift is intended for adults and does not knowingly collect personal information from children under 18.</p><h2>Changes and contact</h2><p>This policy may change as Lift develops. The effective date above will be updated when the policy changes. For privacy questions or requests, contact Ankit Hans at <a href="mailto:ankithans1947@gmail.com">ankithans1947@gmail.com</a>.</p><footer><span>Lift · Ankit Hans</span><a href="/privacy">Privacy policy</a><a href="/terms">Terms of use</a><a href="mailto:ankithans1947@gmail.com">Contact</a></footer></main></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Privacy policy · Lift</title>
+    <meta
+      name="description"
+      content="What Lift collects, why, who processes it, how long it is kept, and how to export or delete it."
+    />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/legal.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="brand" href="/"
+          ><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="9" fill="#B8F4D0" />
+            <rect x="7.5" y="17" width="4" height="8" rx="2" fill="#07110B" />
+            <rect x="14" y="12" width="4" height="13" rx="2" fill="#07110B" />
+            <rect x="20.5" y="7" width="4" height="18" rx="2" fill="#07110B" /></svg
+          >Lift</a
+        >
+        <nav aria-label="Lift pages">
+          <a href="/privacy" aria-current="page">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a>
+        </nav>
+      </header>
+
+      <p class="eyebrow">Your information</p>
+      <h1>Privacy policy</h1>
+      <p class="date">Effective 1 December 2026 · Replaces the policy of 22 October 2026</p>
+      <p class="lede">
+        Lift is a strength-training log and day planner for the web, iPhone and Android. It is made and run by Ankit
+        Hans, an individual developer in India (“Lift”, “we”, “us”). This policy covers the website lift.ankithans.com,
+        the web app, the Lift apps for iOS and Android, Lift’s widgets, and Lift’s connector for AI assistants.
+      </p>
+
+      <section class="card glance" aria-labelledby="glance">
+        <h2 id="glance">At a glance</h2>
+        <ul>
+          <li>We keep what you put into Lift and what you choose to connect, so the app can show it back to you.</li>
+          <li>No ads, no analytics or tracking SDKs, no selling or renting your data, and no training AI models on it.</li>
+          <li>
+            Health and fitness data (workouts, body measurements, WHOOP recovery and sleep) is used only to show you
+            your training and plan your day.
+          </li>
+          <li>
+            Connections (Google Calendar, WHOOP, Spotify, YouTube, AI assistants) are optional, and each can be
+            disconnected at any time.
+          </li>
+          <li>
+            You can export your data, and delete your account and everything in it, from the app or at
+            <a href="/delete-account">lift.ankithans.com/delete-account</a>.
+          </li>
+        </ul>
+      </section>
+
+      <ol class="toc" aria-label="Contents">
+        <li><a href="#collect">What we collect</a></li>
+        <li><a href="#use">How we use it</a></li>
+        <li><a href="#health">Health and fitness data</a></li>
+        <li><a href="#connections">Connected services</a></li>
+        <li><a href="#ai">AI assistants and API tokens</a></li>
+        <li><a href="#google">Google user data</a></li>
+        <li><a href="#apps">The iPhone and Android apps</a></li>
+        <li><a href="#money">Money features</a></li>
+        <li><a href="#processors">Who processes data</a></li>
+        <li><a href="#retention">How long we keep it</a></li>
+        <li><a href="#rights">Your choices and rights</a></li>
+        <li><a href="#security">Security</a></li>
+        <li><a href="#children">Children</a></li>
+        <li><a href="#changes">Changes and contact</a></li>
+      </ol>
+
+      <h2 id="collect">What we collect</h2>
+      <h3>Your account</h3>
+      <p>
+        If you sign in with Google, Lift receives your name, email address, profile picture and Google account
+        identifier (the <code>openid</code>, <code>email</code> and <code>profile</code> permissions). If you sign in
+        with Apple, Lift receives the name and email address Apple shares, which may be a private relay address. If you
+        sign up with an email address, Lift stores that address, the name you give, and a salted hash of your password,
+        never the password itself.
+      </p>
+      <h3>What you enter</h3>
+      <ul>
+        <li>
+          <strong>Training:</strong> your program, workouts, exercises, sets, weights, repetitions, reps in reserve, rest
+          times, notes and any custom exercises.
+        </li>
+        <li>
+          <strong>Body measurements:</strong> body weight, body fat, and waist, chest, arm and thigh measurements, if you
+          log them.
+        </li>
+        <li>
+          <strong>Your day plan:</strong> your usual week (Rhythm), time blocks and their notes, energy check-ins, and
+          the notes you write when you close a day.
+        </li>
+        <li>
+          <strong>Settings:</strong> your display name, unit, time zone, week start, default rest time, clock face and
+          display-screen choices.
+        </li>
+      </ul>
+      <h3>An activity log</h3>
+      <p>
+        Lift records each change made to your data: what changed, when, and whether you, an AI assistant you
+        connected, an import or Lift itself made it. You can read it, and it lets an assistant explain or undo its own
+        changes.
+      </p>
+      <h3>Technical information</h3>
+      <p>
+        Like any website, our hosting providers receive your IP address, browser or device type and request details
+        when you use Lift, to deliver the service, keep it secure and diagnose errors. Lift does not add analytics,
+        advertising or tracking scripts, and it does not collect advertising identifiers.
+      </p>
+      <h3>When you contact us or join the beta</h3>
+      <p>
+        If you email us, we keep the conversation to help you. If you join the beta waitlist, we store your name, email
+        address, the platform you use (iPhone or Android), whether you use AI assistants, and whether you own a WHOOP,
+        so we can send you an invitation.
+      </p>
+
+      <h2 id="use">How we use it</h2>
+      <p>We use your information only to:</p>
+      <ul>
+        <li>sign you in and keep your account and its data together across the web, phones and widgets;</li>
+        <li>show your training, progress, records and day plan, and run the features you turn on;</li>
+        <li>sync with the services you connect, and act on requests from AI assistants you authorize;</li>
+        <li>keep Lift secure, prevent abuse, fix problems, and answer your messages;</li>
+        <li>send beta invitations to people on the waitlist; and</li>
+        <li>comply with the law.</li>
+      </ul>
+      <p>
+        We do not sell or rent personal information, we do not use it for advertising or profiling, and we do not use
+        your data to train artificial-intelligence models.
+      </p>
+
+      <h2 id="health">Health and fitness data</h2>
+      <p>
+        Workouts, body measurements and the WHOOP data described below are health and fitness information. Lift uses
+        them only to show them to you, to summarize your training, and to suggest how hard to train or how to plan your
+        day. We never use them for advertising, never sell them, and never share them with anyone except the services
+        and assistants you choose to connect. Lift is not a medical device and does not give medical advice.
+      </p>
+
+      <h2 id="connections">Connected services</h2>
+      <p>Each connection is optional and asks for your permission on that service’s own page.</p>
+      <ul>
+        <li>
+          <strong>Google Calendar</strong> (<code>calendar.events</code>): Lift writes your plan’s time blocks to your
+          calendar as events and reads your events to show them beside your plan and find free time. Disconnecting
+          removes upcoming Lift events from your calendar and deletes the connection; events already past stay.
+        </li>
+        <li>
+          <strong>WHOOP</strong> (read-only: recovery, cycles, sleep, workouts, profile and body measurements): Lift
+          stores your recovery score, heart-rate variability, resting heart rate, blood-oxygen, skin temperature,
+          strain, sleep stages and heart-rate zones to show readiness and match workouts. Disconnecting erases the
+          WHOOP data synced into Lift and the connection.
+        </li>
+        <li>
+          <strong>Spotify</strong>: Lift reads your account’s name and email, your playlists, liked songs, top and
+          recently played tracks, and what is playing, and sends the playback commands you choose. On the web, the
+          Spotify player gets a short-lived token held in memory only.
+        </li>
+        <li>
+          <strong>YouTube</strong> (<code>youtube.readonly</code>): Lift lists your playlists and liked videos, which
+          may include non-music videos. Playing a video loads YouTube’s official player, which shares playback and
+          device information with Google and may show ads, under
+          <a href="https://www.youtube.com/t/terms">YouTube’s Terms of Service</a> and
+          <a href="https://policies.google.com/privacy">Google’s Privacy Policy</a>.
+        </li>
+      </ul>
+      <p>
+        Music library details are cached for five minutes, and expired entries are removed within an hour. Access and
+        refresh tokens for every connection are kept only on Lift’s backend, never in your browser or phone. You can
+        disconnect in Settings, or revoke Lift’s access in your
+        <a href="https://myaccount.google.com/permissions">Google Account</a>, WHOOP or Spotify settings.
+      </p>
+
+      <h2 id="ai">AI assistants and API tokens</h2>
+      <p>
+        You can let an AI assistant, such as ChatGPT, Claude or another app that speaks the Model Context Protocol, use
+        Lift for you. When you connect one, you approve it on Lift’s own page and choose what it may do. It can then
+        read and, where you allowed it, change your training, plan and other data through Lift’s tools.
+      </p>
+      <ul>
+        <li>
+          What an assistant reads from Lift is sent to that assistant’s provider (for example OpenAI or Anthropic) and
+          handled under their terms and privacy policy, not ours. Connect only assistants you trust.
+        </li>
+        <li>
+          Every change an assistant makes is recorded in your activity log under its name. Reads of sensitive data are
+          logged too.
+        </li>
+        <li>
+          Personal access tokens you create for developer tools are shown once and stored only as a hash. Revoke a
+          token or a connected assistant at any time in Settings → AI access.
+        </li>
+      </ul>
+
+      <h2 id="google">Google user data</h2>
+      <p>
+        Lift’s use and transfer of information received from Google APIs adheres to the
+        <a href="https://developers.google.com/terms/api-services-user-data-policy"
+          >Google API Services User Data Policy</a
+        >, including the Limited Use requirements. Google data is used only to provide the features described above,
+        is never used for advertising, is never sold, and is never used to develop, improve or train generalized
+        artificial-intelligence or machine-learning models. Calendar events appear in your plan; if you connect an AI
+        assistant, it can see them when it reads your plan at your request. We do not let people read your Google data
+        unless you ask us to for support, it is needed for security, or the law requires it.
+      </p>
+
+      <h2 id="apps">The iPhone and Android apps</h2>
+      <ul>
+        <li>
+          <strong>Signing in:</strong> the app shows a code and you approve it on lift.ankithans.com. The app then
+          holds a session whose refresh token is kept in the iOS Keychain or Android’s Keystore-backed storage. Signing
+          out ends that session.
+        </li>
+        <li>
+          <strong>On your device:</strong> sets you log without a connection are kept on the phone until they reach
+          Lift, and widgets keep a small snapshot of what they show (your next block, today’s session, readiness).
+        </li>
+        <li>
+          <strong>Notifications</strong> (rest timer, live workout, plan reminders) are scheduled on your device. Lift
+          does not use a push-notification service.
+        </li>
+        <li>
+          The apps do not access your location, contacts, photos, camera, microphone or Apple Health / Health Connect,
+          and contain no advertising or analytics SDKs.
+        </li>
+        <li>
+          <strong>Display screen:</strong> if you create a display-screen link, anyone with that link can see that
+          day’s plan and readiness on a wall screen without signing in. Revoke the link in Settings to stop it.
+        </li>
+      </ul>
+      <p>
+        Apple and Google process information about your download and purchases under their own policies when you
+        install the app from their stores.
+      </p>
+
+      <h2 id="money">Money features</h2>
+      <p>
+        Lift is adding optional money features, such as importing a bank statement to track spending. If you use them,
+        Lift stores the transactions you import, with amounts, counterparties and descriptions encrypted at rest.
+        Connected AI assistants can only read them, never change them, unless you allow it, and every read is logged.
+        Money data is never used for advertising or credit decisions and is never shared except as described above.
+        This section will be updated with details before those features are available to you.
+      </p>
+
+      <h2 id="processors">Who processes data</h2>
+      <p>
+        We use these providers to run Lift. They process data for us under their own security and privacy terms. They
+        may store it outside India, including in the United States.
+      </p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Provider</th>
+              <th>What for</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Convex</td>
+              <td>Lift’s database, backend and sign-in sessions (United States)</td>
+            </tr>
+            <tr>
+              <td>Cloudflare</td>
+              <td>Hosting and delivering the website and web app, and blocking attacks</td>
+            </tr>
+            <tr>
+              <td>Google</td>
+              <td>Google sign-in, and Google Calendar and YouTube when you connect them</td>
+            </tr>
+            <tr>
+              <td>Apple</td>
+              <td>Sign in with Apple, and app distribution</td>
+            </tr>
+            <tr>
+              <td>WHOOP, Spotify</td>
+              <td>Only when you connect them</td>
+            </tr>
+            <tr>
+              <td>Exercise image host</td>
+              <td>Exercise pictures load from app-static.builtwithscience.com, which sees your IP address</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        We may disclose information if the law requires it, to protect people’s safety or Lift’s security, or as part
+        of a transfer of the service, in which case this policy continues to apply.
+      </p>
+
+      <h2 id="retention">How long we keep it</h2>
+      <ul>
+        <li>Your account data is kept while your account exists.</li>
+        <li>Deleting a workout, measurement or block removes it immediately.</li>
+        <li>Disconnecting a service deletes its tokens, and for WHOOP, its synced data, as described above.</li>
+        <li>
+          When you delete your account, your account and everything in it is erased from Lift’s database, connections
+          are revoked, and copies in our providers’ backups expire within 30 days.
+        </li>
+        <li>Beta waitlist entries are deleted when you ask, or 12 months after the beta ends.</li>
+        <li>Hosting logs are kept by our providers for a short period, typically up to 30 days.</li>
+      </ul>
+
+      <h2 id="rights">Your choices and rights</h2>
+      <ul>
+        <li><strong>See and correct:</strong> everything Lift stores about you is visible and editable in the app.</li>
+        <li><strong>Export:</strong> download your data as a JSON file in Settings, or ask us.</li>
+        <li>
+          <strong>Delete:</strong> delete your account in Settings → Account → Delete account (web, iPhone or Android),
+          at <a href="/delete-account">lift.ankithans.com/delete-account</a>, or by emailing us from your account’s
+          address.
+        </li>
+        <li>
+          <strong>Withdraw permission:</strong> disconnect any service or AI assistant, or revoke a token, in Settings.
+        </li>
+      </ul>
+      <p>
+        Depending on where you live, including under India’s Digital Personal Data Protection Act 2023, the GDPR and
+        UK GDPR, and California law, you may have rights to access, correct, erase, port or restrict your personal
+        data, to withdraw consent, to nominate someone to exercise your rights, and to complain to a regulator. Write to
+        us to use any of them; we answer within 30 days. We may need to confirm the request comes from your account’s
+        email address. For grievances, contact Ankit Hans at the address below.
+      </p>
+
+      <h2 id="security">Security</h2>
+      <p>
+        All traffic is encrypted with HTTPS. Passwords and API tokens are stored only as hashes. Tokens for connected
+        services are stored encrypted, only on Lift’s backend. Every record belongs to one account and is read only
+        through that account. No service can promise perfect security; if a breach affects your data, we will tell you
+        and the authorities as the law requires.
+      </p>
+
+      <h2 id="children">Children</h2>
+      <p>
+        Lift is for people 18 and over. We do not knowingly collect personal data from anyone younger. If you believe a
+        child has given us data, contact us and we will delete it.
+      </p>
+
+      <h2 id="changes">Changes and contact</h2>
+      <p>
+        If this policy changes, we will update the date above, and for significant changes tell you in the app or by
+        email before they apply.
+      </p>
+      <p>
+        Questions, requests and grievances: Ankit Hans,
+        <a href="mailto:ankithans1947@gmail.com">ankithans1947@gmail.com</a>. More help is on the
+        <a href="/support">support page</a>.
+      </p>
+
+      <footer>
+        <span>Lift · Ankit Hans, India</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a
+        ><a href="/support">Support</a><a href="/delete-account">Delete account</a>
+      </footer>
+    </main>
+  </body>
+</html>

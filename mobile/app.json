@@ -4,9 +4,11 @@
     "web": {},
     "ios": {
       "minimumOS": "17.0",
-      "deviceFamily": ["iphone", "ipad"]
+      "deviceFamily": ["iphone"],
+      "launchImage": { "src": "assets/splash.png", "width": 96 }
     },
     "android": {
+      "launchImage": { "src": "assets/splash.png", "width": 96 },
       "permissions": ["android.permission.ACCESS_NETWORK_STATE"],
       "notificationChannels": [
         {
@@ -51,6 +53,10 @@
     {
       "src": "assets/icon-1024.png",
       "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icon-monochrome-1024.png",
+      "purpose": "monochrome"
     }
   ],
   "background_color": "#000000",

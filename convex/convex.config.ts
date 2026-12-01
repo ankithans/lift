@@ -20,6 +20,9 @@ const app = defineApp({
     GCAL_CLIENT_SECRET: v.optional(v.string()),
     GCAL_APP_URL: v.optional(v.string()),
     GCAL_REDIRECT_URI: v.optional(v.string()),
+    LIFT_ADMINS: v.optional(v.string()),
+    BETA_TESTFLIGHT_URL: v.optional(v.string()),
+    BETA_PLAY_URL: v.optional(v.string()),
   },
 });
 app.use(rateLimiter);

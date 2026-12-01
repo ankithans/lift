@@ -10,8 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as BetaRouteImport } from './routes/beta'
 import { Route as McpRouteImport } from './routes/mcp'
-import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppPlanRouteImport } from './routes/_app/plan'
@@ -22,6 +22,7 @@ import { Route as AppTrainRouteImport } from './routes/_app/train'
 import { Route as AppWelcomeRouteImport } from './routes/_app/welcome'
 import { Route as AppWorkoutRouteImport } from './routes/_app/workout'
 import { Route as ScreenTokenRouteImport } from './routes/screen.$token'
+import { Route as AppAdminBetaRouteImport } from './routes/_app/admin.beta'
 import { Route as AppDayDayIdRouteImport } from './routes/_app/day.$dayId'
 import { Route as AppHistoryIndexRouteImport } from './routes/_app/history/index'
 import { Route as AppHistoryWorkoutIdRouteImport } from './routes/_app/history/$workoutId'
@@ -35,14 +36,14 @@ const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BetaRoute = BetaRouteImport.update({
+  id: '/beta',
+  path: '/beta',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const McpRoute = McpRouteImport.update({
   id: '/mcp',
   path: '/mcp',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PrivacyRoute = PrivacyRouteImport.update({
-  id: '/privacy',
-  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SigninRoute = SigninRouteImport.update({
@@ -95,6 +96,11 @@ const ScreenTokenRoute = ScreenTokenRouteImport.update({
   path: '/screen/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppAdminBetaRoute = AppAdminBetaRouteImport.update({
+  id: '/admin/beta',
+  path: '/admin/beta',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppDayDayIdRoute = AppDayDayIdRouteImport.update({
   id: '/day/$dayId',
   path: '/day/$dayId',
@@ -138,8 +144,8 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/beta': typeof BetaRoute
   '/mcp': typeof McpRoute
-  '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
   '/plan': typeof AppPlanRoute
   '/program': typeof AppProgramRoute
@@ -149,6 +155,7 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof AppWelcomeRoute
   '/workout': typeof AppWorkoutRoute
   '/screen/$token': typeof ScreenTokenRoute
+  '/admin/beta': typeof AppAdminBetaRoute
   '/day/$dayId': typeof AppDayDayIdRoute
   '/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/library/$slug': typeof AppLibrarySlugRoute
@@ -159,8 +166,8 @@ export interface FileRoutesByFullPath {
   '/pair/': typeof AppPairIndexRoute
 }
 export interface FileRoutesByTo {
+  '/beta': typeof BetaRoute
   '/mcp': typeof McpRoute
-  '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
   '/plan': typeof AppPlanRoute
   '/program': typeof AppProgramRoute
@@ -171,6 +178,7 @@ export interface FileRoutesByTo {
   '/workout': typeof AppWorkoutRoute
   '/screen/$token': typeof ScreenTokenRoute
   '/': typeof AppIndexRoute
+  '/admin/beta': typeof AppAdminBetaRoute
   '/day/$dayId': typeof AppDayDayIdRoute
   '/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/library/$slug': typeof AppLibrarySlugRoute
@@ -183,8 +191,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/beta': typeof BetaRoute
   '/mcp': typeof McpRoute
-  '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
   '/_app/plan': typeof AppPlanRoute
   '/_app/program': typeof AppProgramRoute
@@ -195,6 +203,7 @@ export interface FileRoutesById {
   '/_app/workout': typeof AppWorkoutRoute
   '/screen/$token': typeof ScreenTokenRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/admin/beta': typeof AppAdminBetaRoute
   '/_app/day/$dayId': typeof AppDayDayIdRoute
   '/_app/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/_app/library/$slug': typeof AppLibrarySlugRoute
@@ -208,8 +217,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/beta'
     | '/mcp'
-    | '/privacy'
     | '/signin'
     | '/plan'
     | '/program'
@@ -219,6 +228,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/workout'
     | '/screen/$token'
+    | '/admin/beta'
     | '/day/$dayId'
     | '/history/$workoutId'
     | '/library/$slug'
@@ -229,8 +239,8 @@ export interface FileRouteTypes {
     | '/pair/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/beta'
     | '/mcp'
-    | '/privacy'
     | '/signin'
     | '/plan'
     | '/program'
@@ -241,6 +251,7 @@ export interface FileRouteTypes {
     | '/workout'
     | '/screen/$token'
     | '/'
+    | '/admin/beta'
     | '/day/$dayId'
     | '/history/$workoutId'
     | '/library/$slug'
@@ -252,8 +263,8 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_app'
+    | '/beta'
     | '/mcp'
-    | '/privacy'
     | '/signin'
     | '/_app/plan'
     | '/_app/program'
@@ -264,6 +275,7 @@ export interface FileRouteTypes {
     | '/_app/workout'
     | '/screen/$token'
     | '/_app/'
+    | '/_app/admin/beta'
     | '/_app/day/$dayId'
     | '/_app/history/$workoutId'
     | '/_app/library/$slug'
@@ -276,8 +288,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
+  BetaRoute: typeof BetaRoute
   McpRoute: typeof McpRoute
-  PrivacyRoute: typeof PrivacyRoute
   SigninRoute: typeof SigninRoute
   ScreenTokenRoute: typeof ScreenTokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -292,18 +304,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/beta': {
+      id: '/beta'
+      path: '/beta'
+      fullPath: '/beta'
+      preLoaderRoute: typeof BetaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/mcp': {
       id: '/mcp'
       path: '/mcp'
       fullPath: '/mcp'
       preLoaderRoute: typeof McpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/privacy': {
-      id: '/privacy'
-      path: '/privacy'
-      fullPath: '/privacy'
-      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/signin': {
@@ -376,6 +388,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ScreenTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/admin/beta': {
+      id: '/_app/admin/beta'
+      path: '/admin/beta'
+      fullPath: '/admin/beta'
+      preLoaderRoute: typeof AppAdminBetaRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/day/$dayId': {
       id: '/_app/day/$dayId'
       path: '/day/$dayId'
@@ -444,6 +463,7 @@ interface AppRouteChildren {
   AppWelcomeRoute: typeof AppWelcomeRoute
   AppWorkoutRoute: typeof AppWorkoutRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppAdminBetaRoute: typeof AppAdminBetaRoute
   AppDayDayIdRoute: typeof AppDayDayIdRoute
   AppHistoryWorkoutIdRoute: typeof AppHistoryWorkoutIdRoute
   AppLibrarySlugRoute: typeof AppLibrarySlugRoute
@@ -462,6 +482,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppWelcomeRoute: AppWelcomeRoute,
   AppWorkoutRoute: AppWorkoutRoute,
   AppIndexRoute: AppIndexRoute,
+  AppAdminBetaRoute: AppAdminBetaRoute,
   AppDayDayIdRoute: AppDayDayIdRoute,
   AppHistoryWorkoutIdRoute: AppHistoryWorkoutIdRoute,
   AppLibrarySlugRoute: AppLibrarySlugRoute,
@@ -475,8 +496,8 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
+  BetaRoute: BetaRoute,
   McpRoute: McpRoute,
-  PrivacyRoute: PrivacyRoute,
   SigninRoute: SigninRoute,
   ScreenTokenRoute: ScreenTokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

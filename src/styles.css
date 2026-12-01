@@ -43,6 +43,8 @@
 
 /* The display screen (src/components/screen): a 1080×1920 canvas read from across a room. */
 @theme {
+  --text-label: 15px;
+  --text-label--line-height: 22px;
   --text-scr-hero: 320px;
   --text-scr-hero--line-height: 0.9;
   --text-scr-dial: 240px;
@@ -147,6 +149,36 @@
   --scr-ink-3: #2e120d;
   --scr-rule: #140806;
   color-scheme: dark;
+}
+/* Public pages that follow the system appearance (/beta). The app itself is dark; these use the wall
+   screen's light palette (above) in light mode, like the static /privacy, /terms and /support (public/legal.css). */
+.public-theme {
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  .public-theme {
+    --color-canvas: #f6f4ef;
+    --color-surface: #ffffff;
+    --color-raised: #ece9e2;
+    --color-pressed: #e2ded6;
+    --color-line: #dedad2;
+    --color-line-strong: #cfcac0;
+    --color-ink: #121416;
+    --color-muted: #4c5258;
+    --color-subtle: #6b7177;
+    --color-faint: #c9c5bc;
+    --color-edge: #a8a49c;
+    --color-accent: #0e8a4f;
+    --color-accent-ink: #ffffff;
+    --color-accent-dim: #0e8a4f14;
+    --color-success: #0e8a4f;
+    --color-warning: #9a5a00;
+    --color-danger: #c4262e;
+    color-scheme: light;
+  }
+  .public-theme .btn-primary:hover {
+    background: #0b7742;
+  }
 }
 @keyframes scr-in {
   from {

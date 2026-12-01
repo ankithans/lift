@@ -49,6 +49,9 @@ export const bodyMetricKind = v.union(
   v.literal('thigh'),
 );
 
+export const betaPlatform = v.union(v.literal('ios'), v.literal('android'));
+export const betaStatus = v.union(v.literal('waiting'), v.literal('invited'), v.literal('joined'));
+
 export const actor = v.union(v.literal('user'), v.literal('agent'), v.literal('import'), v.literal('system'));
 
 export default defineSchema({
@@ -276,4 +279,16 @@ export default defineSchema({
     summary: v.string(),
     at: v.number(),
   }).index('by_userId_and_at', ['userId', 'at']),
+
+  betaSignups: defineTable({
+    name: v.string(),
+    email: v.string(),
+    platform: betaPlatform,
+    usesAi: v.boolean(),
+    whoop: v.boolean(),
+    ref: v.optional(v.string()),
+    status: betaStatus,
+    invitedAt: v.optional(v.number()),
+    updatedAt: v.optional(v.number()),
+  }).index('by_email', ['email']),
 });
