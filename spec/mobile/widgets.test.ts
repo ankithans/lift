@@ -561,6 +561,70 @@ describe('the snapshot the app writes (mobile/data/widgets.ts)', () => {
     expect(await sources.widgetsClear([1, 2], store, storage)).toEqual({ saved: false });
   });
 
+  const move = (name: string, tracking: string, groups: string[], last: object[]) => ({
+    sets: 3,
+    repLow: 0,
+    repHigh: 0,
+    exercise: { name, slug: name.toLowerCase(), tracking, primaryGroups: groups, secondaryGroups: [] },
+    last: { sets: last, at: 1 },
+  });
+  function program(today: { _id: string; kind: string }, oneOff: object | null = null) {
+    answers.set('programs:active', () => ({
+      _creationTime: 0,
+      days: [
+        {
+          _id: 'core',
+          kind: 'workout',
+          exercises: [move('Plank', 'duration', ['abs'], [{ durationSec: 30 }, { durationSec: 60 }])],
+        },
+      ],
+    }));
+    answers.set('programs:day', (args) => {
+      if (args.dayId !== 'oneoff' || !oneOff) throw new Error('no such day');
+      return oneOff;
+    });
+    answers.set('programs:week', (args) => ({
+      program: null,
+      days: (args.boundaries as number[]).slice(0, 7).map((start, i) => ({
+        start,
+        date: new Date(start + 12 * 3600_000).toISOString().slice(0, 10),
+        weekday: (1 + i) % 7,
+        status: 'upcoming',
+        planned:
+          i === 0 && start === MIDNIGHT ? { ...today, title: 'Today', exerciseCount: 1, estimatedMinutes: 10 } : null,
+        workout: null,
+        extras: [],
+      })),
+    }));
+  }
+  const written = () => JSON.parse(new TextDecoder().decode(file!));
+
+  test("a timed exercise's last top set is its longest hold", async () => {
+    const { openWidgets } = await import('../../mobile/data/widgets.ts');
+    openWidgets();
+    program({ _id: 'core', kind: 'workout' });
+    await sync(40);
+    expect(written().sessions[0].exercises[0]).toMatchObject({ name: 'Plank', last: '60s', load: '60s' });
+  });
+
+  test("a day planned for one date only shows its own exercises and counts its muscles in the week's targets", async () => {
+    const { openWidgets } = await import('../../mobile/data/widgets.ts');
+    openWidgets();
+    program(
+      { _id: 'oneoff', kind: 'workout' },
+      {
+        _id: 'oneoff',
+        kind: 'workout',
+        exercises: [move('Squat', 'weighted', ['quads'], [{ weightKg: 100, reps: 5 }])],
+      },
+    );
+    await sync(41);
+    const snap = written();
+    expect(snap.sessions[0].exercises.map((e: { name: string }) => e.name)).toEqual(['Squat']);
+    expect(snap.sessions[0].split).toEqual([0, 0, 3, 0]);
+    expect(snap.week.muscles.map((m: { name: string; target: number }) => [m.name, m.target])).toEqual([['Quads', 3]]);
+  });
+
   test('a phone with no snapshot yet asks to open Lift', async () => {
     const { sources } = await import('../../mobile/data/widgets.ts');
     const [entry] = await sources.widgetsReadiness([MIDNIGHT], store, storage);

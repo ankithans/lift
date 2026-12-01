@@ -26,6 +26,8 @@ type PlanDay = FunctionReturnType<typeof api.planner.day>;
 type Week = FunctionReturnType<typeof api.programs.week>;
 type Program = NonNullable<FunctionReturnType<typeof api.programs.active>>;
 type ProgramDay = Program['days'][number];
+type Detail = Pick<ProgramDay, '_id' | 'kind' | 'exercises'>;
+type Details = Map<string, Detail>;
 type Workout = NonNullable<FunctionReturnType<typeof api.workouts.active>>;
 type Whoop = FunctionReturnType<typeof api.whoop.summary>;
 type Muscles = FunctionReturnType<typeof api.progress.muscles>;
@@ -88,7 +90,11 @@ function loadText(tracking: string, sets: NonNullable<Done>['sets'], unit: Unit)
 function topSet(tracking: string, last: Done, unit: Unit) {
   const sets = last?.sets ?? [];
   if (!sets.length) return '';
-  const top = [...sets].sort((a, b) => (b.weightKg ?? 0) - (a.weightKg ?? 0) || (b.reps ?? 0) - (a.reps ?? 0))[0];
+  const top = [...sets].sort((a, b) =>
+    tracking === 'duration'
+      ? (b.durationSec ?? 0) - (a.durationSec ?? 0)
+      : (b.weightKg ?? 0) - (a.weightKg ?? 0) || (b.reps ?? 0) - (a.reps ?? 0),
+  )[0];
   return fmtSet(top, tracking, unit);
 }
 
@@ -101,12 +107,18 @@ function splitOf(exercises: Slot[]) {
   return split;
 }
 
-function sessionsOf(weeks: Week[], program: Program | null, plans: PlanDay[], unit: Unit): SnapSession[] {
+function sessionsOf(
+  weeks: Week[],
+  program: Program | null,
+  details: Details,
+  plans: PlanDay[],
+  unit: Unit,
+): SnapSession[] {
   return weeks.flatMap((w) =>
     w.days.map((d) => {
       const planned = d.planned;
       const rest = !planned || planned.kind === 'rest';
-      const full = program?.days.find((x) => x._id === planned?._id);
+      const full = planned?._id ? details.get(planned._id) : undefined;
       const gym = plans.find((p) => p.date === d.date);
       const stats = d.workout?.stats;
       const workouts = [...(d.workout ? [d.workout] : []), ...d.extras];
@@ -174,20 +186,14 @@ function isoWeek(date: string) {
 
 type Extra = { muscles: Muscles | null; prs: Prs | null; summary: Summary | null };
 
-function weekOf(
-  start: string,
-  week: Week,
-  next: Week | null,
-  program: Program | null,
-  extra: Extra,
-  unit: Unit,
-): SnapWeek {
+function weekOf(start: string, week: Week, next: Week | null, details: Details, extra: Extra, unit: Unit): SnapWeek {
   const workouts = week.days.flatMap((d) => [...(d.workout ? [d.workout] : []), ...d.extras]);
   const stat = (k: 'sets' | 'volumeKg' | 'prs') => workouts.reduce((n, w) => n + (w.stats?.[k] ?? 0), 0);
   const targets = new Map<string, number>();
   for (const d of week.days) {
-    const full = program?.days.find((x) => x._id === d.planned?._id && x.kind === 'workout');
-    for (const e of full?.exercises ?? []) {
+    const full = d.planned?._id ? details.get(d.planned._id) : undefined;
+    if (full?.kind !== 'workout') continue;
+    for (const e of full.exercises) {
       for (const g of e.exercise.primaryGroups) targets.set(g, (targets.get(g) ?? 0) + e.sets);
       for (const g of e.exercise.secondaryGroups) targets.set(g, (targets.get(g) ?? 0) + e.sets / 2);
     }
@@ -352,16 +358,26 @@ export const sources: Pick<
       optional(() => read(rev, api.progress.bodyMetrics, { kind: 'weight', limit: 60 }, (m) => m)),
     ]);
     const plans = [a, b].filter((d): d is PlanDay => d !== null);
+    const details: Details = new Map((program?.days ?? []).map((d) => [d._id, d]));
+    const oneOffs = new Set(
+      [week, next]
+        .flatMap((w) => w?.days ?? [])
+        .flatMap(({ planned: p }) => (p?._id && p.kind === 'workout' && !details.has(p._id) ? [p._id] : [])),
+    );
+    for (const day of await Promise.all(
+      [...oneOffs].map((dayId) => optional(() => read(rev, api.programs.day, { dayId }, (d) => d))),
+    ))
+      if (day) details.set(day._id, day);
     const snapshot: Snapshot = {
       v: 2,
       signedIn: true,
       apple: platform === 'ios' || platform === 'macos',
       unit,
       days: plans.map(planDay),
-      sessions: week && next ? sessionsOf([week, next], program, plans, unit) : [],
+      sessions: week && next ? sessionsOf([week, next], program, details, plans, unit) : [],
       active: workout ? workoutOf(workout, unit) : null,
       whoop: whoopOf(whoop),
-      week: week ? weekOf(first, week, next, program, { muscles, prs, summary }, unit) : null,
+      week: week ? weekOf(first, week, next, details, { muscles, prs, summary }, unit) : null,
       weights: weightsOf(weights, unit),
     };
     try {
