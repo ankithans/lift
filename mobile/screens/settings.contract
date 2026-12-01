@@ -5,6 +5,7 @@
 use Account, ActiveBrief, Reply from "../shapes.contract"
 use dur, PageTitle, TopBar, PrimaryButton, SecondaryButton, Empty, Loading, ErrorLine from "../parts.contract"
 use MusicConnections from "./music.contract"
+use SettingsBasicsScreen from "./settings-basics.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 use notificationStatus, requestNotificationPermission, NotificationStatus from "@exact/notifications"
 
@@ -18,6 +19,12 @@ shape SettingsProfile
   clockFace: string
   screenFace: string
   goal: string
+  goalDescription: string
+  birthDate: string
+  age: number
+  heightCm: string
+  sex: string
+  basicsSummary: string
   mcpUrl: string
   web: string
 
@@ -139,6 +146,9 @@ component SettingsScreens
         SettingsScreenRemote(me=me, now=now, rev=rev, eyebrow="Settings", back=back)
       else if route == "settingsClock"
         SettingsClock(me=me, rev=rev, back=back)
+      else if route == "settingsBasics"
+        SettingsBasicsScreen(initBirthDate=profile.birthDate, initAge=profile.age, initHeightCm=profile.heightCm,
+          initSex=profile.sex, initGoal=profile.goal, initGoalDescription=profile.goalDescription, back=back)
       else
         SettingsHome(me=me, now=now, rev=rev, appearance=appearance, open=open, back=back,
           setAppearance=setAppearance, signOut=signOut, signOutError=signOutError, deleteAccount=deleteAccount, deleteError=deleteError,
@@ -327,6 +337,12 @@ component SettingsHome
                   white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
                 text profile.email font-size="0.875rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
               image "symbol:icon.pencil" color="muted" font-size="1.125rem"
+
+            SettingsLabel(label="Coaching & health")
+            SettingsGroup()
+              SettingsRow(label="About you", value=profile.basicsSummary, sub="Birth date, height, sex and goal", press=go("/settings/basics"), tid="settings-basics", last=false)
+              SettingsRow(label="Nutrition", value="", sub="Meals, macros, targets, supplements, caffeine", press=go("/nutrition"), tid="settings-nutrition", last=false)
+              SettingsRow(label="Health records", value="Private", sub="Bloodwork, injuries and medical notes", press=go("/medical"), tid="settings-medical", last=true)
 
             SettingsLabel(label="Training")
             SettingsGroup()

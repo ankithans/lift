@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path';
 import { makeFunctionReference, type FunctionReference } from 'convex/server';
 import { jsonToConvex } from 'convex/values';
 import { api } from '../convex/_generated/api';
+import { sha256Hex } from '../convex/lib/crypto';
 import schema from '../convex/schema';
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -340,25 +341,35 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
     } else if (pathname === '/test/agent') {
       const userId = (await person(name)) as never;
       const actorName = String(body.agent ?? 'Claude');
-      const tokenId = await t.run((ctx) =>
+      const rawToken = `lift_test_${actorName.replace(/[^a-zA-Z0-9]/g, '')}_${++clock}`;
+      const tokenHash = await sha256Hex(rawToken);
+      await t.run((ctx) =>
         ctx.db.insert('apiTokens', {
           userId,
           name: actorName,
-          tokenHash: `test-${actorName}`,
-          prefix: 'lift_test',
+          tokenHash,
+          prefix: rawToken.slice(0, 10),
           scopes: ['all'],
         }),
       );
-      const value = await t.mutation(
-        ref('mutation', 'agent:runMutationTool') as never,
-        {
-          tokenId,
-          userId,
-          actorName,
-          tool: String(body.tool ?? ''),
-          args: body.args ?? {},
-        } as never,
-      );
+      const mcpRes = await t.fetch('/mcp', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${rawToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: String(body.tool ?? ''), arguments: body.args ?? {} },
+        }),
+      });
+      const mcpBody = (await mcpRes.json()) as {
+        error?: { message: string };
+        result?: { isError?: boolean; content?: { text: string }[] };
+      };
+      if (mcpBody.error) throw new Error(mcpBody.error.message);
+      const text = mcpBody.result?.content?.[0]?.text ?? 'null';
+      if (mcpBody.result?.isError) throw new Error(text);
+      const value = JSON.parse(text);
       await wrote(wireTs(++clock));
       return Response.json({ value: value ?? null });
     } else if (pathname === '/test/host') {

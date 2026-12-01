@@ -1,0 +1,304 @@
+use Account, Reply, AgentMark from "../shapes.contract"
+use TopBar, PrimaryButton, SecondaryButton, IconButton, Empty, ErrorLine, Tag, AgentChip, agentBy from "../parts.contract"
+use HistorySheet from "./history.contract"
+
+shape NutritionEntryRow
+  id: string
+  kind: string
+  kindLabel: string
+  name: string
+  detail: string
+  calories: string
+  time: string
+
+shape NutritionDayView
+  date: string
+  label: string
+  calories: number
+  proteinG: number
+  carbsG: number
+  fatG: number
+  caffeineMg: number
+  alcoholDrinks: number
+  targetCalories: number
+  targetProteinG: number
+  targetCarbsG: number
+  targetFatG: number
+  targetCaffeineMg: number
+  calFrac: number
+  proteinFrac: number
+  carbsFrac: number
+  fatFrac: number
+  summaryLine: string
+  entries: NutritionEntryRow[]
+
+component TodayNutrition
+  props
+    today: string
+    rev: number
+    open: action
+  resource day = nutritionDay(today, rev) when today != "" as shape NutritionDayView else empty()
+  action openNutrition
+    open("/nutrition")
+  view
+    button appearance="none" press=openNutrition testId="today-nutrition" margin-bottom=14 padding=16 border-radius=20
+      background-color="surface" display="flex" flex-direction="row" align-items="center" gap=12 text-align="left" width="100%"
+      column width=40 height=40 border-radius=12 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
+        image "symbol:icon.flame" font-size="1.125rem" color="accent"
+      column flex=1 min-width=0 gap=2
+        row align-items="baseline" gap=8
+          text "Nutrition" font="-exact-subheadline" font-weight=620 color="ink"
+          if current(day) and day.calories > 0
+            text `${day.calories} kcal` font="-exact-footnote" font-weight=600 color="accent" font-variant-numeric="tabular-nums" testId="today-nutrition-kcal"
+        text (current(day) ? day.summaryLine : "Log meals, macros & supplements") font="-exact-footnote" color="muted"
+          white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId="today-nutrition-line"
+      image "symbol:icon.chevron-right" font-size="1rem" color="muted"
+
+component NutritionMacroBar
+  props
+    label: string
+    value: string
+    target: string
+    frac: number
+    tone: string
+  view
+    column gap=4 flex=1 min-width=0
+      row align-items="baseline" justify-content="space-between" gap=4
+        text label font="-exact-caption1" font-weight=600 color="muted"
+        text (target != "" ? `${value} / ${target}` : value) font="-exact-caption1" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
+      row height=6 border-radius=3 background-color="raised" overflow="hidden"
+        row height="100%" width=`${min(1, max(0, frac)) * 100}%` border-radius=3 background-color=tone
+
+component NutritionScreens
+  props
+    entry: number
+    me: Account
+    now: number
+    today: string
+    rev: number
+    back: action
+  state dayOffset = 0
+  state logKind = "meal"
+  state nameDraft = ""
+  state slotDraft = "lunch"
+  state calDraft = ""
+  state protDraft = ""
+  state carbDraft = ""
+  state fatDraft = ""
+  state doseDraft = ""
+  state caffDraft = ""
+  state alcDraft = ""
+  state logTried = false
+  state tCal = ""
+  state tProt = ""
+  state tCarb = ""
+  state tFat = ""
+  state tCaff = ""
+  state targetTried = false
+
+  derive activeDate = now > 0 ? formatDate(now + dayOffset * 86400000, me.offset, "iso") : today
+  resource day = nutritionDay(activeDate, rev) when activeDate != "" as shape NutritionDayView
+  resource marks = accountMarks(rev) as shape AgentMark[] else empty()
+  mutation logged as shape Reply then afterLog
+  mutation savedTargets as shape Reply then afterTargets
+  mutation deleted as shape Reply queue
+  derive logSheetId = `nutrition-log-${entry}`
+  derive targetSheetId = `nutrition-targets-${entry}`
+  derive logErr = (logTried and not pending(logged)) ? (match logged { case some(r) => r.error, case none => "" }) : ""
+  derive targetErr = (targetTried and not pending(savedTargets)) ? (match savedTargets { case some(r) => r.error, case none => "" }) : ""
+
+  action prevDay
+    dayOffset = dayOffset - 1
+  action nextDay
+    dayOffset = min(0, dayOffset + 1)
+  action openLog(kind: string)
+    logKind = kind
+    nameDraft = ""
+    slotDraft = "lunch"
+    calDraft = ""
+    protDraft = ""
+    carbDraft = ""
+    fatDraft = ""
+    doseDraft = ""
+    caffDraft = kind == "caffeine" ? "100" : ""
+    alcDraft = kind == "alcohol" ? "1" : ""
+    logTried = false
+    showModal(logSheetId)
+  action closeLog
+    close(logSheetId)
+  action setSlot(s: string)
+    slotDraft = s
+  action typeName(v: string)
+    nameDraft = v
+  action typeCal(v: string)
+    calDraft = v
+  action typeProt(v: string)
+    protDraft = v
+  action typeCarb(v: string)
+    carbDraft = v
+  action typeFat(v: string)
+    fatDraft = v
+  action typeDose(v: string)
+    doseDraft = v
+  action typeCaff(v: string)
+    caffDraft = v
+  action typeAlc(v: string)
+    alcDraft = v
+  action saveLog
+    if nameDraft.trim() != "" and not pending(logged)
+      logTried = true
+      send logged = nutritionLog(activeDate, logKind, nameDraft.trim(), slotDraft, calDraft, protDraft, carbDraft, fatDraft, doseDraft, caffDraft, alcDraft)
+  action afterLog
+    if match logged { case some(r) => r.ok, case none => false }
+      haptic("success")
+      close(logSheetId)
+
+  action openTargets
+    tCal = day.targetCalories > 0 ? `${day.targetCalories}` : ""
+    tProt = day.targetProteinG > 0 ? `${day.targetProteinG}` : ""
+    tCarb = day.targetCarbsG > 0 ? `${day.targetCarbsG}` : ""
+    tFat = day.targetFatG > 0 ? `${day.targetFatG}` : ""
+    tCaff = day.targetCaffeineMg > 0 ? `${day.targetCaffeineMg}` : ""
+    targetTried = false
+    showModal(targetSheetId)
+  action closeTargets
+    close(targetSheetId)
+  action typeTCal(v: string)
+    tCal = v
+  action typeTProt(v: string)
+    tProt = v
+  action typeTCarb(v: string)
+    tCarb = v
+  action typeTFat(v: string)
+    tFat = v
+  action typeTCaff(v: string)
+    tCaff = v
+  action saveTargets
+    if not pending(savedTargets)
+      targetTried = true
+      send savedTargets = nutritionSetTargets(tCal, tProt, tCarb, tFat, tCaff)
+  action afterTargets
+    if match savedTargets { case some(r) => r.ok, case none => false }
+      haptic("success")
+      close(targetSheetId)
+  action remove(id: string)
+    send deleted = nutritionDelete(id)
+  action retry
+    refresh day
+
+  view
+    column flex=1 min-height=0 testId="nutrition-screen"
+      TopBar(title="Nutrition", back=back)
+        IconButton(icon="symbol:icon.sliders-horizontal", label="Daily targets", press=openTargets, tid="nutrition-targets-btn")
+      scroll flex=1 min-height=0
+        column padding="4px 16px 40px 16px" gap=14
+          row align-items="center" justify-content="space-between"
+            IconButton(icon="symbol:icon.chevron-left", label="Previous day", press=prevDay, tid="nutrition-prev-day")
+            text (current(day) ? day.label : activeDate) font="-exact-callout" font-weight=650 color="ink" testId="nutrition-date-label"
+            button appearance="none" press=nextDay disabled=(dayOffset >= 0) aria-label="Next day" testId="nutrition-next-day"
+              width=44 height=44 border-radius=22 display="flex" align-items="center" justify-content="center" opacity=(dayOffset >= 0 ? 0.3 : 1)
+              image "symbol:icon.chevron-right" color="ink" font-size="1.375rem"
+
+          if not current(day) and failed(day)
+            ErrorLine(message=(match failure(day) { case some(f) => f.message, case none => "" }), retry=retry)
+          else if current(day)
+            column padding=18 gap=14 border-radius=20 background-color="surface" testId="nutrition-summary"
+              row align-items="baseline" justify-content="space-between"
+                column gap=2
+                  text "Calories" font="-exact-footnote" color="muted"
+                  row align-items="baseline" gap=6
+                    text `${day.calories}` font-size="2rem" font-weight=700 color="ink" font-variant-numeric="tabular-nums" testId="nutrition-kcal"
+                    text (day.targetCalories > 0 ? `/ ${day.targetCalories} kcal` : "kcal") font="-exact-subheadline" color="muted" font-variant-numeric="tabular-nums"
+                button appearance="none" press=openTargets testId="nutrition-edit-targets" height=34 padding="0 12px" border-radius=17 background-color="raised"
+                  text (day.targetCalories > 0 or day.targetProteinG > 0 ? "Targets" : "Set targets") font="-exact-footnote" font-weight=600 color="ink"
+              if day.targetCalories > 0
+                row height=8 border-radius=4 background-color="raised" overflow="hidden"
+                  row height="100%" width=`${min(1, max(0, day.calFrac)) * 100}%` border-radius=4 background-color="accent"
+              row gap=12
+                NutritionMacroBar(label="Protein", value=`${day.proteinG}g`, target=(day.targetProteinG > 0 ? `${day.targetProteinG}g` : ""), frac=day.proteinFrac, tone="accent")
+                NutritionMacroBar(label="Carbs", value=`${day.carbsG}g`, target=(day.targetCarbsG > 0 ? `${day.targetCarbsG}g` : ""), frac=day.carbsFrac, tone="area.c7")
+                NutritionMacroBar(label="Fat", value=`${day.fatG}g`, target=(day.targetFatG > 0 ? `${day.targetFatG}g` : ""), frac=day.fatFrac, tone="warning")
+              row gap=8 flex-wrap="wrap"
+                Tag(label=`Caffeine ${day.caffeineMg} mg${day.targetCaffeineMg > 0 ? ` / ${day.targetCaffeineMg}` : ""}`, tone=(day.targetCaffeineMg > 0 and day.caffeineMg > day.targetCaffeineMg ? "danger" : "neutral"))
+                if day.alcoholDrinks > 0
+                  Tag(label=`Alcohol ${day.alcoholDrinks} ${day.alcoholDrinks == 1 ? "drink" : "drinks"}`, tone="warning")
+
+            row gap=6
+              for k in ["meal", "supplement", "caffeine", "alcohol"] key=k
+                button appearance="none" press=openLog(k) testId=`nutrition-add-${k}` flex=1 height=42 border-radius=14
+                  background-color=(k == "meal" ? "accent.fill" : "surface") display="flex" align-items="center" justify-content="center"
+                  text (k == "meal" ? "+ Meal" : (k == "supplement" ? "+ Supp" : (k == "caffeine" ? "+ Caff" : "+ Alc")))
+                    font="-exact-footnote" font-weight=650 color=(k == "meal" ? "accent.ink" : "ink")
+
+            if day.entries.length == 0
+              Empty(icon="symbol:icon.coffee", title="Nothing logged yet", message="Log meals, macros, supplements, caffeine or alcohol for the day.")
+            else
+              column border-radius=20 background-color="surface" padding="4px 12px" testId="nutrition-entries"
+                for item, i in day.entries key=item.id
+                  row align-items="center" gap=10 padding="12px 4px" border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line" testId=`nutrition-entry-${i}`
+                    column flex=1 min-width=0 gap=2
+                      row align-items="center" gap=6
+                        text item.name font="-exact-callout" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                        AgentChip(by=agentBy(marks, item.id), tid=`nutrition-chip-${i}`)
+                      text `${item.kindLabel}${item.detail != "" ? ` · ${item.detail}` : ""}` font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+                    if item.calories != ""
+                      text item.calories font="-exact-subheadline" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
+                    button appearance="none" press=remove(item.id) aria-label=`Delete ${item.name}` testId=`nutrition-delete-${i}`
+                      width=36 height=36 border-radius=18 display="flex" align-items="center" justify-content="center"
+                      image "symbol:icon.trash-2" color="muted" font-size="0.9375rem"
+
+      HistorySheet(sid=logSheetId, title=(logKind == "meal" ? "Log meal" : (logKind == "supplement" ? "Log supplement" : (logKind == "caffeine" ? "Log caffeine" : "Log alcohol"))), close=closeLog)
+        column gap=12 padding-bottom=8
+          input appearance="none" value=nameDraft input=typeName placeholder=(logKind == "meal" ? "Chicken rice bowl" : (logKind == "supplement" ? "Creatine monohydrate" : (logKind == "caffeine" ? "Double espresso" : "Beer / Wine")))
+            aria-label="Entry name" testId="nutrition-name-input" height=48 padding="0 14px" border-radius=14 background-color="raised"
+            font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          if logKind == "meal"
+            row gap=6
+              for s in ["breakfast", "lunch", "dinner", "snack"] key=s
+                button appearance="none" press=setSlot(s) testId=`nutrition-slot-${s}` flex=1 height=36 border-radius=10
+                  background-color=(slotDraft == s ? "accent.dim" : "raised") display="flex" align-items="center" justify-content="center"
+                  text (s == "breakfast" ? "Bfast" : (s == "lunch" ? "Lunch" : (s == "dinner" ? "Dinner" : "Snack")))
+                    font="-exact-caption1" font-weight=600 color=(slotDraft == s ? "accent" : "ink")
+            row gap=8
+              input appearance="none" value=calDraft input=typeCal inputmode="decimal" placeholder="Calories" aria-label="Calories"
+                testId="nutrition-cal-input" flex=1 height=44 padding="0 12px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+              input appearance="none" value=protDraft input=typeProt inputmode="decimal" placeholder="Protein g" aria-label="Protein grams"
+                testId="nutrition-prot-input" flex=1 height=44 padding="0 12px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+            row gap=8
+              input appearance="none" value=carbDraft input=typeCarb inputmode="decimal" placeholder="Carbs g" aria-label="Carbs grams"
+                testId="nutrition-carb-input" flex=1 height=44 padding="0 12px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+              input appearance="none" value=fatDraft input=typeFat inputmode="decimal" placeholder="Fat g" aria-label="Fat grams"
+                testId="nutrition-fat-input" flex=1 height=44 padding="0 12px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          if logKind == "supplement"
+            input appearance="none" value=doseDraft input=typeDose placeholder="Dose (e.g. 5 g, 2000 IU)" aria-label="Dose"
+              testId="nutrition-dose-input" height=44 padding="0 14px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          if logKind == "caffeine"
+            input appearance="none" value=caffDraft input=typeCaff inputmode="decimal" placeholder="Caffeine (mg)" aria-label="Caffeine mg"
+              testId="nutrition-caff-input" height=44 padding="0 14px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          if logKind == "alcohol"
+            row gap=8
+              input appearance="none" value=alcDraft input=typeAlc inputmode="decimal" placeholder="Standard drinks" aria-label="Standard drinks"
+                testId="nutrition-alc-input" flex=1 height=44 padding="0 12px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+              input appearance="none" value=calDraft input=typeCal inputmode="decimal" placeholder="Calories" aria-label="Alcohol calories"
+                testId="nutrition-alc-cal-input" flex=1 height=44 padding="0 12px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          if logErr != ""
+            text logErr font-size="0.875rem" color="danger" role="alert" testId="nutrition-log-error"
+          PrimaryButton(label=(pending(logged) ? "Saving…" : "Save"), icon="", press=saveLog, disabled=(nameDraft.trim() == "" or pending(logged)), tid="nutrition-log-save")
+
+      HistorySheet(sid=targetSheetId, title="Daily targets", close=closeTargets)
+        column gap=10 padding-bottom=8
+          row gap=8
+            input appearance="none" value=tCal input=typeTCal inputmode="decimal" placeholder="Calories (kcal)" aria-label="Target calories"
+              testId="target-cal-input" flex=1 height=44 padding="0 12px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+            input appearance="none" value=tProt input=typeTProt inputmode="decimal" placeholder="Protein (g)" aria-label="Target protein"
+              testId="target-prot-input" flex=1 height=44 padding="0 12px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          row gap=8
+            input appearance="none" value=tCarb input=typeTCarb inputmode="decimal" placeholder="Carbs (g)" aria-label="Target carbs"
+              testId="target-carb-input" flex=1 height=44 padding="0 12px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+            input appearance="none" value=tFat input=typeTFat inputmode="decimal" placeholder="Fat (g)" aria-label="Target fat"
+              testId="target-fat-input" flex=1 height=44 padding="0 12px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          input appearance="none" value=tCaff input=typeTCaff inputmode="decimal" placeholder="Caffeine cap (mg)" aria-label="Caffeine cap"
+            testId="target-caff-input" height=44 padding="0 12px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          if targetErr != ""
+            text targetErr font-size="0.875rem" color="danger" role="alert" testId="nutrition-target-error"
+          PrimaryButton(label=(pending(savedTargets) ? "Saving…" : "Save targets"), icon="symbol:icon.check", press=saveTargets, disabled=pending(savedTargets), tid="nutrition-targets-save")

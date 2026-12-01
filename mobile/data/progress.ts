@@ -82,6 +82,12 @@ export const sources: Pick<
   | 'progressWeights'
   | 'progressLogWeight'
   | 'progressDeleteWeight'
+  | 'progressTargets'
+  | 'progressSetTarget'
+  | 'progressDeleteTarget'
+  | 'progressMetricList'
+  | 'progressLogMetric'
+  | 'progressDeleteMetric'
   | 'progressExercise'
 > = {
   // Twelve weeks ending with this one: sessions per week, the streak, the volume lifted.
@@ -171,6 +177,93 @@ export const sources: Pick<
     });
   },
   progressDeleteWeight: async ([id]) => write(api.progress.deleteBodyMetric, { metricId: id as Id<'bodyMetrics'> }),
+
+  progressTargets: ([unitName, rev]) => {
+    const unit = unitOf(unitName);
+    return read(rev, api.progress.bodyMetricTargets, {}, (rows) => {
+      const byKind = new Map(rows.map((r) => [r.kind, r]));
+      const defs = [
+        { kind: 'weight' as const, label: 'Weight', u: unit },
+        { kind: 'waist' as const, label: 'Waist', u: 'cm' },
+        { kind: 'bodyFat' as const, label: 'Body fat', u: '%' },
+      ];
+      return defs.map((d) => {
+        const row = byKind.get(d.kind);
+        const fmt = (val: number) => (d.kind === 'weight' ? fmtWeight(val, unit) : fmtNum(val));
+        const rawTarget = row ? (d.kind === 'weight' ? fmtWeight(row.targetValue, unit) : `${row.targetValue}`) : '';
+        const delta =
+          row && row.delta !== null
+            ? d.kind === 'weight'
+              ? (toDisplayWeight(Math.abs(row.delta), unit) ?? 0)
+              : Math.abs(row.delta)
+            : null;
+        const gap =
+          row && row.delta !== null && delta !== null
+            ? row.delta === 0
+              ? 'On target'
+              : `${fmtNum(Math.round(delta * 10) / 10)} ${d.u} ${row.delta > 0 ? 'above' : 'below'}`
+            : '';
+        return {
+          kind: d.kind,
+          label: d.label,
+          unit: d.u,
+          target: row ? `${fmt(row.targetValue)} ${d.u}` : '',
+          rawTarget,
+          targetDate: row?.targetDate ?? '',
+          latest: row && row.latestValue !== null ? `${fmt(row.latestValue)} ${d.u}` : '',
+          gap,
+          hasTarget: !!row,
+        };
+      });
+    });
+  },
+
+  progressSetTarget: async ([kind, text, targetDate, unitName]) => {
+    if (kind !== 'weight' && kind !== 'waist' && kind !== 'bodyFat') return refusal('Unsupported target kind.');
+    const n = parseNumber(text);
+    if (n === null || n === 'bad' || n <= 0) return refusal('Enter a positive target value.');
+    const value = kind === 'weight' ? fromDisplayWeight(n, unitOf(unitName)) : n;
+    return write(api.progress.setBodyMetricTarget, {
+      kind,
+      targetValue: value,
+      targetDate: targetDate.trim() === '' ? null : targetDate.trim(),
+    });
+  },
+
+  progressDeleteTarget: async ([kind]) => {
+    if (kind !== 'weight' && kind !== 'waist' && kind !== 'bodyFat') return refusal('Unsupported target kind.');
+    return write(api.progress.deleteBodyMetricTarget, { kind });
+  },
+
+  progressMetricList: ([kind, today, rev]) => {
+    const k = kind === 'waist' ? 'waist' : 'bodyFat';
+    const u = k === 'waist' ? 'cm' : '%';
+    return read(rev, api.progress.bodyMetrics, { kind: k, limit: 30 }, (rows) =>
+      rows.map((r) => {
+        const { d, m, weekday } = localDay(r.measuredAt);
+        return {
+          id: r._id,
+          date: `${WEEKDAYS[weekday]} ${d} ${MONTHS[m - 1]}`,
+          value: `${fmtNum(r.value)} ${u}`,
+          when: relativeDay(r.measuredAt, today),
+        };
+      }),
+    );
+  },
+
+  progressLogMetric: async ([kind, text, today, now]) => {
+    if (kind !== 'waist' && kind !== 'bodyFat') return refusal('Unsupported measurement kind.');
+    const n = parseNumber(text);
+    if (n === null || n === 'bad' || n <= 0)
+      return refusal(`Enter a valid ${kind === 'waist' ? 'waist (cm)' : 'body fat (%)'}.`);
+    const measuredAt = Math.min(midnightOf(today) + 12 * 3600000, now);
+    return write(api.progress.logBodyMetric, { kind, value: n, measuredAt });
+  },
+
+  progressDeleteMetric: async ([id]) => {
+    const isMetricId = (v: string): v is Id<'bodyMetrics'> => v.length > 0;
+    return isMetricId(id) ? write(api.progress.deleteBodyMetric, { metricId: id }) : refusal('Entry not found.');
+  },
 
   // One exercise's trend: the heaviest set (or most reps, or longest hold) per session,
   // its estimated 1RM or its volume, the best, and each session's sets.

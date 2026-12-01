@@ -12,6 +12,7 @@ use openBrowser, BrowserResult from "@exact/in-app-browser"
 use SettingsScreenRemote from "./settings.contract"
 use TodayMoney from "./money.contract"
 use TodayInbox from "./inbox.contract"
+use TodayNutrition from "./nutrition.contract"
 
 shape TodayDay
   date: string
@@ -264,6 +265,7 @@ component TodayHome
           else if rhythm.areas.length == 0
             column padding="0 16px"
               TodayInbox(rev=rev, open=open)
+              TodayNutrition(today=today, rev=rev, open=open)
             column margin="0 16px" padding=24 border-radius=24 background-color="surface" gap=8 testId="today-setup"
               text "Plan your days in time blocks" role="heading" aria-level=2 font="-exact-title2" font-weight=650 letter-spacing="-0.02em" color="ink"
               text "Design your usual week once. Today becomes a live clock of it, and it all mirrors to Google Calendar."
@@ -338,6 +340,7 @@ component TodayHome
                   TodaySectionHead(title=`Tomorrow · ${next.weekday}`, meta="Open in Plan", link=true, press=planTomorrow)
                   TodayAgenda(items=next.items, marks=marks, n=-1, fold=false, showPast=true, togglePast=togglePast, tappable=false, openBlock=openBlock, add=add)
             column padding="8px 16px 0 16px"
+              TodayNutrition(today=today, rev=rev, open=open)
               TodayMoney(today=today, rev=rev, open=open)
             if week.length > 0
               TodayWeekPulse(rows=week)
