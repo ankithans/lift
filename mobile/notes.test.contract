@@ -64,8 +64,6 @@ test "an agent's line in tonight's journal shows on Today, and Undo in What your
   expect text "activity-undone-0-0" == "Undone"
   tap "back"
   clock settle
-  tap "back"
-  clock settle
   clock data
   expect text "today-journal-win" == "Win: Morning walk"
   expect tree missing "today-journal-note"

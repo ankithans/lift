@@ -59,12 +59,16 @@ component TodayNotes
         row align-items="center" gap=10
           column width=36 height=36 border-radius=12 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
             image "symbol:icon.moon" font-size="1.125rem" color="accent"
-          text "Tonight’s journal" flex=1 min-width=0 font="-exact-subheadline" font-weight=650 color="ink"
-          AgentChip(by=by, tid="today-journal-chip")
-          if d.energy > 0
-            row gap=4 align-items="center" aria-label=`Energy ${d.energy} of 5` testId="today-journal-energy"
-              for i in [1, 2, 3, 4, 5] key=i
-                view width=8 height=8 border-radius=4 background-color=(i <= d.energy ? "accent" : "line.strong")
+          column flex=1 min-width=0 gap=4
+            row align-items="center" gap=8
+              text "Tonight’s journal" font="-exact-subheadline" font-weight=650 color="ink" white-space="nowrap"
+              AgentChip(by=by, tid="today-journal-chip")
+            if d.energy > 0
+              row gap=4 align-items="center" aria-label=`Energy ${d.energy} of 5` testId="today-journal-energy"
+                for i in [1, 2, 3, 4, 5] key=i
+                  view width=8 height=8 border-radius=4 background-color=(i <= d.energy ? "accent" : "line.strong")
+                text `Energy ${d.energy} of 5 · ${d.energyLabel}` margin-left=4 font="-exact-caption1" color="muted" font-variant-numeric="tabular-nums"
+          image "symbol:icon.chevron-right" font-size="1rem" color="muted"
         if d.win != ""
           text `Win: ${d.win}` font="-exact-footnote" color="ink" line-height=1.4 testId="today-journal-win"
         if d.change != ""
@@ -161,8 +165,9 @@ component NotesHome
             border-width=1 border-style="solid" border-color="line" align-items="center" gap=8
             image "symbol:icon.search" font-size="1rem" color="muted"
             input appearance="none" type="search" value=query input=typeQuery autofocus=search placeholder="Search notes and journal"
-              aria-label="Search notes" testId="notes-search" flex=1 min-width=0 height=44 border-width=0 background-color="transparent"
-              font="-exact-subheadline" color="ink"
+              enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck=false outline="none"
+              aria-label="Search notes" testId="notes-search" flex=1 min-width=0 height=44 border="none" padding=0 background-color="transparent"
+              font-size="1rem" color="ink"
             if query != ""
               button appearance="none" press=clearQuery aria-label="Clear search" testId="notes-search-clear" width=32 height=32 border-radius=16
                 display="flex" align-items="center" justify-content="center"

@@ -130,7 +130,7 @@ component NoteScreen
             display="flex" align-items="center" justify-content="center"
             image "symbol:icon.trash-2" color="muted" font-size="1.125rem"
         if not form and n.found
-          button appearance="none" press=edit testId="note-edit" height=36 padding="0 14px" border-radius=18
+          button appearance="none" press=edit testId="note-edit" height=36 padding="0 14px" border-radius=18 align-self="center"
             background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
             image "symbol:icon.pencil" font-size="0.875rem" color="ink"
             text "Edit" font="-exact-footnote" font-weight=650 color="ink"
