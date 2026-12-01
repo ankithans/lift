@@ -36,6 +36,8 @@ const HOST_FRESH_MS = 10 * 60_000;
 const TONES = ['focus', 'call', 'gym', 'dnd', 'custom'] as const;
 export const screenHosted = (l: ScreenLink | null, minute: number) =>
   l?.hostSeenAt != null && minute * 60_000 - l.hostSeenAt < HOST_FRESH_MS;
+type Export = Result<'settingsExport'>;
+type Deleted = Result<'settingsDeleteAccount'>;
 const oneOf = <T extends string>(list: readonly T[], value: string): T | undefined => list.find((x) => x === value);
 
 export const sources: Pick<
@@ -58,6 +60,9 @@ export const sources: Pick<
   | 'settingsScreenRevoke'
   | 'settingsScreenControl'
   | 'settingsScreenNote'
+  | 'settingsAccount'
+  | 'settingsExport'
+  | 'settingsDeleteAccount'
 > = {
   settingsProfile: ([rev]) =>
     read(rev, api.profile.me, {}, (me) => {
@@ -209,4 +214,47 @@ export const sources: Pick<
         ? { note: note.trim(), noteTone: oneOf(TONES, tone) ?? 'custom', noteUntil: until > 0 ? until : null }
         : { note: null },
     ),
+
+  settingsAccount: ([rev]) =>
+    read(rev, api.account.data, {}, (d) => ({
+      workouts: d.workouts,
+      programs: d.programs,
+      bodyMetrics: d.bodyMetrics,
+      planDays: d.planDays,
+      tokens: d.tokens,
+      connections: [...d.connections],
+    })),
+  settingsExport: async (): Promise<Export> => {
+    try {
+      const { fileName, json } = await act(api.account.exportData, {});
+      return { ok: true, error: '', fileName, json };
+    } catch (e) {
+      if (isBake(e)) throw e;
+      const why = explain(e);
+      return {
+        ok: false,
+        error: why.code === 'server' ? 'The export didn’t finish. Try again.' : why.message,
+        fileName: '',
+        json: '',
+      };
+    }
+  },
+  settingsDeleteAccount: async ([confirm]): Promise<Deleted> => {
+    try {
+      const { deleted, revoked } = await act(api.account.deleteAccount, { confirm });
+      return { ok: true, error: '', deleted, revoked };
+    } catch (e) {
+      if (isBake(e)) throw e;
+      const why = explain(e);
+      return {
+        ok: false,
+        error:
+          why.code === 'server'
+            ? 'Lift couldn’t finish deleting your account. Nothing more was removed; try again.'
+            : why.message,
+        deleted: 0,
+        revoked: [],
+      };
+    }
+  },
 };

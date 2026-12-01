@@ -303,3 +303,96 @@ test "a status or a link change the remote can't send says why, and the link's w
   clock data
   expect tree has "screen-note-on"
   expect tree missing "screen-note-error"
+
+test "the account offers an export and a delete, and delete stays off until DELETE is typed"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  expect tree has "settings-export"
+  expect tree has "settings-delete"
+  tap "settings-delete"
+  clock settle
+  clock data
+  expect tree has "settings-delete-counts"
+  expect disabled "settings-delete-confirm"
+  type "settings-delete-field" "delete"
+  expect disabled "settings-delete-confirm"
+  type "settings-delete-field" "DELET"
+  expect disabled "settings-delete-confirm"
+  type "settings-delete-field" "DELETE"
+  expect enabled "settings-delete-confirm"
+  tap "settings-delete-keep"
+  clock settle
+  request POST "/test/expect" {"path": "account:data", "args": {}, "has": {"programs": {"more": false, "n": 1}}} as ann
+
+test "export saves Lift's JSON file where the person chooses"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-export"
+  clock settle
+  tap "settings-export-download"
+  clock data
+  pick "settings-export-file" ".exact/lift-export.json"
+  clock data
+  expect text "settings-export-note" == "Saved lift-export.json."
+  expect tree missing "settings-export-error"
+
+test "deleting the account erases it on Lift, shows what happened, and signs this phone out"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-delete"
+  clock settle
+  clock data
+  type "settings-delete-field" "DELETE"
+  tap "settings-delete-confirm"
+  clock data
+  clock settle
+  clock data
+  expect tree has "goodbye"
+  expect tree missing "settings-delete-error"
+  request POST "/test/expect" {"path": "account:data", "args": {}, "has": {"email": null, "programs": {"more": false, "n": 0}}} as ann
+  tap "goodbye-done"
+  clock settle
+  expect tree has "sign-in"
+  reload
+  clock data
+  expect tree has "sign-in"
+  expect tree missing "avatar"
