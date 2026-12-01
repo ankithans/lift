@@ -191,7 +191,7 @@ function NoteEditor({ note, initialDate }: { note: Note | null; initialDate: str
         <button
           type="button"
           onClick={() => setReading(false)}
-          className="block min-h-[160px] w-full rounded-2xl border border-line bg-surface p-4 text-left"
+          className="flex min-h-[160px] w-full flex-col items-stretch justify-start rounded-2xl border border-line bg-surface p-4 text-left"
           data-testid="note-read"
         >
           {body.trim() ? (
