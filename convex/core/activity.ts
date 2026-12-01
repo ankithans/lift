@@ -123,11 +123,11 @@ export const agentMarks = defineQuery(access('account', 'none'), {
 async function laterChange(ctx: QueryCtx, userId: Id<'users'>, row: Doc<'activity'>, docId: string) {
   const later = await ctx.db
     .query('activityChanges')
-    .withIndex('by_userId_and_docId_and_at', (q) => q.eq('userId', userId).eq('docId', docId).gt('at', row.at))
+    .withIndex('by_userId_and_docId_and_at', (q) => q.eq('userId', userId).eq('docId', docId).gte('at', row.at))
     .take(20);
   for (const c of later) {
     const other = await ctx.db.get(c.activityId);
-    if (other && other._id !== row._id && !other.undoneAt)
+    if (other && other._creationTime > row._creationTime && !other.undoneAt)
       return `Undo “${sentence(byLine(other), other.summary)}” first: it changed the same thing afterwards.`;
   }
   return 'It has been changed again since, so undoing it now would overwrite that change.';
