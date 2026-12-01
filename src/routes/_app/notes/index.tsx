@@ -147,7 +147,11 @@ function NotesPage() {
                       {n.area.name}
                     </span>
                   )}
-                  {n.words > 0 && <span className="num">{n.words} words</span>}
+                  {n.words > 0 && (
+                    <span className="num">
+                      {n.words} {n.words === 1 ? 'word' : 'words'}
+                    </span>
+                  )}
                 </span>
               </Link>
             </li>

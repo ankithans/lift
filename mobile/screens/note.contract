@@ -1,5 +1,5 @@
 use Account, Reply, AgentMark from "../shapes.contract"
-use TopBar, Loading, Empty, AgentChip, agentBy from "../parts.contract"
+use TopBar, Loading, Empty, AgentChip, agentBy, plural from "../parts.contract"
 use HistorySheet from "./history.contract"
 use PlanRhythm, PlanChip from "./planner.contract"
 
@@ -150,7 +150,7 @@ component NoteScreen
                   row padding="2px 8px" border-radius=999 background-color="raised" align-items="center" gap=6
                     view width=8 height=8 border-radius=4 background-color=n.tint
                     text n.area font="-exact-caption1" color="muted"
-                text `${n.words} words` font="-exact-footnote" color="subtle" font-variant-numeric="tabular-nums"
+                text plural(n.words, "word", "words") font="-exact-footnote" color="subtle" font-variant-numeric="tabular-nums"
                 AgentChip(by=by, tid="note-chip")
             if journal and (n.energy > 0 or n.win != "" or n.change != "")
               column padding=16 border-radius=18 background-color="surface" gap=8 testId="note-journal"
