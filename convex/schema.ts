@@ -264,6 +264,58 @@ export default defineSchema({
     createdAt: v.number(),
   }).index('by_userId', ['userId']),
 
+  oauthClients: defineTable({
+    clientId: v.string(),
+    kind: v.union(v.literal('registered'), v.literal('metadata')),
+    name: v.string(),
+    redirectUris: v.array(v.string()),
+    clientUri: v.optional(v.string()),
+    logoUri: v.optional(v.string()),
+    authMethod: v.union(v.literal('none'), v.literal('client_secret_post'), v.literal('client_secret_basic')),
+    secretHash: v.optional(v.string()),
+    fetchedAt: v.optional(v.number()),
+  }).index('by_clientId', ['clientId']),
+
+  oauthRequests: defineTable({
+    clientId: v.string(),
+    redirectUri: v.string(),
+    state: v.optional(v.string()),
+    codeChallenge: v.string(),
+    scopes: v.array(v.string()),
+    resource: v.string(),
+    createdAt: v.number(),
+  }),
+
+  oauthGrants: defineTable({
+    userId: v.id('users'),
+    clientId: v.string(),
+    clientName: v.string(),
+    scopes: v.array(v.string()),
+    resource: v.string(),
+    lastUsedAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+  })
+    .index('by_userId', ['userId'])
+    .index('by_userId_and_clientId', ['userId', 'clientId']),
+
+  oauthTokens: defineTable({
+    tokenHash: v.string(),
+    kind: v.union(v.literal('code'), v.literal('access'), v.literal('refresh')),
+    grantId: v.id('oauthGrants'),
+    userId: v.id('users'),
+    clientId: v.string(),
+    scopes: v.array(v.string()),
+    resource: v.string(),
+    expiresAt: v.number(),
+    usedAt: v.optional(v.number()),
+    redirectUri: v.optional(v.string()),
+    codeChallenge: v.optional(v.string()),
+  })
+    .index('by_tokenHash', ['tokenHash'])
+    .index('by_grantId', ['grantId'])
+    .index('by_userId', ['userId'])
+    .index('by_expiresAt', ['expiresAt']),
+
   // A phone or tablet asking to sign in (the native app): it shows `code`, the person approves it on the web
   // while signed in, and the device collects a fresh API token with `secretHash`'s secret. Short-lived:
   // each row is deleted when claimed or ten minutes after it was made.

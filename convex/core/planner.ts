@@ -525,7 +525,7 @@ export const removeBlock = defineMutation(access('plan', 'write'), {
   name: 'remove_block',
   syncsCalendar: true,
   description:
-    'Remove a block from one date (prefer update_block status skipped for Rhythm blocks you are just not doing today).',
+    'Remove a block from one date. A Rhythm block that is just not happening today can instead stay, marked skipped with update_block.',
   args: { date: dateArg, key: v.string() },
   audit: true,
   returns: v.null(),
@@ -688,8 +688,7 @@ export const restoreDay = defineMutation(access('plan', 'write'), {
 
 export const checkIn = defineMutation(access('plan', 'write'), {
   name: 'check_in',
-  description:
-    'Morning energy check-in for a date: 1 (drained) to 5 (great). Low energy is a good moment to suggest set_day_mode minimum.',
+  description: 'Morning energy check-in for a date: 1 (drained) to 5 (great). get_day_plan returns it as `energy`.',
   args: { date: dateArg, energy: v.number() },
   returns: v.null(),
   run: async (ctx, { userId }, { date, energy }) => {

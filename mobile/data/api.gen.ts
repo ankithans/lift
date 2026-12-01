@@ -126,7 +126,7 @@ export const api = {
     sdkToken: makeFunctionReference<'action', {}, { accessToken: string; expiresAt: number; }>('spotify:sdkToken'),
   },
   tokens: {
-    list: makeFunctionReference<'query', {}, { name: string; createdAt: number; prefix: string; scopes: string[]; lastUsedAt: number | null; _id: Id<"apiTokens">; }[]>('tokens:list'),
+    list: makeFunctionReference<'query', {}, { scopes: string[]; name: string; createdAt: number; prefix: string; lastUsedAt: number | null; _id: Id<"apiTokens">; }[]>('tokens:list'),
     create: makeFunctionReference<'action', { scopes?: string[] | undefined; name: string; }, { token: string; }>('tokens:create'),
     revoke: makeFunctionReference<'mutation', { tokenId: Id<"apiTokens">; }, null>('tokens:revoke'),
   },
@@ -139,6 +139,6 @@ export const api = {
   account: {
     exportData: makeFunctionReference<'action', {}, { fileName: string; json: string; }>('account:exportData'),
     deleteAccount: makeFunctionReference<'action', { confirm: string; }, { deleted: number; revoked: { provider: "spotify" | "whoop" | "youtube" | "google_calendar"; outcome: "revoked" | "already_gone" | "failed" | "manual"; manageAt: string; }[]; }>('account:deleteAccount'),
-    data: makeFunctionReference<'query', {}, { programs: { n: number; more: boolean; }; tokens: number; workouts: { n: number; more: boolean; }; email: string | null; bodyMetrics: { n: number; more: boolean; }; planDays: { n: number; more: boolean; }; connections: ("spotify" | "whoop" | "youtube" | "google_calendar")[]; }>('account:data'),
+    data: makeFunctionReference<'query', {}, { connections: ("spotify" | "whoop" | "youtube" | "google_calendar")[]; programs: { n: number; more: boolean; }; tokens: number; workouts: { n: number; more: boolean; }; email: string | null; bodyMetrics: { n: number; more: boolean; }; planDays: { n: number; more: boolean; }; }>('account:data'),
   },
 };

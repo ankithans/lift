@@ -14,6 +14,7 @@ import { Route as GoodbyeRouteImport } from './routes/goodbye'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SigninRouteImport } from './routes/signin'
+import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppPlanRouteImport } from './routes/_app/plan'
 import { Route as AppProgramRouteImport } from './routes/_app/program'
@@ -22,6 +23,10 @@ import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppTrainRouteImport } from './routes/_app/train'
 import { Route as AppWelcomeRouteImport } from './routes/_app/welcome'
 import { Route as AppWorkoutRouteImport } from './routes/_app/workout'
+import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
+import { Route as OauthRegisterRouteImport } from './routes/oauth.register'
+import { Route as OauthRevokeRouteImport } from './routes/oauth.revoke'
+import { Route as OauthTokenRouteImport } from './routes/oauth.token'
 import { Route as ScreenTokenRouteImport } from './routes/screen.$token'
 import { Route as AppDayDayIdRouteImport } from './routes/_app/day.$dayId'
 import { Route as AppHistoryIndexRouteImport } from './routes/_app/history/index'
@@ -54,6 +59,11 @@ const PrivacyRoute = PrivacyRouteImport.update({
 const SigninRoute = SigninRouteImport.update({
   id: '/signin',
   path: '/signin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
+  id: '/.well-known/$',
+  path: '/.well-known/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -95,6 +105,26 @@ const AppWorkoutRoute = AppWorkoutRouteImport.update({
   id: '/workout',
   path: '/workout',
   getParentRoute: () => AppRoute,
+} as any)
+const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
+  id: '/oauth/authorize',
+  path: '/oauth/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthRegisterRoute = OauthRegisterRouteImport.update({
+  id: '/oauth/register',
+  path: '/oauth/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthRevokeRoute = OauthRevokeRouteImport.update({
+  id: '/oauth/revoke',
+  path: '/oauth/revoke',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthTokenRoute = OauthTokenRouteImport.update({
+  id: '/oauth/token',
+  path: '/oauth/token',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ScreenTokenRoute = ScreenTokenRouteImport.update({
   id: '/screen/$token',
@@ -148,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/mcp': typeof McpRoute
   '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/plan': typeof AppPlanRoute
   '/program': typeof AppProgramRoute
   '/progress': typeof AppProgressRoute
@@ -155,6 +186,10 @@ export interface FileRoutesByFullPath {
   '/train': typeof AppTrainRoute
   '/welcome': typeof AppWelcomeRoute
   '/workout': typeof AppWorkoutRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
+  '/oauth/register': typeof OauthRegisterRoute
+  '/oauth/revoke': typeof OauthRevokeRoute
+  '/oauth/token': typeof OauthTokenRoute
   '/screen/$token': typeof ScreenTokenRoute
   '/day/$dayId': typeof AppDayDayIdRoute
   '/history/$workoutId': typeof AppHistoryWorkoutIdRoute
@@ -170,6 +205,7 @@ export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
   '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/plan': typeof AppPlanRoute
   '/program': typeof AppProgramRoute
   '/progress': typeof AppProgressRoute
@@ -177,6 +213,10 @@ export interface FileRoutesByTo {
   '/train': typeof AppTrainRoute
   '/welcome': typeof AppWelcomeRoute
   '/workout': typeof AppWorkoutRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
+  '/oauth/register': typeof OauthRegisterRoute
+  '/oauth/revoke': typeof OauthRevokeRoute
+  '/oauth/token': typeof OauthTokenRoute
   '/screen/$token': typeof ScreenTokenRoute
   '/': typeof AppIndexRoute
   '/day/$dayId': typeof AppDayDayIdRoute
@@ -195,6 +235,7 @@ export interface FileRoutesById {
   '/mcp': typeof McpRoute
   '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_app/plan': typeof AppPlanRoute
   '/_app/program': typeof AppProgramRoute
   '/_app/progress': typeof AppProgressRoute
@@ -202,6 +243,10 @@ export interface FileRoutesById {
   '/_app/train': typeof AppTrainRoute
   '/_app/welcome': typeof AppWelcomeRoute
   '/_app/workout': typeof AppWorkoutRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
+  '/oauth/register': typeof OauthRegisterRoute
+  '/oauth/revoke': typeof OauthRevokeRoute
+  '/oauth/token': typeof OauthTokenRoute
   '/screen/$token': typeof ScreenTokenRoute
   '/_app/': typeof AppIndexRoute
   '/_app/day/$dayId': typeof AppDayDayIdRoute
@@ -221,6 +266,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/privacy'
     | '/signin'
+    | '/.well-known/$'
     | '/plan'
     | '/program'
     | '/progress'
@@ -228,6 +274,10 @@ export interface FileRouteTypes {
     | '/train'
     | '/welcome'
     | '/workout'
+    | '/oauth/authorize'
+    | '/oauth/register'
+    | '/oauth/revoke'
+    | '/oauth/token'
     | '/screen/$token'
     | '/day/$dayId'
     | '/history/$workoutId'
@@ -243,6 +293,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/privacy'
     | '/signin'
+    | '/.well-known/$'
     | '/plan'
     | '/program'
     | '/progress'
@@ -250,6 +301,10 @@ export interface FileRouteTypes {
     | '/train'
     | '/welcome'
     | '/workout'
+    | '/oauth/authorize'
+    | '/oauth/register'
+    | '/oauth/revoke'
+    | '/oauth/token'
     | '/screen/$token'
     | '/'
     | '/day/$dayId'
@@ -267,6 +322,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/privacy'
     | '/signin'
+    | '/.well-known/$'
     | '/_app/plan'
     | '/_app/program'
     | '/_app/progress'
@@ -274,6 +330,10 @@ export interface FileRouteTypes {
     | '/_app/train'
     | '/_app/welcome'
     | '/_app/workout'
+    | '/oauth/authorize'
+    | '/oauth/register'
+    | '/oauth/revoke'
+    | '/oauth/token'
     | '/screen/$token'
     | '/_app/'
     | '/_app/day/$dayId'
@@ -292,6 +352,11 @@ export interface RootRouteChildren {
   McpRoute: typeof McpRoute
   PrivacyRoute: typeof PrivacyRoute
   SigninRoute: typeof SigninRoute
+  DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
+  OauthAuthorizeRoute: typeof OauthAuthorizeRoute
+  OauthRegisterRoute: typeof OauthRegisterRoute
+  OauthRevokeRoute: typeof OauthRevokeRoute
+  OauthTokenRoute: typeof OauthTokenRoute
   ScreenTokenRoute: typeof ScreenTokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -331,6 +396,13 @@ declare module '@tanstack/react-router' {
       path: '/signin'
       fullPath: '/signin'
       preLoaderRoute: typeof SigninRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/$': {
+      id: '/.well-known/$'
+      path: '/.well-known/$'
+      fullPath: '/.well-known/$'
+      preLoaderRoute: typeof DotwellKnownSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -388,6 +460,34 @@ declare module '@tanstack/react-router' {
       fullPath: '/workout'
       preLoaderRoute: typeof AppWorkoutRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/oauth/authorize': {
+      id: '/oauth/authorize'
+      path: '/oauth/authorize'
+      fullPath: '/oauth/authorize'
+      preLoaderRoute: typeof OauthAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/register': {
+      id: '/oauth/register'
+      path: '/oauth/register'
+      fullPath: '/oauth/register'
+      preLoaderRoute: typeof OauthRegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/revoke': {
+      id: '/oauth/revoke'
+      path: '/oauth/revoke'
+      fullPath: '/oauth/revoke'
+      preLoaderRoute: typeof OauthRevokeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/token': {
+      id: '/oauth/token'
+      path: '/oauth/token'
+      fullPath: '/oauth/token'
+      preLoaderRoute: typeof OauthTokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/screen/$token': {
       id: '/screen/$token'
@@ -499,6 +599,11 @@ const rootRouteChildren: RootRouteChildren = {
   McpRoute: McpRoute,
   PrivacyRoute: PrivacyRoute,
   SigninRoute: SigninRoute,
+  DotwellKnownSplatRoute: DotwellKnownSplatRoute,
+  OauthAuthorizeRoute: OauthAuthorizeRoute,
+  OauthRegisterRoute: OauthRegisterRoute,
+  OauthRevokeRoute: OauthRevokeRoute,
+  OauthTokenRoute: OauthTokenRoute,
   ScreenTokenRoute: ScreenTokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }

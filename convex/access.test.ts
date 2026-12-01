@@ -10,8 +10,11 @@ test('every command in the registry declares its module and what agents may do w
 test('agents keep exactly the tools they had before access was declared', () => {
   const peopleOnly = COMMANDS.filter((c) => !agentMayRun(c)).map((c) => c.name);
   expect(peopleOnly.sort()).toEqual([
+    'approve_connection',
     'create_api_token',
     'delete_account',
+    'deny_connection',
+    'disconnect_app',
     'ensure_profile',
     'export_my_data',
     'get_account_data',

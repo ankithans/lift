@@ -3,21 +3,28 @@ import type { Id } from './_generated/dataModel';
 import { internalMutation, internalQuery, type QueryCtx } from './_generated/server';
 import { TOOL_BY_NAME, TOOLS } from './tools/registry';
 import { scopeAllows, scopeRefusal, writes } from './lib/access';
-import type { AnyCommand } from './lib/commands';
-import { objectSchema, runMutationCommand, validateArgs } from './lib/commands';
+import { objectSchema, runMutationCommand, validateArgs, type AnyCommand } from './lib/commands';
+import { TOOL_HINTS } from './tools/annotations';
 import { fail } from './lib/util';
 
-export function toolListing(scopes: readonly string[]) {
-  return TOOLS.filter((t) => scopeAllows(scopes, t)).map((t) => ({
-    name: t.name,
-    description: t.description,
-    inputSchema: objectSchema(t.args),
-    annotations: {
-      readOnlyHint: !writes(t),
-      destructiveHint: /delete|remove|disconnect|revoke/.test(t.name),
-      openWorldHint: t.kind === 'action',
-    },
-  }));
+export function toolListing(visible: (tool: AnyCommand) => boolean = () => true) {
+  return TOOLS.filter(visible).map((t) => {
+    const hints = TOOL_HINTS[t.name];
+    const readOnly = !writes(t);
+    return {
+      name: t.name,
+      title: hints?.title ?? t.name,
+      description: t.description,
+      inputSchema: objectSchema(t.args),
+      annotations: {
+        title: hints?.title ?? t.name,
+        readOnlyHint: readOnly,
+        destructiveHint: !readOnly && hints?.destructive === true,
+        idempotentHint: readOnly || hints?.idempotent === true,
+        openWorldHint: hints?.openWorld === true,
+      },
+    };
+  });
 }
 
 export const resolveToken = internalQuery({
@@ -46,29 +53,45 @@ export const touchToken = internalMutation({
   },
 });
 
-export async function requireScope(ctx: QueryCtx, tokenId: Id<'apiTokens'>, userId: Id<'users'>, cmd: AnyCommand) {
-  const token = await ctx.db.get(tokenId);
-  if (!token || token.revokedAt || token.userId !== userId)
-    fail('This token was revoked. Create a new one in Lift → Settings → AI access.');
-  if (!scopeAllows(token.scopes, cmd)) fail(scopeRefusal(token.scopes, cmd));
+export type Credential = { tokenId?: Id<'apiTokens'>; oauthTokenId?: Id<'oauthTokens'> };
+const credential = { tokenId: v.optional(v.id('apiTokens')), oauthTokenId: v.optional(v.id('oauthTokens')) };
+
+export async function requireScope(ctx: QueryCtx, cred: Credential, userId: Id<'users'>, cmd: AnyCommand) {
+  if (cred.tokenId && !cred.oauthTokenId) {
+    const token = await ctx.db.get(cred.tokenId);
+    if (!token || token.revokedAt || token.userId !== userId)
+      fail('This token was revoked. Create a new one in Lift → Settings → AI access.');
+    if (!scopeAllows(token.scopes, cmd)) fail(scopeRefusal(token.scopes, cmd));
+    return;
+  }
+  if (cred.oauthTokenId && !cred.tokenId) {
+    const token = await ctx.db.get(cred.oauthTokenId);
+    const grant = token && (await ctx.db.get(token.grantId));
+    if (!token || token.kind !== 'access' || token.userId !== userId || token.expiresAt <= Date.now())
+      fail('This connection has expired. Connect Lift again.');
+    if (!grant || grant.revokedAt) fail('This app was disconnected from Lift. Connect Lift again.');
+    if (!scopeAllows(token.scopes, cmd)) fail(scopeRefusal(token.scopes, cmd));
+    return;
+  }
+  fail('An MCP call needs exactly one credential.');
 }
 
 export const checkScope = internalQuery({
-  args: { tokenId: v.id('apiTokens'), userId: v.id('users'), tool: v.string() },
+  args: { ...credential, userId: v.id('users'), tool: v.string() },
   returns: v.null(),
-  handler: async (ctx, { tokenId, userId, tool }) => {
+  handler: async (ctx, { tokenId, oauthTokenId, userId, tool }) => {
     const cmd = TOOL_BY_NAME.get(tool) ?? fail(`There is no tool named ${tool}.`);
-    await requireScope(ctx, tokenId, userId, cmd);
+    await requireScope(ctx, { tokenId, oauthTokenId }, userId, cmd);
     return null;
   },
 });
 
 export const runQueryTool = internalQuery({
-  args: { tokenId: v.id('apiTokens'), userId: v.id('users'), tool: v.string(), args: v.any() },
-  handler: async (ctx, { tokenId, userId, tool, args }) => {
+  args: { ...credential, userId: v.id('users'), tool: v.string(), args: v.any() },
+  handler: async (ctx, { tokenId, oauthTokenId, userId, tool, args }) => {
     const cmd = TOOL_BY_NAME.get(tool);
     if (!cmd || cmd.kind !== 'query') fail(`There is no query tool named ${tool}.`);
-    await requireScope(ctx, tokenId, userId, cmd);
+    await requireScope(ctx, { tokenId, oauthTokenId }, userId, cmd);
     const err = validateArgs(cmd.args, args ?? {});
     if (err) fail(err);
     return await cmd.run(ctx, { userId, actor: 'agent' }, args ?? {});
@@ -76,11 +99,11 @@ export const runQueryTool = internalQuery({
 });
 
 export const runMutationTool = internalMutation({
-  args: { tokenId: v.id('apiTokens'), userId: v.id('users'), actorName: v.string(), tool: v.string(), args: v.any() },
-  handler: async (ctx, { tokenId, userId, actorName, tool, args }) => {
+  args: { ...credential, userId: v.id('users'), actorName: v.string(), tool: v.string(), args: v.any() },
+  handler: async (ctx, { tokenId, oauthTokenId, userId, actorName, tool, args }) => {
     const cmd = TOOL_BY_NAME.get(tool);
     if (!cmd || cmd.kind !== 'mutation') fail(`There is no mutation tool named ${tool}.`);
-    await requireScope(ctx, tokenId, userId, cmd);
+    await requireScope(ctx, { tokenId, oauthTokenId }, userId, cmd);
     const err = validateArgs(cmd.args, args ?? {});
     if (err) fail(err);
     return await runMutationCommand(ctx, cmd, { userId, actor: 'agent', actorName }, args ?? {});

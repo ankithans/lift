@@ -42,6 +42,7 @@ function AppLayout() {
     if (!back) return
     sessionStorage.removeItem(RETURN_KEY)
     if (back !== pathname && back.startsWith('/pair/')) navigate({ to: back, replace: true })
+    else if (back.startsWith('/oauth/authorize?')) window.location.replace(back)
   }, [isAuthenticated, me?.profile, pathname, navigate])
 
   // Remember the unit so the offline screen can format weights without the server.

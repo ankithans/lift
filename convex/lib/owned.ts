@@ -42,6 +42,8 @@ export const OWNED = {
   authSessions: (db, u) => db.query('authSessions').withIndex('userId', (q) => q.eq('userId', u)),
   authAccounts: (db, u) => db.query('authAccounts').withIndex('userIdAndProvider', (q) => q.eq('userId', u)),
   userKeys: (db, u) => db.query('userKeys').withIndex('by_userId', (q) => q.eq('userId', u)),
+  oauthTokens: (db, u) => db.query('oauthTokens').withIndex('by_userId', (q) => q.eq('userId', u)),
+  oauthGrants: (db, u) => db.query('oauthGrants').withIndex('by_userId', (q) => q.eq('userId', u)),
 } satisfies Partial<Record<TableNames, Finder>>;
 export type OwnedTable = keyof typeof OWNED;
 export const OWNED_TABLES = Object.keys(OWNED) as OwnedTable[];
@@ -58,6 +60,7 @@ export const CHILD_TABLES = {
 
 export const NOT_EXPORTED: ReadonlySet<TableNames> = new Set<TableNames>([
   'userKeys',
+  'oauthTokens',
   'authRefreshTokens',
   'authVerifiers',
   'authVerificationCodes',

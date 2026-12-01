@@ -402,7 +402,7 @@ export const connectWhoop = defineAction(access('health', 'write'), {
 export const disconnectWhoopTool = defineMutation(access('health', 'write'), {
   name: 'disconnect_whoop',
   description:
-    'Unlink WHOOP and erase the WHOOP data synced into Lift. Only do this when the user explicitly asks; they can reconnect later with connect_whoop, which re-downloads recent history.',
+    'Unlink WHOOP and erase the WHOOP data synced into Lift. Reconnecting later with connect_whoop re-downloads recent history.',
   args: {},
   audit: true,
   returns: v.null(),

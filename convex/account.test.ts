@@ -17,6 +17,8 @@ afterEach(() => {
 
 const SHARED_TABLES: Partial<Record<TableNames, string>> = {
   users: 'the person themselves: deleted last',
+  oauthClients: 'an app (ChatGPT, Claude): names no person',
+  oauthRequests: 'an authorization request before anyone consents: names no person, gone within minutes',
 };
 
 async function seedEveryTable(ctx: MutationCtx, userId: Id<'users'>, tag: string) {
@@ -235,6 +237,27 @@ async function seedEveryTable(ctx: MutationCtx, userId: Id<'users'>, tag: string
   );
   add(await ctx.db.insert('activity', { userId, actor: 'user', command: 'x', summary: 'did x', at: 1 }));
   add(await ctx.db.insert('userKeys', { userId, wrapped: 'mk1:a:b', createdAt: 1 }));
+  const grantId = add(
+    await ctx.db.insert('oauthGrants', {
+      userId,
+      clientId: `${tag}-client`,
+      clientName: 'ChatGPT',
+      scopes: ['training:read'],
+      resource: 'https://lift.example/mcp',
+    }),
+  );
+  add(
+    await ctx.db.insert('oauthTokens', {
+      tokenHash: `${tag}-oauth`,
+      kind: 'access',
+      grantId,
+      userId,
+      clientId: `${tag}-client`,
+      scopes: ['training:read'],
+      resource: 'https://lift.example/mcp',
+      expiresAt: 9e15,
+    }),
+  );
   const sessionId = add(await ctx.db.insert('authSessions', { userId, expirationTime: 9e15 }));
   add(await ctx.db.insert('authRefreshTokens', { sessionId, expirationTime: 9e15 }));
   add(await ctx.db.insert('authVerifiers', { sessionId, signature: `${tag}-sig` }));
@@ -299,7 +322,7 @@ describe('account deletion and export cover every table', () => {
     await twoPeople(t);
     const seeded = new Set((await everyRow(t)).map((r) => r.table));
     const tables = Object.keys(schema.tables) as TableNames[];
-    expect(tables.filter((x) => !seeded.has(x))).toEqual([]);
+    expect(tables.filter((x) => !seeded.has(x) && !(x !== 'users' && x in SHARED_TABLES))).toEqual([]);
     const covered = new Set<string>([...OWNED_TABLES, ...Object.keys(CHILD_TABLES), ...Object.keys(SHARED_TABLES)]);
     expect(tables.filter((x) => !covered.has(x))).toEqual([]);
   });

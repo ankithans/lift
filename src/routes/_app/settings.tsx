@@ -1,7 +1,7 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useAuthActions } from '@convex-dev/auth/react'
 import { useAction, useMutation, useQuery } from 'convex/react'
-import { Check, ChevronRight, Copy, KeyRound, Plus } from 'lucide-react'
+import { Check, ChevronRight, Copy, KeyRound, Plug, Plus } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -190,6 +190,9 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
     () => Object.fromEntries(AREAS.map((a) => [a.module, 'none'])) as Record<Area, Level>,
   )
   const scopes = scopesFor(preset, custom)
+  const apps = useQuery(api.connections.list)
+  const disconnect = useMutation(api.connections.disconnect)
+  const [unlinking, setUnlinking] = useState<{ _id: Id<'oauthGrants'>; name: string } | null>(null)
 
   const claudeCmd = token
     ? `claude mcp add --transport http lift ${MCP_URL} --header "Authorization: Bearer ${token}"`
@@ -207,12 +210,55 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
 
   return (
     <>
-      <Sheet open={shown && !open && revoking === null} onClose={onClose} title="AI access" size="tall">
+      <Sheet
+        open={shown && !open && revoking === null && unlinking === null}
+        onClose={onClose}
+        title="AI access"
+        size="tall"
+      >
         <div className="pb-2">
           <p className="text-[15px] leading-6 text-muted">
-            Let Claude, Codex or any MCP client read your training and log or adjust workouts. Each token can only do
-            what you chose for it, and every change it makes is recorded.
+            Let ChatGPT, Claude, Codex or any MCP client read your training and plan, and log or adjust workouts. Each
+            token can only do what you chose for it, and every change is recorded.
           </p>
+          <h3 className="mb-1 mt-6 text-caption font-[500] text-muted">Connected apps</h3>
+          {apps && apps.length === 0 && (
+            <div className="py-3">
+              <p className="text-callout leading-6 text-muted">
+                None yet. In ChatGPT or Claude, add a custom connector with this URL, then sign in to Lift when it asks.
+              </p>
+              <button
+                onClick={() => copy(MCP_URL, 'Connector URL copied')}
+                className="num mt-3 flex w-full items-center gap-2 rounded-[14px] bg-raised px-3 py-3 text-left text-caption text-ink"
+                aria-label="Copy the connector URL"
+              >
+                <span className="flex-1 break-all">{MCP_URL}</span> <Copy className="size-4 shrink-0 text-muted" />
+              </button>
+            </div>
+          )}
+          <ul>
+            {apps?.map((a) => (
+              <li key={a._id} className="flex min-h-16 items-center gap-3 border-b border-line py-2">
+                <Plug aria-hidden className="size-5 shrink-0 text-muted" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-base">{a.name}</span>
+                  <span className="block text-caption leading-[18px] text-muted">
+                    {a.access.map((x) => (x.write ? `${x.area}` : `${x.area} (view)`)).join(' · ')}
+                  </span>
+                  <span className="num block text-caption text-subtle">
+                    {a.lastUsedAt ? `used ${fmtRelativeDay(a.lastUsedAt).toLowerCase()}` : 'not used yet'}
+                  </span>
+                </span>
+                <button
+                  className="h-11 px-2 text-sm font-[550] text-danger"
+                  aria-label={`Disconnect ${a.name}`}
+                  onClick={() => setUnlinking(a)}
+                >
+                  Disconnect
+                </button>
+              </li>
+            ))}
+          </ul>
           <h3 className="mb-1 mt-6 text-[13px] font-[500] text-muted">Access tokens</h3>
           {tokens && tokens.length === 0 && <p className="py-3 text-[15px] text-muted">No tokens yet.</p>}
           <ul>
@@ -248,6 +294,29 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
         </div>
       </Sheet>
 
+      <Sheet
+        open={unlinking !== null}
+        onClose={() => setUnlinking(null)}
+        title={unlinking ? `Disconnect ${unlinking.name}?` : ''}
+      >
+        <p className="text-callout leading-[22px] text-muted">
+          It stops working with Lift immediately. Connect it again from the app any time.
+        </p>
+        <div className="mt-5 grid grid-cols-2 gap-2 pb-2">
+          <button className="btn btn-secondary" onClick={() => setUnlinking(null)}>
+            Cancel
+          </button>
+          <button
+            className="btn bg-danger/15 text-danger"
+            onClick={async () => {
+              if (unlinking) await disconnect({ grantId: unlinking._id })
+              setUnlinking(null)
+            }}
+          >
+            Disconnect
+          </button>
+        </div>
+      </Sheet>
       <Sheet
         open={revoking !== null}
         onClose={() => setRevoking(null)}
