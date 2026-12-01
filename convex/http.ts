@@ -16,6 +16,7 @@ import * as oauthHttp from './oauthHttp';
 import { callback as whoopCallback, webhook as whoopWebhook } from './whoopHttp';
 import { gcalCallback, spotifyCallback, youtubeCallback } from './musicHttp';
 import { fail } from './lib/util';
+import { alerts as moneyAlerts } from './moneyHttp';
 
 const http = httpRouter();
 http.route({ path: '/spotify/callback', method: 'GET', handler: spotifyCallback });
@@ -23,6 +24,7 @@ http.route({ path: '/youtube/callback', method: 'GET', handler: youtubeCallback 
 http.route({ path: '/gcal/callback', method: 'GET', handler: gcalCallback });
 http.route({ path: '/whoop/callback', method: 'GET', handler: whoopCallback });
 http.route({ path: '/whoop/webhook', method: 'POST', handler: whoopWebhook });
+http.route({ path: '/money/alerts', method: 'POST', handler: moneyAlerts });
 auth.addHttpRoutes(http);
 
 // ---------------------------------------------------------------------------

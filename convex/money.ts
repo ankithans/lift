@@ -1,6 +1,7 @@
 import * as c from './core/money';
 import * as s from './core/statements';
 import * as sp from './core/spend';
+import * as al from './core/alerts';
 import { userAction, userMutation, userQuery } from './lib/commands';
 
 export const overview = userQuery(c.getMoneyOverview);
@@ -25,3 +26,7 @@ export const breakdown = userQuery(sp.getSpendBreakdown);
 export const category = userQuery(sp.getSpendCategory);
 export const budgets = userQuery(sp.listBudgets);
 export const setBudget = userMutation(sp.setBudget);
+export const alertCapture = userQuery(al.getAlertCapture);
+export const setAlertCapture = userMutation(al.setAlertCapture);
+export const createAlertKey = userAction(al.createAlertKey);
+export const captureAlerts = userAction(al.captureAlerts);

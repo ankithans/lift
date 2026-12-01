@@ -99,6 +99,7 @@ export const TOOL_HINTS: Record<string, Hints> = {
   list_money_accounts: { title: 'List money accounts' },
   list_statements: { title: 'List imported statements' },
   get_statement: { title: 'Get imported statement' },
+  get_alert_capture: { title: 'Get bank alert capture' },
   list_api_tokens: { title: 'List API tokens' },
   revoke_api_token: { title: 'Revoke API token', destructive: true, idempotent: true },
   list_connected_apps: { title: 'List connected apps' },
