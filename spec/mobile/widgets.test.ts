@@ -2,6 +2,7 @@
 // (mobile/data/widgets.ts): an entry per block boundary, the right state at each instant, and a
 // snapshot that a refresh reads back as the same day.
 import fc from 'fast-check';
+import { readFileSync } from 'node:fs';
 import { getFunctionName, type FunctionReference } from 'convex/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Storage, Store } from '../../mobile/app.contract.d.ts';
@@ -464,6 +465,35 @@ describe('the day as a strip, sleep and body weight', () => {
     expect(entry.props.bars.map((b) => b.latest)).toEqual([false, false, true]);
     expect(weightTimeline(snapshot({ weights: [] }), MIDNIGHT)[0].props.state).toBe('empty');
   });
+});
+
+describe("the widget gallery's previews (mobile/app.json)", () => {
+  const manifest = JSON.parse(readFileSync(new URL('../../mobile/app.json', import.meta.url), 'utf8'));
+  const refreshes: Record<string, (s: Snapshot, t: number) => { props: object }[]> = {
+    widgetsNowNext: nowNextTimeline,
+    widgetsSession: sessionTimeline,
+    widgetsReadiness: readinessTimeline,
+    widgetsWeek: weekTimeline,
+    widgetsSleep: sleepTimeline,
+    widgetsWeight: weightTimeline,
+    widgetsClock: clockTimeline,
+  };
+  type Widget = { kind: string; refresh: string; preview: { state: string; link: string; dayLink?: string } };
+  const widgets: Widget[] = manifest.widgets;
+  test.each(widgets.map((w) => ({ kind: w.kind, w })))(
+    '$kind: a tap on its preview goes where the live widget in that state goes',
+    ({ w }) => {
+      const live = [60, 600]
+        .flatMap((m) => refreshes[w.refresh](snapshot(), MIDNIGHT + m * MIN))
+        .map((e) => e.props as { state: string; link: string; dayLink?: string })
+        .find((p) => p.state === w.preview.state);
+      expect(live).toBeDefined();
+      expect({ link: w.preview.link, dayLink: w.preview.dayLink }).toEqual({
+        link: live!.link,
+        dayLink: live!.dayLink,
+      });
+    },
+  );
 });
 
 describe('the snapshot the app writes (mobile/data/widgets.ts)', () => {
