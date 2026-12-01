@@ -11,7 +11,10 @@ test('agents keep exactly the tools they had before access was declared', () => 
   const peopleOnly = COMMANDS.filter((c) => !agentMayRun(c)).map((c) => c.name);
   expect(peopleOnly.sort()).toEqual([
     'create_api_token',
+    'delete_account',
     'ensure_profile',
+    'export_account',
+    'get_sign_in_methods',
     'get_spotify_sdk_token',
     'get_whoop_week',
     'get_whoop_workout_records',

@@ -156,6 +156,7 @@ rule(
 // app, MCP, audit and calendar sync all get it at once.
 const NOT_A_PERSON = {
   'convex/pairing.ts': 'signing in itself: a device with no session starts and watches a pairing',
+  'convex/signin.ts': 'signing in itself: an Apple or Google sign-in asks for its nonce before anyone is signed in',
   'convex/screenView.ts':
     "opened by a secret screen link with no sign-in: the link's token is the caller, not a person",
 };

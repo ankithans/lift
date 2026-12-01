@@ -71,6 +71,7 @@ export default defineSchema({
     /** Clock face on Today and on the wall screen (see src/components/plan/ClockFaces.tsx). */
     clockFace: v.optional(v.string()),
     screenFace: v.optional(v.string()),
+    goal: v.optional(v.string()),
   }).index('by_userId', ['userId']),
 
   exercises: defineTable({
@@ -266,6 +267,22 @@ export default defineSchema({
   })
     .index('by_code', ['code'])
     .index('by_secretHash', ['secretHash']),
+
+  signInNonces: defineTable({
+    nonceHash: v.string(),
+    expiresAt: v.number(),
+  })
+    .index('by_nonceHash', ['nonceHash'])
+    .index('by_expiresAt', ['expiresAt']),
+
+  // Protocol: Apple requires revoking this grant when the account is deleted (App Review 5.1.1(v)).
+  appleGrants: defineTable({
+    userId: v.id('users'),
+    sub: v.string(),
+    clientId: v.string(),
+    refreshToken: v.string(),
+    createdAt: v.number(),
+  }).index('by_userId', ['userId']),
 
   // Audit trail of every command, by whom. Lets agents explain and undo.
   activity: defineTable({

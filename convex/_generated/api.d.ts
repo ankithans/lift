@@ -8,6 +8,11 @@
  * @module
  */
 
+import type * as account from "../account.js";
+import type * as accounts_email from "../accounts/email.js";
+import type * as accounts_erase from "../accounts/erase.js";
+import type * as accounts_export from "../accounts/export.js";
+import type * as accounts_identity from "../accounts/identity.js";
 import type * as agent from "../agent.js";
 import type * as auth from "../auth.js";
 import type * as calendar from "../calendar.js";
@@ -33,6 +38,7 @@ import type * as data_templates from "../data/templates.js";
 import type * as http from "../http.js";
 import type * as importer from "../importer.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_brand from "../lib/brand.js";
 import type * as lib_commands from "../lib/commands.js";
 import type * as lib_crypto from "../lib/crypto.js";
 import type * as lib_time from "../lib/time.js";
@@ -57,6 +63,7 @@ import type * as progress from "../progress.js";
 import type * as screen from "../screen.js";
 import type * as screenView from "../screenView.js";
 import type * as seed from "../seed.js";
+import type * as signin from "../signin.js";
 import type * as spotify from "../spotify.js";
 import type * as tokens from "../tokens.js";
 import type * as tools_registry from "../tools/registry.js";
@@ -76,6 +83,11 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  account: typeof account;
+  "accounts/email": typeof accounts_email;
+  "accounts/erase": typeof accounts_erase;
+  "accounts/export": typeof accounts_export;
+  "accounts/identity": typeof accounts_identity;
   agent: typeof agent;
   auth: typeof auth;
   calendar: typeof calendar;
@@ -101,6 +113,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   importer: typeof importer;
   "lib/auth": typeof lib_auth;
+  "lib/brand": typeof lib_brand;
   "lib/commands": typeof lib_commands;
   "lib/crypto": typeof lib_crypto;
   "lib/time": typeof lib_time;
@@ -125,6 +138,7 @@ declare const fullApi: ApiFromModules<{
   screen: typeof screen;
   screenView: typeof screenView;
   seed: typeof seed;
+  signin: typeof signin;
   spotify: typeof spotify;
   tokens: typeof tokens;
   "tools/registry": typeof tools_registry;
