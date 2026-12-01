@@ -7,6 +7,7 @@ import { auth } from './auth';
 import { validateArgs } from './lib/commands';
 import { TOOL_BY_NAME } from './tools/registry';
 import { sha256Hex } from './lib/crypto';
+import type { Id } from './_generated/dataModel';
 
 import { callback as whoopCallback, webhook as whoopWebhook } from './whoopHttp';
 import { gcalCallback, spotifyCallback, youtubeCallback } from './musicHttp';
@@ -33,7 +34,7 @@ const INSTRUCTIONS = `Lift is the user's strength-training log and program, and 
 - get_week / get_program show the plan; list_workouts + get_workout show history; get_exercise shows per-exercise history and PRs.
 - get_whoop shows recovery, sleep, strain and activities (check it before planning a hard session). Music: get_music_connections, browse_music, get_spotify_playback, control_spotify. connect_whoop / connect_music return a link the user must open.
 - To change the workout for one date only ("just this week"), use override_day, then edit the returned day; never edit the weekly program for a one-off change. clear_day_override goes back to the usual plan.
-- Changes you make are recorded in the activity log (list_activity) and attributed to this token.
+- Changes you make are recorded in the activity log (list_activity) and attributed to this token. The token may be limited to some areas (scopes); tools/list shows only the tools it may call.
 - Be conservative with destructive tools (delete_workout, remove_*, disconnect_*, revoke_api_token). Confirm with the user first.`;
 
 const CORS = {
@@ -67,7 +68,7 @@ async function authenticate(ctx: ActionCtx, req: Request) {
 
 async function handle(
   ctx: ActionCtx,
-  caller: { userId: string; name: string },
+  caller: { tokenId: Id<'apiTokens'>; userId: Id<'users'>; name: string; scopes: string[] },
   msg: RpcRequest,
 ): Promise<object | null> {
   const { id, method, params } = msg;
@@ -89,7 +90,7 @@ async function handle(
     case 'ping':
       return { jsonrpc: '2.0', id, result: {} };
     case 'tools/list':
-      return { jsonrpc: '2.0', id, result: { tools: toolListing() } };
+      return { jsonrpc: '2.0', id, result: { tools: toolListing(caller.scopes) } };
     case 'tools/call': {
       const name = String(params?.name ?? '');
       const args = (params?.arguments ?? {}) as Record<string, unknown>;
@@ -99,28 +100,27 @@ async function handle(
         let result: unknown;
         if (tool.kind === 'query') {
           result = await ctx.runQuery(internal.agent.runQueryTool, {
-            userId: caller.userId as never,
+            tokenId: caller.tokenId,
+            userId: caller.userId,
             tool: name,
             args,
           });
         } else if (tool.kind === 'mutation') {
           result = await ctx.runMutation(internal.agent.runMutationTool, {
-            userId: caller.userId as never,
+            tokenId: caller.tokenId,
+            userId: caller.userId,
             actorName: caller.name,
             tool: name,
             args,
           });
         } else {
           // Actions call external services, so they run here (in this action) rather than in a transaction.
+          await ctx.runQuery(internal.agent.checkScope, { tokenId: caller.tokenId, userId: caller.userId, tool: name });
           const err = validateArgs(tool.args, args);
           if (err) fail(err);
-          result = await tool.run(
-            ctx,
-            { userId: caller.userId as never, actor: 'agent', actorName: caller.name },
-            args,
-          );
+          result = await tool.run(ctx, { userId: caller.userId, actor: 'agent', actorName: caller.name }, args);
           await ctx.runMutation(internal.agent.logAction, {
-            userId: caller.userId as never,
+            userId: caller.userId,
             actorName: caller.name,
             command: tool.name,
             summary: tool.summarize?.(args, result) ?? tool.name,
@@ -173,7 +173,7 @@ const mcp = httpAction(async (ctx, req) => {
       responses.push(rpcError(null, -32600, 'Invalid request'));
       continue;
     }
-    const out = await handle(ctx, { userId: caller.userId, name: caller.name }, m as RpcRequest);
+    const out = await handle(ctx, caller, m as RpcRequest);
     if (out) responses.push(out);
   }
   if (responses.length === 0) return new Response(null, { status: 202, headers: CORS });

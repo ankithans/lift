@@ -8,10 +8,16 @@ export const create = userAction(c.createApiToken);
 export const revoke = userMutation(c.revokeToken);
 
 export const store = internalMutation({
-  args: { userId: v.id('users'), name: v.string(), tokenHash: v.string(), prefix: v.string() },
+  args: {
+    userId: v.id('users'),
+    name: v.string(),
+    tokenHash: v.string(),
+    prefix: v.string(),
+    scopes: v.array(v.string()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await ctx.db.insert('apiTokens', { ...args, scopes: ['all'] });
+    await ctx.db.insert('apiTokens', args);
     return null;
   },
 });

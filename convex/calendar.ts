@@ -1,3 +1,4 @@
+import { sealTokens } from './lib/vault';
 import { RateLimiter, MINUTE } from '@convex-dev/rate-limiter';
 import { v } from 'convex/values';
 import { components } from './_generated/api';
@@ -84,7 +85,11 @@ export const install = internalMutation({
         .take(200))
         await ctx.db.delete(row._id);
     }
-    await ctx.db.insert('calendarConnections', { ...args, status: 'connected', connectedAt: Date.now() });
+    await ctx.db.insert('calendarConnections', {
+      ...(await sealTokens(ctx, args.userId, 'calendarConnections', args)),
+      status: 'connected',
+      connectedAt: Date.now(),
+    });
     await requestCalendarSync(ctx, args.userId, 0);
     return null;
   },

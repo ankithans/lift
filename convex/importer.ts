@@ -1,4 +1,5 @@
 import { v } from 'convex/values';
+import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx } from './_generated/server';
 import { ensureProfileFor } from './core/profile';
@@ -205,125 +206,13 @@ async function rebuild(ctx: MutationCtx, userId: Id<'users'>) {
   return { exercises: exerciseIds.size };
 }
 
-/** Delete a user and everything they own (used for QA accounts / account deletion requests). */
 export const deleteUserData = internalMutation({
   args: { email: v.string() },
+  returns: v.object({ scheduled: v.boolean() }),
   handler: async (ctx, { email }) => {
     const user = await userByEmail(ctx, email);
-    if (!user) return { deleted: 0 };
-    const userId = user._id;
-    let deleted = 0;
-    const del = async (
-      id:
-        | Id<'workouts'>
-        | Id<'workoutExercises'>
-        | Id<'sets'>
-        | Id<'programs'>
-        | Id<'programDays'>
-        | Id<'programExercises'>,
-    ) => {
-      await ctx.db.delete(id);
-      deleted++;
-    };
-    for await (const w of ctx.db
-      .query('workouts')
-      .withIndex('by_userId_and_startedAt', (q) => q.eq('userId', userId))) {
-      for (const s of await ctx.db
-        .query('sets')
-        .withIndex('by_workoutId', (q) => q.eq('workoutId', w._id))
-        .take(400))
-        await del(s._id);
-      for (const we of await ctx.db
-        .query('workoutExercises')
-        .withIndex('by_workoutId_and_order', (q) => q.eq('workoutId', w._id))
-        .take(80))
-        await del(we._id);
-      await del(w._id);
-    }
-    for (const p of await ctx.db
-      .query('programs')
-      .withIndex('by_userId', (q) => q.eq('userId', userId))
-      .take(100)) {
-      for (const d of await ctx.db
-        .query('programDays')
-        .withIndex('by_programId_and_order', (q) => q.eq('programId', p._id))
-        .take(20)) {
-        for (const s of await ctx.db
-          .query('programExercises')
-          .withIndex('by_programDayId_and_order', (q) => q.eq('programDayId', d._id))
-          .take(60))
-          await del(s._id);
-        await del(d._id);
-      }
-      await del(p._id);
-    }
-    for (const r of await ctx.db
-      .query('exerciseStats')
-      .withIndex('by_userId_and_exerciseId', (q) => q.eq('userId', userId))
-      .take(2000))
-      await ctx.db.delete(r._id);
-    for (const r of await ctx.db
-      .query('bodyMetrics')
-      .withIndex('by_userId_and_kind_and_measuredAt', (q) => q.eq('userId', userId))
-      .take(5000))
-      await ctx.db.delete(r._id);
-    for (const r of await ctx.db
-      .query('apiTokens')
-      .withIndex('by_userId', (q) => q.eq('userId', userId))
-      .take(100))
-      await ctx.db.delete(r._id);
-    for (const r of await ctx.db
-      .query('activity')
-      .withIndex('by_userId_and_at', (q) => q.eq('userId', userId))
-      .take(5000))
-      await ctx.db.delete(r._id);
-    for (const r of await ctx.db
-      .query('areas')
-      .withIndex('by_userId', (q) => q.eq('userId', userId))
-      .take(100))
-      await ctx.db.delete(r._id);
-    for (const r of await ctx.db
-      .query('rhythmBlocks')
-      .withIndex('by_userId', (q) => q.eq('userId', userId))
-      .take(1000))
-      await ctx.db.delete(r._id);
-    for (const r of await ctx.db
-      .query('screenLinks')
-      .withIndex('by_userId', (q) => q.eq('userId', userId))
-      .take(10))
-      await ctx.db.delete(r._id);
-    for (const r of await ctx.db
-      .query('planDays')
-      .withIndex('by_userId_and_date', (q) => q.eq('userId', userId))
-      .take(2000))
-      await ctx.db.delete(r._id);
-    for (const r of await ctx.db
-      .query('profiles')
-      .withIndex('by_userId', (q) => q.eq('userId', userId))
-      .take(5))
-      await ctx.db.delete(r._id);
-    for (const r of await ctx.db
-      .query('exercises')
-      .withIndex('by_userId_and_name', (q) => q.eq('userId', userId))
-      .take(500))
-      await ctx.db.delete(r._id);
-    for (const r of await ctx.db
-      .query('authSessions')
-      .withIndex('userId', (q) => q.eq('userId', userId))
-      .take(200)) {
-      for (const t of await ctx.db
-        .query('authRefreshTokens')
-        .withIndex('sessionId', (q) => q.eq('sessionId', r._id))
-        .take(500))
-        await ctx.db.delete(t._id);
-      await ctx.db.delete(r._id);
-    }
-    for (const r of await ctx.db
-      .query('authAccounts')
-      .withIndex('userIdAndProvider', (q) => q.eq('userId', userId))
-      .take(20))
-      await ctx.db.delete(r._id);
-    await ctx.db.delete(userId);
-    return { deleted };
+    if (!user) return { scheduled: false };
+    await ctx.scheduler.runAfter(0, internal.account.purge, { userId: user._id });
+    return { scheduled: true };
   },
 });

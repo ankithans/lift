@@ -18,6 +18,7 @@ import { epochToLocal, hashText, localToEpoch, addDays } from './calendar/render
 import { requestCalendarSync } from './calendar/trigger';
 import { buildPlan, getConnection } from './core/calendar';
 import { sha256Hex } from './lib/crypto';
+import { openTokens, sealTokens } from './lib/vault';
 
 const MIN = 60_000;
 /** Google writes per run; the rest follows in the next run (first sync can be ~80 events). */
@@ -231,7 +232,7 @@ export const claim = internalMutation({
       return null;
     }
     await ctx.db.patch(c._id, { lease, leaseUntil: now + 4 * MIN, queuedAt: undefined, dirty: false });
-    return (await ctx.db.get(c._id))!;
+    return await openTokens(ctx, 'calendarConnections', (await ctx.db.get(c._id))!);
   },
 });
 
@@ -240,7 +241,11 @@ export const storeAccess = internalMutation({
   returns: v.null(),
   handler: async (ctx, { userId, lease, accessToken, expiresAt }) => {
     const c = await getConnection(ctx, userId);
-    if (c && c.lease === lease) await ctx.db.patch(c._id, { accessToken, expiresAt });
+    if (c && c.lease === lease)
+      await ctx.db.patch(c._id, {
+        ...(await sealTokens(ctx, userId, 'calendarConnections', { accessToken })),
+        expiresAt,
+      });
     return null;
   },
 });

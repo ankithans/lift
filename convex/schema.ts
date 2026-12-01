@@ -134,7 +134,8 @@ export default defineSchema({
     baseDayId: v.optional(v.id('programDays')),
   })
     .index('by_programId_and_order', ['programId', 'order'])
-    .index('by_programId_and_date_and_order', ['programId', 'date', 'order']),
+    .index('by_programId_and_date_and_order', ['programId', 'date', 'order'])
+    .index('by_userId', ['userId']),
 
   programExercises: defineTable({
     userId: v.id('users'),
@@ -148,7 +149,9 @@ export default defineSchema({
     restSec: v.number(),
     targetRir: v.optional(v.number()),
     notes: v.optional(v.string()),
-  }).index('by_programDayId_and_order', ['programDayId', 'order']),
+  })
+    .index('by_programDayId_and_order', ['programDayId', 'order'])
+    .index('by_userId', ['userId']),
 
   workouts: defineTable({
     userId: v.id('users'),
@@ -186,7 +189,9 @@ export default defineSchema({
     repHigh: v.optional(v.number()),
     restSec: v.number(),
     notes: v.optional(v.string()),
-  }).index('by_workoutId_and_order', ['workoutId', 'order']),
+  })
+    .index('by_workoutId_and_order', ['workoutId', 'order'])
+    .index('by_userId', ['userId']),
 
   sets: defineTable({
     userId: v.id('users'),
@@ -253,6 +258,12 @@ export default defineSchema({
     .index('by_tokenHash', ['tokenHash'])
     .index('by_userId', ['userId']),
 
+  userKeys: defineTable({
+    userId: v.id('users'),
+    wrapped: v.string(),
+    createdAt: v.number(),
+  }).index('by_userId', ['userId']),
+
   // A phone or tablet asking to sign in (the native app): it shows `code`, the person approves it on the web
   // while signed in, and the device collects a fresh API token with `secretHash`'s secret. Short-lived:
   // each row is deleted when claimed or ten minutes after it was made.
@@ -265,7 +276,8 @@ export default defineSchema({
     approvedAt: v.optional(v.number()),
   })
     .index('by_code', ['code'])
-    .index('by_secretHash', ['secretHash']),
+    .index('by_secretHash', ['secretHash'])
+    .index('by_approvedBy', ['approvedBy']),
 
   // Audit trail of every command, by whom. Lets agents explain and undo.
   activity: defineTable({

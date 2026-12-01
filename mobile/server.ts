@@ -45,6 +45,7 @@ const glob = (dir: string) => {
 };
 const pkg = (name: string) => dirname(require.resolve(`${name}/package.json`, { paths: [root] }));
 
+process.env.LIFT_VAULT_KEY ||= btoa('stand-in-only-vault-key-32-bytes');
 const t = convexTest(schema, glob(join(root, 'convex')));
 for (const [name, dir] of [
   ['rateLimiter', pkg('@convex-dev/rate-limiter')],

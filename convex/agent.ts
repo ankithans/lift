@@ -1,12 +1,14 @@
 import { v } from 'convex/values';
-import { internalMutation, internalQuery } from './_generated/server';
+import type { Id } from './_generated/dataModel';
+import { internalMutation, internalQuery, type QueryCtx } from './_generated/server';
 import { TOOL_BY_NAME, TOOLS } from './tools/registry';
-import { writes } from './lib/access';
+import { scopeAllows, scopeRefusal, writes } from './lib/access';
+import type { AnyCommand } from './lib/commands';
 import { objectSchema, runMutationCommand, validateArgs } from './lib/commands';
 import { fail } from './lib/util';
 
-export function toolListing() {
-  return TOOLS.map((t) => ({
+export function toolListing(scopes: readonly string[]) {
+  return TOOLS.filter((t) => scopeAllows(scopes, t)).map((t) => ({
     name: t.name,
     description: t.description,
     inputSchema: objectSchema(t.args),
@@ -26,7 +28,13 @@ export const resolveToken = internalQuery({
       .withIndex('by_tokenHash', (q) => q.eq('tokenHash', tokenHash))
       .unique();
     if (!token || token.revokedAt) return null;
-    return { tokenId: token._id, userId: token.userId, name: token.name, lastUsedAt: token.lastUsedAt ?? 0 };
+    return {
+      tokenId: token._id,
+      userId: token.userId,
+      name: token.name,
+      scopes: token.scopes,
+      lastUsedAt: token.lastUsedAt ?? 0,
+    };
   },
 });
 
@@ -38,11 +46,29 @@ export const touchToken = internalMutation({
   },
 });
 
+export async function requireScope(ctx: QueryCtx, tokenId: Id<'apiTokens'>, userId: Id<'users'>, cmd: AnyCommand) {
+  const token = await ctx.db.get(tokenId);
+  if (!token || token.revokedAt || token.userId !== userId)
+    fail('This token was revoked. Create a new one in Lift → Settings → AI access.');
+  if (!scopeAllows(token.scopes, cmd)) fail(scopeRefusal(token.scopes, cmd));
+}
+
+export const checkScope = internalQuery({
+  args: { tokenId: v.id('apiTokens'), userId: v.id('users'), tool: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { tokenId, userId, tool }) => {
+    const cmd = TOOL_BY_NAME.get(tool) ?? fail(`There is no tool named ${tool}.`);
+    await requireScope(ctx, tokenId, userId, cmd);
+    return null;
+  },
+});
+
 export const runQueryTool = internalQuery({
-  args: { userId: v.id('users'), tool: v.string(), args: v.any() },
-  handler: async (ctx, { userId, tool, args }) => {
+  args: { tokenId: v.id('apiTokens'), userId: v.id('users'), tool: v.string(), args: v.any() },
+  handler: async (ctx, { tokenId, userId, tool, args }) => {
     const cmd = TOOL_BY_NAME.get(tool);
     if (!cmd || cmd.kind !== 'query') fail(`There is no query tool named ${tool}.`);
+    await requireScope(ctx, tokenId, userId, cmd);
     const err = validateArgs(cmd.args, args ?? {});
     if (err) fail(err);
     return await cmd.run(ctx, { userId, actor: 'agent' }, args ?? {});
@@ -50,10 +76,11 @@ export const runQueryTool = internalQuery({
 });
 
 export const runMutationTool = internalMutation({
-  args: { userId: v.id('users'), actorName: v.string(), tool: v.string(), args: v.any() },
-  handler: async (ctx, { userId, actorName, tool, args }) => {
+  args: { tokenId: v.id('apiTokens'), userId: v.id('users'), actorName: v.string(), tool: v.string(), args: v.any() },
+  handler: async (ctx, { tokenId, userId, actorName, tool, args }) => {
     const cmd = TOOL_BY_NAME.get(tool);
     if (!cmd || cmd.kind !== 'mutation') fail(`There is no mutation tool named ${tool}.`);
+    await requireScope(ctx, tokenId, userId, cmd);
     const err = validateArgs(cmd.args, args ?? {});
     if (err) fail(err);
     return await runMutationCommand(ctx, cmd, { userId, actor: 'agent', actorName }, args ?? {});

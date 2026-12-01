@@ -126,8 +126,8 @@ export const api = {
     sdkToken: makeFunctionReference<'action', {}, { accessToken: string; expiresAt: number; }>('spotify:sdkToken'),
   },
   tokens: {
-    list: makeFunctionReference<'query', {}, { name: string; createdAt: number; prefix: string; lastUsedAt: number | null; _id: Id<"apiTokens">; }[]>('tokens:list'),
-    create: makeFunctionReference<'action', { name: string; }, { token: string; }>('tokens:create'),
+    list: makeFunctionReference<'query', {}, { name: string; createdAt: number; prefix: string; scopes: string[]; lastUsedAt: number | null; _id: Id<"apiTokens">; }[]>('tokens:list'),
+    create: makeFunctionReference<'action', { scopes?: string[] | undefined; name: string; }, { token: string; }>('tokens:create'),
     revoke: makeFunctionReference<'mutation', { tokenId: Id<"apiTokens">; }, null>('tokens:revoke'),
   },
   screen: {

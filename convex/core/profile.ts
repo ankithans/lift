@@ -3,7 +3,7 @@ import type { Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import { access } from '../lib/access';
 import { defineMutation, defineQuery } from '../lib/commands';
-import type { Ctx } from '../lib/util';
+import { fail, type Ctx } from '../lib/util';
 import schema from '../schema';
 
 export async function getProfile(ctx: Ctx, userId: Id<'users'>) {
@@ -17,6 +17,7 @@ export async function ensureProfileFor(ctx: MutationCtx, userId: Id<'users'>) {
   const existing = await getProfile(ctx, userId);
   if (existing) return existing;
   const user = await ctx.db.get(userId);
+  if (!user) fail('This account no longer exists.');
   const id = await ctx.db.insert('profiles', {
     userId,
     displayName: user?.name?.split(' ')[0] ?? undefined,
