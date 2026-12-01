@@ -46,6 +46,8 @@ const PUSHED = [
   /^\/program/,
   /^\/settings/,
   /^\/activity/,
+  /^\/nutrition/,
+  /^\/medical/,
 ]
 
 function isActive(pathname: string, to: string) {

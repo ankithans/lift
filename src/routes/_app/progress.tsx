@@ -8,6 +8,7 @@ import { LineChart } from '#/components/LineChart'
 import { PageHeader } from '#/components/PageHeader'
 import { Sheet } from '#/components/Sheet'
 import { BlockSkeleton } from '#/components/Skeletons'
+import { BodyTargetsSection, ProgressPhotosSection } from '#/components/coaching/ProgressCoaching'
 import {
   fmtDate,
   fmtNum,
@@ -22,11 +23,12 @@ import { useMe, useUnit } from '#/lib/me'
 import { weekBoundaries } from '#/lib/time'
 import { useNow } from '#/lib/useNow'
 
-type Search = { view?: 'weight' }
+type Search = { view?: 'weight' | 'photos' }
 
 export const Route = createFileRoute('/_app/progress')({
   head: () => ({ meta: [{ title: 'Progress · Lift' }] }),
-  validateSearch: (s: Record<string, unknown>): Search => (s.view === 'weight' ? { view: 'weight' } : {}),
+  validateSearch: (s: Record<string, unknown>): Search =>
+    s.view === 'weight' ? { view: 'weight' } : s.view === 'photos' ? { view: 'photos' } : {},
   component: Progress,
 })
 
@@ -46,11 +48,12 @@ function Progress() {
   return (
     <main className="page">
       <PageHeader title="Progress" />
-      <div role="tablist" aria-label="Progress view" className="-mt-3 grid grid-cols-2 rounded-[12px] bg-surface p-1">
+      <div role="tablist" aria-label="Progress view" className="-mt-3 grid grid-cols-3 rounded-[12px] bg-surface p-1">
         {(
           [
             ['training', 'Training'],
-            ['weight', 'Body weight'],
+            ['weight', 'Body'],
+            ['photos', 'Photos'],
           ] as const
         ).map(([v, label]) => (
           <button
@@ -58,7 +61,11 @@ function Progress() {
             role="tab"
             aria-selected={tab === v}
             onClick={() =>
-              navigate({ search: v === 'weight' ? { view: 'weight' } : {}, replace: true, viewTransition: false })
+              navigate({
+                search: v === 'weight' ? { view: 'weight' } : v === 'photos' ? { view: 'photos' } : {},
+                replace: true,
+                viewTransition: false,
+              })
             }
             className={`press h-10 rounded-[9px] text-[14px] font-[550] transition-colors ${tab === v ? 'bg-pressed text-ink' : 'text-muted'}`}
           >
@@ -67,7 +74,7 @@ function Progress() {
         ))}
       </div>
       <div role="tabpanel" className="mt-7">
-        {tab === 'training' ? <Training /> : <BodyWeight />}
+        {tab === 'training' ? <Training /> : tab === 'weight' ? <BodyWeight /> : <ProgressPhotosSection />}
       </div>
     </main>
   )
@@ -402,6 +409,7 @@ function BodyWeight() {
           </ul>
         </>
       )}
+      <BodyTargetsSection />
       <Sheet open={open} onClose={() => setOpen(false)} title="Log weight">
         <form
           className="pb-2"

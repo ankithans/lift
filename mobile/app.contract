@@ -24,6 +24,8 @@ use SettingsGoodbye, SettingsGone from "./screens/settings-goodbye.contract"
 use ActivityScreen from "./screens/activity.contract"
 use MoneyScreens from "./screens/money.contract"
 use InboxScreens from "./screens/inbox.contract"
+use NutritionScreens from "./screens/nutrition.contract"
+use MedicalScreens from "./screens/medical.contract"
 use WorkoutActivity, LiveState, WorkoutLive, LiftReminders, ForgetReminders from "./screens/workout-live.contract"
 use WorkoutDone from "./screens/workout-parts.contract"
 use notificationclick, NotificationEvent from "@exact/notifications"
@@ -42,6 +44,7 @@ routes nav
     settingsCalendar "/settings/calendar"
     settingsClock "/settings/clock"
     settingsScreen "/settings/screen"
+    settingsBasics "/settings/basics"
     activity "/settings/activity"
     todayBlock "/today/block/:key"
     todayAdd "/today/add/:id"
@@ -56,6 +59,8 @@ routes nav
     moneyStatement "/money/statement/:id"
     inbox "/inbox"
     inboxCapture "/inbox/capture"
+    nutrition "/nutrition"
+    medical "/medical"
   tab plan "/plan"
     planDay "/plan/:date"
     planBlock "/plan/:date/:key"
@@ -421,6 +426,10 @@ component Mobile
                     InboxScreens(route=e.name, entry=e.id, me=me, now=now, today=today, rev=live.rev,
                       initText=searchParam(e, "text"), initUrl=searchParam(e, "url"), initSource=searchParam(e, "source"),
                       open=open, go=follow, back=back, onCaptured=afterCapture)
+                  if ready and e.name.startsWith("nutrition")
+                    NutritionScreens(entry=e.id, me=me, now=now, today=today, rev=live.rev, back=back)
+                  if ready and e.name.startsWith("medical")
+                    MedicalScreens(entry=e.id, me=me, today=today, rev=live.rev, back=back)
                   if (ready or closing) and e.name.startsWith("settings")
                     SettingsScreens(route=e.name, entry=e.id, me=me, now=now, rev=live.rev, appearance=appearance,
                       open=open, back=back, setAppearance=setAppearance, signOut=signOut, signOutError=signOutError,

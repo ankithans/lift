@@ -58,6 +58,15 @@ export const audit = internalQuery({
       plaintextFields += values.filter((x) => x !== undefined && !isSealed(x)).length;
     }
     out.push({ table: 'items', rows, plaintextFields });
+    let medicalRows = 0;
+    let medicalPlain = 0;
+    for await (const row of ctx.db.query('healthRecords')) {
+      medicalRows++;
+      const labFields = (row.labValues ?? []).flatMap((lv) => [lv.marker, lv.value, lv.unit, lv.refRange]);
+      const values = [row.title, row.notes, row.provider, row.bodyPart, ...labFields];
+      medicalPlain += values.filter((x) => x !== undefined && !isSealed(x)).length;
+    }
+    out.push({ table: 'healthRecords', rows: medicalRows, plaintextFields: medicalPlain });
     return out;
   },
 });

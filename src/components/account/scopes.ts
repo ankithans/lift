@@ -6,6 +6,12 @@ export const AREAS = [
   { module: 'inbox', label: 'Inbox', detail: 'Read inbox items and capture new notes, tasks or reminders' },
   { module: 'calendar', label: 'Google Calendar', detail: 'Sync status, sync now, connect' },
   { module: 'health', label: 'WHOOP', detail: 'Recovery, sleep, strain' },
+  { module: 'nutrition', label: 'Nutrition', detail: 'Meals, macros, targets, supplements, caffeine, alcohol' },
+  {
+    module: 'medical',
+    label: 'Health records',
+    detail: 'Bloodwork, injuries and medical notes (sensitive, read-logged)',
+  },
   { module: 'music', label: 'Music', detail: 'Spotify and YouTube, playback' },
   { module: 'screen', label: 'Display screen', detail: 'The wall screen and its remote' },
   { module: 'account', label: 'Account', detail: 'Profile, preferences, API tokens' },

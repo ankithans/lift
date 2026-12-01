@@ -1,0 +1,180 @@
+size 390x844
+time-zone "Asia/Calcutta"
+epoch 1796191200000
+
+test "profile basics save in Settings and show age and summary"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-basics"
+  clock settle
+  clock data
+  type "basics-birth" "1996-05-15"
+  type "basics-height" "178"
+  tap "basics-sex-male"
+  tap "basics-goal-muscle"
+  type "basics-goal-desc" "Lean bulk to 78 kg"
+  tap "basics-save"
+  clock data
+  expect text "basics-saved" == "Saved"
+  expect text "basics-age" == "30 years old"
+
+test "body-metric targets and waist logging work on Progress Body"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "tab-progress"
+  clock data
+  tap "progress-weight"
+  clock data
+  tap "log-waist-open"
+  clock settle
+  type "metric-input" "84"
+  tap "metric-save"
+  clock data
+  clock settle
+  tap "target-edit-waist"
+  clock settle
+  type "target-input" "80"
+  tap "target-save"
+  clock data
+  clock settle
+  expect text "target-value-waist" == "Goal 80 cm · 4 cm above"
+
+test "progress photos from MCP show in Progress Photos, filter by pose, and delete"
+  request POST "/test/program" {} as ann
+  request POST "/test/agent" {"tool": "add_progress_photo", "args": {"date": "2026-12-01", "pose": "front", "contentType": "image/png", "dataBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "notes": "Morning light"}, "agent": "Claude"} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "tab-progress"
+  clock data
+  tap "progress-photos"
+  clock data
+  expect tree has "photo-card-0"
+  tap "photos-filter-side"
+  clock data
+  expect tree has "photos-empty"
+  tap "photos-filter-front"
+  clock data
+  expect tree has "photo-card-0"
+  tap "photo-delete-0"
+  clock data
+  expect tree has "photos-empty"
+
+test "nutrition logs meals, supplements, caffeine and targets from Today"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-nutrition"
+  clock settle
+  clock data
+  tap "nutrition-edit-targets"
+  clock settle
+  type "target-cal-input" "2400"
+  type "target-prot-input" "180"
+  type "target-caff-input" "300"
+  tap "nutrition-targets-save"
+  clock data
+  clock settle
+  tap "nutrition-add-meal"
+  clock settle
+  type "nutrition-name-input" "Chicken rice bowl"
+  type "nutrition-cal-input" "720"
+  type "nutrition-prot-input" "58"
+  tap "nutrition-log-save"
+  clock data
+  clock settle
+  expect text "nutrition-kcal" == "720"
+  tap "nutrition-add-supplement"
+  clock settle
+  type "nutrition-name-input" "Creatine"
+  type "nutrition-dose-input" "5 g"
+  tap "nutrition-log-save"
+  clock data
+  clock settle
+  expect tree has "nutrition-entry-1"
+
+test "private health records store bloodwork and injuries, and cycle injury status"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-medical"
+  clock settle
+  clock data
+  tap "medical-add-first"
+  clock settle
+  type "medical-title-input" "Annual blood panel"
+  type "medical-provider-input" "Lal PathLabs"
+  type "medical-marker-input" "Vitamin D"
+  type "medical-val-input" "38.5"
+  type "medical-unit-input" "ng/mL"
+  tap "medical-add-save"
+  clock data
+  clock settle
+  expect text "medical-title-0" == "Annual blood panel"
+  tap "medical-add-btn"
+  clock settle
+  tap "medical-kind-injury"
+  type "medical-title-input" "Left shoulder tweak"
+  type "medical-bodypart-input" "Left shoulder"
+  tap "medical-add-save"
+  clock data
+  clock settle
+  tap "medical-filter-injury"
+  clock data
+  expect text "medical-title-0" == "Left shoulder tweak"
+  expect text "medical-status-0" == "Status: active"
+  tap "medical-status-0"
+  clock data
+  expect text "medical-status-0" == "Status: recovering"

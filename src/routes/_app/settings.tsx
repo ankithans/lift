@@ -18,6 +18,7 @@ import { ScreenLinkRow } from '#/components/plan/ScreenLink'
 import { ClockFaceRow } from '#/components/plan/ClockFacePicker'
 import { clearWhoopCache } from '#/components/whoop/useWhoop'
 import { AccountDataRows } from '#/components/account/AccountData'
+import { ProfileBasicsSheet } from '#/components/coaching/ProfileBasicsSheet'
 import { ScopePicker } from '#/components/account/ScopePicker'
 import { AREAS, describeScopes, scopesFor, type Area, type Level, type Preset } from '#/components/account/scopes'
 
@@ -95,7 +96,15 @@ function Settings() {
   const { signOut } = useAuthActions()
   const program = useQuery(api.programs.active)
   const navigate = useNavigate()
-  const [sheet, setSheet] = useState<null | 'unit' | 'week' | 'rest' | 'ai'>(null)
+  const [sheet, setSheet] = useState<null | 'unit' | 'week' | 'rest' | 'ai' | 'basics'>(null)
+  const basicsSummary = [
+    me.age !== null ? `${me.age} yr` : '',
+    p.heightCm !== undefined ? `${p.heightCm} cm` : '',
+    p.sex ? p.sex.charAt(0).toUpperCase() + p.sex.slice(1) : '',
+    p.goal ? p.goal.charAt(0).toUpperCase() + p.goal.slice(1) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <main className="page">
@@ -105,6 +114,11 @@ function Settings() {
         <div className="text-[18px] font-[600]">{me.name ?? 'Lifter'}</div>
         <div className="text-[14px] text-muted">{me.email}</div>
       </section>
+
+      <h2 className="mb-1 mt-7 text-xs font-medium text-muted">Coaching & health</h2>
+      <Row label="About you" value={basicsSummary || 'Add basics'} onClick={() => setSheet('basics')} />
+      <Row label="Nutrition" to="/nutrition" />
+      <Row label="Health records" value="Private" to="/medical" />
 
       <h2 className="mb-1 mt-7 text-[13px] font-[500] text-muted">Training</h2>
       <Row label="Program" value={program?.name ?? 'None'} to="/program" />
@@ -173,6 +187,11 @@ function Settings() {
         onPick={(defaultRestSec) => update({ defaultRestSec })}
       />
       <AiAccess open={sheet === 'ai'} onClose={() => setSheet(null)} />
+      <ProfileBasicsSheet
+        key={`${p.birthDate ?? ''}|${p.heightCm ?? ''}|${p.sex ?? ''}|${p.goal ?? ''}|${p.goalDescription ?? ''}`}
+        open={sheet === 'basics'}
+        onClose={() => setSheet(null)}
+      />
     </main>
   )
 }

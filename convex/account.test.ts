@@ -109,6 +109,59 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
       source: 'user',
     }),
   );
+  add(
+    await ctx.db.insert('bodyMetricTargets', {
+      userId,
+      kind: 'weight',
+      targetValue: 75,
+      unit: 'kg',
+      updatedAt: 1,
+    }),
+  );
+  const photoStorageId = await ctx.storage.store(new Blob([`${tag} photo`], { type: 'image/png' }));
+  add(
+    await ctx.db.insert('progressPhotos', {
+      userId,
+      date: '2026-12-01',
+      pose: 'front',
+      storageId: photoStorageId,
+      contentType: 'image/png',
+      bytes: 12,
+      takenAt: 1,
+      source: 'user',
+    }),
+  );
+  add(
+    await ctx.db.insert('nutritionTargets', {
+      userId,
+      calories: 2400,
+      proteinG: 180,
+      updatedAt: 1,
+    }),
+  );
+  add(
+    await ctx.db.insert('nutritionEntries', {
+      userId,
+      date: '2026-12-01',
+      kind: 'meal',
+      name: `${tag} lunch`,
+      loggedAt: 1,
+      calories: 600,
+      proteinG: 45,
+      source: 'user',
+    }),
+  );
+  add(
+    await ctx.db.insert('healthRecords', {
+      userId,
+      kind: 'lab',
+      date: '2026-12-01',
+      title: `${tag} blood panel`,
+      createdAt: 1,
+      updatedAt: 1,
+      source: 'user',
+    }),
+  );
   const areaId = add(await ctx.db.insert('areas', { userId, name: 'Health', colorId: '2', order: 0 }));
   add(
     await ctx.db.insert('rhythmBlocks', {
@@ -481,7 +534,7 @@ describe('account deletion and export cover every table', () => {
     expect(rows.map((r) => r.id).sort()).toEqual([...bobIds].sort());
     expect(report.deleted).toBe(annIds.length);
     const files = await t.run(async (ctx) => await ctx.db.system.query('_storage').collect());
-    expect(files).toHaveLength(1);
+    expect(files).toHaveLength(2);
 
     expect(report.revoked.map((r) => [r.provider, r.outcome]).sort()).toEqual([
       ['google_calendar', 'revoked'],

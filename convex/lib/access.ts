@@ -3,6 +3,8 @@ export const MODULES = [
   'plan',
   'calendar',
   'health',
+  'nutrition',
+  'medical',
   'music',
   'screen',
   'account',
@@ -14,7 +16,7 @@ export const MODULES = [
 ] as const;
 export type Module = (typeof MODULES)[number];
 
-export const SENSITIVE_MODULES: ReadonlySet<string> = new Set<Module>(['money', 'inbox', 'email', 'notes']);
+export const SENSITIVE_MODULES: ReadonlySet<string> = new Set<Module>(['money', 'inbox', 'email', 'notes', 'medical']);
 
 export const AGENT_ACCESS = ['read', 'write', 'none'] as const;
 export type AgentAccess = (typeof AGENT_ACCESS)[number];

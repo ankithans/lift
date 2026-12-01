@@ -109,6 +109,7 @@ export const sources: Pick<
   | 'settingsProfile'
   | 'settingsProgram'
   | 'settingsSave'
+  | 'settingsSaveBasics'
   | 'settingsTokens'
   | 'settingsRevoke'
   | 'settingsWhoop'
@@ -133,6 +134,12 @@ export const sources: Pick<
   settingsProfile: ([rev]) =>
     read(rev, api.profile.me, {}, (me) => {
       const p = me?.profile;
+      const summaryParts = [
+        me?.age ? `${me.age} yr` : '',
+        p?.heightCm ? `${p.heightCm} cm` : '',
+        p?.sex ? p.sex.charAt(0).toUpperCase() + p.sex.slice(1) : '',
+        p?.goal ? p.goal.charAt(0).toUpperCase() + p.goal.slice(1) : '',
+      ].filter(Boolean);
       return {
         name: p?.displayName || me?.name || '',
         email: me?.email ?? '',
@@ -143,6 +150,12 @@ export const sources: Pick<
         clockFace: p?.clockFace || 'classic',
         screenFace: p?.screenFace || 'classic',
         goal: p?.goal ?? '',
+        goalDescription: p?.goalDescription ?? '',
+        birthDate: p?.birthDate ?? '',
+        age: me?.age ?? 0,
+        heightCm: p?.heightCm !== undefined ? `${p.heightCm}` : '',
+        sex: p?.sex ?? '',
+        basicsSummary: summaryParts.join(' · '),
         mcpUrl: MCP_URL,
         web: WEB,
       };
@@ -177,6 +190,24 @@ export const sources: Pick<
       default:
         return refusal('Lift can’t change that here.');
     }
+  },
+
+  settingsSaveBasics: async ([birthDate, heightText, sex, goal, goalDescription]): Promise<Reply> => {
+    const trimmedHeight = heightText.trim();
+    let heightCm: number | null = null;
+    if (trimmedHeight !== '') {
+      const n = Number(trimmedHeight);
+      if (!Number.isFinite(n) || n < 50 || n > 280) return refusal('Enter height in cm between 50 and 280.');
+      heightCm = n;
+    }
+    const validSex = sex === 'male' || sex === 'female' || sex === 'other' ? sex : null;
+    return write(api.profile.update, {
+      birthDate: birthDate.trim() === '' ? null : birthDate.trim(),
+      heightCm,
+      sex: validSex,
+      goal: goal.trim() === '' ? null : goal.trim(),
+      goalDescription: goalDescription.trim() === '' ? null : goalDescription.trim(),
+    });
   },
 
   // Every token this person has made on the web. This device holds a session, not a token.

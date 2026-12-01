@@ -1,0 +1,223 @@
+use Account, Reply, AgentMark from "../shapes.contract"
+use TopBar, PrimaryButton, Empty, ErrorLine, Tag, AgentChip, agentBy from "../parts.contract"
+use HistorySheet from "./history.contract"
+
+shape MedicalLabItem
+  key: string
+  marker: string
+  value: string
+  refRange: string
+  flag: string
+
+shape MedicalRecordItem
+  id: string
+  kind: string
+  kindLabel: string
+  date: string
+  title: string
+  provider: string
+  bodyPart: string
+  severity: string
+  injuryStatus: string
+  notes: string
+  labs: MedicalLabItem[]
+
+component MedicalScreens
+  props
+    entry: number
+    me: Account
+    today: string
+    rev: number
+    back: action
+  state kindFilter = ""
+  state addKind = "lab"
+  state dateDraft = ""
+  state titleDraft = ""
+  state providerDraft = ""
+  state bodyPartDraft = ""
+  state severityDraft = "mild"
+  state statusDraft = "active"
+  state notesDraft = ""
+  state markerDraft = ""
+  state valDraft = ""
+  state unitDraft = ""
+  state refDraft = ""
+  state flagDraft = "normal"
+  state addTried = false
+
+  resource records = medicalList(kindFilter, rev) as shape MedicalRecordItem[] else empty()
+  resource marks = accountMarks(rev) as shape AgentMark[] else empty()
+  mutation added as shape Reply then afterAdd
+  mutation updated as shape Reply queue
+  mutation deleted as shape Reply queue
+  derive addSheetId = `medical-add-${entry}`
+  derive addErr = (addTried and not pending(added)) ? (match added { case some(r) => r.error, case none => "" }) : ""
+
+  action filterKind(k: string)
+    kindFilter = k
+  action openAdd
+    addKind = "lab"
+    dateDraft = today
+    titleDraft = ""
+    providerDraft = ""
+    bodyPartDraft = ""
+    severityDraft = "mild"
+    statusDraft = "active"
+    notesDraft = ""
+    markerDraft = ""
+    valDraft = ""
+    unitDraft = ""
+    refDraft = ""
+    flagDraft = "normal"
+    addTried = false
+    showModal(addSheetId)
+  action closeAdd
+    close(addSheetId)
+  action setAddKind(k: string)
+    addKind = k
+  action typeDate(v: string)
+    dateDraft = v
+  action typeTitle(v: string)
+    titleDraft = v
+  action typeProvider(v: string)
+    providerDraft = v
+  action typeBodyPart(v: string)
+    bodyPartDraft = v
+  action setSeverity(v: string)
+    severityDraft = v
+  action setStatus(v: string)
+    statusDraft = v
+  action typeNotes(v: string)
+    notesDraft = v
+  action typeMarker(v: string)
+    markerDraft = v
+  action typeVal(v: string)
+    valDraft = v
+  action typeUnit(v: string)
+    unitDraft = v
+  action typeRef(v: string)
+    refDraft = v
+  action setFlag(v: string)
+    flagDraft = v
+  action saveRecord
+    if titleDraft.trim() != "" and not pending(added)
+      addTried = true
+      send added = medicalAdd(addKind, dateDraft != "" ? dateDraft : today, titleDraft.trim(), providerDraft.trim(), bodyPartDraft.trim(), severityDraft, statusDraft, notesDraft.trim(), markerDraft.trim(), valDraft.trim(), unitDraft.trim(), refDraft.trim(), flagDraft)
+  action afterAdd
+    if match added { case some(r) => r.ok, case none => false }
+      haptic("success")
+      close(addSheetId)
+  action cycleStatus(id: string, cur: string)
+    let next = cur == "active" ? "recovering" : (cur == "recovering" ? "resolved" : "active")
+    send updated = medicalUpdateStatus(id, next)
+  action remove(id: string)
+    send deleted = medicalDelete(id)
+
+  view
+    column flex=1 min-height=0 testId="medical-screen"
+      TopBar(title="Health records", back=back)
+        button appearance="none" press=openAdd testId="medical-add-btn" height=36 padding="0 14px" border-radius=18
+          background-color="accent.fill" display="flex" flex-direction="row" align-items="center" gap=6
+          image "symbol:icon.plus" font-size="0.9375rem" color="accent.ink"
+          text "Add" font="-exact-footnote" font-weight=650 color="accent.ink"
+      scroll flex=1 min-height=0
+        column padding="4px 16px 40px 16px" gap=12
+          row padding="10px 14px" border-radius=14 background-color="surface" align-items="center" gap=10
+            image "symbol:icon.lock" font-size="1rem" color="accent"
+            text "Private and sealed at rest. Agent reads are logged in Activity." flex=1 font="-exact-footnote" color="muted"
+          row gap=6
+            for k in ["", "lab", "injury", "note"] key=`med-${k}`
+              button appearance="none" press=filterKind(k) testId=`medical-filter-${k == "" ? "all" : k}`
+                height=34 padding="0 12px" border-radius=17 background-color=(kindFilter == k ? "accent.dim" : "surface")
+                text (k == "" ? "All" : (k == "lab" ? "Labs" : (k == "injury" ? "Injuries" : "Notes")))
+                  font="-exact-footnote" font-weight=600 color=(kindFilter == k ? "accent" : "muted")
+
+          if not current(records) and failed(records)
+            ErrorLine(message=(match failure(records) { case some(f) => f.message, case none => "" }), retry=filterKind(kindFilter))
+          else if records.length == 0
+            Empty(icon="symbol:icon.lock", title="No health records yet", message="Store bloodwork results, injuries or medical notes privately.")
+              column padding-top=14 align-self="stretch"
+                PrimaryButton(label="Add health record", icon="symbol:icon.plus", press=openAdd, disabled=false, tid="medical-add-first")
+          else
+            for r, i in records key=r.id
+              column padding=16 gap=8 border-radius=20 background-color="surface" testId=`medical-card-${i}`
+                row align-items="center" gap=8
+                  Tag(label=r.kindLabel, tone=(r.kind == "injury" ? "danger" : (r.kind == "lab" ? "accent" : "neutral")))
+                  text r.date flex=1 font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+                  AgentChip(by=agentBy(marks, r.id), tid=`medical-chip-${i}`)
+                  button appearance="none" press=remove(r.id) aria-label=`Delete ${r.title}` testId=`medical-delete-${i}`
+                    width=34 height=34 border-radius=17 display="flex" align-items="center" justify-content="center"
+                    image "symbol:icon.trash-2" color="muted" font-size="0.9375rem"
+                text r.title font="-exact-callout" font-weight=650 color="ink" testId=`medical-title-${i}`
+                if r.provider != ""
+                  text r.provider font="-exact-footnote" color="muted"
+                if r.kind == "injury"
+                  row align-items="center" gap=8 flex-wrap="wrap"
+                    if r.bodyPart != ""
+                      Tag(label=r.bodyPart, tone="neutral")
+                    if r.severity != ""
+                      Tag(label=r.severity, tone="warning")
+                    button appearance="none" press=cycleStatus(r.id, r.injuryStatus) testId=`medical-status-${i}` height=28 padding="0 10px" border-radius=14 background-color="raised"
+                      text `Status: ${r.injuryStatus}` font="-exact-caption1" font-weight=600 color="ink"
+                if r.labs.length > 0
+                  column gap=4 padding-top=4
+                    for lv in r.labs key=lv.key
+                      row align-items="center" gap=8 padding="6px 10px" border-radius=10 background-color="raised"
+                        text lv.marker flex=1 font="-exact-footnote" font-weight=600 color="ink"
+                        text lv.value font="-exact-footnote" font-weight=650 font-variant-numeric="tabular-nums"
+                          color=(lv.flag == "high" or lv.flag == "low" ? "danger" : "ink")
+                        if lv.refRange != ""
+                          text `(${lv.refRange})` font="-exact-caption1" color="muted"
+                if r.notes != ""
+                  text r.notes font="-exact-footnote" color="muted" line-height=1.45
+
+      HistorySheet(sid=addSheetId, title="Add health record", close=closeAdd)
+        column gap=12 padding-bottom=8
+          row gap=6
+            for k in ["lab", "injury", "note"] key=k
+              button appearance="none" press=setAddKind(k) testId=`medical-kind-${k}` flex=1 height=38 border-radius=12
+                background-color=(addKind == k ? "accent.dim" : "raised") display="flex" align-items="center" justify-content="center"
+                text (k == "lab" ? "Bloodwork" : (k == "injury" ? "Injury" : "Note")) font="-exact-subheadline" font-weight=600
+                  color=(addKind == k ? "accent" : "ink")
+          input appearance="none" value=titleDraft input=typeTitle placeholder=(addKind == "lab" ? "Annual blood panel" : (addKind == "injury" ? "Left shoulder impingement" : "Doctor visit summary"))
+            aria-label="Title" testId="medical-title-input" height=46 padding="0 14px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          row gap=8
+            input appearance="none" value=dateDraft input=typeDate placeholder="YYYY-MM-DD" aria-label="Date"
+              testId="medical-date-input" flex=1 height=44 padding="0 12px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+            input appearance="none" value=providerDraft input=typeProvider placeholder="Lab / Doctor" aria-label="Provider"
+              testId="medical-provider-input" flex=1 height=44 padding="0 12px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          if addKind == "lab"
+            column gap=8 padding=12 border-radius=14 background-color="raised"
+              text "Lab result (optional)" font="-exact-caption1" font-weight=600 color="muted"
+              input appearance="none" value=markerDraft input=typeMarker placeholder="Marker (e.g. Vitamin D, HbA1c)" aria-label="Marker"
+                testId="medical-marker-input" height=40 padding="0 12px" border-radius=10 background-color="surface" font="-exact-subheadline" color="ink" border-width=0 font-family="Inter"
+              row gap=8
+                input appearance="none" value=valDraft input=typeVal placeholder="Value (e.g. 38.5)" aria-label="Lab value"
+                  testId="medical-val-input" flex=1 height=40 padding="0 12px" border-radius=10 background-color="surface" font="-exact-subheadline" color="ink" border-width=0 font-family="Inter"
+                input appearance="none" value=unitDraft input=typeUnit placeholder="Unit (ng/mL)" aria-label="Lab unit"
+                  testId="medical-unit-input" flex=1 height=40 padding="0 12px" border-radius=10 background-color="surface" font="-exact-subheadline" color="ink" border-width=0 font-family="Inter"
+              row gap=8
+                input appearance="none" value=refDraft input=typeRef placeholder="Ref range (30-100)" aria-label="Reference range"
+                  testId="medical-ref-input" flex=1 height=40 padding="0 12px" border-radius=10 background-color="surface" font="-exact-subheadline" color="ink" border-width=0 font-family="Inter"
+                for fl in ["low", "normal", "high"] key=fl
+                  button appearance="none" press=setFlag(fl) testId=`medical-flag-${fl}` height=40 padding="0 10px" border-radius=10
+                    background-color=(flagDraft == fl ? "accent.dim" : "surface")
+                    text fl font="-exact-caption1" font-weight=600 color=(flagDraft == fl ? "accent" : "muted")
+          if addKind == "injury"
+            input appearance="none" value=bodyPartDraft input=typeBodyPart placeholder="Body part (e.g. Left shoulder)" aria-label="Body part"
+              testId="medical-bodypart-input" height=44 padding="0 14px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+            row gap=6
+              for sev in ["mild", "moderate", "severe"] key=sev
+                button appearance="none" press=setSeverity(sev) testId=`medical-sev-${sev}` flex=1 height=36 border-radius=10
+                  background-color=(severityDraft == sev ? "accent.dim" : "raised") display="flex" align-items="center" justify-content="center"
+                  text sev font="-exact-caption1" font-weight=600 color=(severityDraft == sev ? "accent" : "ink")
+            row gap=6
+              for st in ["active", "recovering", "resolved"] key=st
+                button appearance="none" press=setStatus(st) testId=`medical-st-${st}` flex=1 height=36 border-radius=10
+                  background-color=(statusDraft == st ? "accent.dim" : "raised") display="flex" align-items="center" justify-content="center"
+                  text st font="-exact-caption1" font-weight=600 color=(statusDraft == st ? "accent" : "ink")
+          textarea appearance="none" value=notesDraft input=typeNotes placeholder="Notes (sealed at rest)" aria-label="Notes"
+            testId="medical-notes-input" min-height=72 padding="10px 14px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          if addErr != ""
+            text addErr font-size="0.875rem" color="danger" role="alert" testId="medical-add-error"
+          PrimaryButton(label=(pending(added) ? "Saving…" : "Save record"), icon="symbol:icon.lock", press=saveRecord, disabled=(titleDraft.trim() == "" or pending(added)), tid="medical-add-save")

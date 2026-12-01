@@ -1,0 +1,308 @@
+use Account, Reply from "../shapes.contract"
+use PrimaryButton, SecondaryButton, TextButton, Empty, ErrorLine, Tag from "../parts.contract"
+use HistorySheet from "./history.contract"
+
+shape ProgressTargetRow
+  kind: string
+  label: string
+  unit: string
+  target: string
+  rawTarget: string
+  targetDate: string
+  latest: string
+  gap: string
+  hasTarget: bool
+
+shape ProgressMetricEntry
+  id: string
+  date: string
+  value: string
+  when: string
+
+shape ProgressPhotoItem
+  id: string
+  date: string
+  label: string
+  pose: string
+  url: string
+  notes: string
+
+shape PhotosUploadReply
+  ok: bool
+  error: string
+  photoId: string
+
+component ProgressTargetsCard
+  props
+    entry: number
+    me: Account
+    now: number
+    today: string
+    rev: number
+    shown: bool
+  state editKind = "weight"
+  state targetDraft = ""
+  state targetDateDraft = ""
+  state logKind = "waist"
+  state logDraft = ""
+  state targetTried = false
+  state logTried = false
+  resource targets = progressTargets(me.unit, rev) when shown as shape ProgressTargetRow[] else empty()
+  resource waistRows = progressMetricList("waist", today, rev) when shown and today != "" as shape ProgressMetricEntry[] else empty()
+  resource bfRows = progressMetricList("bodyFat", today, rev) when shown and today != "" as shape ProgressMetricEntry[] else empty()
+  mutation savedTarget as shape Reply then afterTarget
+  mutation clearedTarget as shape Reply then afterClear
+  mutation loggedMetric as shape Reply then afterLogMetric
+  mutation deletedMetric as shape Reply queue
+  derive targetSheetId = `progress-target-sheet-${entry}`
+  derive metricSheetId = `progress-metric-sheet-${entry}`
+  derive targetErr = (targetTried and not pending(savedTarget)) ? (match savedTarget { case some(r) => r.error, case none => "" }) : ""
+  derive metricErr = (logTried and not pending(loggedMetric)) ? (match loggedMetric { case some(r) => r.error, case none => "" }) : ""
+
+  action openTarget(row: ProgressTargetRow)
+    editKind = row.kind
+    targetDraft = row.rawTarget
+    targetDateDraft = row.targetDate
+    targetTried = false
+    showModal(targetSheetId)
+  action closeTarget
+    close(targetSheetId)
+  action typeTarget(v: string)
+    targetDraft = v
+  action typeTargetDate(v: string)
+    targetDateDraft = v
+  action saveTarget
+    if targetDraft.trim() != "" and not pending(savedTarget)
+      targetTried = true
+      send savedTarget = progressSetTarget(editKind, targetDraft.trim(), targetDateDraft.trim(), me.unit)
+  action clearTarget
+    if not pending(clearedTarget)
+      send clearedTarget = progressDeleteTarget(editKind)
+  action afterTarget
+    if match savedTarget { case some(r) => r.ok, case none => false }
+      haptic("success")
+      close(targetSheetId)
+  action afterClear
+    if match clearedTarget { case some(r) => r.ok, case none => false }
+      close(targetSheetId)
+
+  action openMetricLog(kind: string)
+    logKind = kind
+    logDraft = ""
+    logTried = false
+    showModal(metricSheetId)
+  action closeMetricLog
+    close(metricSheetId)
+  action typeLog(v: string)
+    logDraft = v
+  action saveMetricLog
+    if logDraft.trim() != "" and not pending(loggedMetric)
+      logTried = true
+      send loggedMetric = progressLogMetric(logKind, logDraft.trim(), today, now)
+  action afterLogMetric
+    if match loggedMetric { case some(r) => r.ok, case none => false }
+      haptic("success")
+      close(metricSheetId)
+  action removeMetric(id: string)
+    send deletedMetric = progressDeleteMetric(id)
+
+  view
+    column gap=12
+      column margin="0 16px" padding=20 gap=12 border-radius=20 background-color="surface" testId="body-targets"
+        row align-items="baseline"
+          text "Targets" role="heading" aria-level=2 flex=1 font-size="1.125rem" font-weight=650 color="ink"
+          text "Weight · Waist · Body fat" font="-exact-footnote" color="muted"
+        for t, i in targets key=t.kind
+          row align-items="center" gap=10 padding="10px 0" border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+            column flex=1 min-width=0 gap=2
+              row align-items="baseline" gap=6
+                text t.label font="-exact-callout" font-weight=600 color="ink"
+                if t.latest != ""
+                  text `Now ${t.latest}` font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
+              if t.hasTarget
+                text `Goal ${t.target}${t.gap != "" ? ` · ${t.gap}` : ""}${t.targetDate != "" ? ` · by ${t.targetDate}` : ""}`
+                  font="-exact-footnote" color="accent" font-variant-numeric="tabular-nums" testId=`target-value-${t.kind}`
+              else
+                text "No target set" font="-exact-footnote" color="muted" testId=`target-empty-${t.kind}`
+            button appearance="none" press=openTarget(t) testId=`target-edit-${t.kind}` height=36 padding="0 12px" border-radius=18 background-color="raised"
+              text (t.hasTarget ? "Edit" : "Set") font="-exact-footnote" font-weight=600 color="ink"
+        row gap=8 padding-top=4
+          button appearance="none" press=openMetricLog("waist") testId="log-waist-open" flex=1 height=42 border-radius=14 background-color="raised"
+            display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
+            image "symbol:icon.plus" font-size="0.9375rem" color="ink"
+            text "Log waist" font="-exact-subheadline" font-weight=600 color="ink"
+          button appearance="none" press=openMetricLog("bodyFat") testId="log-bodyfat-open" flex=1 height=42 border-radius=14 background-color="raised"
+            display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
+            image "symbol:icon.plus" font-size="0.9375rem" color="ink"
+            text "Log body fat" font="-exact-subheadline" font-weight=600 color="ink"
+
+      if waistRows.length > 0 or bfRows.length > 0
+        column margin="0 16px" padding="14px 16px" gap=8 border-radius=20 background-color="surface" testId="body-measurements-list"
+          text "Waist & body fat" font="-exact-footnote" font-weight=600 letter-spacing="0.06em" color="muted"
+          for r in waistRows.slice(0, 5) key=r.id
+            row align-items="center" gap=8 min-height=40
+              text `Waist · ${r.date}` flex=1 font="-exact-subheadline" color="muted"
+              text r.value font="-exact-callout" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
+              button appearance="none" press=removeMetric(r.id) aria-label=`Delete waist ${r.value}` width=36 height=36 border-radius=18
+                display="flex" align-items="center" justify-content="center"
+                image "symbol:icon.trash-2" color="muted" font-size="0.9375rem"
+          for r in bfRows.slice(0, 5) key=r.id
+            row align-items="center" gap=8 min-height=40
+              text `Body fat · ${r.date}` flex=1 font="-exact-subheadline" color="muted"
+              text r.value font="-exact-callout" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
+              button appearance="none" press=removeMetric(r.id) aria-label=`Delete body fat ${r.value}` width=36 height=36 border-radius=18
+                display="flex" align-items="center" justify-content="center"
+                image "symbol:icon.trash-2" color="muted" font-size="0.9375rem"
+
+      HistorySheet(sid=targetSheetId, title=(editKind == "weight" ? "Weight target" : (editKind == "waist" ? "Waist target" : "Body fat target")), close=closeTarget)
+        column gap=12 padding-bottom=8
+          row align-items="baseline" gap=8 padding="14px 20px" border-radius=18 background-color="raised"
+            input appearance="none" value=targetDraft input=typeTarget submit=saveTarget inputmode="decimal" placeholder="0.0"
+              aria-label="Target value" testId="target-input" flex=1 min-width=0 font-size="2rem" font-weight=650 color="ink"
+              background-color="transparent" border-width=0 padding=0 font-family="Inter" font-variant-numeric="tabular-nums"
+            text (editKind == "weight" ? me.unit : (editKind == "waist" ? "cm" : "%")) font-size="1rem" font-weight=600 color="muted"
+          column gap=4
+            text "Target date (optional)" font="-exact-footnote" color="muted"
+            input appearance="none" value=targetDateDraft input=typeTargetDate placeholder="YYYY-MM-DD" aria-label="Target date"
+              testId="target-date-input" height=44 padding="0 14px" border-radius=12 background-color="raised"
+              font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          if targetErr != ""
+            text targetErr font-size="0.875rem" color="danger" role="alert" testId="target-error"
+          PrimaryButton(label=(pending(savedTarget) ? "Saving…" : "Save target"), icon="", press=saveTarget, disabled=(targetDraft.trim() == "" or pending(savedTarget)), tid="target-save")
+          TextButton(label="Clear target", icon="symbol:icon.trash-2", press=clearTarget, danger=true, tid="target-clear")
+
+      HistorySheet(sid=metricSheetId, title=(logKind == "waist" ? "Log waist" : "Log body fat"), close=closeMetricLog)
+        column gap=12 padding-bottom=8
+          row align-items="baseline" gap=8 padding="14px 20px" border-radius=18 background-color="raised"
+            input appearance="none" value=logDraft input=typeLog submit=saveMetricLog inputmode="decimal" placeholder="0.0"
+              aria-label="Measurement value" testId="metric-input" flex=1 min-width=0 font-size="2rem" font-weight=650 color="ink"
+              background-color="transparent" border-width=0 padding=0 font-family="Inter" font-variant-numeric="tabular-nums"
+            text (logKind == "waist" ? "cm" : "%") font-size="1rem" font-weight=600 color="muted"
+          if metricErr != ""
+            text metricErr font-size="0.875rem" color="danger" role="alert" testId="metric-error"
+          PrimaryButton(label=(pending(loggedMetric) ? "Saving…" : "Save"), icon="", press=saveMetricLog, disabled=(logDraft.trim() == "" or pending(loggedMetric)), tid="metric-save")
+
+component ProgressPhotosPanel
+  props
+    entry: number
+    today: string
+    rev: number
+    shown: bool
+  state poseFilter = ""
+  state uploadPose = "front"
+  state uploadDate = ""
+  state uploadNotes = ""
+  state pickedPath = ""
+  state pickedName = ""
+  state uploadTried = false
+  resource photos = photosList(poseFilter, rev) when shown as shape ProgressPhotoItem[] else empty()
+  mutation uploaded as shape PhotosUploadReply then afterUpload
+  mutation deleted as shape Reply queue
+  derive sheetId = `photos-upload-${entry}`
+  derive fileId = `photos-file-${entry}`
+  derive uploadErr = (uploadTried and not pending(uploaded)) ? (match uploaded { case some(r) => r.error, case none => "" }) : ""
+
+  action filterPose(p: string)
+    poseFilter = p
+  action openUpload
+    uploadPose = "front"
+    uploadDate = today
+    uploadNotes = ""
+    pickedPath = ""
+    pickedName = ""
+    uploadTried = false
+    showModal(sheetId)
+  action closeUpload
+    close(sheetId)
+  action setPose(p: string)
+    uploadPose = p
+  action typeDate(v: string)
+    uploadDate = v
+  action typeNotes(v: string)
+    uploadNotes = v
+  action chooseFile
+    showPicker(fileId)
+  action picked(files: Picked[])
+    match files.at(0)
+      case some(f)
+        pickedPath = f.path
+        pickedName = f.name
+      case none
+        pickedPath = pickedPath
+  action cancelled
+    pickedPath = pickedPath
+  action savePhoto
+    if pickedPath != "" and not pending(uploaded)
+      uploadTried = true
+      send uploaded = photosUpload(pickedPath, pickedName, uploadDate != "" ? uploadDate : today, uploadPose, uploadNotes)
+  action afterUpload
+    if match uploaded { case some(r) => r.ok, case none => false }
+      haptic("success")
+      close(sheetId)
+  action remove(id: string)
+    send deleted = photosDelete(id)
+
+  view
+    column gap=12 padding-top=12 testId="progress-photos-panel"
+      row padding="0 16px" gap=6 align-items="center"
+        for f in ["", "front", "side", "back"] key=`pose-${f}`
+          button appearance="none" press=filterPose(f) testId=`photos-filter-${f == "" ? "all" : f}`
+            height=34 padding="0 12px" border-radius=17 background-color=(poseFilter == f ? "accent.dim" : "surface")
+            text (f == "" ? "All" : (f == "front" ? "Front" : (f == "side" ? "Side" : "Back")))
+              font="-exact-footnote" font-weight=600 color=(poseFilter == f ? "accent" : "muted")
+        column flex=1
+        button appearance="none" press=openUpload testId="photos-add" height=36 padding="0 14px" border-radius=18
+          background-color="accent.fill" display="flex" flex-direction="row" align-items="center" gap=6
+          image "symbol:icon.plus" font-size="0.9375rem" color="accent.ink"
+          text "Add" font="-exact-footnote" font-weight=650 color="accent.ink"
+
+      if not current(photos) and failed(photos)
+        ErrorLine(message=(match failure(photos) { case some(f) => f.message, case none => "" }), retry=filterPose(poseFilter))
+      else if photos.length == 0
+        column margin="0 16px" padding="36px 24px" gap=8 border-radius=20 background-color="surface" align-items="center" testId="photos-empty"
+          image "symbol:icon.file-up" color="accent" font-size="1.75rem"
+          text "No progress photos yet" font="-exact-title3" font-weight=650 color="ink" text-align="center"
+          text "Upload dated front, side or back check-in photos. Stored privately with signed links for your coach."
+            font="-exact-subheadline" color="muted" text-align="center"
+          column padding-top=12 align-self="stretch"
+            PrimaryButton(label="Upload photo", icon="symbol:icon.plus", press=openUpload, disabled=false, tid="photos-upload-first")
+      else
+        column gap=12 padding="0 16px"
+          for p, i in photos key=p.id
+            column padding=14 gap=10 border-radius=20 background-color="surface" testId=`photo-card-${i}`
+              row align-items="center" gap=8
+                Tag(label=(p.pose == "front" ? "Front" : (p.pose == "side" ? "Side" : "Back")), tone="accent")
+                text p.label flex=1 font="-exact-subheadline" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
+                button appearance="none" press=remove(p.id) aria-label=`Delete ${p.pose} photo from ${p.date}` testId=`photo-delete-${i}`
+                  width=36 height=36 border-radius=18 display="flex" align-items="center" justify-content="center"
+                  image "symbol:icon.trash-2" color="muted" font-size="1rem"
+              if p.url != ""
+                image p.url alt=`${p.pose} progress photo ${p.date}` width="100%" height=260 border-radius=14 object-fit="cover" background-color="raised"
+              if p.notes != ""
+                text p.notes font="-exact-footnote" color="muted"
+
+      HistorySheet(sid=sheetId, title="Add progress photo", close=closeUpload)
+        column gap=12 padding-bottom=8
+          input type="file" accept="image/*" id=fileId change=picked cancel=cancelled aria-label="Choose a progress photo" testId="photos-file-input"
+            position="absolute" width=1 height=1 opacity=0
+          row gap=6 role="radiogroup" aria-label="Pose"
+            for pose in ["front", "side", "back"] key=pose
+              button appearance="none" role="radio" aria-checked=(uploadPose == pose) press=setPose(pose) testId=`photos-pose-${pose}`
+                flex=1 height=40 border-radius=12 background-color=(uploadPose == pose ? "accent.dim" : "raised")
+                display="flex" align-items="center" justify-content="center"
+                text (pose == "front" ? "Front" : (pose == "side" ? "Side" : "Back")) font="-exact-subheadline" font-weight=600
+                  color=(uploadPose == pose ? "accent" : "ink")
+          column gap=4
+            text "Date" font="-exact-footnote" color="muted"
+            input appearance="none" value=uploadDate input=typeDate placeholder="YYYY-MM-DD" aria-label="Photo date"
+              testId="photos-date-input" height=44 padding="0 14px" border-radius=12 background-color="raised"
+              font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          column gap=4
+            text "Notes (optional)" font="-exact-footnote" color="muted"
+            input appearance="none" value=uploadNotes input=typeNotes placeholder="Morning fasted lighting" aria-label="Photo notes"
+              testId="photos-notes-input" height=44 padding="0 14px" border-radius=12 background-color="raised"
+              font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          SecondaryButton(label=(pickedName != "" ? `Selected: ${pickedName}` : "Choose photo from device"), icon="symbol:icon.file-up", press=chooseFile, disabled=false, tid="photos-choose-file")
+          if uploadErr != ""
+            text uploadErr font-size="0.875rem" color="danger" role="alert" testId="photos-upload-error"
+          PrimaryButton(label=(pending(uploaded) ? "Uploading…" : "Upload photo"), icon="symbol:icon.check", press=savePhoto, disabled=(pickedPath == "" or pending(uploaded)), tid="photos-upload-save")

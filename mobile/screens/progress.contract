@@ -5,6 +5,7 @@
 use Account, ActiveBrief, Reply from "../shapes.contract"
 use PageTitle, TopBar, SectionLabel, PrimaryButton, SecondaryButton, IconButton, Thumb, Avatar, Empty, ErrorLine, plural from "../parts.contract"
 use HistoryChart, HistoryChartView, HistorySheet, HistorySkeleton from "./history.contract"
+use ProgressTargetsCard, ProgressPhotosPanel from "./progress-coaching.contract"
 
 shape ProgressWeekBar
   key: string
@@ -134,6 +135,8 @@ component ProgressHome
     view = "training"
   action weight
     view = "weight"
+  action photos
+    view = "photos"
   action settings
     open("/settings")
   view
@@ -143,12 +146,15 @@ component ProgressHome
       PageTitle(eyebrow="", title="Progress")
       row role="tablist" aria-label="Progress view" gap=4 padding=4 margin="0 16px" border-radius=14 background-color="surface"
         ProgressSegment(label="Training", selected=(view == "training"), press=training, tid="progress-training")
-        ProgressSegment(label="Body weight", selected=(view == "weight"), press=weight, tid="progress-weight")
+        ProgressSegment(label="Body", selected=(view == "weight"), press=weight, tid="progress-weight")
+        ProgressSegment(label="Photos", selected=(view == "photos"), press=photos, tid="progress-photos")
       column role="tabpanel" padding-top=8 padding-bottom=32
         if view == "training"
           ProgressTraining(entry=entry, me=me, today=today, rev=rev, shown=shown, open=open)
-        else
+        else if view == "weight"
           ProgressBodyWeight(entry=entry, me=me, now=now, today=today, rev=rev, shown=shown, logNow=false)
+        else
+          ProgressPhotosPanel(entry=entry, today=today, rev=rev, shown=shown)
 
 // A number over its name (a streak, sessions, sets).
 component ProgressFigure
@@ -415,6 +421,7 @@ component ProgressBodyWeight
               button appearance="none" press=remove(r.id) aria-label=`Delete weigh-in ${r.value}, ${r.when}` testId=`weight-delete-${r.id}` width=44 height=44
                 border-radius=22 display="flex" align-items="center" justify-content="center" opacity=(pending(removed) ? 0.4 : 1)
                 image "symbol:icon.trash-2" color="muted" font-size="1rem"
+      ProgressTargetsCard(entry=entry, me=me, now=now, today=today, rev=rev, shown=shown)
       HistorySheet(sid=logId, title="Log weight", close=closeLog)
         column gap=12 padding-bottom=8
           row align-items="baseline" gap=8 padding="14px 20px" border-radius=18 background-color="raised"

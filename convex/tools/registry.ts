@@ -10,8 +10,11 @@ import * as calendar from '../core/calendar';
 import * as connections from '../core/connections';
 import * as inbox from '../core/inbox';
 import * as library from '../core/library';
+import * as medical from '../core/medical';
 import * as money from '../core/money';
 import * as music from '../core/music';
+import * as nutrition from '../core/nutrition';
+import * as photos from '../core/photos';
 import * as planner from '../core/planner';
 import * as profile from '../core/profile';
 import * as programs from '../core/programs';
@@ -30,8 +33,11 @@ export const CORE_MODULES = {
   connections,
   inbox,
   library,
+  medical,
   money,
   music,
+  nutrition,
+  photos,
   planner,
   profile,
   programs,

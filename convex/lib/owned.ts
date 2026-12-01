@@ -21,6 +21,12 @@ export const OWNED = {
   exerciseStats: (db, u) => db.query('exerciseStats').withIndex('by_userId_and_exerciseId', (q) => q.eq('userId', u)),
   bodyMetrics: (db, u) =>
     db.query('bodyMetrics').withIndex('by_userId_and_kind_and_measuredAt', (q) => q.eq('userId', u)),
+  bodyMetricTargets: (db, u) => db.query('bodyMetricTargets').withIndex('by_userId_and_kind', (q) => q.eq('userId', u)),
+  progressPhotos: (db, u) => db.query('progressPhotos').withIndex('by_userId_and_date', (q) => q.eq('userId', u)),
+  nutritionTargets: (db, u) => db.query('nutritionTargets').withIndex('by_userId', (q) => q.eq('userId', u)),
+  nutritionEntries: (db, u) =>
+    db.query('nutritionEntries').withIndex('by_userId_and_date_and_loggedAt', (q) => q.eq('userId', u)),
+  healthRecords: (db, u) => db.query('healthRecords').withIndex('by_userId_and_date', (q) => q.eq('userId', u)),
   areas: (db, u) => db.query('areas').withIndex('by_userId', (q) => q.eq('userId', u)),
   rhythmBlocks: (db, u) => db.query('rhythmBlocks').withIndex('by_userId', (q) => q.eq('userId', u)),
   planDays: (db, u) => db.query('planDays').withIndex('by_userId_and_date', (q) => q.eq('userId', u)),

@@ -1,0 +1,111 @@
+use Reply from "../shapes.contract"
+use TopBar, PrimaryButton from "../parts.contract"
+
+component SettingsBasicsScreen
+  props
+    initBirthDate: string
+    initAge: number
+    initHeightCm: string
+    initSex: string
+    initGoal: string
+    initGoalDescription: string
+    back: action
+  state seeded = false
+  state birthDate = ""
+  state heightCm = ""
+  state sex = ""
+  state goal = ""
+  state goalDescription = ""
+  state tried = false
+  state savedNote = ""
+  mutation saved as shape Reply then afterSave
+  derive saveError = (tried and not pending(saved)) ? (match saved { case some(r) => r.error, case none => "" }) : ""
+
+  task seed when not seeded
+    after(1, fill)
+
+  action fill
+    seeded = true
+    birthDate = initBirthDate
+    heightCm = initHeightCm
+    sex = initSex
+    goal = initGoal
+    goalDescription = initGoalDescription
+  action typeBirth(v: string)
+    birthDate = v
+    savedNote = ""
+  action typeHeight(v: string)
+    heightCm = v
+    savedNote = ""
+  action pickSex(v: string)
+    haptic("selection")
+    sex = sex == v ? "" : v
+    savedNote = ""
+  action pickGoal(v: string)
+    haptic("selection")
+    goal = goal == v ? "" : v
+    savedNote = ""
+  action typeGoalDesc(v: string)
+    goalDescription = v
+    savedNote = ""
+  action save
+    if not pending(saved)
+      tried = true
+      savedNote = ""
+      send saved = settingsSaveBasics(birthDate, heightCm, sex, goal, goalDescription)
+  action afterSave
+    match saved
+      case some(r)
+        if r.ok
+          haptic("success")
+          savedNote = "Saved"
+      case none
+        savedNote = ""
+
+  view
+    column flex=1 min-height=0 testId="settings-basics-screen"
+      TopBar(title="About you", back=back)
+      scroll flex=1 min-height=0
+        column padding="12px 16px 40px 16px" gap=16
+          column padding=16 border-radius=20 background-color="surface" gap=14
+            column gap=6
+              row align-items="baseline"
+                text "Birth date" flex=1 font="-exact-subheadline" font-weight=600 color="ink"
+                if initAge > 0
+                  text `${initAge} ${initAge == 1 ? "year" : "years"} old` font="-exact-footnote" color="muted" testId="basics-age"
+              input appearance="none" value=birthDate input=typeBirth placeholder="YYYY-MM-DD" aria-label="Birth date"
+                testId="basics-birth" height=48 padding="0 14px" border-radius=14 background-color="raised"
+                font="-exact-callout" color="ink" border-width=0 font-family="Inter" font-variant-numeric="tabular-nums"
+            column gap=6
+              text "Height (cm)" font="-exact-subheadline" font-weight=600 color="ink"
+              input appearance="none" value=heightCm input=typeHeight inputmode="decimal" placeholder="178" aria-label="Height in cm"
+                testId="basics-height" height=48 padding="0 14px" border-radius=14 background-color="raised"
+                font="-exact-callout" color="ink" border-width=0 font-family="Inter" font-variant-numeric="tabular-nums"
+            column gap=6
+              text "Sex" font="-exact-subheadline" font-weight=600 color="ink"
+              row gap=6 role="radiogroup" aria-label="Sex"
+                for opt in ["male", "female", "other"] key=opt
+                  button appearance="none" role="radio" aria-checked=(sex == opt) press=pickSex(opt) testId=`basics-sex-${opt}`
+                    flex=1 height=40 border-radius=12 background-color=(sex == opt ? "accent.dim" : "raised")
+                    display="flex" align-items="center" justify-content="center"
+                    text (opt == "male" ? "Male" : (opt == "female" ? "Female" : "Other")) font="-exact-subheadline" font-weight=600
+                      color=(sex == opt ? "accent" : "ink")
+            column gap=6
+              text "Training goal" font="-exact-subheadline" font-weight=600 color="ink"
+              row gap=6 flex-wrap="wrap" role="radiogroup" aria-label="Training goal"
+                for g in ["strength", "muscle", "fitness", "habit"] key=g
+                  button appearance="none" role="radio" aria-checked=(goal == g) press=pickGoal(g) testId=`basics-goal-${g}`
+                    flex=1 min-width=72 height=40 border-radius=12 background-color=(goal == g ? "accent.dim" : "raised")
+                    display="flex" align-items="center" justify-content="center"
+                    text (g == "strength" ? "Strength" : (g == "muscle" ? "Muscle" : (g == "fitness" ? "Fitness" : "Habit")))
+                      font="-exact-subheadline" font-weight=600 color=(goal == g ? "accent" : "ink")
+            column gap=6
+              text "Goal description" font="-exact-subheadline" font-weight=600 color="ink"
+              textarea appearance="none" value=goalDescription input=typeGoalDesc placeholder="What are you working towards?"
+                aria-label="Goal description" testId="basics-goal-desc" min-height=96 padding="12px 14px" border-radius=14
+                background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          if saveError != ""
+            text saveError padding="0 4px" font-size="0.875rem" color="danger" role="alert" testId="basics-error"
+          if savedNote != ""
+            text savedNote padding="0 4px" font-size="0.875rem" color="success" role="status" testId="basics-saved"
+          PrimaryButton(label=(pending(saved) ? "Saving…" : "Save profile"), icon="symbol:icon.check", press=save, disabled=pending(saved), tid="basics-save")

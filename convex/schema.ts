@@ -7,6 +7,9 @@ import { calendarTables } from './calendar/model';
 import { plannerTables } from './planner/model';
 import { moneyTables } from './money/model';
 import { inboxTables } from './inbox/model';
+import { photoTables } from './photos/model';
+import { nutritionTables } from './nutrition/model';
+import { medicalTables } from './medical/model';
 
 /**
  * Lift data model.
@@ -54,6 +57,8 @@ export const bodyMetricKind = v.union(
 export const betaPlatform = v.union(v.literal('ios'), v.literal('android'));
 export const betaStatus = v.union(v.literal('waiting'), v.literal('invited'), v.literal('joined'));
 
+export const profileSex = v.union(v.literal('male'), v.literal('female'), v.literal('other'));
+
 export const actor = v.union(v.literal('user'), v.literal('agent'), v.literal('import'), v.literal('system'));
 
 export default defineSchema({
@@ -64,6 +69,9 @@ export default defineSchema({
   ...plannerTables,
   ...moneyTables,
   ...inboxTables,
+  ...photoTables,
+  ...nutritionTables,
+  ...medicalTables,
 
   profiles: defineTable({
     userId: v.id('users'),
@@ -79,6 +87,10 @@ export default defineSchema({
     clockFace: v.optional(v.string()),
     screenFace: v.optional(v.string()),
     goal: v.optional(v.string()),
+    goalDescription: v.optional(v.string()),
+    birthDate: v.optional(v.string()),
+    heightCm: v.optional(v.number()),
+    sex: v.optional(profileSex),
   }).index('by_userId', ['userId']),
 
   exercises: defineTable({
@@ -252,6 +264,16 @@ export default defineSchema({
     notes: v.optional(v.string()),
     source: actor,
   }).index('by_userId_and_kind_and_measuredAt', ['userId', 'kind', 'measuredAt']),
+
+  bodyMetricTargets: defineTable({
+    userId: v.id('users'),
+    kind: bodyMetricKind,
+    targetValue: v.number(),
+    unit: v.string(),
+    targetDate: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    updatedAt: v.number(),
+  }).index('by_userId_and_kind', ['userId', 'kind']),
 
   // Personal access tokens for MCP / agent tools.
   apiTokens: defineTable({

@@ -5,7 +5,7 @@ import * as c from './core/account';
 import { userAction, userQuery } from './lib/commands';
 import { NOT_EXPORTED, OWNED_TABLES, REDACTED_FIELDS, rowsOf, type OwnedTable } from './lib/owned';
 import { grant, revocation, type Grant } from './lib/revoke';
-import { open, openTokens, SEALED_FIELDS } from './lib/vault';
+import { open, openTokens, SEALED_FIELDS, type SealedTable } from './lib/vault';
 
 export const exportData = userAction(c.exportData);
 export const deleteAccount = userAction(c.deleteAccount);
@@ -22,9 +22,11 @@ function redact(row: Record<string, unknown>) {
   return out;
 }
 
+const isSealedTable = (table: string): table is SealedTable => Object.hasOwn(SEALED_FIELDS, table);
+
 async function opened(ctx: QueryCtx, userId: Id<'users'>, table: string, row: Record<string, unknown>) {
-  if (table !== 'items') return row;
-  const fields: readonly string[] = SEALED_FIELDS.items;
+  if (!isSealedTable(table)) return row;
+  const fields: readonly string[] = SEALED_FIELDS[table];
   const openValue = async (field: string, value: unknown): Promise<unknown> => {
     if (typeof value === 'string' && fields.includes(field)) return await open(ctx, userId, table, field, value);
     if (Array.isArray(value)) return await Promise.all(value.map((x) => openValue(field, x)));
@@ -181,6 +183,13 @@ async function eraseChildren(ctx: MutationCtx, userId: Id<'users'>, budget: numb
     if (!statement.rawFileId) continue;
     await ctx.storage.delete(statement.rawFileId);
     await ctx.db.patch(statement._id, { rawFileId: undefined, rawDeleteAt: undefined });
+  }
+  for (const photo of await ctx.db
+    .query('progressPhotos')
+    .withIndex('by_userId_and_date', (q) => q.eq('userId', userId))
+    .take(budget - deleted)) {
+    await ctx.storage.delete(photo.storageId);
+    await drop(photo._id);
   }
   const user = await ctx.db.get(userId);
   // The beta waitlist is keyed by email (people join before they have an account).

@@ -10,8 +10,12 @@ const METRIC_WORDS: Record<string, string> = {
   chest: 'chest',
 };
 import { exerciseLoader, fail, own, round1 } from '../lib/util';
+import { isDate } from '../lib/time';
+import { dayLabel } from '../lib/sentence';
 import { MUSCLE_GROUPS } from './library';
 import schema, { bodyMetricKind, trackingMode } from '../schema';
+
+const metricUnit = (kind: string) => (kind === 'weight' ? 'kg' : kind === 'bodyFat' ? '%' : 'cm');
 
 export const muscleVolume = defineQuery(access('training', 'read'), {
   name: 'get_muscle_volume',
@@ -217,6 +221,127 @@ export const deleteBodyMetric = defineMutation(access('training', 'write'), {
       ? `deleted a ${METRIC_WORDS[m.kind] ?? m.kind} entry of ${m.value} ${m.unit}`
       : 'deleted a body measurement';
   },
+});
+
+export const listBodyMetricTargets = defineQuery(access('training', 'read'), {
+  name: 'list_body_metric_targets',
+  description:
+    'Body-measurement targets (weight in kg, waist in cm, bodyFat in %, etc.), each paired with the latest logged measurement and remaining delta.',
+  args: {},
+  returns: v.array(
+    v.object({
+      _id: v.id('bodyMetricTargets'),
+      kind: bodyMetricKind,
+      targetValue: v.number(),
+      unit: v.string(),
+      targetDate: v.union(v.string(), v.null()),
+      notes: v.union(v.string(), v.null()),
+      updatedAt: v.number(),
+      latestValue: v.union(v.number(), v.null()),
+      latestAt: v.union(v.number(), v.null()),
+      delta: v.union(v.number(), v.null()),
+    }),
+  ),
+  run: async (ctx, { userId }) => {
+    const targets = await ctx.db
+      .query('bodyMetricTargets')
+      .withIndex('by_userId_and_kind', (q) => q.eq('userId', userId))
+      .take(20);
+    const out = [];
+    for (const t of targets) {
+      const latest = await ctx.db
+        .query('bodyMetrics')
+        .withIndex('by_userId_and_kind_and_measuredAt', (q) => q.eq('userId', userId).eq('kind', t.kind))
+        .order('desc')
+        .first();
+      out.push({
+        _id: t._id,
+        kind: t.kind,
+        targetValue: t.targetValue,
+        unit: t.unit,
+        targetDate: t.targetDate ?? null,
+        notes: t.notes ?? null,
+        updatedAt: t.updatedAt,
+        latestValue: latest ? latest.value : null,
+        latestAt: latest ? latest.measuredAt : null,
+        delta: latest ? round1(latest.value - t.targetValue) : null,
+      });
+    }
+    return out;
+  },
+});
+
+export const setBodyMetricTarget = defineMutation(access('training', 'write'), {
+  name: 'set_body_metric_target',
+  description:
+    'Set or update a target for a body measurement: weight (kg), waist (cm), bodyFat (%), chest (cm), arm (cm) or thigh (cm). Optional targetDate (YYYY-MM-DD, null clears) and notes (null clears).',
+  args: {
+    kind: bodyMetricKind,
+    targetValue: v.number(),
+    targetDate: v.optional(v.union(v.string(), v.null())),
+    notes: v.optional(v.union(v.string(), v.null())),
+  },
+  audit: true,
+  returns: v.id('bodyMetricTargets'),
+  run: async (ctx, { userId }, a) => {
+    const max = a.kind === 'bodyFat' ? 80 : 1000;
+    if (!Number.isFinite(a.targetValue) || a.targetValue <= 0 || a.targetValue >= max)
+      fail('Target value out of range.');
+    let targetDate: string | undefined;
+    if (a.targetDate !== undefined && a.targetDate !== null && a.targetDate.trim() !== '') {
+      const d = a.targetDate.trim();
+      if (!isDate(d)) fail('targetDate must be YYYY-MM-DD.');
+      targetDate = d;
+    }
+    const notes =
+      a.notes !== undefined && a.notes !== null && a.notes.trim() !== '' ? a.notes.trim().slice(0, 500) : undefined;
+    const unit = metricUnit(a.kind);
+    const value = round1(a.targetValue);
+    const existing = await ctx.db
+      .query('bodyMetricTargets')
+      .withIndex('by_userId_and_kind', (q) => q.eq('userId', userId).eq('kind', a.kind))
+      .unique();
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        targetValue: value,
+        unit,
+        ...(a.targetDate !== undefined ? { targetDate } : {}),
+        ...(a.notes !== undefined ? { notes } : {}),
+        updatedAt: Date.now(),
+      });
+      return existing._id;
+    }
+    return await ctx.db.insert('bodyMetricTargets', {
+      userId,
+      kind: a.kind,
+      targetValue: value,
+      unit,
+      ...(targetDate ? { targetDate } : {}),
+      ...(notes ? { notes } : {}),
+      updatedAt: Date.now(),
+    });
+  },
+  summarize: (a) => {
+    const u = metricUnit(a.kind);
+    const by = a.targetDate ? ` by ${dayLabel(a.targetDate)}` : '';
+    return `set your ${METRIC_WORDS[a.kind] ?? a.kind} target to ${round1(a.targetValue)} ${u}${by}`;
+  },
+});
+
+export const deleteBodyMetricTarget = defineMutation(access('training', 'write'), {
+  name: 'delete_body_metric_target',
+  description: 'Clear a body-measurement target (weight, waist, bodyFat, etc.).',
+  args: { kind: bodyMetricKind },
+  returns: v.null(),
+  run: async (ctx, { userId }, { kind }) => {
+    const existing = await ctx.db
+      .query('bodyMetricTargets')
+      .withIndex('by_userId_and_kind', (q) => q.eq('userId', userId).eq('kind', kind))
+      .unique();
+    if (existing) await ctx.db.delete(existing._id);
+    return null;
+  },
+  summarize: (a) => `cleared your ${METRIC_WORDS[a.kind] ?? a.kind} target`,
 });
 
 export const recentActivity = defineQuery(access('training', 'read'), {
