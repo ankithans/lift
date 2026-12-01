@@ -149,6 +149,21 @@ describe('completing sets', () => {
     expect(w.restEndsAt! - before).toBeGreaterThanOrEqual(90_000);
   });
 
+  test('+30 s after the rest is over gives 30 s from now, not from the old deadline', async () => {
+    const f = await workoutFixture();
+    const { workoutId, sets } = await startWith(f.user, f.press, 1);
+    await f.user.mutation(api.workouts.completeSet, { setId: sets[0], weightKg: 60, reps: 8 });
+    await f.t.run(async (ctx) => ctx.db.patch(workoutId, { restEndsAt: Date.now() - 45_000 }));
+    const before = Date.now();
+    await f.user.mutation(api.workouts.rest, { workoutId, addSec: 30 });
+    const w = (await f.user.query(api.workouts.active, {}))!;
+    expect(w.restEndsAt! - before).toBeGreaterThanOrEqual(30_000);
+    expect(w.restTotalSec).toBe(30);
+
+    await f.user.mutation(api.workouts.rest, { workoutId, addSec: -15 });
+    expect((await f.user.query(api.workouts.active, {}))!.restEndsAt! - before).toBeLessThan(16_000);
+  });
+
   test('d87a008 back-fill: a set completed on a finished workout is dated inside it, and its stats are recomputed', async () => {
     const f = await workoutFixture();
     const workoutId = await logged(f.user, f.press, [{ weightKg: 100, reps: 5 }], 10);

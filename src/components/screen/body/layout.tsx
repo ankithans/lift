@@ -50,11 +50,12 @@ export function Tile({
 }) {
   const { u } = useFrame()
   const inner = w - u * 5.2
+  const valueEms = value.length * 0.62 + (unit ? 0.24 + unit.length * 0.3 : 0)
   return (
     <Card style={{ width: w }}>
       <Label>{label}</Label>
       <div style={{ marginTop: u * 1.4 }}>
-        <Num value={value} unit={unit} size={u * 5.6} />
+        <Num value={value} unit={unit} size={Math.min(u * 5.6, inner / valueEms)} />
       </div>
       <div style={{ marginTop: u * 0.9, minHeight: u * 2.4 }}>{delta}</div>
       {sub && (

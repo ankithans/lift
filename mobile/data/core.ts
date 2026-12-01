@@ -181,18 +181,16 @@ export const dayKeyOf = (ms: number) => {
   const { y, m, d } = localDay(ms);
   return `${y}-${pad2(m)}-${pad2(d)}`;
 };
-/** Epoch ms of local midnight starting `date`. The offset is read at the answer, not the guess, so a
- *  day that starts or ends daylight saving gets its own midnight. */
-export function midnightOf(date: string) {
+export const midnightOf = (date: string) => localTime(date, 0);
+/** When the clocks read `minutes` past midnight of `date`, with the offset read at the answer. */
+export function localTime(date: string, minutes: number) {
   const { y, m, d } = ymd(date);
-  const utc = Date.UTC(y, m - 1, d);
-  let at = utc - offsetAt(zone, utc) * 60000;
-  for (let i = 0; i < 2; i++) {
-    const next = utc - offsetAt(zone, at) * 60000;
-    if (next === at) break;
-    at = next;
-  }
-  return at;
+  const wall = Date.UTC(y, m - 1, d) + minutes * 60000;
+  const first = wall - offsetAt(zone, wall) * 60000;
+  const second = wall - offsetAt(zone, first) * 60000;
+  if (second === first) return first;
+  const third = wall - offsetAt(zone, second) * 60000;
+  return third === second ? second : Math.max(first, second);
 }
 /** `date` moved by `days`, as a key. */
 export function addDays(date: string, days: number) {

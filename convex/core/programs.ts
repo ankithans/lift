@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import { TEMPLATES } from '../data/templates';
+import { access } from '../lib/access';
 import { defineMutation, defineQuery } from '../lib/commands';
 import {
   exerciseLoader,
@@ -106,7 +107,7 @@ export async function activeProgram(ctx: Ctx, userId: Id<'users'>) {
   return program && program.userId === userId ? program : null;
 }
 
-export const getActiveProgram = defineQuery({
+export const getActiveProgram = defineQuery(access('training', 'read'), {
   name: 'get_program',
   description:
     "Get the user's active training program: every day (weekday 0=Sun..6=Sat, workout or rest) with its exercises, sets, rep range, rest and superset group.",
@@ -150,7 +151,7 @@ export const getActiveProgram = defineQuery({
   },
 });
 
-export const getProgramDay = defineQuery({
+export const getProgramDay = defineQuery(access('training', 'read'), {
   name: 'get_program_day',
   description: 'Get one program day (planned workout) with exercises, targets and estimated duration.',
   args: { dayId: v.id('programDays') },
@@ -181,7 +182,7 @@ export const getProgramDay = defineQuery({
   run: async (ctx, { userId }, { dayId }) => loadDayDetail(ctx, await own(ctx, userId, 'programDays', dayId)),
 });
 
-export const getWeek = defineQuery({
+export const getWeek = defineQuery(access('training', 'read'), {
   name: 'get_week',
   description:
     "The weekly schedule with status per day (done, missed, today, upcoming, rest, active), each planned day with its title, exercise count and estimated minutes (use get_program_day for its exercises). A day whose plan was changed for that date only (override_day) has `usual` set to the normal weekly day and `planned.date` set. Omit arguments for the current week in the user's time zone. Optional `boundaries`: 8 epoch-ms local midnights (each day of the week plus the next); `now`: epoch ms.",
@@ -355,7 +356,7 @@ async function setActiveProgram(ctx: MutationCtx, userId: Id<'users'>, programId
   await ctx.db.patch(profile._id, { activeProgramId: programId, onboardedAt: profile.onboardedAt ?? Date.now() });
 }
 
-export const listTemplates = defineQuery({
+export const listTemplates = defineQuery(access('training', 'read'), {
   name: 'list_program_templates',
   description: 'List built-in program templates a user can start.',
   args: {},
@@ -389,7 +390,7 @@ export const listTemplates = defineQuery({
     })),
 });
 
-export const startProgram = defineMutation({
+export const startProgram = defineMutation(access('training', 'write'), {
   name: 'start_program_from_template',
   syncsCalendar: true,
   description: 'Create a program from a template and make it the active program.',
@@ -404,7 +405,7 @@ export const startProgram = defineMutation({
   summarize: (a) => `Started program ${a.template}`,
 });
 
-export const createEmptyProgram = defineMutation({
+export const createEmptyProgram = defineMutation(access('training', 'write'), {
   name: 'create_program',
   syncsCalendar: true,
   description:
@@ -443,7 +444,7 @@ async function normalizeDayGroups(ctx: MutationCtx, dayId: Id<'programDays'>) {
   for (const r of orphanedGroups(slots)) await ctx.db.patch(r._id, { group: undefined });
 }
 
-export const renameProgram = defineMutation({
+export const renameProgram = defineMutation(access('training', 'write'), {
   name: 'rename_program',
   syncsCalendar: true,
   description: 'Rename the active program (or a specific program by id).',
@@ -462,7 +463,7 @@ export const renameProgram = defineMutation({
   summarize: (a) => `Renamed program to “${a.name}”`,
 });
 
-export const updateDay = defineMutation({
+export const updateDay = defineMutation(access('training', 'write'), {
   name: 'update_program_day',
   syncsCalendar: true,
   description:
@@ -499,7 +500,7 @@ export const updateDay = defineMutation({
   summarize: (a) => `Updated day ${a.title ?? ''}`.trim(),
 });
 
-export const arrangeWeek = defineMutation({
+export const arrangeWeek = defineMutation(access('training', 'write'), {
   name: 'arrange_week',
   syncsCalendar: true,
   description:
@@ -542,7 +543,7 @@ export const arrangeWeek = defineMutation({
   summarize: () => 'Rearranged the week',
 });
 
-export const addSlot = defineMutation({
+export const addSlot = defineMutation(access('training', 'write'), {
   name: 'add_program_exercise',
   syncsCalendar: true,
   description: 'Add an exercise to a program day. Defaults come from the exercise when sets/reps/rest are omitted.',
@@ -581,7 +582,7 @@ export const addSlot = defineMutation({
   summarize: () => 'Added exercise to plan',
 });
 
-export const updateSlot = defineMutation({
+export const updateSlot = defineMutation(access('training', 'write'), {
   name: 'update_program_exercise',
   syncsCalendar: true,
   description:
@@ -628,7 +629,7 @@ export const updateSlot = defineMutation({
   summarize: () => 'Updated planned exercise',
 });
 
-export const removeSlot = defineMutation({
+export const removeSlot = defineMutation(access('training', 'write'), {
   name: 'remove_program_exercise',
   syncsCalendar: true,
   description: 'Remove an exercise from a program day.',
@@ -645,7 +646,7 @@ export const removeSlot = defineMutation({
   summarize: () => 'Removed exercise from plan',
 });
 
-export const swapSlot = defineMutation({
+export const swapSlot = defineMutation(access('training', 'write'), {
   name: 'swap_program_exercise',
   syncsCalendar: true,
   description: 'Replace the exercise in a planned slot, keeping sets/reps/rest.',
@@ -661,7 +662,7 @@ export const swapSlot = defineMutation({
   summarize: () => 'Swapped planned exercise',
 });
 
-export const moveSlot = defineMutation({
+export const moveSlot = defineMutation(access('training', 'write'), {
   name: 'move_program_exercise',
   syncsCalendar: true,
   description: 'Move a planned exercise to a new 0-based position within its day.',
@@ -691,7 +692,7 @@ async function oneOffOn(ctx: Ctx, programId: Id<'programs'>, date: string) {
     .first();
 }
 
-export const overrideDay = defineMutation({
+export const overrideDay = defineMutation(access('training', 'write'), {
   name: 'override_day',
   syncsCalendar: true,
   description:
@@ -755,7 +756,7 @@ export const overrideDay = defineMutation({
   summarize: (a) => `Changed the plan for ${a.date} only`,
 });
 
-export const clearOverride = defineMutation({
+export const clearOverride = defineMutation(access('training', 'write'), {
   name: 'clear_day_override',
   syncsCalendar: true,
   description:

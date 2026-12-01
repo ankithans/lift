@@ -176,16 +176,26 @@ async function runScript(file, opts) {
   const { session, started } = await ensureSession(opts);
   const steps = [];
   let ok = true;
-  for (const [cmd, ...args] of script.steps) {
-    const result = await send(session, cmd, args.map(String));
-    steps.push(result);
-    if (!result.ok || result.errors?.length) {
-      ok = false;
-      steps.push(await send(session, 'shot', ['failed']));
-      break;
+  try {
+    for (const step of script.steps) {
+      const [cmd, ...args] = Array.isArray(step) ? step : [];
+      const result =
+        typeof cmd === 'string'
+          ? await send(session, cmd, args.map(String))
+          : { ok: false, cmd: 'step', args: [], error: `Not a step: ${JSON.stringify(step)}` };
+      steps.push(result);
+      if (!result.ok || result.errors?.length) {
+        ok = false;
+        steps.push(await send(session, 'shot', ['failed']));
+        break;
+      }
     }
+  } catch (e) {
+    ok = false;
+    steps.push({ ok: false, cmd: 'step', args: [], error: String(e.message ?? e) });
+  } finally {
+    if (started) await stop(opts);
   }
-  if (started) await stop(opts);
   const failed = steps.find((s) => !s.ok || s.errors?.length);
   return {
     ok,
@@ -238,7 +248,10 @@ async function serve(opts) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
   await context.addInitScript(() => {
     window.__lastChange = performance.now();
-    new MutationObserver(() => (window.__lastChange = performance.now())).observe(document, {
+    const ticking = (node) => (node instanceof Element ? node : node.parentElement)?.closest('[data-ticking]');
+    new MutationObserver((changes) => {
+      if (changes.some((c) => !ticking(c.target))) window.__lastChange = performance.now();
+    }).observe(document, {
       subtree: true,
       childList: true,
       attributes: true,
@@ -251,6 +264,7 @@ async function serve(opts) {
   const streams = (r) => r.resourceType() === 'eventsource' || r.url().includes('/__tsd/');
   const log = [];
   let seen = 0;
+  let signedInAs = null;
   page.on('console', (m) => {
     if (m.type() === 'error' || m.type() === 'warning') {
       const at = m.location();
@@ -352,6 +366,12 @@ async function serve(opts) {
 
   const commands = {
     async signin(name = 'tester') {
+      if (signedInAs !== name) {
+        await context.clearCookies();
+        await page.goto(web);
+        await page.evaluate(() => localStorage.clear());
+        signedInAs = null;
+      }
       await page.goto(`${web}/signin`);
       await settle();
       if (new URL(page.url()).pathname === '/signin') {
@@ -362,6 +382,7 @@ async function serve(opts) {
         await page.waitForURL((u) => u.pathname !== '/signin', { timeout: 10_000 });
       }
       await settle();
+      signedInAs = name;
       return { person: `${name}@example.com` };
     },
     async open(route) {
@@ -447,7 +468,7 @@ async function serve(opts) {
           if (!commands[cmd]) throw new Error(`Unknown command ${cmd}. Run: node tools/verify-web.mjs help`);
           const value = await commands[cmd](...args);
           const errors = log.slice(seen).filter((l) => l.type !== 'warning');
-          result = { ok: true, cmd, args, url: page.url(), ...value, errors };
+          result = { ok: true, cmd, args, url: page.url(), errors, ...value };
         } catch (e) {
           result = { ok: false, cmd, args, url: page.url(), error: String(e.message ?? e).split('\n')[0] };
           result.errors = log.slice(seen).filter((l) => l.type !== 'warning');

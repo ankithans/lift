@@ -1,0 +1,73 @@
+/// <reference types="vite/client" />
+import { describe, expect, test } from 'vitest';
+import { accessProblems, agentMayRun, type Declared } from './lib/access';
+import { COMMANDS, TOOLS } from './tools/registry';
+
+test('every command in the registry declares its module and what agents may do with it', () => {
+  expect(accessProblems(COMMANDS)).toEqual([]);
+});
+
+test('agents keep exactly the tools they had before access was declared', () => {
+  const peopleOnly = COMMANDS.filter((c) => !agentMayRun(c)).map((c) => c.name);
+  expect(peopleOnly.sort()).toEqual([
+    'create_api_token',
+    'ensure_profile',
+    'get_spotify_sdk_token',
+    'get_whoop_week',
+    'get_whoop_workout_records',
+  ]);
+  expect(TOOLS.length).toBe(COMMANDS.length - peopleOnly.length);
+});
+
+describe('the check fails', () => {
+  const query = (access?: unknown): Declared => ({ name: 'list_things', kind: 'query', access });
+  const mutation = (access?: unknown): Declared => ({ name: 'add_thing', kind: 'mutation', access });
+
+  test('on a command with no access declaration', () => {
+    expect(accessProblems([query()])).toEqual([
+      "command list_things declares no access: add access(module, 'read' | 'write' | 'none')",
+    ]);
+  });
+
+  test('on an unknown module or agent level', () => {
+    expect(accessProblems([query({ module: 'crypto', agent: 'read' })])[0]).toMatch(/names module "crypto"/);
+    expect(accessProblems([query({ module: 'plan', agent: 'admin' })])[0]).toMatch(/gives agents "admin"/);
+  });
+
+  test('on a money or email command that lets agents write without an opt-in', () => {
+    for (const module of ['money', 'email', 'inbox', 'notes']) {
+      expect(accessProblems([mutation({ module, agent: 'write' })])).toEqual([
+        `command add_thing lets agents write ${module}, a sensitive module: declare 'read', or say why in agentWriteOptIn`,
+      ]);
+    }
+    expect(accessProblems([mutation({ module: 'money', agent: 'write', agentWriteOptIn: ' ' })])).toHaveLength(1);
+  });
+
+  test('on a query that claims write access, or an opt-in where none is needed', () => {
+    expect(accessProblems([query({ module: 'plan', agent: 'write' })])[0]).toMatch(/only reads/);
+    expect(accessProblems([mutation({ module: 'plan', agent: 'write', agentWriteOptIn: 'why' })])[0]).toMatch(
+      /remove it/,
+    );
+  });
+});
+
+describe('the check passes, and agents get what the declaration says', () => {
+  test('a sensitive module is read-only for agents by default', () => {
+    const read = { module: 'money', agent: 'read' };
+    const list: Declared = { name: 'list_transactions', kind: 'query', access: read };
+    const add: Declared = { name: 'add_transaction', kind: 'mutation', access: read };
+    expect(accessProblems([list, add])).toEqual([]);
+    expect(agentMayRun(list)).toBe(true);
+    expect(agentMayRun(add)).toBe(false);
+  });
+
+  test('an explicit opt-in lets agents write a sensitive module', () => {
+    const tag: Declared = {
+      name: 'tag_transaction',
+      kind: 'mutation',
+      access: { module: 'money', agent: 'write', agentWriteOptIn: 'categorising is reversible and logged' },
+    };
+    expect(accessProblems([tag])).toEqual([]);
+    expect(agentMayRun(tag)).toBe(true);
+  });
+});

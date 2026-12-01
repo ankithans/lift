@@ -12,13 +12,29 @@ export function TrainingView({ tr, data, t }: { tr: TrainingData; data: ViewData
   const nextDay = days.find(
     (d) => d.planned && (d.status === 'today' || d.status === 'active' || d.status === 'upcoming'),
   )
-  const gym = nextDay?.date === t.date ? data.day.blocks.find((b) => b.kind === 'workout') : undefined
+  const gym =
+    nextDay?.date === t.date ? data.day.blocks.find((b) => b.kind === 'workout' && b.status !== 'skipped') : undefined
   const groups = [...tr.muscles.groups]
     .filter((g) => g.sets > 0)
     .sort((a, b) => b.sets - a.sets)
     .slice(0, wide ? 8 : 6)
   const top = Math.max(10, ...groups.map((g) => g.sets))
   const weeks = tr.weeks.weeks
+  const recordRows = Math.min(3, tr.records.length)
+  const recordsCardU = recordRows ? 9.5 + recordRows * 5 + (recordRows - 1) * 1.4 + gap / u : 0
+  const headerU = 7.8
+  const nextCardU = 20.7
+  const exerciseRowU = 6.75
+  const exerciseGapU = 1.5
+  const exerciseRows = wide
+    ? Math.max(
+        1,
+        Math.min(
+          7,
+          Math.floor((f.h / u - headerU - nextCardU - recordsCardU + exerciseGapU) / (exerciseRowU + exerciseGapU)),
+        ),
+      )
+    : 6
   const accent = 'var(--color-accent)'
   const thumb = (url: string | null, size: number) =>
     url ? (
@@ -56,7 +72,7 @@ export function TrainingView({ tr, data, t }: { tr: TrainingData; data: ViewData
       )}
       {tr.next && (
         <div className="flex flex-col" style={{ gap: u * 1.5, marginTop: u * 2.4 }}>
-          {tr.next.exercises.slice(0, wide ? 7 : 6).map((e) => {
+          {tr.next.exercises.slice(0, exerciseRows).map((e) => {
             const last = e.last?.sets.find((s) => s.weightKg !== undefined)
             return (
               <div key={e._id} className="flex items-center" style={{ gap: u * 1.6 }}>
@@ -132,7 +148,7 @@ export function TrainingView({ tr, data, t }: { tr: TrainingData; data: ViewData
       <div className="flex items-baseline justify-between">
         <Label>Sets this week</Label>
         <span className="num text-muted" style={{ fontSize: u * 1.9 }}>
-          {tr.muscles.sets} sets · {tr.muscles.workouts} sessions
+          {tr.muscles.sets} sets · {tr.muscles.workouts} {tr.muscles.workouts === 1 ? 'session' : 'sessions'}
         </span>
       </div>
       {groups.length ? (

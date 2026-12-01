@@ -259,3 +259,47 @@ test "a screen host's report shows, and the rotation steps through the views pic
   tap "screen-rotate-mode-clock"
   clock data
   request POST "/test/expect" {"path": "screen:myLink", "args": {}, "has": {"cycleModes": ["day", "week", "health"]}} as ann
+
+test "a status or a link change the remote can't send says why, and the link's warning stays"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-screen"
+  clock settle
+  clock data
+  tap "screen-create"
+  clock data
+  clock +100
+  clock data
+  tap "screen-tone-focus"
+  tap "screen-manage"
+  tap "screen-off-btn"
+  drop stream "ws://127.0.0.1"
+  tap "screen-note-send"
+  clock data
+  expect text "screen-note-error" == "Can’t reach Lift. Check your connection and try again."
+  expect tree has "screen-note-form"
+  tap "screen-off-btn"
+  clock data
+  expect text "screen-link-error" == "Can’t reach Lift. Check your connection and try again."
+  expect text "screen-off-btn" == "Turn off now"
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  tap "screen-note-send"
+  clock data
+  expect tree has "screen-note-on"
+  expect tree missing "screen-note-error"

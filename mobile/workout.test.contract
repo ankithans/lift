@@ -436,3 +436,41 @@ test "a relaunch keeps what waits for its own person: another's sign-in sends no
   clock data
   clock settle
   expect tree missing "route-workout"
+
+test "a sheet opened while an earlier sheet's change is on its way stays open when that change lands"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "fab"
+  clock settle
+  tap "add-exercise"
+  clock settle
+  type "picker-search" "barbell bench press"
+  clock data
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  clock +5100
+  clock data
+  tap "Barbell Bench Press options"
+  clock settle
+  tap "menu-note"
+  clock settle
+  type "note-field" "Seat height 4"
+  request POST "/test/hold" {} as ann
+  tap "note-save"
+  tap "ws-sheet-scrim"
+  tap "Barbell Bench Press options"
+  clock settle
+  expect tree has "menu-note"
+  request POST "/test/release" {} as ann
+  clock data
+  clock settle
+  expect tree has "menu-note"
+  expect tree missing "sheet-error"

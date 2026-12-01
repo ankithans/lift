@@ -57,29 +57,29 @@ export function PairDevice({ code: given }: { code?: string }) {
     )
   }
 
-  const expired = pairing === null || (pairing && now > pairing.expiresAt)
+  const expired = !done && (pairing === null || (pairing && now > pairing.expiresAt))
   return (
     <main className="mx-auto max-w-lg px-4 pb-10">
       <PageHeader title="Connect a device" back="/settings" />
       <div className="mt-2 flex flex-col items-center rounded-2xl bg-surface px-5 py-8 text-center">
         <Smartphone aria-hidden className="size-10 text-muted" />
         <p className="num mt-4 text-[28px] font-[600] tracking-[0.12em]">{code.toUpperCase()}</p>
-        {pairing === undefined ? (
+        {pairing === undefined && !done ? (
           <p className="mt-3 text-[15px] text-muted">Looking up the code…</p>
         ) : expired ? (
           <p className="mt-3 text-[15px] leading-6 text-muted">
             This code has expired or was already used. Tap Sign in on the device again for a new one.
           </p>
-        ) : done || pairing.approved ? (
+        ) : done || pairing?.approved ? (
           <>
             <p className="mt-3 flex items-center gap-2 text-[17px] font-[550]">
               <Check className="size-5 text-accent" /> Connected
             </p>
             <p className="mt-2 text-[15px] leading-6 text-muted">
-              {done ?? pairing.deviceName} is signing in now. You can close this page and go back to the app.
+              {done ?? pairing?.deviceName} is signing in now. You can close this page and go back to the app.
             </p>
           </>
-        ) : (
+        ) : pairing ? (
           <>
             <p className="mt-3 text-[17px] leading-6">
               Let the Lift app on <span className="font-[600]">{pairing.deviceName}</span> use your account?
@@ -111,7 +111,7 @@ export function PairDevice({ code: given }: { code?: string }) {
               {busy ? 'Connecting…' : 'Connect'}
             </button>
           </>
-        )}
+        ) : null}
         {error && <p className="mt-3 text-[14px] text-danger">{error}</p>}
       </div>
     </main>

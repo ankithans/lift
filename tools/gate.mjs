@@ -1,5 +1,5 @@
 // The one gate before a commit, for the whole repository: the rules (tools/check.mjs, with ESLint),
-// formatting, the backend's tests and types, the web app's types and smoke (tools/web-smoke.json), the
+// every command's access declaration (convex/access.test.ts, rules in docs/life-os.md), formatting, the backend's tests and types, the web app's types and smoke (tools/web-smoke.json), the
 // native app's build and tests against Lift's real backend in memory (mobile/server.ts), and the models
 // and proofs (spec/README.md). Each step runs even when an earlier one fails, so one run reports every
 // failure. Done means this passes.
@@ -16,6 +16,7 @@ const env = { ...process.env, LIFT_CONVEX: 'ws://127.0.0.1:3210' };
 const fast = process.argv.includes('--fast');
 const steps = [
   ['rules', 'node', ['tools/check.mjs'], root],
+  ['command access', 'npx', ['vitest', 'run', 'convex/access.test.ts'], root],
   ['format', 'npx', ['prettier', '--check', '--log-level', 'warn', '.'], root],
   ['backend tests', 'npx', ['vitest', 'run'], root],
   ['backend types', 'npx', ['tsc', '--noEmit', '-p', 'convex'], root],

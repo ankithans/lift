@@ -50,16 +50,19 @@ overrides that link. Everything here was built on Linux (aarch64), with the Mac 
 iOS Simulator and Android emulator.
 
 ```sh
-node tools/gate.mjs                    # rules, build, the app's tests on Lift's backend in memory, backend tests
+npm run gate                           # from the repository root: rules, build, the app's tests on Lift's backend in memory, backend tests
+npm run check                          # from the repository root: the rules alone (tools/check.mjs)
 node tools/android.mjs --no-install    # APK (arm64), with patches/ applied to Exact first
 bun exact.mjs ios                      # iOS Simulator .app (cross-compiled)
 bun exact.mjs web                      # dev server
 ```
 
-`LIFT_CONVEX` points a build at another Convex deployment's socket. The default is production.
+`LIFT_CONVEX` points a build at a Convex deployment's socket. The default is the local stand-in,
+`ws://127.0.0.1:3210` (`server.ts`, Lift's backend in memory), which the tests and the gate use, so
+nothing reaches production by accident. Production is named explicitly:
+`LIFT_CONVEX=wss://ardent-butterfly-982.convex.cloud`, or `node tools/android.mjs --prod`.
 Use the dev deployment to try writes safely:
 `LIFT_CONVEX=wss://giddy-goldfish-291.convex.cloud node tools/android.mjs --no-install`.
-Tests and the gate use `ws://127.0.0.1:3210`: `server.ts`, Lift's backend in memory.
 
 ### Exact patch (Android Back)
 
@@ -77,7 +80,7 @@ Some Android builds (vivo's OriginOS 7) keep an app's `OnBackInvokedCallback` of
 | `data/<area>.ts` | That area's sources: live reads with `read()` and writes with `write()` / `mutate()` / `act()` from `data/core.ts`. |
 | `data/api.gen.ts` | The Convex functions the app calls, typed; `node tools/api.mjs` writes it from `convex/`. |
 | `server.ts` | The tests' Convex: Lift's real backend in memory (convex-test) behind the sync protocol. |
-| `tools/` | `gate.mjs` (everything), `check.mjs` (the app's rules), `api.mjs`, `android.mjs`. |
+| `tools/` | `api.mjs` (writes `data/api.gen.ts`) and `android.mjs`. The gate and the rules are the repository's: `../tools/gate.mjs` (`npm run gate`) and `../tools/check.mjs` (`npm run check`). |
 
 ### Building a screen
 
@@ -95,5 +98,5 @@ Some Android builds (vivo's OriginOS 7) keep an app's `OnBackInvokedCallback` of
   - Prefix each source and shape with the area's name (`planWeek`, `PlanBlock`) so files never collide.
   - Sources may not read the clock. Pass `now` or `today` in from the view.
 - **Testing.**
-  - Each area has its tests (`<area>.test.contract`), run against `server.ts` by `node tools/gate.mjs`.
+  - Each area has its tests (`<area>.test.contract`), run against `server.ts` by `npm run gate` from the repository root, or one file with `bun exact.mjs test web <area>.test.contract`.
   - Signed in against production, an agent may only read. Writes by hand go to the dev deployment: `LIFT_CONVEX=wss://giddy-goldfish-291.convex.cloud`.

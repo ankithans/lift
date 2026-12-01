@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { internalMutation, internalQuery } from './_generated/server';
 import { TOOL_BY_NAME, TOOLS } from './tools/registry';
+import { writes } from './lib/access';
 import { objectSchema, runMutationCommand, validateArgs } from './lib/commands';
 import { fail } from './lib/util';
 
@@ -10,7 +11,7 @@ export function toolListing() {
     description: t.description,
     inputSchema: objectSchema(t.args),
     annotations: {
-      readOnlyHint: t.kind === 'query' || (t.kind === 'action' && t.readOnly === true),
+      readOnlyHint: !writes(t),
       destructiveHint: /delete|remove|disconnect|revoke/.test(t.name),
       openWorldHint: t.kind === 'action',
     },

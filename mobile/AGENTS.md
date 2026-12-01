@@ -39,7 +39,7 @@ same features as lift.ankithans.com. Read this file, then `.exact/checkout/docs/
 
 ```sh
 npm run gate                 # from the repository root: everything (rules, build, every test)
-npm run gate -- --fast       # without the app's tests
+npm run gate -- --fast       # without the web smoke and the app's tests
 npm run check                # the rules alone (../tools/check.mjs)
 node tools/api.mjs           # after changing a Convex function the app calls: rewrites data/api.gen.ts
 node tools/android.mjs --prod --no-install --release   # a production APK, with patches/ applied to Exact first

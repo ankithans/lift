@@ -1,4 +1,5 @@
 import { areaColor } from '#/components/plan/colors'
+import { useElementSize } from '#/lib/hooks/screen'
 import { Label, Num, Ring, useFrame } from './body/kit'
 import { hm, type ViewData, type Zoned } from './parts'
 
@@ -18,7 +19,8 @@ function firstTomorrow(data: ViewData) {
 }
 
 export function FocusView({ data, t }: { data: ViewData; t: Zoned }) {
-  const { u, wide } = useFrame()
+  const { u, h, wide } = useFrame()
+  const [textRef, textSize] = useElementSize<HTMLDivElement>()
   const { now, upcoming } = nowNext(data.day.blocks, t.minutes)
   const next = upcoming[0]
   const target = now ? now.end : next ? next.start : null
@@ -26,19 +28,27 @@ export function FocusView({ data, t }: { data: ViewData; t: Zoned }) {
   const color = now ? areaColor(now.area?.colorId) : 'var(--color-muted)'
   const total = now ? now.end - now.start : 0
   const done = now ? (t.minutes - now.start) / total : 0
-  const ring = Math.min(u * (wide ? 80 : 86), u * 86)
+  const gap = u * (wide ? 8 : 5)
+  const textMax = h * 0.5
+  const ring = wide ? u * 80 : Math.max(u * 30, Math.min(u * 86, h - Math.min(textSize.h, textMax) - gap))
   const timer = (
-    <Ring size={ring} value={now ? done : 0} color={color} thickness={0.045}>
-      {left !== null && (
-        <Num value={`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`} size={ring * 0.24} />
-      )}
-      <div className="text-muted" style={{ fontSize: ring * 0.045, marginTop: ring * 0.02 }}>
-        {now ? `left · until ${hm(now.end)}` : next ? `until ${next.title}` : 'nothing planned'}
-      </div>
-    </Ring>
+    <div data-ticking className="shrink-0">
+      <Ring size={ring} value={now ? done : 0} color={color} thickness={0.045}>
+        {left !== null && (
+          <Num value={`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`} size={ring * 0.24} />
+        )}
+        <div className="text-muted" style={{ fontSize: ring * 0.045, marginTop: ring * 0.02 }}>
+          {now ? `left · until ${hm(now.end)}` : next ? `until ${next.title}` : 'nothing planned'}
+        </div>
+      </Ring>
+    </div>
   )
   const text = (
-    <div className={`min-w-0 ${wide ? 'flex-1' : 'w-full'}`}>
+    <div
+      ref={textRef}
+      className={`min-w-0 ${wide ? 'flex-1' : 'w-full shrink-0 overflow-hidden'}`}
+      style={wide ? undefined : { maxHeight: textMax }}
+    >
       <Label color={now ? color : undefined}>
         {now
           ? now.area && now.area.name !== now.title
@@ -76,10 +86,7 @@ export function FocusView({ data, t }: { data: ViewData; t: Zoned }) {
     </div>
   )
   return (
-    <div
-      className={`flex h-full items-center justify-center ${wide ? 'flex-row' : 'flex-col'}`}
-      style={{ gap: u * (wide ? 8 : 5) }}
-    >
+    <div className={`flex h-full items-center justify-center ${wide ? 'flex-row' : 'flex-col'}`} style={{ gap }}>
       {timer}
       {text}
     </div>
@@ -91,12 +98,12 @@ export function NightView({ data, t }: { data: ViewData | undefined; t: Zoned })
   const today = data ? live(data.day.blocks).find((b) => b.start > t.minutes) : undefined
   const first = t.h < 12 ? today : data ? firstTomorrow(data) : null
   return (
-    <div className="flex h-full flex-col items-center justify-center">
+    <div className="flex h-full flex-col items-center justify-center text-scr-ink">
       <div className="num font-[500]" style={{ fontSize: u * 26, letterSpacing: '-0.04em', lineHeight: 1 }}>
         {hm(t.minutes)}
       </div>
       {first && (
-        <div className="text-muted" style={{ fontSize: u * 3.2, marginTop: u * 3 }}>
+        <div className="text-scr-ink-2" style={{ fontSize: u * 3.2, marginTop: u * 3 }}>
           First: {first.title} {hm(first.start)}
         </div>
       )}

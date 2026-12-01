@@ -545,10 +545,21 @@ export const sources: Pick<Sources, PlanSources> = {
   },
 
   planUndo: async ([id]) => {
-    if (!undoTo || undoTo.id !== id) return ok;
     const u = undoTo;
-    undoTo = null;
-    return plain('Undone', () => mutate(api.planner.restoreDay, { date: u.date, snapshot: u.snapshot }));
+    if (!u || u.id !== id) return ok;
+    const was = notice;
+    const now = announce('Undone');
+    try {
+      await mutate(api.planner.restoreDay, { date: u.date, snapshot: u.snapshot });
+      return ok;
+    } catch (e) {
+      if (isBake(e)) throw e;
+      if (notice.id === now) {
+        notice = was;
+        undoTo = u;
+      }
+      return refusal(explain(e).message);
+    }
   },
 
   planClose: ([date, skipped, intent, note]) =>

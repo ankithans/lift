@@ -149,6 +149,8 @@ let clock = 1;
 const realNow = Date.now.bind(Date);
 let shift = 0;
 Date.now = () => realNow() + shift;
+let held: Promise<void> | null = null;
+let release = () => {};
 
 async function transition(
   s: Session,
@@ -210,6 +212,7 @@ async function message(s: Session, m: Record<string, any>) {
       m.type === 'Mutation' ? (answered.get(s.client) ?? answered.set(s.client, new Map()).get(s.client)!) : undefined;
     const first = seen?.get(m.requestId);
     if (first !== undefined) return s.send(JSON.parse(first));
+    if (m.type === 'Mutation' && held) await held;
     const outcome = await call(m.type === 'Mutation' ? 'mutation' : 'action', m.udfPath, m.args[0] ?? {}, s.identity);
     const ts = outcome.ok ? wireTs(++clock) : undefined;
     const response = outcome.ok
@@ -282,6 +285,15 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
       const part = (k: string) => Number(parts.find((p) => p.type === k)?.value ?? 0);
       const ahead = (h * 60 + m - (part('hour') * 60 + part('minute')) + 1440) % 1440 || 1440;
       shift += ahead * 60000;
+    } else if (pathname === '/test/hold') {
+      held ??= new Promise<void>((resolve) => {
+        release = () => {
+          held = null;
+          resolve();
+        };
+      });
+    } else if (pathname === '/test/release') {
+      release();
     } else if (pathname === '/test/whoop') {
       await seedWhoop(await person(name), Number(body.days ?? 30));
     } else if (pathname === '/test/call' || pathname === '/test/expect') {
@@ -316,7 +328,7 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
 async function seedWhoop(id: Awaited<ReturnType<typeof person>>, days: number) {
   let seed = 7;
   const rand = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
-  const today = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+  const today = Date.parse(`${new Date(Date.now()).toISOString().slice(0, 10)}T00:00:00Z`);
   await t.run(async (ctx) => {
     await ctx.db.insert('whoopConnections', {
       userId: id,

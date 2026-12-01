@@ -44,6 +44,43 @@ test "a finished workout shows in History, opens to its detail, and a new title 
   clock data
   expect text "session-title" == "Heavy Push"
 
+test "a title and notes saved back to back both keep: neither save sends the other's older value"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Push Day", "startedAt": 1767960000000, "finishedAt": 1767963600000, "exercises": []}}} as ann
+  clock data
+  tap "tab-history"
+  clock data
+  tap "Push Day"
+  clock data
+  clock settle
+  tap "session-edit"
+  clock data
+  request POST "/test/hold" {} as ann
+  type "session-title-field" "Heavy Push"
+  type "session-title-field" key "Enter"
+  type "session-notes-field" "Felt strong"
+  type "session-notes-field" key "Enter"
+  request POST "/test/release" {} as ann
+  clock data
+  clock data
+  expect tree missing "session-edit-error"
+  tap "session-edit-done"
+  clock data
+  expect text "session-title" == "Heavy Push"
+  expect text "session-notes" == "“Felt strong”"
+
 test "a refused edit keeps what was typed and says why; delete returns to the list once done"
   clock data
   tap "sign-in"

@@ -1646,7 +1646,11 @@ function RestStrip({
       ?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
 
   return (
-    <aside aria-label="Rest timer" className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[calc(var(--safe-bottom)+12px)]">
+    <aside
+      aria-label="Rest timer"
+      data-ticking
+      className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[calc(var(--safe-bottom)+12px)]"
+    >
       <div className="mx-auto max-w-[560px] overflow-hidden rounded-[22px] border border-line-strong bg-raised/95 shadow-[0_16px_50px_-10px_#000] backdrop-blur-xl animate-[rise_240ms_cubic-bezier(0.22,1,0.36,1)_both]">
         <div className="flex h-16 items-center gap-3 pl-3 pr-2">
           {!(remaining > 0) ? (

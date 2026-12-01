@@ -4,7 +4,7 @@
 // todayAdd, todayAdjust, todayClose), Plan for the date it shows (planBlock, planAdjust, planClose).
 // Each closes only on an ok reply; a refusal keeps what was typed and says why.
 use Account, Reply from "../shapes.contract"
-use Loading, ErrorLine, hm, dur from "../parts.contract"
+use Loading, ErrorLine, PrimaryButton, hm, dur from "../parts.contract"
 
 // A Google Calendar connect link.
 shape PlanConnect
@@ -334,11 +334,14 @@ component PlanToast
     error: string
     dismissError: action
   state seen = ""
+  state undoDismissed = false
+  state undoFor = ""
   resource notice = planNotice(rev) as shape PlanNotice else empty(id="", message="", undo=false)
   mutation undone as shape Reply
   derive showing = shown and notice.id != "" and notice.id != seen
-  derive undoError = pending(undone) ? "" : match undone { case some(r) => r.error, case none => "" }
+  derive undoError = undoDismissed or pending(undone) or undoFor != notice.id ? "" : match undone { case some(r) => r.error, case none => "" }
   derive problem = error != "" ? error : undoError
+  derive canUndo = notice.undo and (problem == "" or (error == "" and undoError != ""))
   task hideUndo when showing and notice.undo key=notice.id
     after(7000, dismiss)
   task hide when showing and not notice.undo key=notice.id
@@ -346,9 +349,12 @@ component PlanToast
   action dismiss
     seen = notice.id
   action undo
+    undoDismissed = false
+    undoFor = notice.id
     send undone = planUndo(notice.id)
     seen = notice.id
   action close
+    undoDismissed = true
     seen = notice.id
     dismissError()
   view
@@ -359,7 +365,7 @@ component PlanToast
         image (problem != "" ? "symbol:icon.info" : "symbol:icon.check") font-size="1rem" color=(problem != "" ? "danger" : "accent")
         text (problem != "" ? problem : notice.message) flex=1 min-width=0 font-size="0.875rem" line-height=1.35
           color=(problem != "" ? "danger" : "ink") testId="plan-toast-text"
-        if problem == "" and notice.undo
+        if canUndo
           button appearance="none" press=undo testId="plan-undo" height=36 padding="0 14px" border-radius=18 background-color="accent.dim"
             text "Undo" font-size="0.875rem" font-weight=650 color="accent"
         button appearance="none" press=close aria-label="Dismiss" testId="plan-toast-close" width=40 height=40 border-radius=20
@@ -421,6 +427,9 @@ component PlanBlockScreen
   action startWorkout(pid: string)
     if not pending(started)
       send started = planStartWorkout(pid)
+  action setUp
+    back()
+    open("/plan")
   view
     column flex=1 min-height=0 testId="block-screen"
       if not current(day) or not current(rhythm)
@@ -429,6 +438,14 @@ component PlanBlockScreen
           ErrorLine(message="Couldn’t load this block.", retry=retry)
         else
           Loading()
+      else if creating and rhythm.areas.length == 0
+        PlanBar(title="New block", back=back, icon="x")
+        column margin="0 16px" padding=24 border-radius=24 background-color="surface" gap=8 testId="block-setup"
+          text "Set up your week first" role="heading" aria-level=2 font="-exact-title2" font-weight=650 letter-spacing="-0.02em" color="ink"
+          text "A block belongs to an area of your week, like Work or Health. Set up your usual week once and new blocks can go anywhere in it."
+            font-size="0.9375rem" line-height=1.5 color="muted"
+          column padding-top=16
+            PrimaryButton(label="Set up my week", icon="symbol:icon.calendar-range", press=setUp, disabled=false, tid="block-setup-go")
       else if creating
         PlanBlockEditor(block=PlanBlock(key="", title="", baseTitle="", session="", areaId=firstArea, areaName="", tint="area.c8",
           start=draftStart, end=min(1440, draftStart + 60), span="", kind="block", fixed=false, intent="", todos=[], status="planned",

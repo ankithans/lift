@@ -1,6 +1,7 @@
 import { ConvexError, v } from 'convex/values';
 import type { Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
+import { access } from '../lib/access';
 import { defineMutation, defineQuery } from '../lib/commands';
 import type { Ctx } from '../lib/util';
 import schema from '../schema';
@@ -26,7 +27,7 @@ export async function ensureProfileFor(ctx: MutationCtx, userId: Id<'users'>) {
   return (await ctx.db.get(id))!;
 }
 
-export const me = defineQuery({
+export const me = defineQuery(access('account', 'read'), {
   name: 'get_profile',
   description:
     'Who the user is: name, email, preferences (unit kg/lb, week start, default rest) and whether onboarding is complete.',
@@ -67,16 +68,15 @@ export const me = defineQuery({
   },
 });
 
-export const ensureProfile = defineMutation({
+export const ensureProfile = defineMutation(access('account', 'none'), {
   name: 'ensure_profile',
-  forAgents: false,
   description: "Create the user's profile with defaults if it does not exist.",
   args: {},
   returns: v.id('profiles'),
   run: async (ctx, { userId }) => (await ensureProfileFor(ctx, userId))._id,
 });
 
-export const updateProfile = defineMutation({
+export const updateProfile = defineMutation(access('account', 'write'), {
   name: 'update_profile',
   syncsCalendar: true,
   description:

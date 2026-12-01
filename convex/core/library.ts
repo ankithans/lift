@@ -1,5 +1,6 @@
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
+import { access } from '../lib/access';
 import { defineMutation, defineQuery } from '../lib/commands';
 import { e1rm, exerciseSummary, fail, readableExercise, round1, type Ctx, exerciseSummaryV } from '../lib/util';
 import { statsFor } from './workouts';
@@ -33,7 +34,7 @@ async function allVisible(ctx: Ctx, userId: Id<'users'>) {
   return [...mine, ...shared];
 }
 
-export const searchExercises = defineQuery({
+export const searchExercises = defineQuery(access('training', 'read'), {
   name: 'search_exercises',
   description:
     'Search the exercise library by name, and/or filter by muscle group (Chest, Back, Shoulders, Biceps, Triceps, Forearms, Abs, Quads, Hamstrings, Glutes, Calves, Traps, Adductors) or category (Cardio, Rehab, Warm-up). Returns ids to use with other tools.',
@@ -72,7 +73,7 @@ export const searchExercises = defineQuery({
   },
 });
 
-export const recentExercises = defineQuery({
+export const recentExercises = defineQuery(access('training', 'read'), {
   name: 'list_recent_exercises',
   description: 'Exercises the user has logged, most recently used first.',
   args: { limit: v.optional(v.number()) },
@@ -96,7 +97,7 @@ export const recentExercises = defineQuery({
   },
 });
 
-export const getExercise = defineQuery({
+export const getExercise = defineQuery(access('training', 'read'), {
   name: 'get_exercise',
   description:
     "Everything about one exercise (by id or slug): muscles worked, equipment, how-to steps, cues, video, plus the user's personal best and recent sessions.",
@@ -237,7 +238,7 @@ export const getExercise = defineQuery({
   },
 });
 
-export const createExercise = defineMutation({
+export const createExercise = defineMutation(access('training', 'write'), {
   name: 'create_custom_exercise',
   description: 'Create a custom exercise for this user when the library has no match.',
   args: {

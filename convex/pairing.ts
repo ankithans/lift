@@ -26,7 +26,7 @@ const limits = new RateLimiter(components.rateLimiter, {
   // Signed out, there is no one to key on: a global bucket sharded so a burst cannot starve it.
   pairStart: { kind: 'token bucket', rate: 120, period: MINUTE, capacity: 40, shards: 4 },
   pairApprove: { kind: 'token bucket', rate: 10, period: MINUTE, capacity: 5 },
-  pairRedeem: { kind: 'token bucket', rate: 20, period: MINUTE, capacity: 10 },
+  pairRedeem: { kind: 'token bucket', rate: 5, period: MINUTE, capacity: 3 },
 });
 
 function randomCode() {
@@ -108,14 +108,14 @@ export const redeem = internalMutation({
   returns: v.union(v.null(), v.object({ userId: v.id('users'), deviceName: v.string() })),
   handler: async (ctx, { secret }) => {
     if (!validSecret(secret)) return null;
-    const limited = await limits.limit(ctx, 'pairRedeem');
-    if (!limited.ok) return null;
     const secretHash = await sha256Hex(secret);
     const row = await ctx.db
       .query('devicePairings')
       .withIndex('by_secretHash', (q) => q.eq('secretHash', secretHash))
       .unique();
     if (!row || !row.approvedBy || Date.now() - row.createdAt > PAIRING_TTL_MS) return null;
+    const limited = await limits.limit(ctx, 'pairRedeem', { key: secretHash });
+    if (!limited.ok) return null;
     await ctx.db.delete(row._id);
     return { userId: row.approvedBy, deviceName: row.deviceName };
   },

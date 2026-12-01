@@ -708,9 +708,10 @@ component SettingsScreenRemote
   state noteMin = 60
   state copied = false
   state drag = -1
+  state linkOp = ""
   resource link = settingsScreen(rev, floor(now / 60000)) as shape SettingsScreenLink
-  mutation made as shape Reply then afterChange
-  mutation revoked as shape Reply then afterChange
+  mutation made as shape Reply then afterMade
+  mutation revoked as shape Reply then afterRevoked
   mutation sent as shape Reply queue then afterChange
   mutation noted as shape Reply then afterNote
   mutation browsed as shape BrowserResult
@@ -722,6 +723,9 @@ component SettingsScreenRemote
   derive error = match sent { case some(r) => r.error, case none => "" }
   derive makeError = match made { case some(r) => r.error, case none => "" }
   derive noteOk = match noted { case some(r) => r.ok, case none => false }
+  derive noteError = pending(noted) ? "" : match noted { case some(r) => r.error, case none => "" }
+  derive revokeError = match revoked { case some(r) => r.error, case none => "" }
+  derive linkError = pending(made) or pending(revoked) ? "" : (linkOp == "off" ? revokeError : (linkOp == "new" ? makeError : ""))
   derive modes = ["clock", "day", "week", "focus", "health", "recovery", "sleep", "strain", "trends", "training"]
   derive level = link.brightness >= 0 ? link.brightness : (link.hosted and link.hostBrightness >= 0 ? link.hostBrightness : 100)
   derive shown = drag >= 0 ? drag : level
@@ -741,6 +745,12 @@ component SettingsScreenRemote
     confirm = ""
     if not pending(sent)
       drag = -1
+  action afterMade
+    if match made { case some(r) => r.ok, case none => false }
+      confirm = ""
+  action afterRevoked
+    if match revoked { case some(r) => r.ok, case none => false }
+      confirm = ""
   action slide(v: number)
     drag = v
   action release(v: number)
@@ -786,11 +796,13 @@ component SettingsScreenRemote
     share(url=link.url)
   action newLink
     if confirm == "new"
+      linkOp = "new"
       send made = settingsScreenCreate()
     else
       confirm = "new"
   action turnOff
     if confirm == "off"
+      linkOp = "off"
       send revoked = settingsScreenRevoke()
     else
       confirm = "off"
@@ -930,6 +942,8 @@ component SettingsScreenRemote
                   button appearance="none" press=showNote disabled=(noteText.trim() == "" or pending(noted)) testId="screen-note-send" height=48 border-radius=24
                     background-color="accent.fill" opacity=(noteText.trim() == "" ? 0.5 : 1)
                     text (ends > 0 ? `Show on screen until ${formatTime(ends, me.offset, "short")}` : "Show on screen") font="-exact-subheadline" font-weight=650 color="accent.ink"
+              if noteError != ""
+                text noteError font-size="0.875rem" color="danger" role="alert" padding-top=8 testId="screen-note-error"
 
             button appearance="none" press=toggleManage aria-expanded=manage testId="screen-manage" margin="16px 16px 0 16px" min-height=44
               display="flex" flex-direction="row" align-items="center" gap=8
@@ -959,6 +973,8 @@ component SettingsScreenRemote
                   button appearance="none" press=turnOff disabled=(pending(made) or pending(revoked)) testId="screen-off-btn" flex=1 height=48 border-radius=24
                     border-width=1 border-style="solid" border-color="line.strong"
                     text (confirm == "off" ? "Turn off now" : "Turn off") font="-exact-subheadline" font-weight=600 color="danger"
+                if linkError != ""
+                  text linkError font-size="0.875rem" color="danger" role="alert" testId="screen-link-error"
 
 component SettingsMode
   props

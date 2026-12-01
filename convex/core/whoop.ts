@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import { internal } from '../_generated/api';
 import type { Id } from '../_generated/dataModel';
 import { env, type ActionCtx, type MutationCtx, type QueryCtx } from '../_generated/server';
+import { access } from '../lib/access';
 import { defineAction, defineMutation, defineQuery } from '../lib/commands';
 import { isDate, localDate, tzOffsetMs } from '../lib/time';
 import { fail } from '../lib/util';
@@ -241,7 +242,7 @@ function midnight(date: string, timezone: string | undefined) {
   return utc - tzOffsetMs(utc, timezone);
 }
 
-export const getWhoop = defineQuery({
+export const getWhoop = defineQuery(access('health', 'read'), {
   name: 'get_whoop',
   description:
     "WHOOP data synced into Lift, one row per local date: recovery %, HRV (ms), resting HR, SpO2, skin temp, day strain, sleep (performance %, hours, stages, bedtime and wakeTime as local HH:MM), and the day's activities (sport, start, minutes, strain, HR, zones; liftWorkoutId when it matches a logged Lift workout). `from`/`to` are local dates YYYY-MM-DD (inclusive, at most 31 days); default is the last 7 days. Use it to judge readiness before planning or adjusting a workout. `status` is 'disconnected' when WHOOP isn't linked.",
@@ -323,13 +324,12 @@ export const getWhoop = defineQuery({
   },
 });
 
-export const getWhoopWeek = defineQuery({
+export const getWhoopWeek = defineQuery(access('health', 'none'), {
   name: 'get_whoop_week',
   description:
     "WHOOP readings for one week as the app charts them: each local day's raw metrics and activities, an 8-day trend, and today's. `start`/`end` are epoch ms, at most 8 days apart.",
   args: { start: v.number(), end: v.number(), timezone: v.string(), todayAt: v.optional(v.number()) },
   returns: weekResult,
-  forAgents: false,
   run: async (ctx, { userId }, { start, end, timezone, todayAt }) => {
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || end - start > 8 * DAY_MS)
       fail('Choose one week.');
@@ -337,16 +337,15 @@ export const getWhoopWeek = defineQuery({
   },
 });
 
-export const getWhoopWorkoutRecords = defineQuery({
+export const getWhoopWorkoutRecords = defineQuery(access('health', 'none'), {
   name: 'get_whoop_workout_records',
   description: 'The raw WHOOP activities matched to one Lift workout, as the app shows them.',
   args: { workoutId: v.id('workouts') },
   returns: v.array(activity),
-  forAgents: false,
   run: async (ctx, { userId }, { workoutId }) => await whoopForWorkout(ctx, userId, workoutId),
 });
 
-export const getWhoopForWorkout = defineQuery({
+export const getWhoopForWorkout = defineQuery(access('health', 'read'), {
   name: 'get_whoop_for_workout',
   description:
     'The WHOOP activity recorded during a Lift workout (strain, heart rate, zones, calories), if WHOOP tracked it.',
@@ -371,7 +370,7 @@ export const getWhoopForWorkout = defineQuery({
   },
 });
 
-export const syncWhoop = defineMutation({
+export const syncWhoop = defineMutation(access('health', 'write'), {
   name: 'sync_whoop',
   description:
     'Ask WHOOP for the latest data now (normally it syncs on its own). Data arrives within a minute; call get_whoop again after.',
@@ -386,7 +385,7 @@ export const syncWhoop = defineMutation({
   summarize: () => 'Asked WHOOP to sync',
 });
 
-export const connectWhoop = defineAction({
+export const connectWhoop = defineAction(access('health', 'write'), {
   name: 'connect_whoop',
   description:
     "Link (or re-link) the user's WHOOP account. Returns a URL the USER must open in their browser to approve access; it expires in 10 minutes. Nothing is linked until they approve.",
@@ -400,7 +399,7 @@ export const connectWhoop = defineAction({
   summarize: () => 'Created a WHOOP connect link',
 });
 
-export const disconnectWhoopTool = defineMutation({
+export const disconnectWhoopTool = defineMutation(access('health', 'write'), {
   name: 'disconnect_whoop',
   description:
     'Unlink WHOOP and erase the WHOOP data synced into Lift. Only do this when the user explicitly asks; they can reconnect later with connect_whoop, which re-downloads recent history.',

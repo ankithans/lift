@@ -3,6 +3,7 @@ import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import { setKind } from '../schema';
+import { access } from '../lib/access';
 import { defineMutation, defineQuery } from '../lib/commands';
 import {
   e1rm,
@@ -77,7 +78,7 @@ export async function findActive(ctx: Ctx, userId: Id<'users'>) {
     .first();
 }
 
-export const getActiveWorkout = defineQuery({
+export const getActiveWorkout = defineQuery(access('training', 'read'), {
   name: 'get_active_workout',
   description:
     "The workout in progress (if any) with every exercise, its sets (weight kg, reps, rir, done) and the previous session's sets for reference.",
@@ -116,7 +117,7 @@ export const getActiveWorkout = defineQuery({
   },
 });
 
-export const getWorkout = defineQuery({
+export const getWorkout = defineQuery(access('training', 'read'), {
   name: 'get_workout',
   description: 'Full detail of one workout (active or completed) including all sets.',
   args: { workoutId: v.id('workouts') },
@@ -148,7 +149,7 @@ export const getWorkout = defineQuery({
   run: async (ctx, { userId }, { workoutId }) => loadWorkout(ctx, await own(ctx, userId, 'workouts', workoutId)),
 });
 
-export const listWorkouts = defineQuery({
+export const listWorkouts = defineQuery(access('training', 'read'), {
   name: 'list_workouts',
   description:
     'Completed workouts, newest first, paginated. Each has title, start/finish time and stats (duration, sets, reps, volume kg, PRs).',
@@ -229,7 +230,7 @@ async function insertExercise(
   return weId;
 }
 
-export const startWorkout = defineMutation({
+export const startWorkout = defineMutation(access('training', 'write'), {
   name: 'start_workout',
   syncsCalendar: true,
   description:
@@ -403,7 +404,7 @@ export async function rebuildPrs(ctx: MutationCtx, userId: Id<'users'>, exercise
   }
 }
 
-export const updateSet = defineMutation({
+export const updateSet = defineMutation(access('training', 'write'), {
   name: 'update_set',
   description:
     "Change a set's weight (kg), reps, RIR (reps in reserve, 0 = failure), duration or kind. Use null to clear a value. Works on active and completed workouts.",
@@ -425,7 +426,7 @@ export const updateSet = defineMutation({
   },
 });
 
-export const completeSet = defineMutation({
+export const completeSet = defineMutation(access('training', 'write'), {
   name: 'complete_set',
   description:
     'Mark a set done, optionally with its final values. Starts the rest timer (skipped between exercises of a superset). Returns whether it is a provisional PR.',
@@ -465,7 +466,7 @@ export const completeSet = defineMutation({
   },
 });
 
-export const uncompleteSet = defineMutation({
+export const uncompleteSet = defineMutation(access('training', 'write'), {
   name: 'uncomplete_set',
   description: 'Mark a done set as not done.',
   args: { setId: v.id('sets') },
@@ -489,7 +490,7 @@ export const uncompleteSet = defineMutation({
   },
 });
 
-export const addSet = defineMutation({
+export const addSet = defineMutation(access('training', 'write'), {
   name: 'add_set',
   description: 'Append a set to an exercise in a workout.',
   args: { workoutExerciseId: v.id('workoutExercises'), kind: v.optional(setKind) },
@@ -511,7 +512,7 @@ export const addSet = defineMutation({
   },
 });
 
-export const removeSet = defineMutation({
+export const removeSet = defineMutation(access('training', 'write'), {
   name: 'remove_set',
   description: 'Delete a set.',
   args: { setId: v.id('sets') },
@@ -528,7 +529,7 @@ export const removeSet = defineMutation({
 // ---------------------------------------------------------------------------
 // Exercises within a workout
 
-export const addWorkoutExercise = defineMutation({
+export const addWorkoutExercise = defineMutation(access('training', 'write'), {
   name: 'add_workout_exercise',
   description:
     'Add an exercise to a workout (at the end, or right after `afterWorkoutExerciseId`). Optionally join a superset group.',
@@ -566,7 +567,7 @@ export const addWorkoutExercise = defineMutation({
   summarize: () => 'Added exercise to workout',
 });
 
-export const removeWorkoutExercise = defineMutation({
+export const removeWorkoutExercise = defineMutation(access('training', 'write'), {
   name: 'remove_workout_exercise',
   description: 'Remove an exercise (and its sets) from a workout.',
   args: { workoutExerciseId: v.id('workoutExercises') },
@@ -584,7 +585,7 @@ export const removeWorkoutExercise = defineMutation({
   summarize: () => 'Removed exercise from workout',
 });
 
-export const swapWorkoutExercise = defineMutation({
+export const swapWorkoutExercise = defineMutation(access('training', 'write'), {
   name: 'swap_workout_exercise',
   description: 'Replace an exercise in a workout with another, keeping its sets (values are cleared on not-done sets).',
   args: { workoutExerciseId: v.id('workoutExercises'), exerciseId: v.id('exercises') },
@@ -613,7 +614,7 @@ export const swapWorkoutExercise = defineMutation({
   summarize: () => 'Swapped exercise',
 });
 
-export const updateWorkoutExercise = defineMutation({
+export const updateWorkoutExercise = defineMutation(access('training', 'write'), {
   name: 'update_workout_exercise',
   description:
     'Change rest seconds, notes, rep target or superset group (null = unlink) of an exercise in a workout, move it to a new 0-based position, or `linkNext` to superset it with the following exercise.',
@@ -660,19 +661,24 @@ export const updateWorkoutExercise = defineMutation({
 // ---------------------------------------------------------------------------
 // Rest timer
 
-export const setRest = defineMutation({
+export const setRest = defineMutation(access('training', 'write'), {
   name: 'set_rest_timer',
   description:
-    'Control the rest timer of the active workout: `addSec` to extend/shorten (negative), or `skip` to end it.',
+    'Control the rest timer of the active workout: `addSec` to extend/shorten (negative; once the rest is over, a positive `addSec` starts a new rest that long from now), or `skip` to end it.',
   args: { workoutId: v.id('workouts'), addSec: v.optional(v.number()), skip: v.optional(v.boolean()) },
   returns: v.null(),
   run: async (ctx, { userId }, { workoutId, addSec, skip }) => {
     const w = await own(ctx, userId, 'workouts', workoutId);
+    const now = Date.now();
+    const more = addSec ?? 0;
+    if (!skip && more > 0 && w.status === 'active' && (!w.restEndsAt || w.restEndsAt <= now)) {
+      await ctx.db.patch(w._id, { restEndsAt: now + more * 1000, restTotalSec: more });
+      return null;
+    }
     if (skip || !w.restEndsAt) {
       await ctx.db.patch(w._id, { restEndsAt: undefined });
       return null;
     }
-    const now = Date.now();
     const ends = Math.max(now, w.restEndsAt + (addSec ?? 0) * 1000);
     await ctx.db.patch(w._id, {
       restEndsAt: ends > now ? ends : undefined,
@@ -799,11 +805,23 @@ export async function finalizeWorkout(ctx: MutationCtx, workout: Doc<'workouts'>
     ...(notes !== undefined ? { notes } : {}),
     stats: await computeStats(ctx, patched),
   });
-  const exerciseIds = new Set(all.filter((s) => s.done).map((s) => s.exerciseId));
-  for (const id of exerciseIds) await recomputeExerciseStats(ctx, workout.userId, id);
+  const done = all.filter((s) => s.done);
+  const rebuild = await startedNoEarlierThanAnother(ctx, workout);
+  for (const id of new Set(done.map((s) => s.exerciseId))) {
+    if (rebuild) await rebuildPrs(ctx, workout.userId, id);
+    await recomputeExerciseStats(ctx, workout.userId, id);
+  }
 }
 
-export const finishWorkout = defineMutation({
+async function startedNoEarlierThanAnother(ctx: Ctx, workout: Doc<'workouts'>) {
+  const later = await ctx.db
+    .query('workouts')
+    .withIndex('by_userId_and_startedAt', (q) => q.eq('userId', workout.userId).gte('startedAt', workout.startedAt))
+    .take(50);
+  return later.length === 50 || later.some((w) => w._id !== workout._id && w.status === 'completed');
+}
+
+export const finishWorkout = defineMutation(access('training', 'write'), {
   name: 'finish_workout',
   syncsCalendar: true,
   description:
@@ -821,7 +839,7 @@ export const finishWorkout = defineMutation({
   summarize: () => 'Finished workout',
 });
 
-export const discardWorkout = defineMutation({
+export const discardWorkout = defineMutation(access('training', 'write'), {
   name: 'delete_workout',
   syncsCalendar: true,
   description: 'Delete a workout (active or completed) and all its sets. Irreversible.',
@@ -834,17 +852,22 @@ export const discardWorkout = defineMutation({
       .query('sets')
       .withIndex('by_workoutId', (q) => q.eq('workoutId', workout._id))
       .take(400);
-    const exerciseIds = new Set(sets.filter((s) => s.done).map((s) => s.exerciseId));
+    const done = sets.filter((s) => s.done);
+    const rebuild = workout.status === 'completed' && (await startedNoEarlierThanAnother(ctx, workout));
     for (const s of sets) await ctx.db.delete(s._id);
     for (const we of await exercisesOf(ctx, workout._id)) await ctx.db.delete(we._id);
     await ctx.db.delete(workout._id);
-    if (workout.status === 'completed') for (const id of exerciseIds) await recomputeExerciseStats(ctx, userId, id);
+    if (workout.status === 'completed')
+      for (const id of new Set(done.map((s) => s.exerciseId))) {
+        if (rebuild) await rebuildPrs(ctx, userId, id);
+        await recomputeExerciseStats(ctx, userId, id);
+      }
     return null;
   },
   summarize: () => 'Deleted workout',
 });
 
-export const updateWorkout = defineMutation({
+export const updateWorkout = defineMutation(access('training', 'write'), {
   name: 'update_workout',
   syncsCalendar: true,
   description: "Edit a workout's title, notes, or start/finish times (epoch ms).",
@@ -962,7 +985,7 @@ export async function insertCompletedWorkout(
   return workoutId;
 }
 
-export const logWorkout = defineMutation({
+export const logWorkout = defineMutation(access('training', 'write'), {
   name: 'log_workout',
   syncsCalendar: true,
   description:

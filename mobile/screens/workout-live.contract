@@ -51,6 +51,9 @@ shape LiveActivities
 shape LiveHandle
   id: string
 
+shape Visible
+  visibilityState: string
+
 shape RemindItem
   tag: string
   kind: string
@@ -151,6 +154,16 @@ component WorkoutActivity
                 for b, i in bar key=i
                   view flex=1 height=4 border-radius=2 background-color=(b ? "-exact-system-mint" : "-exact-tertiary-fill")
 
+fn liveBlank(): LiveState = LiveState(phase="done", title="", text=none, chip=none, at=none, done=none,
+  name="", big="", line="", last="", next="", count="", short="", restEnds=0, restLabel="", startedAt=0, bar=[])
+
+fn remindKey(it: RemindItem): string = `${it.tag}@${it.at}`
+fn tagOf(k: string): string = k.indexOf("@") < 0 ? k : k.slice(0, k.indexOf("@"))
+fn sentAt(e: string): number = match e.split("|").at(1) { case some(n) => (match parseNumber(n) { case some(v) => v, case none => 0 }), case none => 0 }
+fn sentKey(it: RemindItem): string = `${it.tag}|${it.at}`
+fn sentWith(sent: string[], it: RemindItem, now: number): string[] = sent.filter(e => not e.startsWith(`${it.tag}|`) and sentAt(e) > now - 1296000000).concat([sentKey(it)])
+fn sentWithout(sent: string[], tag: string, now: number): string[] = sent.filter(e => not (e.startsWith(`${tag}|`) and sentAt(e) > now))
+
 fn liveDone(w: LiveWorkout, e: LiveEnded, now: number): LiveState = LiveState(phase="done", title=`${e.title} saved`, text=some(e.summary), chip=none, at=none, done=some(1),
   name=e.title, big=e.title, line=e.summary, last="", next="", count="", short=`${e.minutes}m`, restEnds=now, restLabel="", startedAt=w.startedAt, bar=[])
 
@@ -162,6 +175,8 @@ component WorkoutLive
     platform: string
     prefs: string[]
   state startedFor = ""
+  state triedFor = ""
+  state tries = 0
   state shownKey = ""
   state lastId = ""
   state endingId = ""
@@ -172,8 +187,10 @@ component WorkoutLive
   resource wk = notifyWorkout(me.unit, me.userId, floor(now / 3600000), rev) as shape LiveWorkout
   resource ended = notifyEnded(endingId, rev) when endingId != "" as shape LiveEnded
   mutation sent as shape LiveHandle
+  mutation started as shape LiveHandle then afterStart
   mutation permitted as shape NotificationStatus
   derive on = prefs.indexOf("live") >= 0
+  derive openOn = prefs.indexOf("open") >= 0
   derive granted = status.state == "granted"
   derive mine = acts.activities.filter(a => a.kind == "workout" and (a.activityState == "active" or a.activityState == "stale" or a.activityState == "pending"))
   derive actId = match first(mine) { case some(a) => a.id, case none => "" }
@@ -182,35 +199,43 @@ component WorkoutLive
   derive key = `${wk.digest}|${resting}`
   derive live = current(wk) and wk.has
   derive startKey = `${wk.id}|${status.state}`
+  derive retries = triedFor == startKey ? tries : 0
+  derive starting = pending(sent) or pending(started)
 
   task ask when live and on and not asked and status.state == "prompt" and platform == "android"
     after(1, askOnce)
-  task begin when live and on and acts.linked and actId == "" and startedFor != startKey and not pending(sent)
-    after(1, begin)
-  task follow when live and on and actId != "" and key != shownKey and not pending(sent) key=key
+  task begin when live and on and acts.linked and actId == "" and startedFor != startKey and retries < 3 and not starting
+    after(1000, begin)
+  task follow when live and on and actId != "" and key != shownKey and not starting key=key
     after(1, follow)
   task track when live and wk.id != lastId
     after(1, track)
   task gone when current(wk) and not wk.has and lastId != "" and endingId == ""
     after(1, gone)
-  task orphan when current(wk) and not wk.has and lastId == "" and endingId == "" and actId != "" and not pending(sent)
+  task orphan when current(wk) and not wk.has and lastId == "" and endingId == "" and actId != "" and not starting
     after(1, dropActivity)
-  task off when not on and actId != "" and not pending(sent)
+  task off when not on and actId != "" and not starting
     after(1, dropActivity)
-  task wrap when endingId != "" and current(ended) and not pending(sent)
+  task wrap when endingId != "" and current(ended) and not starting
     after(1, wrapUp)
   task restSync when live and granted key=wk.restEndsAt
     after(1, syncRest)
-  task openSync when live and granted and prefs.indexOf("open") >= 0 key=`${wk.id}-${wk.openAt}`
+  task openSync when live and granted and openOn key=`${wk.id}-${wk.openAt}`
     after(1, syncOpen)
+  task openOff when not openOn
+    after(1, closeOpen)
 
   action askOnce
     asked = true
     send permitted = requestNotificationPermission()
   action begin
-    startedFor = startKey
+    tries = retries + 1
+    triedFor = startKey
     shownKey = key
-    send sent = startActivity("workout", shown)
+    send started = startActivity("workout", shown)
+  action afterStart
+    startedFor = triedFor
+    tries = 0
   action follow
     shownKey = key
     send sent = updateActivity(actId, shown, none, resting ? some(wk.restEndsAt + 600000) : none)
@@ -220,6 +245,8 @@ component WorkoutLive
     endingId = lastId
     lastId = ""
   action dropActivity
+    startedFor = ""
+    tries = 0
     send sent = endActivity(actId, wk.set, "immediate")
   action wrapUp
     if ended.finished and platform == "ios" and actId != ""
@@ -244,6 +271,8 @@ component WorkoutLive
       showNotification(title=`${wk.title} still running`, body=wk.openBody, tag="lift-open", showTrigger=wk.openAt, navigate="/workout", android.channelId="plan")
     else
       closeNotification(tag="lift-open")
+  action closeOpen
+    closeNotification(tag="lift-open")
   view
     column display="none" testId="workout-live"
       text (actId != "" ? `activity ${actId}` : "no activity") testId="live-activity"
@@ -257,19 +286,28 @@ component LiftReminders
     prefs: string[]
     tags: string[]
     keep: action
+    sent: string[]
+    keepSent: action
   state cursor = 0
   state closing = 0
   state doneFor = ""
   state runFor = ""
   resource status = notificationStatus() as shape NotificationStatus
-  resource plan = notifyPlan(today, me.unit, prefs, rev) when today != "" as shape RemindPlan
+  resource plan = notifyPlan(today, me.unit, prefs, me.weekStartsOn, sent, rev) when today != "" as shape RemindPlan
   derive granted = status.state == "granted"
-  derive stale = tags.filter(t => plan.tags.indexOf(t) < 0)
-  task run when granted and current(plan) and doneFor != plan.digest key=`${plan.digest}-${runFor}-${cursor}-${closing}`
+  derive channels = match status.android { case some(a) => a.channels.map(c => `${c.id}:${c.importance}`).join(","), case none => "" }
+  derive runKey = `${plan.digest}|${channels}`
+  derive stale = tags.filter(k => plan.tags.indexOf(tagOf(k)) < 0).map(k => tagOf(k))
+  task run when granted and current(plan) and doneFor != runKey key=`${runKey}-${runFor}-${cursor}-${closing}`
     after(1, step)
+  task revoked when not granted and doneFor != ""
+    after(1, forget)
+  action forget
+    doneFor = ""
+    runFor = ""
   action step
-    if runFor != plan.digest
-      runFor = plan.digest
+    if runFor != runKey
+      runFor = runKey
       cursor = 0
       closing = 0
     else if cursor < plan.items.length
@@ -281,6 +319,10 @@ component LiftReminders
                 actions=[NotificationAction(action="start", title="Start workout", foreground=true, destructive=false, authenticationRequired=false, placeholder=none)], android.channelId="plan")
             else
               showNotification(title=it.title, body=it.body, tag=it.tag, showTrigger=it.at, navigate=it.navigate, android.channelId="plan")
+            if it.kind == "missed" and sent.indexOf(sentKey(it)) < 0
+              keepSent(sentWith(sent, it, now))
+          else if tags.indexOf(remindKey(it)) < 0
+            closeNotification(tag=it.tag)
           cursor = cursor + 1
         case none
           cursor = plan.items.length
@@ -288,10 +330,51 @@ component LiftReminders
       match stale.at(closing)
         case some(t)
           closeNotification(tag=t)
+          if t.startsWith("missed-")
+            keepSent(sentWithout(sent, t, now))
           closing = closing + 1
         case none
-          doneFor = plan.digest
-          keep(plan.tags)
+          doneFor = runKey
+          keep(plan.items.map(i => remindKey(i)))
   view
     column display="none" testId="reminders"
       text `${plan.items.length}` testId="reminders-count"
+
+component ForgetReminders
+  props
+    tags: string[]
+    done: action
+  state closing = 0
+  state triedFor = ""
+  state tries = 0
+  resource acts = exactActivities() as shape LiveActivities
+  resource page = exactPage() as shape Visible
+  mutation ended as shape LiveHandle then afterEnd
+  derive owned = tags.map(k => tagOf(k)).concat(["lift-rest", "lift-open", "lift-saved"])
+  derive shown = acts.activities.filter(a => a.kind == "workout" and a.activityState != "dismissed").map(a => a.id)
+  derive target = match first(shown) { case some(id) => id, case none => "" }
+  derive attempts = triedFor == target ? tries : 0
+  derive known = current(acts) or failed(acts)
+  derive idle = known and not pending(ended)
+  task run when idle and attempts == 0 key=`${closing}-${target}`
+    after(1, step)
+  task retry when idle and attempts > 0 and attempts < 3 key=`${target}-${attempts}`
+    after(1000, step)
+  task later when idle and attempts >= 3 and page.visibilityState != "hidden" key=`${target}-${attempts}-${page.visibilityState}`
+    after(30000, step)
+  action step
+    match owned.at(closing)
+      case some(t)
+        closeNotification(tag=t)
+        closing = closing + 1
+      case none
+        if target == ""
+          done()
+        else
+          tries = attempts + 1
+          triedFor = target
+          send ended = endActivity(target, liveBlank(), "immediate")
+  action afterEnd
+    tries = 0
+  view
+    column display="none" testId="forget-reminders"

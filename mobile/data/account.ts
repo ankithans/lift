@@ -25,6 +25,7 @@ import {
   offsetAt,
   type Reply,
 } from './core.ts';
+import { forgetMusic } from './music.ts';
 import { forgetOutbox } from './workout.ts';
 import { forgetWidgets } from './widgets.ts';
 
@@ -36,6 +37,7 @@ type Tokens = { token: string; refreshToken: string } | null | undefined;
 // The web keeps nothing across a reload (see above); a native host's secret store is synchronous.
 const web = () => typeof exactHost === 'function' && exactHost() === 'web';
 let webRefresh: string | null = null;
+let generation = 0;
 const stored = (store: Store) => (web() ? webRefresh : safeGet(store, SESSION));
 function keep(store: Store, refreshToken: string | null) {
   if (web()) webRefresh = refreshToken;
@@ -88,14 +90,18 @@ export const sources: Pick<
   accountResume: async (_args, store) => {
     const refreshToken = stored(store);
     if (!refreshToken) return session(false);
+    const asked = generation;
     try {
       const { tokens } = await act(api.auth.signIn, { refreshToken });
+      if (asked !== generation) return session(false);
       if (begin(store, tokens)) return session(true);
       keep(store, null); // the session ended: signed out on the web, or expired
       cx.setAuth(undefined);
+      forgetMusic();
       return session(false, 'You were signed out. Sign in again.');
     } catch (e) {
       if (isBake(e)) throw e;
+      if (asked !== generation) return session(false);
       // Offline or a hiccup: still signed in, try again later.
       return session(true, explain(e).message);
     }
@@ -122,16 +128,23 @@ export const sources: Pick<
   accountPairFinish: async (_args, store) => {
     const secret = safeGet(store, PAIR);
     if (!secret) return session(false, 'That code expired. Tap Sign in for a new one.');
+    const asked = generation;
+    let tokens: Tokens;
     try {
-      const { tokens } = await act(api.auth.signIn, { provider: 'device', params: { secret } });
-      store.forget(PAIR);
-      if (!begin(store, tokens)) return session(false, 'That code expired. Tap Sign in for a new one.');
-      await mutate(api.profile.ensure, {}); // a first sign-in here, as the web does on its first
-      return session(true);
+      tokens = (await act(api.auth.signIn, { provider: 'device', params: { secret } })).tokens;
     } catch (e) {
       if (isBake(e)) throw e;
       return session(false, explain(e).message);
     }
+    store.forget(PAIR);
+    if (asked !== generation) return session(false);
+    if (!begin(store, tokens)) return session(false, 'That code expired. Tap Sign in for a new one.');
+    try {
+      await mutate(api.profile.ensure, {});
+    } catch (e) {
+      if (isBake(e)) throw e;
+    }
+    return session(asked === generation);
   },
 
   // End the session on Lift too, so a lost phone holds nothing that works. Offline, that can't
@@ -145,9 +158,11 @@ export const sources: Pick<
         return refusal(`${explain(e).message} Until Lift hears from this phone, its session stays open.`);
       }
     }
+    generation++;
     cx.setAuth(undefined);
     keep(store, null);
     store.forget(PAIR);
+    forgetMusic();
     forgetWidgets(storage);
     await forgetOutbox(storage);
     return ok;
