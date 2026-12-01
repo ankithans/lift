@@ -23,6 +23,7 @@ use SettingsScreens from "./screens/settings.contract"
 use SettingsGoodbye, SettingsGone from "./screens/settings-goodbye.contract"
 use ActivityScreen from "./screens/activity.contract"
 use MoneyScreens from "./screens/money.contract"
+use InboxScreens from "./screens/inbox.contract"
 use WorkoutActivity, LiveState, WorkoutLive, LiftReminders, ForgetReminders from "./screens/workout-live.contract"
 use WorkoutDone from "./screens/workout-parts.contract"
 use notificationclick, NotificationEvent from "@exact/notifications"
@@ -53,6 +54,8 @@ routes nav
     moneyCategory "/money/category/:date/:key"
     moneyTxn "/money/txn/:id"
     moneyStatement "/money/statement/:id"
+    inbox "/inbox"
+    inboxCapture "/inbox/capture"
   tab plan "/plan"
     planDay "/plan/:date"
     planBlock "/plan/:date/:key"
@@ -102,6 +105,8 @@ component Mobile
   state signinError = ""
   state goodbye = false
   state signinNotice = ""
+  state captureToast = ""
+  state captureToastKey = 0
   // The socket's reconnect backoff (the convex recipe's), in seconds.
   state waited = 0
   state wait = 1
@@ -178,6 +183,8 @@ component Mobile
     after(1, expirePair)
   task notifiedAct when ready and connected and intent != ""
     after(1, runIntent)
+  task hideCaptureToast when captureToast != "" key=captureToastKey
+    after(4500, clearCaptureToast)
 
   action step
     now = time.epochAtZero + performanceNow()
@@ -272,10 +279,17 @@ component Mobile
     forgetTags = []
   action toToday
     nav = select(nav, "today")
-  // The action button: a new block starting at the next quarter hour, in Today.
-  action newBlock
-    let nowMin = floor((now / 60000 + me.offset) % 1440)
-    nav = open(select(nav, "today"), path("todayAdd", `${min(ceil(nowMin / 15) * 15, 1425)}`))
+  action clearCaptureToast
+    captureToast = ""
+  action openCapture
+    nav = go(nav, "/inbox/capture")
+  action afterCapture(msg: string)
+    nav = back(nav)
+    captureToast = msg
+    captureToastKey = captureToastKey + 1
+  action openInboxFromToast
+    captureToast = ""
+    nav = open(nav, "/inbox")
 
   // The session.
   action resume
@@ -403,6 +417,10 @@ component Mobile
                       front=(nav.tab == "today" and top(nav).id == e.id), open=open, back=back)
                   if ready and e.name.startsWith("money")
                     MoneyScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, me=me, now=now, today=today, rev=live.rev, open=open, go=follow, back=back)
+                  if ready and e.name.startsWith("inbox")
+                    InboxScreens(route=e.name, entry=e.id, me=me, now=now, today=today, rev=live.rev,
+                      initText=searchParam(e, "text"), initUrl=searchParam(e, "url"), initSource=searchParam(e, "source"),
+                      open=open, go=follow, back=back, onCaptured=afterCapture)
                   if (ready or closing) and e.name.startsWith("settings")
                     SettingsScreens(route=e.name, entry=e.id, me=me, now=now, rev=live.rev, appearance=appearance,
                       open=open, back=back, setAppearance=setAppearance, signOut=signOut, signOutError=signOutError,
@@ -452,10 +470,20 @@ component Mobile
             image "symbol:icon.play" color="accent.ink" font-size="1.25rem"
             text elapsed(now - active.startedAt) font="-exact-callout" font-weight=650 color="accent.ink" font-variant-numeric="tabular-nums"
         else
-          button appearance="none" press=newBlock testId="fab" aria-label="New block"
+          button appearance="none" press=openCapture testId="fab" aria-label="Capture"
             width=64 height=64 border-radius=22 background-color="accent.fill"
             box-shadow="0 10px 30px var(--shadow)" display="flex" align-items="center" justify-content="center"
             image "symbol:icon.plus" color="accent.ink" font-size="1.625rem"
+      if captureToast != ""
+        row position="absolute" left=16 right=16 bottom=(isRoot(shownRoute) ? "calc(92px + var(--exact-safe-area-inset-bottom))" : "calc(16px + var(--exact-safe-area-inset-bottom))")
+          min-height=48 padding="10px 14px" box-sizing="border-box" border-radius=18 background-color="raised"
+          border-width=1 border-style="solid" border-color="line.strong" box-shadow="0 8px 28px var(--shadow)"
+          align-items="center" gap=12 aria-live="polite" role="status" testId="capture-toast"
+          text captureToast flex=1 min-width=0 font="-exact-subheadline" font-weight=500 color="ink" testId="capture-toast-text"
+          if shownRoute != "inbox"
+            button appearance="none" press=openInboxFromToast testId="capture-toast-open" height=32 padding="0 12px" border-radius=16
+              background-color="accent.dim" display="flex" align-items="center" justify-content="center"
+              text "Inbox" font="-exact-footnote" font-weight=650 color="accent"
 
 // Signed in, before the session is open: offline at launch, or Lift is slow. Nothing is lost;
 // it opens by itself once the socket is back.

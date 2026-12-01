@@ -50,6 +50,14 @@ export const audit = internalQuery({
       }
       out.push({ table, rows, plaintextFields });
     }
+    let rows = 0;
+    let plaintextFields = 0;
+    for await (const row of ctx.db.query('items')) {
+      rows++;
+      const values = [row.title, row.summary, ...row.links.map((l) => (l.kind === 'url' ? l.url : undefined))];
+      plaintextFields += values.filter((x) => x !== undefined && !isSealed(x)).length;
+    }
+    out.push({ table: 'items', rows, plaintextFields });
     return out;
   },
 });

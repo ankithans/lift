@@ -1,11 +1,11 @@
 import { v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
-import { internalAction, internalMutation, internalQuery, type MutationCtx } from './_generated/server';
+import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from './_generated/server';
 import * as c from './core/account';
 import { userAction, userQuery } from './lib/commands';
 import { NOT_EXPORTED, OWNED_TABLES, REDACTED_FIELDS, rowsOf, type OwnedTable } from './lib/owned';
 import { grant, revocation, type Grant } from './lib/revoke';
-import { open, openTokens } from './lib/vault';
+import { open, openTokens, SEALED_FIELDS } from './lib/vault';
 
 export const exportData = userAction(c.exportData);
 export const deleteAccount = userAction(c.deleteAccount);
@@ -22,6 +22,24 @@ function redact(row: Record<string, unknown>) {
   return out;
 }
 
+async function opened(ctx: QueryCtx, userId: Id<'users'>, table: string, row: Record<string, unknown>) {
+  if (table !== 'items') return row;
+  const fields: readonly string[] = SEALED_FIELDS.items;
+  const openValue = async (field: string, value: unknown): Promise<unknown> => {
+    if (typeof value === 'string' && fields.includes(field)) return await open(ctx, userId, table, field, value);
+    if (Array.isArray(value)) return await Promise.all(value.map((x) => openValue(field, x)));
+    if (value && typeof value === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(value)) out[k] = await openValue(k, x);
+      return out;
+    }
+    return value;
+  };
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(row)) out[k] = await openValue(k, x);
+  return out;
+}
+
 export const exportTables = internalQuery({
   args: {},
   returns: v.array(v.string()),
@@ -35,7 +53,9 @@ export const exportPage = internalQuery({
     const owned = EXPORTED.find((t) => t === table);
     if (!owned) return { rows: [], cursor: '', done: true };
     const page = await rowsOf(ctx.db, owned, userId).paginate({ cursor, numItems: 500 });
-    return { rows: page.page.map(redact), cursor: page.continueCursor, done: page.isDone };
+    const rows = [];
+    for (const row of page.page) rows.push(redact(await opened(ctx, userId, owned, row)));
+    return { rows, cursor: page.continueCursor, done: page.isDone };
   },
 });
 

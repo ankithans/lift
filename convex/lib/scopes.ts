@@ -76,7 +76,7 @@ export const SCOPE_WORDS: Record<Module, { area: string; read: string; write: st
     write: 'Change your preferences and revoke access tokens',
   },
   money: { area: 'Money', read: 'See your accounts, transactions and spending', write: 'Change money records' },
-  inbox: { area: 'Inbox', read: 'See your inbox items', write: 'Change inbox items' },
+  inbox: { area: 'Inbox', read: 'See your inbox items', write: 'Capture notes, tasks and reminders to your inbox' },
   email: { area: 'Email', read: 'See your email', write: 'Change email' },
   notes: { area: 'Notes', read: 'See your notes', write: 'Create and change notes' },
   sources: { area: 'Connected sources', read: 'See your connected sources', write: 'Change connected sources' },

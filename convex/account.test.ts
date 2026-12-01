@@ -237,6 +237,19 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
       approvedAt: 2,
     }),
   );
+  add(
+    await ctx.db.insert('items', {
+      userId,
+      source: 'app',
+      sourceKey: `t:${tag}`,
+      kind: 'note',
+      title: `${tag} note`,
+      occurredAt: 1,
+      status: 'inbox',
+      importance: 'normal',
+      links: [],
+    }),
+  );
   const activityId = add(
     await ctx.db.insert('activity', { userId, actor: 'user', command: 'x', summary: 'did x', at: 1 }),
   );

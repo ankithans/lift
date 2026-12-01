@@ -6,6 +6,7 @@ import { api } from '../../../convex/_generated/api'
 import { PageHeader } from '#/components/PageHeader'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { useCalendarReturnNotice } from '#/components/calendar/CalendarConnection'
+import { TodayInbox } from '#/components/inbox/TodayInbox'
 import { Agenda } from '#/components/plan/Agenda'
 import {
   CheckIn,
@@ -100,6 +101,7 @@ function Today() {
     return (
       <main className="page">
         {header}
+        <TodayInbox />
         <section className="rounded-[24px] bg-surface p-6">
           <h2 className="text-[22px] font-[650] tracking-[-0.02em]">Plan your days in time blocks</h2>
           <p className="mt-2 text-[15px] leading-6 text-muted">
@@ -137,6 +139,7 @@ function Today() {
 
   const banners = (
     <>
+      <TodayInbox />
       <CheckIn day={day} date={today} nowMin={nowMin} onAdjust={() => setSheet({ t: 'adjust' })} />
       {nowMin >= 20 * 60 + 30 && !day.closedAt && (
         <button

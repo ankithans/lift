@@ -32,10 +32,13 @@ test('agents keep exactly the tools they had before access was declared', () => 
     'import_statement',
     'keep_statement_original',
     'mark_self_transfer',
+    'schedule_inbox_item',
     'set_budget',
     'set_statement_line',
     'split_transaction',
+    'triage_inbox_item',
     'undo_activity',
+    'unschedule_inbox_item',
     'update_transaction',
   ]);
   expect(TOOLS.length).toBe(COMMANDS.length - peopleOnly.length);
