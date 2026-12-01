@@ -65,6 +65,14 @@ nothing reaches production by accident. Production is named explicitly:
 Use the dev deployment to try writes safely:
 `LIFT_CONVEX=wss://giddy-goldfish-291.convex.cloud node tools/android.mjs --no-install`.
 
+### Store builds
+
+`node tools/release.mjs` builds what goes to the stores, through Exact's own release path: a signed Android
+App Bundle (on Linux or a Mac) and a signed App Store `.ipa` (on a Mac only, since Apple signing needs
+`codesign`). It takes the version from `release.json`, a build number from the clock, and production as the
+backend; `node tools/release.mjs check` names what is missing without printing a secret.
+`docs/launch/RUNBOOK.md` is the whole procedure, from enrolment to TestFlight and Play testing.
+
 ### Exact patch (Android Back)
 
 Some Android builds (vivo's OriginOS 7) keep an app's `OnBackInvokedCallback` off even when the manifest asks for it, and send Back the old way, to `onBackPressed()`. Exact's Android host only takes that path before Android 13, so on those phones Back left the app from every screen. `patches/exact-android-legacy-back.patch` makes the host take `onBackPressed()` on every release. `tools/android.mjs` applies it before every Android build. It belongs upstream in expo/exact.

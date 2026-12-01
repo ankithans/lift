@@ -1,0 +1,9 @@
+{
+  "$comment": "The store release's facts, read by tools/release.mjs. Raise version for each store release; build numbers come from the clock (tools/release.mjs). docs/launch/RUNBOOK.md is the procedure.",
+  "version": "1.0.0",
+  "bundleId": "com.ankithans.lift",
+  "widgetsBundleId": "com.ankithans.lift.widgets",
+  "appGroup": "group.com.ankithans.lift",
+  "convex": "wss://ardent-butterfly-982.convex.cloud",
+  "nonExemptEncryption": false
+}

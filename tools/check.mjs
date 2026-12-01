@@ -161,6 +161,8 @@ const NOT_A_PERSON = {
     "opened by a secret screen link with no sign-in: the link's token is the caller, not a person",
   'convex/oauth.ts':
     "an app's OAuth authorize request is checked before anyone signs in; allowing it is a command (convex/core/connections.ts)",
+  'convex/beta.ts':
+    'the beta waitlist: people join before they have an account, and only admins (LIFT_ADMINS) read it; agents never see it',
 };
 rule(
   'one-door-backend',

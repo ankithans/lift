@@ -14,6 +14,7 @@ import type * as accounts_identity from "../accounts/identity.js";
 import type * as activity from "../activity.js";
 import type * as agent from "../agent.js";
 import type * as auth from "../auth.js";
+import type * as beta from "../beta.js";
 import type * as calendar from "../calendar.js";
 import type * as calendar_google from "../calendar/google.js";
 import type * as calendar_model from "../calendar/model.js";
@@ -120,6 +121,7 @@ declare const fullApi: ApiFromModules<{
   activity: typeof activity;
   agent: typeof agent;
   auth: typeof auth;
+  beta: typeof beta;
   calendar: typeof calendar;
   "calendar/google": typeof calendar_google;
   "calendar/model": typeof calendar_model;

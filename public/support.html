@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Support · Lift</title>
+    <meta
+      name="description"
+      content="Get help with Lift: signing in on your phone, connecting ChatGPT or Claude, WHOOP and Google Calendar, exporting and deleting your data."
+    />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/legal.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="brand" href="/"
+          ><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="9" fill="#B8F4D0" />
+            <rect x="7.5" y="17" width="4" height="8" rx="2" fill="#07110B" />
+            <rect x="14" y="12" width="4" height="13" rx="2" fill="#07110B" />
+            <rect x="20.5" y="7" width="4" height="18" rx="2" fill="#07110B" /></svg
+          >Lift</a
+        >
+        <nav aria-label="Lift pages">
+          <a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support" aria-current="page">Support</a>
+        </nav>
+      </header>
+
+      <p class="eyebrow">Help</p>
+      <h1>Support</h1>
+      <p class="lede">
+        Lift is made by one person, Ankit Hans. Write any time: a bug, a question, a feature you want. You will get a
+        reply from a human, usually within two days.
+      </p>
+      <div class="actions">
+        <a class="cta" href="mailto:ankithans1947@gmail.com?subject=Lift%20support">Email support</a>
+        <a class="cta secondary" href="/beta">Join the beta</a>
+      </div>
+
+      <section class="card" aria-labelledby="report">
+        <h2 id="report">Reporting a problem</h2>
+        <p>
+          Say what you did, what you expected, and what happened. Include your phone and app version (Settings, at the
+          bottom) and a screenshot if you can. Please never send your password or an API token.
+        </p>
+      </section>
+
+      <h2 id="start">Getting started</h2>
+      <details>
+        <summary>What is Lift?</summary>
+        <div>
+          <p>
+            A strength-training log and day planner. Follow a program, log sets with a fast keypad and a rest timer, see
+            records and progress, and plan your day in time blocks that mirror to Google Calendar. It works on the web,
+            iPhone and Android with one account, and AI assistants like ChatGPT and Claude can use it for you.
+          </p>
+        </div>
+      </details>
+      <details>
+        <summary>Does it cost anything?</summary>
+        <div><p>No. Lift is free, with no ads.</p></div>
+      </details>
+      <details>
+        <summary>How do I sign in on my phone?</summary>
+        <div>
+          <ol>
+            <li>Open Lift and tap <strong>Sign in</strong>. The app shows a short code and opens a sign-in page.</li>
+            <li>Sign in there with Google, Apple or your email, and approve the code.</li>
+            <li>The app signs in by itself within a few seconds.</li>
+          </ol>
+          <p>
+            On a computer instead, open <a href="/pair">lift.ankithans.com/pair</a> and type the code the phone shows.
+            Codes last ten minutes.
+          </p>
+        </div>
+      </details>
+      <details>
+        <summary>Is my data the same on the web and my phone?</summary>
+        <div>
+          <p>
+            Yes. Every device shows the same account live: a set logged on your phone appears on the web at once. Sets
+            logged without a connection are kept on the phone and sent when it reconnects.
+          </p>
+        </div>
+      </details>
+      <details>
+        <summary>How do I get the iPhone or Android beta?</summary>
+        <div>
+          <p>
+            Join the waitlist at <a href="/beta">lift.ankithans.com/beta</a>. When your invitation arrives, iPhone
+            testers install <strong>TestFlight</strong> from the App Store and open the link; Android testers open the
+            Google Play testing link, tap <strong>Become a tester</strong>, then install Lift from Google Play.
+          </p>
+          <p>
+            If you installed an Android build Ankit sent you directly, uninstall it first: Google Play cannot update an
+            app installed from a file.
+          </p>
+        </div>
+      </details>
+
+      <h2 id="ai">AI assistants</h2>
+      <p>
+        Lift’s connector lets an assistant read your training and plan, log workouts, and change your day, at your
+        request. Its address is <code>https://lift.ankithans.com/mcp</code>. Every change it makes is in Settings →
+        AI access → Activity, and you can disconnect it there at any time.
+      </p>
+      <details>
+        <summary>Connect Claude</summary>
+        <div>
+          <ol>
+            <li>
+              In Claude (web or desktop), open <strong>Settings → Connectors</strong>. If Lift is listed, choose it and
+              tap <strong>Connect</strong>; otherwise choose <strong>Add custom connector</strong>, name it Lift, and
+              paste <code>https://lift.ankithans.com/mcp</code>.
+            </li>
+            <li>Sign in to Lift on the page that opens, check what Claude may do, and approve.</li>
+            <li>In a chat, try “What’s my workout today?” or “Log 3 sets of bench at 80 kg for 8”.</li>
+          </ol>
+        </div>
+      </details>
+      <details>
+        <summary>Connect ChatGPT</summary>
+        <div>
+          <ol>
+            <li>
+              In ChatGPT, open <strong>Settings → Apps &amp; Connectors</strong>. If Lift is in the directory, choose it
+              and tap <strong>Connect</strong>; otherwise add a custom connector with the address
+              <code>https://lift.ankithans.com/mcp</code> (your plan may need developer mode turned on for this).
+            </li>
+            <li>Sign in to Lift on the page that opens, check what ChatGPT may do, and approve.</li>
+            <li>In a chat, ask about your training, or ask ChatGPT to plan your week.</li>
+          </ol>
+        </div>
+      </details>
+      <details>
+        <summary>Claude Code, Cursor and other developer tools</summary>
+        <div>
+          <p>
+            Create a token in <a href="/settings">Settings → AI access</a> on the web. It is shown once; copy the
+            ready-made command, for example
+            <code>claude mcp add --transport http lift https://lift.ankithans.com/mcp --header "Authorization: Bearer
+              &lt;token&gt;"</code
+            >. Revoke the token there when you stop using it.
+          </p>
+        </div>
+      </details>
+
+      <h2 id="connections">Connections</h2>
+      <details>
+        <summary>WHOOP</summary>
+        <div>
+          <p>
+            Settings → WHOOP → Connect. Lift reads your recovery, sleep and strain to show readiness on Today and match
+            WHOOP activities to your workouts. Disconnecting erases the WHOOP data Lift synced.
+          </p>
+        </div>
+      </details>
+      <details>
+        <summary>Google Calendar</summary>
+        <div>
+          <p>
+            Settings → Calendar → Connect. Your plan’s blocks appear as events in your calendar, and your calendar’s
+            events appear beside your plan. Disconnecting removes upcoming Lift events from your calendar.
+          </p>
+        </div>
+      </details>
+      <details>
+        <summary>Spotify and YouTube Music</summary>
+        <div>
+          <p>
+            Settings → Music. Control playback from the workout screen. Spotify plays through Spotify Connect on a
+            device where Spotify is open.
+          </p>
+        </div>
+      </details>
+
+      <h2 id="data">Your data</h2>
+      <details>
+        <summary>How do I export my data?</summary>
+        <div>
+          <p>Settings → Account → Export data downloads everything in your account as a JSON file. Or email us.</p>
+        </div>
+      </details>
+      <details open>
+        <summary>How do I delete my account?</summary>
+        <div>
+          <ol>
+            <li>
+              In the app or on the web, open <strong>Settings → Account → Delete account</strong>, or go to
+              <a href="/delete-account">lift.ankithans.com/delete-account</a>.
+            </li>
+            <li>Confirm. Your account and everything in it are erased, and WHOOP, Google and Spotify access is revoked.</li>
+          </ol>
+          <p>
+            Can’t sign in? Email <a href="mailto:ankithans1947@gmail.com">ankithans1947@gmail.com</a> from your
+            account’s address and we will delete it for you. Deleting the app from your phone does not delete your
+            account.
+          </p>
+        </div>
+      </details>
+      <details>
+        <summary>What do you do with my data?</summary>
+        <div>
+          <p>
+            Only what it takes to run Lift for you: no ads, no tracking, no selling, no AI training. The details are in
+            the <a href="/privacy">privacy policy</a>.
+          </p>
+        </div>
+      </details>
+
+      <footer>
+        <span>Lift · Ankit Hans, India</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a
+        ><a href="/support">Support</a><a href="/delete-account">Delete account</a>
+      </footer>
+    </main>
+  </body>
+</html>

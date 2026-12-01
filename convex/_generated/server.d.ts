@@ -28,12 +28,15 @@ import type { DataModel } from "./dataModel.js";
  * `convex.config.ts`.
  */
 type Env = {
+  readonly BETA_PLAY_URL: string | undefined;
+  readonly BETA_TESTFLIGHT_URL: string | undefined;
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
   readonly GCAL_APP_URL: string | undefined;
   readonly GCAL_CLIENT_ID: string | undefined;
   readonly GCAL_CLIENT_SECRET: string | undefined;
   readonly GCAL_REDIRECT_URI: string | undefined;
+  readonly LIFT_ADMINS: string | undefined;
   readonly MONEY_FILE_KEY: string | undefined;
   readonly SPOTIFY_APP_URL: string | undefined;
   readonly SPOTIFY_CLIENT_ID: string | undefined;
