@@ -1,7 +1,7 @@
 // The set outbox (mobile/data/workout.ts) when saving it on the phone fails, the case
-// spec/tla/Outbox_writefail.cfg finds: saveOutbox swallows the error, so an edit the screen shows as
-// kept lives only in memory, and an op Lift already ran stays on disk to be sent again later.
-// Both are pinned with test.fails until the outbox stops ignoring a failed save.
+// spec/tla/Outbox_writefail.cfg finds: an edit is acknowledged only once it is on the phone's disk
+// or with Lift, so a relaunch never loses one the screen showed as kept, nor replays an older op
+// over a newer edit.
 import { getFunctionName, type FunctionReference } from 'convex/server';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Storage, Store } from '../../mobile/app.contract.d.ts';
@@ -56,34 +56,41 @@ beforeEach(() => {
   lift.afterRun = () => {};
 });
 
-test.fails('an edit the screen kept offline reaches Lift after a relaunch, though saving it failed', async () => {
+test('an edit offline that the phone cannot save is not acknowledged as kept', async () => {
   const { disk, storage } = phone();
   let app = await launch();
   lift.online = false;
   disk.full = true;
   const reply = await app.workoutEditSet(['set1', 'reps', '8', 'weight_reps', 'kg', 'ann', NOW], store, storage);
-  expect(reply).toMatchObject({ ok: true, queued: true });
+  expect(reply).toMatchObject({ ok: false, queued: false });
+  expect(reply.error).not.toBe('');
 
   disk.full = false;
   lift.online = true;
   app = await launch();
   await app.workoutFlush(['ann'], store, storage);
-  expect(lift.ran).toEqual([{ name: 'workouts:updateSet', args: { setId: 'set1', reps: 8 } }]);
+  expect(lift.ran).toEqual([]);
 });
 
-test.fails('after a relaunch, an op Lift already ran is not sent again over a newer edit', async () => {
+test('while the phone cannot save the outbox, a newer edit is refused, so a relaunch never replays an older op over it', async () => {
   const { disk, storage } = phone();
   let app = await launch();
   lift.afterRun = () => {
     disk.full = true;
   };
-  await app.workoutLogSet(['set1', '60', '8', '', '', 'weight_reps', 'kg', 'Bench', 'ann', NOW], store, storage);
-  await app.workoutUnlogSet(['set1', 'ann', NOW + 60_000], store, storage);
-  expect(lift.ran.map((r) => r.name)).toEqual(['workouts:completeSet', 'workouts:uncompleteSet']);
+  const logged = await app.workoutLogSet(
+    ['set1', '60', '8', '', '', 'weight_reps', 'kg', 'Bench', 'ann', NOW],
+    store,
+    storage,
+  );
+  expect(logged.ok).toBe(true);
+  const unlogged = await app.workoutUnlogSet(['set1', 'ann', NOW + 60_000], store, storage);
+  expect(unlogged.ok).toBe(false);
+  expect(lift.ran.map((r) => r.name)).toEqual(['workouts:completeSet']);
 
   disk.full = false;
   lift.afterRun = () => {};
   app = await launch();
   await app.workoutFlush(['ann'], store, storage);
-  expect(lift.ran.at(-1)?.name).toBe('workouts:uncompleteSet');
+  expect(lift.ran.map((r) => r.name)).not.toContain('workouts:uncompleteSet');
 });

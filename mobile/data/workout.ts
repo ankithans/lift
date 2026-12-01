@@ -413,6 +413,7 @@ type Op = Call & { id: number; user: string; workoutId: string; at: number };
 type Outcome = { state: 'sent'; isPr: boolean } | { state: 'waiting' } | { state: 'refused'; error: string };
 
 const OUTBOX = 'app:/data/workout-outbox.json';
+const UNSAVED = 'This phone couldn’t save that change, so it wasn’t kept. Free up some space and try again.';
 const STALE_MS = 3 * 24 * 3600000;
 /** Whose outbox is in memory, and its file read once it has been. */
 let owner: string | null = null;
@@ -469,11 +470,13 @@ function loadOutbox(storage: Storage, user: string): Promise<void> {
   })();
   return loading;
 }
-async function saveOutbox(storage: Storage) {
+async function saveOutbox(storage: Storage): Promise<boolean> {
   try {
     await storage.fs.atomicWriteFile(OUTBOX, new TextEncoder().encode(JSON.stringify(outbox)));
+    return true;
   } catch (e) {
     if (isBake(e)) throw e;
+    return false;
   }
 }
 
@@ -504,9 +507,7 @@ const refusedWords = (message: string) =>
     ? 'That set was deleted, so the change to it wasn’t saved.'
     : message || 'That set didn’t save.';
 
-/** Send what waits, oldest first, one at a time, until one cannot be sent now. Drains take turns, each
- *  in its own source's async turn: a send from a plain `.then` callback is refused. */
-async function drain(storage: Storage): Promise<void> {
+async function inTurn<T>(work: () => Promise<T>): Promise<T> {
   const before = chain;
   let release = () => {};
   chain = new Promise<void>((resolve) => {
@@ -514,6 +515,15 @@ async function drain(storage: Storage): Promise<void> {
   });
   try {
     await before;
+    return await work();
+  } finally {
+    release();
+  }
+}
+/** Send what waits, oldest first, one at a time, until one cannot be sent now. Drains take turns, each
+ *  in its own source's async turn: a send from a plain `.then` callback is refused. */
+const drain = (storage: Storage) =>
+  inTurn(async () => {
     const who = owner;
     while (outbox.length && owner === who) {
       const op = outbox[0];
@@ -537,10 +547,7 @@ async function drain(storage: Storage): Promise<void> {
       await saveOutbox(storage);
     }
     if (!outbox.length) stuck = '';
-  } finally {
-    release();
-  }
-}
+  });
 async function drainQuietly(storage: Storage) {
   try {
     await drain(storage);
@@ -552,9 +559,17 @@ async function drainQuietly(storage: Storage) {
 async function send(storage: Storage, user: string, at: number, call: Call): Promise<Outcome> {
   await loadOutbox(storage, user);
   const op: Op = { ...call, id: ++opSeq, user, workoutId: shownId, at };
-  outbox.push(op);
   awaited.add(op.id);
-  await saveOutbox(storage);
+  const kept = await inTurn(async () => {
+    outbox.push(op);
+    if (await saveOutbox(storage)) return true;
+    outbox = outbox.filter((o) => o.id !== op.id);
+    return false;
+  });
+  if (!kept) {
+    awaited.delete(op.id);
+    return { state: 'refused', error: UNSAVED };
+  }
   await drainQuietly(storage);
   awaited.delete(op.id);
   const out = outcomes.get(op.id) ?? { state: 'waiting' as const };
