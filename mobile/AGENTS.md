@@ -57,16 +57,19 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
   refreshes after a write.
 - **Typed.** `data/api.gen.ts` is the backend's API, generated from `convex/` (Exact builds only
   what is inside `mobile/`, so the app cannot import `convex/_generated`).
-- **A session per device.** Signing in pairs the phone with the web (`convex/pairing.ts`):
-  the person approves a code at lift.ankithans.com/pair, then Convex Auth's `device` provider
-  opens an ordinary session (`data/account.ts`). The refresh token rotates and is kept in the
-  Keychain or Android's Keystore-backed store, never on the web. Sign-out ends the session on Lift.
+- **A session per device.** The sign-in screen (`screens/signin.contract`, `data/signin.ts`) offers
+  Sign in with Apple (iOS), Google (Android's Credential Manager), email with a 6-digit code and
+  password reset, and pairing with the web (`convex/pairing.ts`: the person approves a code at
+  lift.ankithans.com/pair). Each opens an ordinary Convex Auth session (`data/account.ts`); see
+  `docs/accounts.md`. The refresh token rotates and is kept in the Keychain or Android's
+  Keystore-backed store, never on the web. Sign-out ends the session on Lift.
 - **The root** (`app.contract`) owns the socket, the session, the clock (every 15 s; every second
   while a clock with seconds shows), the routes and the tab bar. It picks a route's screen by
   the route's **name prefix**.
 - **Tests run against Lift's real backend.** `server.ts` runs `convex/` in memory (convex-test)
   behind Convex's sync protocol; `bun exact.mjs test` starts it, empty, for each test, when
-  `LIFT_CONVEX` is `ws://127.0.0.1:<port>`. `request POST "/test/approve" {} as ann` approves
+  `LIFT_CONVEX` is `ws://127.0.0.1:<port>`. Email sign-up and reset take the code `123456` there, and
+  Apple or Google sign in with any token naming an email. `request POST "/test/approve" {} as ann` approves
   the pairing; `/test/program` gives that person a program; `/test/call` runs any function as them;
   `/test/expect {path, args, has}` fails the step unless the query's answer has those fields (what
   the backend saw); `/test/host {brightness}` reports as the screen host on their display-screen link.
@@ -75,7 +78,9 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 
 | Area | Routes (app.contract) | Screens | Data | Backend | Tests |
 |---|---|---|---|---|---|
-| Sign-in, session | (root) | `app.contract` | `data/account.ts` | `pairing`, `auth`, `profile` | `app.test.contract` |
+| Sign-in, session | (root) | `app.contract`, `screens/signin.contract` | `data/account.ts`, `data/signin.ts` | `pairing`, `auth`, `signin`, `profile` | `app.test.contract` |
+| Onboarding | (root, before Today) | `screens/onboarding.contract` | `data/settings.ts` | `profile`, `programs` | `app.test.contract` |
+| Delete account | `settingsDelete` | `screens/account.contract` | `data/account.ts` | `account` | `app.test.contract` |
 | Today | `today`, `today*` | `screens/today*.contract`, `screens/planner.contract` | `data/today.ts` | `planner`, `programs`, `native` | `planner.test.contract` |
 | Plan, the usual week | `plan*`, `rhythm*` | `screens/plan*.contract`, `screens/planner.contract` | `data/plan.ts` | `planner`, `calendar` | `planner.test.contract` |
 | Train, program | `train*`, `day*`, `program*` | `screens/train*.contract` | `data/train.ts` | `programs`, `native` | `train.test.contract` |

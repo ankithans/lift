@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as DeleteAccountRouteImport } from './routes/delete-account'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SigninRouteImport } from './routes/signin'
@@ -33,6 +34,11 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeleteAccountRoute = DeleteAccountRouteImport.update({
+  id: '/delete-account',
+  path: '/delete-account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const McpRoute = McpRouteImport.update({
@@ -138,6 +144,7 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/delete-account': typeof DeleteAccountRoute
   '/mcp': typeof McpRoute
   '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
@@ -159,6 +166,7 @@ export interface FileRoutesByFullPath {
   '/pair/': typeof AppPairIndexRoute
 }
 export interface FileRoutesByTo {
+  '/delete-account': typeof DeleteAccountRoute
   '/mcp': typeof McpRoute
   '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
@@ -183,6 +191,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/delete-account': typeof DeleteAccountRoute
   '/mcp': typeof McpRoute
   '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
@@ -208,6 +217,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/delete-account'
     | '/mcp'
     | '/privacy'
     | '/signin'
@@ -229,6 +239,7 @@ export interface FileRouteTypes {
     | '/pair/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/delete-account'
     | '/mcp'
     | '/privacy'
     | '/signin'
@@ -252,6 +263,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_app'
+    | '/delete-account'
     | '/mcp'
     | '/privacy'
     | '/signin'
@@ -276,6 +288,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
+  DeleteAccountRoute: typeof DeleteAccountRoute
   McpRoute: typeof McpRoute
   PrivacyRoute: typeof PrivacyRoute
   SigninRoute: typeof SigninRoute
@@ -290,6 +303,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/delete-account': {
+      id: '/delete-account'
+      path: '/delete-account'
+      fullPath: '/delete-account'
+      preLoaderRoute: typeof DeleteAccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/mcp': {
@@ -475,6 +495,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
+  DeleteAccountRoute: DeleteAccountRoute,
   McpRoute: McpRoute,
   PrivacyRoute: PrivacyRoute,
   SigninRoute: SigninRoute,

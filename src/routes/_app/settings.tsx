@@ -125,6 +125,13 @@ function Settings() {
         <span className="flex-1">Privacy</span>
         <ChevronRight aria-hidden className="size-4 text-muted" />
       </a>
+      <a
+        href="/delete-account"
+        className="press flex min-h-14 w-full items-center gap-3 border-b border-line text-[16px]"
+      >
+        <span className="flex-1">Delete account</span>
+        <ChevronRight aria-hidden className="size-4 text-muted" />
+      </a>
       <button
         onClick={() => {
           clearWhoopCache()

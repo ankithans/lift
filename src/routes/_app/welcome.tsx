@@ -19,6 +19,7 @@ function Welcome() {
   const start = useMutation(api.programs.startFromTemplate)
   const createEmpty = useMutation(api.programs.createEmpty)
   const update = useMutation(api.profile.update)
+  const finish = useMutation(api.profile.finishOnboarding)
   const navigate = useNavigate()
   const [choice, setChoice] = useState<string>('')
   const [busy, setBusy] = useState(false)
@@ -32,6 +33,16 @@ function Welcome() {
     try {
       if (choice === 'empty') await createEmpty({ name: 'My program' })
       else await start({ template: choice })
+      navigate({ to: '/', replace: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function skip() {
+    setBusy(true)
+    try {
+      await finish({})
       navigate({ to: '/', replace: true })
     } finally {
       setBusy(false)
@@ -133,9 +144,13 @@ function Welcome() {
 
       <div className="fixed inset-x-0 bottom-0 z-30 bg-black px-5 pb-[calc(var(--safe-bottom)+16px)] pt-4">
         <div className="mx-auto flex max-w-[560px] gap-2">
-          {switching && (
+          {switching ? (
             <button className="btn btn-secondary" onClick={() => navigate({ to: '/settings' })}>
               Cancel
+            </button>
+          ) : (
+            <button className="btn btn-secondary" disabled={busy} onClick={skip} data-testid="welcome-skip">
+              Skip for now
             </button>
           )}
           <button disabled={busy || !selected} onClick={go} className="btn btn-primary flex-1">
