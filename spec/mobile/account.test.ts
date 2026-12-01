@@ -82,6 +82,52 @@ test('after signing out, the next person’s music library is theirs, page after
   expect((await browse()).map((i) => i.id)).toEqual(['bob-first', 'bob-p2']);
 });
 
+function library() {
+  let who = 'ann';
+  const held: (() => void)[] = [];
+  lift.calls.set('music:browse', (args) => {
+    const page = {
+      items: [{ id: `${who}-${String(args.cursor ?? 'first')}`, title: who, subtitle: '', url: '', kind: 'track' }],
+      next: args.cursor ? null : 'p2',
+    };
+    return held.length ? new Promise((resolve) => held.push(() => resolve(page))) : page;
+  });
+  return {
+    as: (name: string) => (who = name),
+    hold: () => held.push(() => {}),
+    release: () => held.splice(0).forEach((go) => go()),
+  };
+}
+
+test('after a session Lift ended, the next person’s music library is theirs, page after page', async () => {
+  const { kept, store, storage } = phone();
+  const music$ = library();
+  const browse = async () => (await music.musicBrowse(['spotify', 'liked', 'gone', 2, 0], store, storage)).items;
+  expect((await browse()).map((i) => i.id)).toEqual(['ann-first', 'ann-p2']);
+  kept.set(SESSION, 'refresh-1');
+  lift.calls.set('auth:signIn', () => ({ tokens: null }));
+  expect((await account.accountResume([], store, storage)).signedIn).toBe(false);
+  music$.as('bob');
+  expect((await browse()).map((i) => i.id)).toEqual(['bob-first', 'bob-p2']);
+});
+
+test('a page Lift answers after sign-out is not kept for the next person', async () => {
+  const { store, storage } = phone();
+  const music$ = library();
+  const browse = async () => (await music.musicBrowse(['spotify', 'liked', '', 2, 0], store, storage)).items;
+  await browse();
+  music$.hold();
+  const late = music.musicBrowse(['spotify', 'liked', 'mix', 2, 0], store, storage);
+  await account.accountSignOut([true], store, storage);
+  music$.release();
+  await late;
+  music$.as('bob');
+  expect((await music.musicBrowse(['spotify', 'liked', 'mix', 2, 0], store, storage)).items.map((i) => i.id)).toEqual([
+    'bob-first',
+    'bob-p2',
+  ]);
+});
+
 test('signing out while the paired session sets up its profile leaves the phone signed out', async () => {
   const { kept, store, storage } = phone();
   kept.set(PAIR, 'secret');

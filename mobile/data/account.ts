@@ -97,6 +97,7 @@ export const sources: Pick<
       if (begin(store, tokens)) return session(true);
       keep(store, null); // the session ended: signed out on the web, or expired
       cx.setAuth(undefined);
+      forgetMusic();
       return session(false, 'You were signed out. Sign in again.');
     } catch (e) {
       if (isBake(e)) throw e;

@@ -92,10 +92,12 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // --- Library pages, kept so Load more asks only for the next one ------------------------------
 
 const pages = new Map<string, RawPage>();
+let generation = 0;
 const cacheKey = (provider: string, collection: string, playlistId: string, cursor: string) =>
   `${provider}:${collection}:${playlistId}:${cursor}`;
 
 export function forgetMusic() {
+  generation++;
   pages.clear();
   lastDevice = '';
   lastDeviceName = '';
@@ -133,6 +135,7 @@ export const sources: Pick<
       error,
     });
     const provider = providerOf(providerName);
+    const asked = generation;
     try {
       if (collection === 'queue') {
         const queue = provider === 'spotify' ? await act(api.spotify.queue, {}) : [];
@@ -154,7 +157,7 @@ export const sources: Pick<
             ...(playlistId ? { playlistId } : {}),
             ...(cursor ? { cursor } : {}),
           });
-          pages.set(key, page);
+          if (asked === generation) pages.set(key, page);
         }
         items.push(...page.items.map(item));
         notice ||= page.notice ?? '';
