@@ -2,6 +2,13 @@ import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import { access } from '../lib/access';
 import { defineMutation, defineQuery } from '../lib/commands';
+
+const METRIC_WORDS: Record<string, string> = {
+  weight: 'body weight',
+  bodyFat: 'body fat',
+  waist: 'waist',
+  chest: 'chest',
+};
 import { exerciseLoader, fail, own, round1 } from '../lib/util';
 import { MUSCLE_GROUPS } from './library';
 import schema, { bodyMetricKind, trackingMode } from '../schema';
@@ -191,7 +198,7 @@ export const logBodyMetric = defineMutation(access('training', 'write'), {
       source: actor,
     });
   },
-  summarize: (a) => `Logged ${a.kind} ${a.value}`,
+  summarize: (a) => `logged your ${METRIC_WORDS[a.kind] ?? a.kind} as ${a.value}`,
 });
 
 export const deleteBodyMetric = defineMutation(access('training', 'write'), {
@@ -203,6 +210,12 @@ export const deleteBodyMetric = defineMutation(access('training', 'write'), {
     const m = await own(ctx, userId, 'bodyMetrics', metricId);
     await ctx.db.delete(m._id);
     return null;
+  },
+  summarize: async (a, _r, look) => {
+    const m = await look.get(a.metricId);
+    return m
+      ? `deleted a ${METRIC_WORDS[m.kind] ?? m.kind} entry of ${m.value} ${m.unit}`
+      : 'deleted a body measurement';
   },
 });
 

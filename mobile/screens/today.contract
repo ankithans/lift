@@ -4,8 +4,8 @@
 // blocks folded), tomorrow once the day is done, and the week per area. A block opens the screen
 // Plan uses too (done, skip, swap, edit), as do "Adjust the day" and "Close the day"
 // (screens/planner.contract). Day-bending writes leave a toast here with Undo.
-use Account, ActiveBrief, Reply, Time from "../shapes.contract"
-use pad2, hm, dur, PrimaryButton, SmallPrimary, TopBar, Avatar, ErrorLine from "../parts.contract"
+use Account, ActiveBrief, Reply, Time, AgentMark from "../shapes.contract"
+use pad2, hm, dur, PrimaryButton, SmallPrimary, TopBar, Avatar, ErrorLine, AgentChip, agentBy from "../parts.contract"
 use TodayTodo, TodayBlock, TodayFace, todayMin, tc, tspan, isLive, isNowB, maxEnd from "./today-clock.contract"
 use PlanRhythm, PlanSync, PlanConnect, PlanToast, PlanBlockScreen, PlanAdjustScreen, PlanCloseScreen from "./planner.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
@@ -131,6 +131,7 @@ component TodayHome
   resource day = todayDay(today, rev) when shown and today != "" as shape TodayDay else empty()
   resource next = todayDay(tomorrow, rev) when shown and tomorrow != "" as shape TodayDay else empty()
   resource rhythm = planRhythm(rev) when shown as shape PlanRhythm else empty()
+  resource marks = accountMarks(rev) when shown as shape AgentMark[] else empty()
   resource clockFace = todayFace(rev) when shown as shape TodayClock else empty(face="classic")
   resource week = todayWeek(weekStart, today, floor(nm / 30) * 30, rev) when shown and today != "" as shape TodayWeekRow[] else empty()
   resource whoop = todayWhoop(today, rev) when shown and today != "" as shape TodayWhoop else empty(connected=false, has=false)
@@ -311,7 +312,7 @@ component TodayHome
                   image "symbol:icon.calendar-days" font-size="1.5rem" color="subtle"
                   text (day.mode == "off" ? "Nothing planned. Enjoy it." : "An open day") font="-exact-subheadline" font-weight=560 color="ink"
               TodaySectionHead(title="Today", meta=(dayOver ? `${dur(doneMin)} done` : `${left.length} to go · ${dur(doneMin)} done`), link=false, press=retry)
-              TodayAgenda(items=day.items, n=n, fold=true, showPast=showPast, togglePast=togglePast, tappable=true, openBlock=openBlock, add=add)
+              TodayAgenda(items=day.items, marks=marks, n=n, fold=true, showPast=showPast, togglePast=togglePast, tappable=true, openBlock=openBlock, add=add)
               button appearance="none" press=addNow testId="today-add" height=40 margin-top=4 padding-left=61
                 display="flex" flex-direction="row" align-items="center" gap=8
                 image "symbol:icon.plus" font-size="1rem" color="subtle"
@@ -328,7 +329,7 @@ component TodayHome
               if dayOver and tomorrowLive.length > 0
                 column margin-top=32 testId="today-tomorrow"
                   TodaySectionHead(title=`Tomorrow · ${next.weekday}`, meta="Open in Plan", link=true, press=planTomorrow)
-                  TodayAgenda(items=next.items, n=-1, fold=false, showPast=true, togglePast=togglePast, tappable=false, openBlock=openBlock, add=add)
+                  TodayAgenda(items=next.items, marks=marks, n=-1, fold=false, showPast=true, togglePast=togglePast, tappable=false, openBlock=openBlock, add=add)
             if week.length > 0
               TodayWeekPulse(rows=week)
       PlanToast(rev=rev, shown=shown, error=writeError, dismissError=dismissError)
@@ -464,6 +465,7 @@ component TodayReadiness
 component TodayAgenda
   props
     items: TodayBlock[]
+    marks: AgentMark[]
     n: number
     fold: bool
     showPast: bool
@@ -489,10 +491,10 @@ component TodayAgenda
         if (k == 0 ? cursor : maxEnd(shown.slice(0, k), cursor)) >= 0 and b.start - (k == 0 ? cursor : maxEnd(shown.slice(0, k), cursor)) >= 15
           TodayGap(from=(k == 0 ? cursor : maxEnd(shown.slice(0, k), cursor)), to=b.start, tappable=tappable, add=add)
         if b.busy or not tappable
-          TodayRow(b=b, n=n)
+          TodayRow(b=b, n=n, by=agentBy(marks, b.key))
         else
           button appearance="none" press=openBlock(b.key) testId=`agenda-${b.key}` display="flex" flex-direction="column" text-align="left"
-            TodayRow(b=b, n=n)
+            TodayRow(b=b, n=n, by=agentBy(marks, b.key))
       if live.length == 0
         text "Nothing planned." padding="16px 0" text-align="center" font="-exact-footnote" color="subtle"
 
@@ -516,6 +518,7 @@ component TodayRow
   props
     b: TodayBlock
     n: number
+    by: string
   derive isNow = n >= 0 and isNowB(b, n)
   derive isPast = n >= 0 and b.end <= n
   derive stepsLeft = b.todos.filter(t => not t.done).length
@@ -547,6 +550,7 @@ component TodayRow
               white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
             if b.fixed
               image "symbol:icon.lock" font-size="0.75rem" color="subtle"
+            AgentChip(by=by, tid=`chip-block-${b.key}`)
             if isNow
               text "NOW" padding="1px 6px" border-radius=6 background-color="accent.fill" color="accent.ink" font-size="0.625rem" font-weight=700
           if sub != ""

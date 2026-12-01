@@ -3,6 +3,16 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import { TEMPLATES } from '../data/templates';
 import { access } from '../lib/access';
+import {
+  dayLabel,
+  exerciseToDay,
+  programDayChange,
+  quoted,
+  slotChange,
+  slotSentence,
+  slotSwap,
+  weekArrangement,
+} from '../lib/sentence';
 import { defineMutation, defineQuery } from '../lib/commands';
 import {
   exerciseLoader,
@@ -305,9 +315,6 @@ export const getWeek = defineQuery(access('training', 'read'), {
   },
 });
 
-// ---------------------------------------------------------------------------
-// Program building
-
 export async function createProgramFromTemplate(ctx: MutationCtx, userId: Id<'users'>, key: string) {
   const template = TEMPLATES.find((t) => t.key === key);
   if (!template) fail(`Unknown template ${key}`);
@@ -402,7 +409,7 @@ export const startProgram = defineMutation(access('training', 'write'), {
     await setActiveProgram(ctx, userId, programId);
     return programId;
   },
-  summarize: (a) => `Started program ${a.template}`,
+  summarize: (a) => `started the ${TEMPLATES.find((t) => t.key === a.template)?.name ?? a.template} program`,
 });
 
 export const createEmptyProgram = defineMutation(access('training', 'write'), {
@@ -421,11 +428,8 @@ export const createEmptyProgram = defineMutation(access('training', 'write'), {
     await setActiveProgram(ctx, userId, programId);
     return programId;
   },
-  summarize: (a) => `Created program “${a.name}”`,
+  summarize: (a) => `created the program ${quoted(a.name)}`,
 });
-
-// ---------------------------------------------------------------------------
-// Editing the plan
 
 async function reindexDay(ctx: MutationCtx, dayId: Id<'programDays'>) {
   const slots = await ctx.db
@@ -460,7 +464,7 @@ export const renameProgram = defineMutation(access('training', 'write'), {
     await ctx.db.patch(program._id, { name: clean });
     return null;
   },
-  summarize: (a) => `Renamed program to “${a.name}”`,
+  summarize: (a) => `renamed the program to ${quoted(a.name)}`,
 });
 
 export const updateDay = defineMutation(access('training', 'write'), {
@@ -497,7 +501,7 @@ export const updateDay = defineMutation(access('training', 'write'), {
     });
     return null;
   },
-  summarize: (a) => `Updated day ${a.title ?? ''}`.trim(),
+  summarize: (a, _r, look) => programDayChange(look, a),
 });
 
 export const arrangeWeek = defineMutation(access('training', 'write'), {
@@ -540,7 +544,7 @@ export const arrangeWeek = defineMutation(access('training', 'write'), {
     }
     return null;
   },
-  summarize: () => 'Rearranged the week',
+  summarize: (a, _r, look) => weekArrangement(look, a.slots),
 });
 
 export const addSlot = defineMutation(access('training', 'write'), {
@@ -579,7 +583,7 @@ export const addSlot = defineMutation(access('training', 'write'), {
       restSec: args.restSec ?? (exercise.defaults.restSec || 90),
     });
   },
-  summarize: () => 'Added exercise to plan',
+  summarize: (a, _r, look) => exerciseToDay(look, a.exerciseId, a.dayId),
 });
 
 export const updateSlot = defineMutation(access('training', 'write'), {
@@ -626,7 +630,7 @@ export const updateSlot = defineMutation(access('training', 'write'), {
     await ctx.db.patch(slot._id, clean);
     return null;
   },
-  summarize: () => 'Updated planned exercise',
+  summarize: (a, _r, look) => slotChange(look, a),
 });
 
 export const removeSlot = defineMutation(access('training', 'write'), {
@@ -643,7 +647,7 @@ export const removeSlot = defineMutation(access('training', 'write'), {
     await normalizeDayGroups(ctx, slot.programDayId);
     return null;
   },
-  summarize: () => 'Removed exercise from plan',
+  summarize: (a, _r, look) => slotSentence(look, a.slotId, (e, d) => `removed ${e} from ${d}`),
 });
 
 export const swapSlot = defineMutation(access('training', 'write'), {
@@ -659,7 +663,7 @@ export const swapSlot = defineMutation(access('training', 'write'), {
     await ctx.db.patch(slot._id, { exerciseId: exercise._id });
     return null;
   },
-  summarize: () => 'Swapped planned exercise',
+  summarize: (a, _r, look) => slotSwap(look, a.slotId, a.exerciseId),
 });
 
 export const moveSlot = defineMutation(access('training', 'write'), {
@@ -679,11 +683,8 @@ export const moveSlot = defineMutation(access('training', 'write'), {
     await normalizeDayGroups(ctx, slot.programDayId);
     return null;
   },
-  summarize: () => 'Reordered plan',
+  summarize: (a, _r, look) => slotSentence(look, a.slotId, (e, d) => `moved ${e} to number ${a.position + 1} on ${d}`),
 });
-
-// ---------------------------------------------------------------------------
-// One-off days: change the plan for a single date, not the weekly program.
 
 async function oneOffOn(ctx: Ctx, programId: Id<'programs'>, date: string) {
   return await ctx.db
@@ -753,7 +754,8 @@ export const overrideDay = defineMutation(access('training', 'write'), {
     }
     return dayId;
   },
-  summarize: (a) => `Changed the plan for ${a.date} only`,
+  summarize: (a) =>
+    a.rest ? `made ${dayLabel(a.date)} a rest day, just that once` : `changed the workout for ${dayLabel(a.date)} only`,
 });
 
 export const clearOverride = defineMutation(access('training', 'write'), {
@@ -791,5 +793,5 @@ export const clearOverride = defineMutation(access('training', 'write'), {
     await ctx.db.delete(day._id);
     return null;
   },
-  summarize: (a) => `Back to the usual plan on ${a.date}`,
+  summarize: (a) => `went back to the usual workout on ${dayLabel(a.date)}`,
 });

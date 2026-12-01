@@ -1,0 +1,123 @@
+test "an agent's change shows as a sentence, and Undo puts it back"
+  request POST "/test/program" {} as ann
+  request POST "/test/agent" {"tool": "rename_program", "args": {"name": "Winter block"}, "agent": "Claude"} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-activity"
+  clock settle
+  clock data
+  expect text "activity-sentence-0-0" == "Claude renamed the program to “Winter block”"
+  expect tree has "activity-undo-0-0"
+  request POST "/test/expect" {"path": "programs:active", "args": {}, "has": {"name": "Winter block"}} as ann
+  tap "activity-undo-0-0"
+  clock data
+  clock data
+  expect text "activity-toast-text" == "You undid Claude’s change: renamed the program to “Winter block”"
+  expect text "activity-undone-0-0" == "Undone"
+  expect tree missing "activity-undo-0-0"
+  request POST "/test/expect" {"path": "programs:active", "args": {}, "has": {"name": "5-Day ULPPL"}} as ann
+
+test "Everything shows your own changes too; AI shows only the agent's"
+  request POST "/test/program" {} as ann
+  request POST "/test/agent" {"tool": "rename_program", "args": {"name": "Winter block"}, "agent": "Claude"} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-activity"
+  clock settle
+  clock data
+  expect tree missing "activity-0-1"
+  tap "activity-all"
+  clock data
+  expect text "activity-sentence-0-0" == "Claude renamed the program to “Winter block”"
+  expect tree has "activity-0-1"
+  tap "activity-ai"
+  clock data
+  expect tree missing "activity-0-1"
+
+test "with nothing from an agent, the screen says what will show and points to AI access"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-activity"
+  clock settle
+  clock data
+  expect tree has "empty"
+  tap "activity-setup"
+  clock settle
+  clock data
+  expect tree has "settings-ai-scroll"
+
+test "what an agent made carries a by-Claude chip until it is undone"
+  request POST "/test/program" {} as ann
+  request POST "/test/agent" {"tool": "start_program_from_template", "args": {"template": "full-body"}, "agent": "Claude"} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "tab-train"
+  clock data
+  clock settle
+  expect text "chip-day-1" == "by Claude"
+  expect tree missing "chip-day-0"
+  tap "tab-today"
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-activity"
+  clock settle
+  clock data
+  tap "activity-undo-0-0"
+  clock data
+  clock data
+  expect text "activity-undone-0-0" == "Undone"
+  tap "back"
+  clock settle
+  tap "tab-train"
+  clock data
+  clock settle
+  expect tree has "day-1"
+  expect tree missing "chip-day-1"

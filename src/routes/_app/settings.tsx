@@ -122,6 +122,7 @@ function Settings() {
       <WhoopSettings />
       <MusicConnections />
       <Row label="AI access" onClick={() => setSheet('ai')} />
+      <Row label="What your AI did" to="/activity" />
 
       <h2 className="mb-1 mt-7 text-[13px] font-[500] text-muted">Account</h2>
       <a href="/privacy" className="press flex min-h-14 w-full items-center gap-3 border-b border-line text-[16px]">

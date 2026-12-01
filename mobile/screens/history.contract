@@ -2,8 +2,8 @@
 // its stats, WHOOP readings, records and sets (/history/:id), where the whole workout can be
 // edited (title, notes, times, sets, exercises) or deleted. Also the parts Progress shares:
 // the line chart (the web's LineChart), the sheet, the stat and the session screen itself.
-use Account, ActiveBrief, Reply from "../shapes.contract"
-use PageTitle, TopBar, SectionLabel, PrimaryButton, SecondaryButton, TextButton, IconButton, Tag, Thumb, Avatar, Empty, Loading, ErrorLine, plural from "../parts.contract"
+use Account, ActiveBrief, Reply, AgentMark from "../shapes.contract"
+use PageTitle, TopBar, SectionLabel, PrimaryButton, SecondaryButton, TextButton, IconButton, Tag, Thumb, Avatar, Empty, Loading, ErrorLine, plural, AgentChip, agentBy from "../parts.contract"
 use ExercisePicker from "./library.contract"
 
 shape HistoryThumb
@@ -183,6 +183,7 @@ component HistoryListScreen
   state pages = 1
   resource list = historyList(me.unit, rev) with pages when shown as shape HistoryList else empty(months=[], shown=0, pages=0, more=false)
   resource marks = historyMarks(list.months.map(m => m.key).join(" "), rev) when shown and list.shown > 0 as shape HistoryMark[] else empty()
+  resource agents = accountMarks(rev) when shown as shape AgentMark[] else empty()
   derive loadingMore = list.pages < pages and not failed(list)
   action more
     if list.more and list.pages >= pages
@@ -217,7 +218,7 @@ component HistoryListScreen
               SectionLabel(label=m.label, detail=plural(m.count, "session", "sessions"))
               column background-color="surface" border-radius=20 margin="0 16px" overflow="hidden"
                 for r, i in m.rows key=r.id
-                  HistoryRowView(r=r, mark=historyMarkOf(marks, r.id), first=(i == 0), open=open)
+                  HistoryRowView(r=r, mark=historyMarkOf(marks, r.id), by=agentBy(agents, r.id), first=(i == 0), open=open)
           if list.more
             column height=1 intersect=nearEnd intersect-margin="0px 0px 600px 0px"
             column padding="8px 16px 0 16px"
@@ -233,6 +234,7 @@ component HistoryRowView
   props
     r: HistoryRow
     mark: HistoryMark
+    by: string
     first: bool
     open: action
   action go
@@ -253,6 +255,7 @@ component HistoryRowView
             row flex-shrink=0 gap=4 align-items="center" padding="2px 8px" border-radius=999 background-color="pr.dim"
               image "symbol:icon.trophy" color="pr" font-size="0.75rem"
               text `${r.prs}` font="-exact-footnote" font-weight=650 color="pr" font-variant-numeric="tabular-nums"
+          AgentChip(by=by, tid=`chip-workout-${r.id}`)
         if r.detail != ""
           text r.detail font-size="0.875rem" color="muted" font-variant-numeric="tabular-nums"
         if r.thumbs.length > 0 or mark.strain != ""

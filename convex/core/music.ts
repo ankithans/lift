@@ -4,6 +4,14 @@ import type { Id } from '../_generated/dataModel';
 import type { ActionCtx } from '../_generated/server';
 import { access } from '../lib/access';
 import { defineAction, defineMutation, defineQuery } from '../lib/commands';
+
+const SPOTIFY_WORDS = {
+  play: 'played music on Spotify',
+  pause: 'paused Spotify',
+  next: 'skipped to the next song on Spotify',
+  previous: 'went back a song on Spotify',
+  transfer: 'moved Spotify to another device',
+} as const;
 import { oauthState } from '../lib/crypto';
 import { config, problem, SPOTIFY_SCOPES, YOUTUBE_SCOPE } from '../music/api';
 import { provider, type Provider, libraryPage, musicItem } from '../music/model';
@@ -114,7 +122,7 @@ export const connectMusic = defineAction(access('music', 'write'), {
       }),
       note: `Open this link to approve ${args.provider === 'spotify' ? 'Spotify' : 'YouTube'} access.`,
     })),
-  summarize: (a) => `Created a ${a.provider} connect link`,
+  summarize: (a) => `made a link to connect ${a.provider === 'spotify' ? 'Spotify' : 'YouTube'}`,
 });
 
 export const disconnectMusicTool = defineMutation(access('music', 'write'), {
@@ -127,7 +135,8 @@ export const disconnectMusicTool = defineMutation(access('music', 'write'), {
     await disconnectMusic(ctx, userId, args.provider);
     return null;
   },
-  summarize: (a) => `Disconnected ${a.provider}`,
+  irreversible: 'Connect it again from Settings.',
+  summarize: (a) => `disconnected ${a.provider === 'spotify' ? 'Spotify' : 'YouTube'}`,
 });
 
 export const browseMusic = defineAction(access('music', 'read'), {
@@ -202,7 +211,7 @@ export const controlSpotify = defineAction(access('music', 'write'), {
   args: spotifyControlArgs.fields,
   returns: v.null(),
   run: async (ctx, { userId }, a) => explained(() => spotifyControl(ctx, a, userId)),
-  summarize: (a) => `Spotify: ${a.command}`,
+  summarize: (a) => SPOTIFY_WORDS[a.command],
 });
 
 export const getSpotifySdkToken = defineAction(access('music', 'none'), {

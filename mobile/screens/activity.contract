@@ -1,0 +1,141 @@
+use Account from "../shapes.contract"
+use TopBar, PageTitle, Empty, Loading, ErrorLine, SecondaryButton from "../parts.contract"
+use SettingsGroup, SettingsLabel, SettingsSeg from "./settings.contract"
+
+shape ActivityItem
+  id: string
+  sentence: string
+  time: string
+  by: string
+  agent: bool
+  read: bool
+  undo: string
+  undoUntil: number
+  reason: string
+
+shape ActivityDay
+  key: string
+  label: string
+  items: ActivityItem[]
+
+shape ActivityFeed
+  days: ActivityDay[]
+  more: bool
+
+shape ActivityUndone
+  ok: bool
+  error: string
+  sentence: string
+
+fn activityCanUndo(i: ActivityItem, now: number): bool = i.agent and i.undo == "ready" and now < i.undoUntil
+fn activityNote(i: ActivityItem, now: number): string = i.undo == "never" or i.undo == "expired" ? i.reason : (i.undo == "ready" and now >= i.undoUntil ? "Changes can be undone for 24 hours." : "")
+
+component ActivityScreen
+  props
+    me: Account
+    now: number
+    rev: number
+    open: action
+    back: action
+  state everything = false
+  state pages = 1
+  state undoing = ""
+  state toast = ""
+  state toastBad = false
+  state toastKey = 0
+  derive today = now > 0 ? formatDate(now, me.offset, "iso") : ""
+  resource feed = settingsActivity(rev, everything, pages, today) when today != "" as shape ActivityFeed else empty(days=[], more=false)
+  mutation undone as shape ActivityUndone then afterUndo
+  derive failMessage = match failure(feed) { case some(f) => f.message, case none => "" }
+
+  task hideToast when toast != "" key=toastKey
+    after(4500, clearToast)
+
+  action clearToast
+    toast = ""
+  action show(everyone: bool)
+    haptic("selection")
+    everything = everyone
+    pages = 1
+  action older
+    pages = pages + 1
+  action undo(id: string)
+    if not pending(undone)
+      undoing = id
+      send undone = settingsActivityUndo(id)
+  action afterUndo
+    match undone
+      case some(r)
+        toast = r.ok ? r.sentence : r.error
+        toastBad = not r.ok
+        toastKey = toastKey + 1
+        undoing = ""
+        if r.ok
+          haptic("success")
+      case none
+        undoing = ""
+  action retry
+    refresh feed
+  action toAi
+    open("/settings/ai")
+
+  view
+    column flex=1 min-height=0 position="relative"
+      TopBar(title="", back=back)
+      scroll flex=1 min-height=0 testId="activity-scroll"
+        column padding-bottom=96
+          PageTitle(eyebrow="Settings", title="What your AI did")
+          row role="radiogroup" aria-label="Show" appearance="none" margin="0 16px" padding=3 border-radius=12 background-color="raised" gap=2
+            SettingsSeg(label="AI", on=(not everything), press=show(false), tid="activity-ai", grow=true)
+            SettingsSeg(label="Everything", on=everything, press=show(true), tid="activity-all", grow=true)
+          if failMessage != "" and feed.days.length == 0
+            ErrorLine(message=failMessage, retry=retry)
+          else if not current(feed) and feed.days.length == 0
+            Loading()
+          else if feed.days.length == 0
+            Empty(icon="symbol:icon.sparkles", title="Nothing yet.",
+              message=(everything ? "Changes you and your agents make in Lift show up here." : "When Claude or another AI changes your plan or training through Lift’s MCP connection, it shows up here, and you can undo it for 24 hours."))
+              column padding-top=16 align-self="stretch"
+                SecondaryButton(label="Set up AI access", icon="symbol:icon.key-round", press=toAi, disabled=false, tid="activity-setup")
+          else
+            for d, di in feed.days key=d.key
+              column role="region" aria-label=d.label
+                SettingsLabel(label=d.label)
+                SettingsGroup()
+                  for i, k in d.items key=i.id
+                    ActivityRow(i=i, now=now, tid=`${di}-${k}`, last=(k == d.items.length - 1),
+                      busy=(undoing == i.id and pending(undone)), locked=pending(undone), undo=undo(i.id))
+            if feed.more
+              column padding="16px 16px 0 16px"
+                SecondaryButton(label=(current(feed) ? "Show older" : "Loading…"), icon="", press=older, disabled=(not current(feed)), tid="activity-older")
+      if toast != ""
+        row position="absolute" left=16 right=16 bottom=16 min-height=52 padding="12px 18px" box-sizing="border-box"
+          border-radius=18 background-color="raised" border-width=1 border-style="solid" border-color="line.strong"
+          box-shadow="0 8px 28px var(--shadow)" align-items="center" aria-live="polite" role="status" testId="activity-toast"
+          text toast flex=1 min-width=0 font="-exact-subheadline" font-weight=500 color=(toastBad ? "danger" : "ink") testId="activity-toast-text"
+
+component ActivityRow
+  props
+    i: ActivityItem
+    now: number
+    tid: string
+    last: bool
+    busy: bool
+    locked: bool
+    undo: action
+  derive note = activityNote(i, now)
+  view
+    row testId=`activity-${tid}` min-height=56 padding="12px 10px 12px 16px" gap=12 align-items="center"
+      border-bottom-width=(last ? 0 : 1) border-bottom-style="solid" border-bottom-color="line"
+      column flex=1 min-width=0 gap=4
+        text i.sentence font="-exact-callout" line-height=1.35 color=(i.read ? "muted" : "ink") testId=`activity-sentence-${tid}`
+        row gap=8 align-items="center" flex-wrap="wrap"
+          text i.time font="-exact-footnote" color="subtle" font-variant-numeric="tabular-nums"
+          if i.undo == "done"
+            text "Undone" font="-exact-footnote" font-weight=600 color="muted" testId=`activity-undone-${tid}`
+        if note != ""
+          text note font="-exact-caption1" line-height=1.4 color="subtle" testId=`activity-note-${tid}`
+      if activityCanUndo(i, now)
+        button appearance="none" press=undo disabled=locked aria-label=`Undo: ${i.sentence}` testId=`activity-undo-${tid}`
+          height=36 padding="0 14px" border-radius=18 background-color="raised" opacity=(locked and not busy ? 0.5 : 1) flex-shrink=0
+          text (busy ? "Undoing…" : "Undo") font="-exact-subheadline" font-weight=650 color="accent"

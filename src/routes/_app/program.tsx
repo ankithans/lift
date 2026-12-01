@@ -21,6 +21,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { ExercisePicker } from '#/components/ExercisePicker'
 import { ExerciseThumb } from '#/components/ExerciseThumb'
 import { PageHeader } from '#/components/PageHeader'
+import { AgentChip } from '#/components/activity/AgentChip'
 import { Sheet, SheetAction } from '#/components/Sheet'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { fmtClock, fmtDate, WEEKDAYS, WEEKDAYS_LONG } from '#/lib/format'
@@ -101,6 +102,7 @@ function ProgramEditor() {
                 <span className="min-w-0 flex-1">
                   <span className={`block truncate text-[16px] ${d.kind === 'rest' ? 'text-muted' : 'font-[550]'}`}>
                     {d.kind === 'rest' ? 'Rest' : d.title}
+                    <AgentChip ids={[d._id]} className="ml-2" />
                   </span>
                   {d.date && <span className="block text-[13px] text-accent">This date only</span>}
                 </span>
@@ -126,7 +128,10 @@ function ProgramEditor() {
                       >
                         <ExerciseThumb src={s.exercise.thumbnailUrl} size={40} />
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[15px] font-[550] leading-5">{s.exercise.name}</span>
+                          <span className="block text-[15px] font-[550] leading-5">
+                            {s.exercise.name}
+                            <AgentChip ids={[s._id]} className="ml-2" />
+                          </span>
                           <span className="num block text-[13px] text-muted">
                             {s.sets} × {s.repLow === s.repHigh ? s.repHigh : `${s.repLow}–${s.repHigh}`}
                           </span>

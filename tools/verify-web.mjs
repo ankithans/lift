@@ -32,6 +32,10 @@ const HELP = {
     'seed program|workout [name]',
     'Give the test person the first program template, or a finished workout with sets, via /test/*.',
   ],
+  agent: [
+    'agent <tool> [json args] [agent name]',
+    'Run an MCP tool as an AI agent (default "Claude") for the test person, via /test/agent: it lands in Activity.',
+  ],
   run: [
     'run <script.json> [--fresh]',
     'Run {"steps": [["open", "/"], ["shot", "today"], …]}; fails on a failed step or a console error. ' +
@@ -430,6 +434,10 @@ async function serve(opts) {
         errors: log.filter((l) => l.type !== 'warning'),
         warnings: log.filter((l) => l.type === 'warning'),
       };
+    },
+    async agent(tool, json = '{}', agent = 'Claude') {
+      if (!tool) throw new Error('agent <tool> [json args] [agent name]');
+      return await test('agent', 'tester', { tool, args: JSON.parse(json), agent });
     },
     async seed(what, name = 'tester') {
       if (what === 'program') return test('program', name);

@@ -320,6 +320,8 @@ export const syncCalendar = defineMutation(access('calendar', 'write'), {
     await requestCalendarSync(ctx, userId, 0);
     return null;
   },
+  irreversible: 'A sync only brings Google Calendar up to date, so there is nothing to undo.',
+  summarize: () => 'synced Google Calendar',
 });
 
 export const disconnectCalendar = defineMutation(access('calendar', 'write'), {
@@ -336,7 +338,8 @@ export const disconnectCalendar = defineMutation(access('calendar', 'write'), {
     await ctx.scheduler.runAfter(0, internal.calendarSync.run, { userId });
     return null;
   },
-  summarize: () => 'Disconnected Google Calendar',
+  irreversible: 'Connect Google Calendar again from Settings.',
+  summarize: () => 'disconnected Google Calendar',
 });
 
 /** Start the Google OAuth flow for `userId`; returns the URL to open. Defaults to the signed-in Google account. */
@@ -384,5 +387,5 @@ export const connectCalendar = defineAction(access('calendar', 'write'), {
     }),
     note: 'Open this link to approve Google Calendar access.',
   }),
-  summarize: () => 'Created a Google Calendar connect link',
+  summarize: () => 'made a link to connect Google Calendar',
 });

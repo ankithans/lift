@@ -8,6 +8,8 @@
 // pr (gold, personal records), pr.dim, warning, danger, danger.dim, area.c1 … area.c11.
 // Icons: image "symbol:icon.<lucide-name>" (assets/icons), e.g. "symbol:icon.dumbbell".
 
+use AgentMark from "./shapes.contract"
+
 fn pad2(n: number): string = n < 10 ? `0${n}` : `${n}`
 // Minutes from midnight as 24-hour "07:30".
 fn hm(min: number): string = `${pad2(floor(min / 60) % 24)}:${pad2(floor(min) % 60)}`
@@ -16,6 +18,7 @@ fn elapsed(ms: number): string = ms < 3600000 ? `${floor(ms / 60000)}:${pad2(flo
 // A duration in minutes as "1h 30m".
 fn dur(min: number): string = round(min) < 60 ? `${round(min)}m` : (round(min) % 60 == 0 ? `${floor(round(min) / 60)}h` : `${floor(round(min) / 60)}h ${round(min) % 60}m`)
 fn plural(n: number, one: string, many: string): string = n == 1 ? `1 ${one}` : `${n} ${many}`
+fn agentBy(marks: AgentMark[], id: string): string = marks.filter(m => m.id == id).map(m => m.by).join("")
 
 // A screen's large header: an eyebrow line over a bold title, as PageHeader draws it.
 component PageTitle
@@ -201,3 +204,14 @@ component ErrorLine
       text message flex=1 min-width=0 font-size="0.875rem" color="danger" role="alert"
       button appearance="none" press=retry testId="retry"
         text "Try again" font-size="0.875rem" font-weight=600 color="ink"
+
+component AgentChip
+  props
+    by: string
+    tid: string
+  view
+    if by != ""
+      row testId=tid flex-shrink=0 height=20 padding="0 8px" gap=4 border-radius=999 background-color="accent.dim" align-items="center"
+        aria-label=`by ${by}`
+        image "symbol:icon.sparkles" color="accent" font-size="0.75rem"
+        text `by ${by}` font="-exact-caption2" font-weight=600 color="accent" white-space="nowrap"

@@ -335,6 +335,30 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
       if (expecting) return expected(path, value, body.has);
       await wrote(wireTs(++clock));
       return Response.json({ value: value ?? null });
+    } else if (pathname === '/test/agent') {
+      const userId = (await person(name)) as never;
+      const actorName = String(body.agent ?? 'Claude');
+      const tokenId = await t.run((ctx) =>
+        ctx.db.insert('apiTokens', {
+          userId,
+          name: actorName,
+          tokenHash: `test-${actorName}`,
+          prefix: 'lift_test',
+          scopes: ['all'],
+        }),
+      );
+      const value = await t.mutation(
+        ref('mutation', 'agent:runMutationTool') as never,
+        {
+          tokenId,
+          userId,
+          actorName,
+          tool: String(body.tool ?? ''),
+          args: body.args ?? {},
+        } as never,
+      );
+      await wrote(wireTs(++clock));
+      return Response.json({ value: value ?? null });
     } else if (pathname === '/test/host') {
       const link = await user.query(api.screen.myLink, {});
       if (!link) return Response.json({ error: 'No display-screen link to host.' }, { status: 404 });

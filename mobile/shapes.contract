@@ -66,3 +66,7 @@ shape Page
 
 shape WidgetsSaved
   saved: bool
+
+shape AgentMark
+  id: string
+  by: string

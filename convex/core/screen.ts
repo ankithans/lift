@@ -137,7 +137,7 @@ export const createScreenLink = defineAction(access('screen', 'write'), {
     await ctx.runMutation(internal.screen.store, { userId, token });
     return { url: `${appUrl()}/screen/${token}` };
   },
-  summarize: () => 'Made a new display-screen link',
+  summarize: () => 'made a new wall screen link',
 });
 
 export const revokeScreenLink = defineMutation(access('screen', 'write'), {
@@ -154,7 +154,8 @@ export const revokeScreenLink = defineMutation(access('screen', 'write'), {
       await ctx.db.delete(old._id);
     return null;
   },
-  summarize: () => 'Turned off the display-screen link',
+  irreversible: 'A link that was turned off stays off; make a new one in Settings.',
+  summarize: () => 'turned off the wall screen link',
 });
 
 export const controlScreenTool = defineMutation(access('screen', 'write'), {
@@ -169,12 +170,12 @@ export const controlScreenTool = defineMutation(access('screen', 'write'), {
   },
   summarize: (a) =>
     a.note
-      ? `Set the screen's status to “${a.note}”`
+      ? `put “${a.note}” up on the wall screen`
       : a.mode
-        ? `Showed ${a.mode} on the screen`
+        ? `switched the wall screen to ${a.mode}`
         : a.brightness !== undefined
-          ? `Set the screen's brightness to ${a.brightness}`
+          ? `set the wall screen's brightness to ${a.brightness}`
           : a.theme
-            ? `Set the screen's theme to ${a.theme}`
-            : 'Changed the display screen',
+            ? `set the wall screen's theme to ${a.theme}`
+            : 'changed the wall screen',
 });

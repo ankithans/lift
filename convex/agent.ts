@@ -2,10 +2,19 @@ import { v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
 import { internalMutation, internalQuery, type QueryCtx } from './_generated/server';
 import { TOOL_BY_NAME, TOOLS } from './tools/registry';
-import { scopeAllows, scopeRefusal, writes } from './lib/access';
-import { objectSchema, runMutationCommand, validateArgs, type AnyCommand } from './lib/commands';
+import { SENSITIVE_MODULES, scopeAllows, scopeRefusal, writes } from './lib/access';
+import {
+  actionIrreversible,
+  objectSchema,
+  runLoggedQuery,
+  runMutationCommand,
+  validateArgs,
+  type AnyCommand,
+} from './lib/commands';
 import { TOOL_HINTS } from './tools/annotations';
 import { fail } from './lib/util';
+import { NOT_UNDOABLE } from './lib/undo';
+import { readClause } from './lib/sentence';
 
 export function toolListing(visible: (tool: AnyCommand) => boolean = () => true) {
   return TOOLS.filter(visible).map((t) => {
@@ -86,15 +95,30 @@ export const checkScope = internalQuery({
   },
 });
 
+export const logsReads = (cmd: AnyCommand) => cmd.kind === 'query' && SENSITIVE_MODULES.has(cmd.access.module);
+
 export const runQueryTool = internalQuery({
   args: { ...credential, userId: v.id('users'), tool: v.string(), args: v.any() },
   handler: async (ctx, { tokenId, oauthTokenId, userId, tool, args }) => {
     const cmd = TOOL_BY_NAME.get(tool);
     if (!cmd || cmd.kind !== 'query') fail(`There is no query tool named ${tool}.`);
+    if (logsReads(cmd)) fail(`${tool} reads sensitive data, so it runs through runLoggedQueryTool.`);
     await requireScope(ctx, { tokenId, oauthTokenId }, userId, cmd);
     const err = validateArgs(cmd.args, args ?? {});
     if (err) fail(err);
     return await cmd.run(ctx, { userId, actor: 'agent' }, args ?? {});
+  },
+});
+
+export const runLoggedQueryTool = internalMutation({
+  args: { ...credential, userId: v.id('users'), actorName: v.string(), tool: v.string(), args: v.any() },
+  handler: async (ctx, { tokenId, oauthTokenId, userId, actorName, tool, args }) => {
+    const cmd = TOOL_BY_NAME.get(tool);
+    if (!cmd || cmd.kind !== 'query') fail(`There is no query tool named ${tool}.`);
+    await requireScope(ctx, { tokenId, oauthTokenId }, userId, cmd);
+    const err = validateArgs(cmd.args, args ?? {});
+    if (err) fail(err);
+    return await runLoggedQuery(ctx, cmd, { userId, actor: 'agent', actorName }, args ?? {});
   },
 });
 
@@ -110,17 +134,23 @@ export const runMutationTool = internalMutation({
   },
 });
 
-/** Audit row for an agent's action tool call (queries/mutations are audited in runMutationCommand). */
 export const logAction = internalMutation({
   args: { userId: v.id('users'), actorName: v.string(), command: v.string(), summary: v.string() },
   handler: async (ctx, { userId, actorName, command, summary }) => {
+    const cmd = TOOL_BY_NAME.get(command);
+    const reads = cmd !== undefined && !writes(cmd);
+    const said = summary === command ? (reads ? readClause(command) : `used ${command.replace(/_/g, ' ')}`) : summary;
     await ctx.db.insert('activity', {
       userId,
       actor: 'agent',
       actorName,
       command,
-      summary: summary.slice(0, 500),
+      summary: said.slice(0, 500),
       at: Date.now(),
+      kind: reads ? 'read' : 'write',
+      ...(cmd ? { module: cmd.access.module } : {}),
+      undoable: false,
+      irreversible: cmd?.kind === 'action' ? actionIrreversible(cmd) : NOT_UNDOABLE.external,
     });
     return null;
   },

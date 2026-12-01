@@ -3,6 +3,7 @@ import { internal } from '../_generated/api';
 import type { Id } from '../_generated/dataModel';
 import { access, SCOPE_ALL, scopeProblem } from '../lib/access';
 import { defineAction, defineMutation, defineQuery } from '../lib/commands';
+import { quoted } from '../lib/sentence';
 import { randomUrlSafe, sha256Hex } from '../lib/crypto';
 import { fail, type Ctx } from '../lib/util';
 
@@ -55,7 +56,8 @@ export const revokeToken = defineMutation(access('account', 'write'), {
     if (!token.revokedAt) await ctx.db.patch(tokenId, { revokedAt: Date.now() });
     return null;
   },
-  summarize: () => 'Revoked an API token',
+  irreversible: 'A revoked token stays revoked; make a new one in Settings.',
+  summarize: async (a, _r, look) => `revoked the AI access token ${quoted((await look.get(a.tokenId))?.name)}`,
 });
 
 export const createApiToken = defineAction(access('account', 'none'), {

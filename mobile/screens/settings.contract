@@ -381,7 +381,9 @@ component SettingsHome
                 press=go("/settings/calendar"), tid="settings-calendar", last=false)
               SettingsRow(label="WHOOP", value=(current(whoop) ? settingsWhoopLabel(whoop.status) : "…"), sub="", press=go("/settings/whoop"), tid="settings-whoop", last=false)
               SettingsRow(label="AI access", value=(current(tokens) ? (tokens.length == 1 ? "1 token" : `${tokens.length} tokens`) : ""), sub="Claude, Codex and other agents",
-                press=go("/settings/ai"), tid="settings-ai", last=true)
+                press=go("/settings/ai"), tid="settings-ai", last=false)
+              SettingsRow(label="What your AI did", value="", sub="Every change an agent made, with Undo for 24 hours",
+                press=go("/settings/activity"), tid="settings-activity", last=true)
             column padding-top=8
               MusicConnections(me=me, rev=rev)
 

@@ -22,6 +22,8 @@ import type { Access } from './access';
 import { requireUser } from './auth';
 import { fail } from './util';
 import { requestCalendarSync } from '../calendar/trigger';
+import { readClause, type Look } from './sentence';
+import { NOT_UNDOABLE, Recorder, storeChanges, undoBlocker } from './undo';
 
 export type Actor = 'user' | 'agent' | 'import' | 'system';
 export type Caller = { userId: Id<'users'>; actor: Actor; actorName?: string };
@@ -41,6 +43,7 @@ type Base<A extends PropertyValidators, V extends Returns> = {
 export type QueryCommand<A extends PropertyValidators, V extends Returns> = Base<A, V> & {
   kind: 'query';
   run(ctx: QueryCtx, caller: Caller, args: ObjectType<A>): Promise<Infer<V>>;
+  summarize?(args: ObjectType<A>, result: Infer<V>): string;
 };
 
 export type MutationCommand<A extends PropertyValidators, V extends Returns> = Base<A, V> & {
@@ -48,8 +51,10 @@ export type MutationCommand<A extends PropertyValidators, V extends Returns> = B
   /** Write an activity row for user-initiated calls too (agents are always audited). */
   audit?: boolean;
   syncsCalendar?: true;
+  irreversible?: string;
   run(ctx: MutationCtx, caller: Caller, args: ObjectType<A>): Promise<Infer<V>>;
-  summarize?(args: ObjectType<A>, result: Infer<V>): string;
+  summarize?(args: ObjectType<A>, result: Infer<V>, look: Look): string | Promise<string>;
+  touches?(args: ObjectType<A>, result: Infer<V>): string[];
 };
 
 /** A command that talks to the outside world (Spotify, YouTube, WHOOP OAuth); MCP audits every call. */
@@ -57,6 +62,7 @@ export type ActionCommand<A extends PropertyValidators, V extends Returns> = Bas
   kind: 'action';
   /** Reads only (no side effects outside a cache). */
   readOnly?: boolean;
+  irreversible?: string;
   run(ctx: ActionCtx, caller: Caller, args: ObjectType<A>): Promise<Infer<V>>;
   summarize?(args: ObjectType<A>, result: Infer<V>): string;
 };
@@ -136,20 +142,59 @@ export async function runMutationCommand<A extends PropertyValidators, V extends
   caller: Caller,
   args: ObjectType<A>,
 ): Promise<Infer<V>> {
-  const result = await cmd.run(ctx, caller, args);
-  if (cmd.syncsCalendar) await requestCalendarSync(ctx, caller.userId);
-  if (caller.actor !== 'user' || cmd.audit) {
-    await ctx.db.insert('activity', {
-      userId: caller.userId,
-      actor: caller.actor,
-      actorName: caller.actorName,
-      command: cmd.name,
-      summary: (cmd.summarize?.(args, result) ?? cmd.name).slice(0, 500),
-      at: Date.now(),
-    });
+  if (caller.actor === 'user' && !cmd.audit) {
+    const result = await cmd.run(ctx, caller, args);
+    if (cmd.syncsCalendar) await requestCalendarSync(ctx, caller.userId);
+    return result;
   }
+  const recorder = new Recorder(ctx.db);
+  const result = await cmd.run({ ...ctx, db: recorder.db() }, caller, args);
+  if (cmd.syncsCalendar) await requestCalendarSync(ctx, caller.userId);
+  const at = Date.now();
+  const summary = (await (cmd.summarize?.(args, result, recorder.look(caller.userId)) ?? cmd.name)).slice(0, 500);
+  const agent = caller.actor === 'agent';
+  const changes = agent ? await recorder.changes() : [];
+  const blocker = agent ? (cmd.irreversible ?? undoBlocker(changes)) : null;
+  const touched = [...(cmd.touches?.(args, result) ?? []), ...changes.map((c) => c.docId)].slice(0, 60);
+  const activityId = await ctx.db.insert('activity', {
+    userId: caller.userId,
+    actor: caller.actor,
+    actorName: caller.actorName,
+    command: cmd.name,
+    summary,
+    at,
+    kind: 'write',
+    module: cmd.access.module,
+    ...(agent ? { touched, undoable: blocker === null } : {}),
+    ...(blocker ? { irreversible: blocker } : {}),
+  });
+  if (agent && blocker === null) await storeChanges(ctx, caller.userId, activityId, at, changes);
   return result;
 }
+
+export async function runLoggedQuery<A extends PropertyValidators, V extends Returns>(
+  ctx: MutationCtx,
+  cmd: QueryCommand<A, V>,
+  caller: Caller,
+  args: ObjectType<A>,
+): Promise<Infer<V>> {
+  const result = await cmd.run(ctx, caller, args);
+  await ctx.db.insert('activity', {
+    userId: caller.userId,
+    actor: caller.actor,
+    actorName: caller.actorName,
+    command: cmd.name,
+    summary: (cmd.summarize?.(args, result) ?? readClause(cmd.name)).slice(0, 500),
+    at: Date.now(),
+    kind: 'read',
+    module: cmd.access.module,
+    undoable: false,
+  });
+  return result;
+}
+
+export const actionIrreversible = (cmd: ActionCommand<PropertyValidators, Returns>) =>
+  cmd.irreversible ?? NOT_UNDOABLE.external;
 
 // ---------------------------------------------------------------------------
 // Validator → JSON Schema (for MCP tool listings) and runtime arg validation.

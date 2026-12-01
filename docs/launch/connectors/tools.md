@@ -107,5 +107,5 @@ A token made in Lift → Settings → AI access sees these as well (power users:
 | `swap_workout_exercise` | Swap workout exercise | `training:write` |  |  |  |  | Replace an exercise in a workout with another, keeping its sets (values are cleared on not-done sets). |
 | `update_workout_exercise` | Update workout exercise | `training:write` |  |  | yes |  | Change rest seconds, notes, rep target or superset group (null = unlink) of an exercise in a workout, move it to a new 0-based position, or `linkNext` to superset it with the following exercise. |
 | `set_rest_timer` | Adjust rest timer | `training:write` |  |  |  |  | Control the rest timer of the active workout: `addSec` to extend/shorten (negative; once the rest is over, a positive `addSec` starts a new rest that long from now), or `skip` to end it. |
-| `delete_workout` | Delete workout | `training:write` |  | yes | yes |  | Delete a workout (active or completed) and all its sets. Irreversible. |
+| `delete_workout` | Delete workout | `training:write` |  | yes | yes |  | Delete a workout (active or completed) and all its sets. When an agent does it, the person can undo it from Activity for 24 hours. |
 | `update_workout` | Update workout details | `training:write` |  |  | yes |  | Edit a workout's title, notes, or start/finish times (epoch ms). |

@@ -23,7 +23,7 @@ export const api = {
   },
   pairing: {
     start: makeFunctionReference<'action', { device: string; }, { code: string; secret: string; url: string; expiresAt: number; }>('pairing:start'),
-    status: makeFunctionReference<'query', { secret: string; }, "pending" | "approved" | "expired">('pairing:status'),
+    status: makeFunctionReference<'query', { secret: string; }, "expired" | "pending" | "approved">('pairing:status'),
     lookup: makeFunctionReference<'query', { code: string; }, { code: string; deviceName: string; createdAt: number; expiresAt: number; approved: boolean; } | null>('pairing:lookup'),
     approve: makeFunctionReference<'mutation', { code: string; }, { deviceName: string; }>('pairing:approve'),
   },
@@ -105,7 +105,7 @@ export const api = {
     bodyMetrics: makeFunctionReference<'query', { kind?: "weight" | "bodyFat" | "waist" | "chest" | "arm" | "thigh" | undefined; limit?: number | undefined; }, { _id: Id<"bodyMetrics">; _creationTime: number; notes?: string | undefined; kind: "weight" | "bodyFat" | "waist" | "chest" | "arm" | "thigh"; userId: Id<"users">; unit: string; source: "agent" | "user" | "import" | "system"; value: number; measuredAt: number; }[]>('progress:bodyMetrics'),
     logBodyMetric: makeFunctionReference<'mutation', { notes?: string | undefined; measuredAt?: number | undefined; kind: "weight" | "bodyFat" | "waist" | "chest" | "arm" | "thigh"; value: number; }, string & { __tableName: "bodyMetrics"; }>('progress:logBodyMetric'),
     deleteBodyMetric: makeFunctionReference<'mutation', { metricId: Id<"bodyMetrics">; }, null>('progress:deleteBodyMetric'),
-    activity: makeFunctionReference<'query', { limit?: number | undefined; }, { _id: Id<"activity">; _creationTime: number; actorName?: string | undefined; at: number; userId: Id<"users">; summary: string; actor: "agent" | "user" | "import" | "system"; command: string; }[]>('progress:activity'),
+    activity: makeFunctionReference<'query', { limit?: number | undefined; }, { _id: Id<"activity">; _creationTime: number; kind?: "undo" | "read" | "write" | undefined; actorName?: string | undefined; module?: string | undefined; touched?: string[] | undefined; undoable?: boolean | undefined; irreversible?: string | undefined; undoneAt?: number | undefined; undoOf?: Id<"activity"> | undefined; at: number; userId: Id<"users">; summary: string; actor: "agent" | "user" | "import" | "system"; command: string; }[]>('progress:activity'),
   },
   calendar: {
     status: makeFunctionReference<'query', {}, { email: string | null; status: "connected" | "reconnect" | "disconnecting" | null; connected: boolean; lastSyncedAt: number | null; syncing: boolean; error: string | null; }>('calendar:status'),
@@ -145,5 +145,10 @@ export const api = {
     createLink: makeFunctionReference<'action', {}, { url: string; }>('screen:createLink'),
     revokeLink: makeFunctionReference<'mutation', {}, null>('screen:revokeLink'),
     control: makeFunctionReference<'mutation', { mode?: "training" | "health" | "recovery" | "sleep" | "strain" | "clock" | "day" | "week" | "trends" | "focus" | undefined; cycleSec?: number | null | undefined; cycleModes?: ("training" | "health" | "recovery" | "sleep" | "strain" | "clock" | "day" | "week" | "trends" | "focus")[] | undefined; brightness?: number | undefined; theme?: "auto" | "dark" | "light" | undefined; note?: string | null | undefined; noteTone?: "focus" | "call" | "gym" | "dnd" | "custom" | undefined; noteUntil?: number | null | undefined; fullscreen?: boolean | undefined; reload?: boolean | undefined; }, null>('screen:control'),
+  },
+  activity: {
+    feed: makeFunctionReference<'query', { before?: number | undefined; limit?: number | undefined; only?: "agents" | "all" | undefined; }, { items: { agent: boolean; at: number; sentence: string; undo: "done" | "ready" | "never" | "expired" | null; kind: "undo" | "read" | "write"; command: string; module: string | null; _id: Id<"activity">; by: string; undoUntil: number | null; reason: string | null; }[]; next: number | null; }>('activity:feed'),
+    marks: makeFunctionReference<'query', {}, { at: number; id: string; by: string; }[]>('activity:marks'),
+    undo: makeFunctionReference<'mutation', { id: Id<"activity">; }, { sentence: string; }>('activity:undo'),
   },
 };

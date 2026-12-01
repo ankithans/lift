@@ -2,8 +2,8 @@
 // dragging), a day's preview (its exercises, targets and last session, Start), the program
 // editor (days, exercises, sets, reps, rest, supersets, one-off days) and choosing a program
 // (first run, and Switch program). The web's src/routes/_app/{train,day.$dayId,program,welcome}.tsx.
-use Account, ActiveBrief, Reply from "../shapes.contract"
-use PageTitle, TopBar, SectionLabel, Card, PrimaryButton, SmallPrimary, SecondaryButton, TextButton, IconButton, Tag, Thumb, Avatar, Empty, Loading, ErrorLine, plural from "../parts.contract"
+use Account, ActiveBrief, Reply, AgentMark from "../shapes.contract"
+use PageTitle, TopBar, SectionLabel, Card, PrimaryButton, SmallPrimary, SecondaryButton, TextButton, IconButton, Tag, Thumb, Avatar, Empty, Loading, ErrorLine, plural, AgentChip, agentBy from "../parts.contract"
 use ExercisePicker from "./library.contract"
 
 // ---------------------------------------------------------------------------------------------
@@ -380,6 +380,7 @@ component TrainHome
   resource week = trainWeek(offset, me.weekStartsOn, today, rev) when shown and today != "" as shape TrainWeek else empty(hasProgram=true, days=[])
   resource thisWeek = trainWeek(0, me.weekStartsOn, today, rev) when shown and today != "" and offset != 0 as shape TrainWeek else empty(hasProgram=true, days=[])
   resource last = trainLast(rev) when shown as shape TrainLast else empty(has=false)
+  resource marks = accountMarks(rev) when shown as shape AgentMark[] else empty()
   resource whoop = trainWhoop(offset, me.weekStartsOn, today, rev) when shown and today != "" as shape TrainWhoop else empty(connected=false, days=[])
   mutation started as shape Reply then afterStart
   mutation swapped as shape Reply then afterSwap
@@ -634,6 +635,7 @@ component TrainHome
                   floatingSub=(dragFrom == i and dragTo != i and trainDayAt(days, dragTo).movable ? trainSwapText(trainDayAt(days, dragTo)) : (dragFrom >= 0 and dragTo == i and dragTo != dragFrom and slot.movable ? trainSwapText(slot) : "")),
                   flash=(flashKey > 0 and (i == swapA or i == swapB)),
                   sensor=(sensor and not editing and slot.date <= today ? trainWhoopAt(whoop, slot.date) : trainNoWhoopDay()),
+                  by=agentBy(marks, trainDayAt(days, trainItem(swapping, swapA, swapB, i)).plannedId),
                   press=openRow(i), hold=pressHold(i), grip=openMove(i), drag=dragDay(i), drop=dropDay)
             if not editing and canMove
               button appearance="none" press=arrange testId="arrange" margin="8px 16px 0 16px" height=48 border-radius=16 display="flex"
@@ -687,6 +689,7 @@ component TrainWeekRow
     floatingSub: string
     flash: bool
     sensor: TrainWhoopDay
+    by: string
     press: action
     hold: action
     grip: action
@@ -724,6 +727,8 @@ component TrainWeekRow
                 color=(dim or (item.rest and floating == "") ? "muted" : "ink") white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0 flex-shrink=1
               if floating == "" and not moved and slot.oneOff
                 text "this week only" font="-exact-caption1" font-weight=600 color="accent" flex-shrink=0
+              if floating == "" and not item.rest
+                AgentChip(by=by, tid=`chip-day-${i}`)
             if floatingSub != ""
               text floatingSub font="-exact-footnote" font-weight=500 color="accent" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
             else if detail != ""
@@ -962,6 +967,7 @@ component TrainProgram
   state kind = "workout"
   state titleDraft = ""
   resource program = trainProgram(focus, rev) as shape TrainProgramData else empty(has=true, days=[])
+  resource marks = accountMarks(rev) as shape AgentMark[] else empty()
   mutation picked as shape Reply then afterPick
   mutation renamed as shape Reply then afterRename
   mutation slotSaved as shape Reply queue then afterSlotSave
@@ -1179,7 +1185,9 @@ component TrainProgram
                     min-height=(d.rest ? 60 : 72) padding="0 16px" display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
                     text d.label width=54 flex-shrink=0 font-size=(d.oneOff ? "0.8125rem" : "0.875rem") font-weight=600 white-space="nowrap" color=(d.oneOff ? "accent" : "muted")
                     column flex=1 min-width=0 gap=2
-                      text d.title font="-exact-callout" font-weight=(d.rest ? 450 : 600) color=(d.rest ? "muted" : "ink") white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                      row gap=6 align-items="center" min-width=0
+                        text d.title flex-shrink=1 min-width=0 font="-exact-callout" font-weight=(d.rest ? 450 : 600) color=(d.rest ? "muted" : "ink") white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                        AgentChip(by=agentBy(marks, d.id), tid=`chip-pday-${d.label}`)
                       if d.oneOff
                         text "This date only" font="-exact-footnote" font-weight=550 color="accent"
                       else if d.detail != ""
@@ -1194,7 +1202,9 @@ component TrainProgram
                             column position="absolute" left=3 top=(s.groupTop ? 14 : 0) bottom=(s.groupBottom ? 14 : 0) width=2 background-color="accent"
                           Thumb(src=s.thumb, name=s.name, size=44)
                           column flex=1 min-width=0 gap=2
-                            text s.name font="-exact-subheadline" font-weight=600 color="ink" line-height=1.3
+                            row gap=6 align-items="center" min-width=0
+                              text s.name flex-shrink=1 min-width=0 font="-exact-subheadline" font-weight=600 color="ink" line-height=1.3
+                              AgentChip(by=agentBy(marks, s.id), tid=`chip-slot-${s.id}`)
                             text s.plan font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
                           image "symbol:icon.chevron-right" color="muted" font-size="1rem"
                       if d.exercises.length == 0

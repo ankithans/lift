@@ -2,7 +2,7 @@ import { httpRouter } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { internal } from './_generated/api';
 import { httpAction, type ActionCtx } from './_generated/server';
-import { toolListing } from './agent';
+import { logsReads, toolListing } from './agent';
 import { auth } from './auth';
 import { validateArgs, type AnyCommand } from './lib/commands';
 import { TOOL_BY_NAME } from './tools/registry';
@@ -47,7 +47,7 @@ function instructions(profile: Profile) {
     'One date or every week: override_day changes the workout on one date only and leaves the weekly program as it is; the program tools change every week.',
     'Planner: get_rhythm is the usual week; get_day_plan and get_week_plan show dates. add_block, update_block, shift_day, set_day_mode and close_day change one date and leave the usual week as it is.',
     'Health: get_whoop shows WHOOP recovery, sleep, strain and activities when WHOOP is connected.',
-    'Every change is recorded in the activity log (list_activity) under this connection’s name.',
+    'Every change is recorded in the activity log (list_activity) under this connection’s name; the person sees each as a sentence in Lift → Activity and can undo it for 24 hours.',
   ];
   if (profile === 'full') {
     lines.push(
@@ -172,7 +172,16 @@ async function handle(ctx: ActionCtx, caller: Caller, msg: RpcRequest): Promise<
       }
       try {
         let result: unknown;
-        if (tool.kind === 'query') {
+        if (logsReads(tool)) {
+          result = await ctx.runMutation(internal.agent.runLoggedQueryTool, {
+            tokenId: caller.tokenId,
+            oauthTokenId: caller.oauthTokenId,
+            userId: caller.userId,
+            actorName: caller.name,
+            tool: name,
+            args,
+          });
+        } else if (tool.kind === 'query') {
           result = await ctx.runQuery(internal.agent.runQueryTool, {
             tokenId: caller.tokenId,
             oauthTokenId: caller.oauthTokenId,
