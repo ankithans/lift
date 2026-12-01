@@ -5,6 +5,7 @@
 // Each closes only on an ok reply; a refusal keeps what was typed and says why.
 use Account, Reply from "../shapes.contract"
 use Loading, ErrorLine, PrimaryButton, hm, dur from "../parts.contract"
+use MoneyOverview from "./money.contract"
 
 // A Google Calendar connect link.
 shape PlanConnect
@@ -809,6 +810,7 @@ component PlanCloseScreen
   state noteD = none
   resource day = planDay(date, today, rev) when date != "" as shape PlanDay else empty()
   resource tomorrow = planDay(day.tomorrow, today, rev) when current(day) as shape PlanDay else empty()
+  resource money = moneyOverview(date.slice(0, 7), today, rev) when date != "" and today != "" and date == today as shape MoneyOverview else empty(has=false, segments=[], hasBudgets=false, safeTodayPaise=-1, overCount=0)
   mutation closed as shape Reply then afterClose
   derive loaded = current(day) and current(tomorrow) and tomorrow.date == day.tomorrow
   derive blocks = day.blocks.filter(b => b.status != "skipped" and b.kind != "ritual")
@@ -851,6 +853,12 @@ component PlanCloseScreen
               text dur(doneMin) font-size="1.875rem" font-weight=650 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums"
                 testId="close-done"
               text `of ${dur(plannedMin)} planned` font="-exact-subheadline" color="muted" font-variant-numeric="tabular-nums"
+            if current(money) and money.overLine != ""
+              row margin-top=14 padding="12px 14px" border-radius=16 background-color="danger.dim" align-items="center" gap=10 testId="close-money-over"
+                image "symbol:icon.wallet" font-size="1.125rem" color="danger"
+                column flex=1 min-width=0 gap=2
+                  text money.overLine font="-exact-subheadline" font-weight=600 color="ink"
+                  text "Check Budgets in Money when you’re ready." font="-exact-caption1" color="muted"
             column margin-top=10
               for b in blocks key=b.key
                 button appearance="none" press=flip(b.key) testId=`close-${b.key}` min-height=52 display="flex" flex-direction="row"

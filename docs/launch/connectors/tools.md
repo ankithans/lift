@@ -3,7 +3,7 @@
 
 # Lift MCP tools
 
-Server: `https://lift.ankithans.com/mcp` (Streamable HTTP). 120 tools in all.
+Server: `https://lift.ankithans.com/mcp` (Streamable HTTP). 124 tools in all.
 
 ## Directory set (34 tools)
 
@@ -47,7 +47,7 @@ scopes the person allowed on the consent screen. Read-only tools need `<module>:
 | `finish_workout` | Finish workout | `training:write` |  | yes |  |  | Finish the active workout: drops sets that were not done, records PRs and stats. Returns the workout id. |
 | `log_workout` | Log completed workout | `training:write` |  |  |  |  | Record an already-completed workout in one call (e.g. from memory or another app). Exercise ids come from search_exercises. Weights in kg. |
 
-## Personal access tokens only (86 more)
+## Personal access tokens only (90 more)
 
 A token made in Lift → Settings → AI access sees these as well (power users: Claude Code, Codex, scripts).
 
@@ -68,11 +68,12 @@ A token made in Lift → Settings → AI access sees these as well (power users:
 | `add_health_record` | Add health record | `medical:write` |  |  |  |  | Add a private health record sealed at rest: kind (lab \| injury \| note), date (YYYY-MM-DD), title, optional provider (lab or doctor), notes, labValues (array of { marker, value, unit, refRange?, flag?: low\|normal\|high }), and for injuries bodyPart, severity (mild\|moderate\|severe) and injuryStatus (active\|recovering\|resolved). |
 | `update_health_record` | Update health record | `medical:write` |  |  | yes |  | Update a private health record (date, title, notes, provider, bodyPart, severity, injuryStatus, or labValues). Pass null to clear optional fields. |
 | `delete_health_record` | Delete health record | `medical:write` |  | yes | yes |  | Delete a private health record (bloodwork, injury or medical note). |
-| `get_money_overview` | Get money overview | `money:read` | yes |  | yes |  | The person's money at a glance for a month (YYYY-MM): spent (debits in spend categories, in integer paise), income, today's and yesterday's spend, the top categories, how many statements wait for review, and when they last imported one. `today` is their local date (YYYY-MM-DD). Start here before listing transactions. |
-| `list_transactions` | List transactions | `money:read` | yes |  | yes |  | Transactions, newest first. With `month` (YYYY-MM): that month, optionally only one `categoryKey`, or those whose merchant, narration or note contains `search`. Without `month`: the latest ones. Amounts are integer paise; `direction` is debit (money out) or credit (money in). Account numbers are only ever their last four digits. |
+| `get_money_overview` | Get money overview | `money:read` | yes |  | yes |  | The person's money at a glance for a month (YYYY-MM): spent (debits in spend categories, in integer paise; transfers between their own accounts excluded, split transactions counted by part), income, today's and yesterday's spend, the top categories, budgets (what's left, safe to spend today, any over), how many statements wait for review, and when they last imported one. `today` is their local date (YYYY-MM-DD). Start here before listing transactions. |
+| `list_transactions` | List transactions | `money:read` | yes |  | yes |  | Transactions, newest first. With `month` (YYYY-MM): that month, optionally only one `categoryKey` (a split transaction shows under each of its parts’ categories), or those whose merchant, narration or note contains `search`. Without `month`: the latest ones. Amounts are integer paise; `direction` is debit (money out) or credit (money in). Account numbers are only ever their last four digits. |
 | `get_transaction` | Get transaction | `money:read` | yes |  | yes |  | One transaction by id: its amount (integer paise), merchant, category, note and the bank’s narration (long numbers masked). |
 | `list_money_categories` | List money categories | `money:read` | yes |  | yes |  | The spending and income categories (key, name, kind: spend, income, transfer or invest). |
 | `list_money_accounts` | List money accounts | `money:read` | yes |  | yes |  | Bank accounts, cards and UPI apps statements came from: name, bank, kind and the last four digits only. |
+| `get_transfer_match` | Find matching self-transfer | `money:read` | yes |  | yes |  | For one transaction, the other side of a likely transfer between the person’s own accounts: the same amount the other way, in another account, within three days. `found` is false when there is none (or it is already paired). |
 | `get_music_connections` | Get music connections | `music:read` | yes |  | yes |  | Which music services the user has linked to Lift (spotify, youtube), whether each needs reconnecting, and whether Spotify has Premium (needed for playback control). YouTube is read-only: its music plays inside the Lift app, not through these tools. |
 | `connect_music` | Connect Spotify or YouTube | `music:write` |  |  |  |  | Link Spotify or YouTube to Lift. Returns a URL the USER must open in their browser to approve access; it expires in 10 minutes. Nothing is linked until they approve. `returnTo` is the Lift page to come back to (its home, workout or settings; default home). |
 | `disconnect_music` | Disconnect music service | `music:write` |  | yes | yes |  | Unlink Spotify or YouTube from Lift. connect_music links it again. |
@@ -123,6 +124,9 @@ A token made in Lift → Settings → AI access sees these as well (power users:
 | `create_screen_link` | Create display screen link | `screen:write` |  | yes |  |  | Make a new display-screen link (any old link stops working) and return its url. Open the url on a monitor or TV. |
 | `revoke_screen_link` | Turn off display screen link | `screen:write` |  | yes | yes |  | Turn off the user's display-screen link; open screens stop showing the plan until a new link is made. |
 | `control_screen` | Control display screen | `screen:write` |  |  | yes |  | Remote-control every open display screen: mode (clock \| day \| week \| health \| recovery \| sleep \| strain \| trends \| training \| focus), cycleSec (null stops cycling) and cycleModes (the views it rotates through), brightness 0–100 (sets the monitor's own backlight where a screen host runs, else the page dims), theme (auto \| dark \| light), fullscreen, reload, and a status note (note; null clears it) with noteTone (focus \| call \| gym \| dnd \| custom) and noteUntil (epoch ms; null = until cleared). |
+| `get_spend_breakdown` | Get monthly spend breakdown | `money:read` | yes |  | yes |  | A month's spending (YYYY-MM) against the month before: spend by category (each with last month's and its budget), the top merchants, income against spend, and day by day the money out, money in, cumulative spend and the running net (the cash-flow line), with last month's cumulative spend for the same days. Integer paise. Transfers between the person's own accounts are left out and totalled separately. `today` (YYYY-MM-DD) ends the current month's days. |
+| `get_spend_category` | Get category spend | `money:read` | yes |  | yes |  | One category's month (YYYY-MM): what it spent against last month and its budget, its top merchants, and its spend per week of the month. Integer paise; split transactions count only their part in this category. List its transactions with list_transactions and the same categoryKey. |
+| `list_budgets` | List monthly budgets | `money:read` | yes |  | yes |  | The person's budgets in a month (YYYY-MM): per category the monthly amount, what rolled over from last month (rollover is off unless they turned it on), what's available, spent and left, and whether it is ok, near (85%) or over; an overall budget (key 'all') when set; and, for the current month, safe to spend today (what's left shared over the days left, minus today's spend). Integer paise. `unbudgeted` lists spend categories with spending but no budget. |
 | `list_statements` | List imported statements | `money:read` | yes |  | yes |  | Imported bank statements, newest first: the bank, period, how many rows were new or duplicates, and the parse status. |
 | `get_statement` | Get imported statement | `money:read` | yes |  | yes |  | One statement and, while it waits for review, its parsed rows (duplicates marked). |
 | `list_api_tokens` | List API tokens | `account:read` | yes |  | yes |  | The user's active Lift API tokens (Settings → AI access): name, prefix, created and last used. Secrets are never shown. New tokens can only be created in the app. |

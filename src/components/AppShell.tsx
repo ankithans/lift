@@ -9,6 +9,7 @@ import {
   History,
   Inbox,
   Plus,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react'
 import { useState, type CSSProperties, type ReactNode } from 'react'
@@ -20,7 +21,7 @@ import { Avatar } from './Avatar'
 import { WorkoutBar } from './WorkoutBar'
 
 type Tab = {
-  to: '/' | '/inbox' | '/plan' | '/train' | '/library' | '/progress' | '/history'
+  to: '/' | '/inbox' | '/plan' | '/train' | '/library' | '/progress' | '/history' | '/money'
   label: string
   icon: LucideIcon
   desktopOnly?: boolean
@@ -33,6 +34,7 @@ const TABS: Tab[] = [
   { to: '/library', label: 'Library', icon: BookOpen, desktopOnly: true },
   { to: '/progress', label: 'Progress', icon: ChartNoAxesColumn },
   { to: '/history', label: 'History', icon: History },
+  { to: '/money', label: 'Money', icon: Wallet, desktopOnly: true },
 ]
 
 const FULLSCREEN = ['/workout', '/welcome']
@@ -40,6 +42,7 @@ const PUSHED = [
   /^\/day\//,
   /^\/history\/.+/,
   /^\/library\/.+/,
+  /^\/money\/.+/,
   /^\/program/,
   /^\/settings/,
   /^\/activity/,

@@ -6,10 +6,12 @@ import { defineMutation, defineQuery } from '../lib/commands';
 import { randomUrlSafe } from '../lib/crypto';
 import { fail, own } from '../lib/util';
 import { formatInr, isPaise } from '../money/amount';
-import { isDate, isMonth, monthOf, nextMonth } from '../money/dates';
+import { isDate, isMonth, monthOf } from '../money/dates';
+import { partsOf, spendOf, splitProblem, totalsOf, transferMatch, TRANSFER_WINDOW_DAYS } from '../money/budget';
+import { budgetFocus, budgetsFor, kindOfCats, monthRows, overNudge } from '../money/spend';
 import { knownMerchant, maskText } from '../money/merchant';
 import { categorize } from '../money/prepare';
-import { channel, direction } from '../money/model';
+import { channel, direction, split } from '../money/model';
 import { catMap, categoriesOf, checkCategory, DAY_MS, ensureCategories, rulesOf, type Category } from '../money/store';
 
 const MONEY = access('money', 'read');
@@ -32,6 +34,18 @@ const txnResult = v.object({
   accountId: v.string(),
   accountName: v.string(),
   last4: v.string(),
+  spendPaise: v.number(),
+  selfTransfer: v.boolean(),
+  transferPeerId: v.string(),
+  splits: v.array(
+    v.object({
+      amountPaise: v.number(),
+      categoryKey: v.string(),
+      categoryName: v.string(),
+      tint: v.string(),
+      note: v.string(),
+    }),
+  ),
 });
 
 async function toResult(
@@ -64,31 +78,23 @@ async function toResult(
     accountId: account?._id ?? '',
     accountName: account?.name ?? (t.source === 'manual' ? 'Cash' : ''),
     last4: account?.last4 ?? '',
+    spendPaise: spendOf(t, kindOfCats(cats)),
+    selfTransfer: t.selfTransfer === true,
+    transferPeerId: t.transferPeerId ?? '',
+    splits: (t.splits ?? []).map((p) => ({
+      amountPaise: p.amountPaise,
+      categoryKey: p.categoryKey,
+      categoryName: cats.get(p.categoryKey)?.name ?? 'Other',
+      tint: cats.get(p.categoryKey)?.tint ?? 'area.c8',
+      note: p.note ?? '',
+    })),
   };
 }
-
-async function monthRows(ctx: QueryCtx, userId: Id<'users'>, month: string) {
-  return await ctx.db
-    .query('moneyTransactions')
-    .withIndex('by_userId_and_date', (q) =>
-      q
-        .eq('userId', userId)
-        .gte('date', `${month}-01`)
-        .lt('date', `${nextMonth(month)}-01`),
-    )
-    .order('desc')
-    .take(3000);
-}
-
-const isSpend = (t: { direction: string; categoryKey: string }, cats: Map<string, Category>) =>
-  t.direction === 'debit' && (cats.get(t.categoryKey)?.kind ?? 'spend') === 'spend';
-const isIncome = (t: { direction: string; categoryKey: string }, cats: Map<string, Category>) =>
-  t.direction === 'credit' && (cats.get(t.categoryKey)?.kind ?? 'income') === 'income';
 
 export const getMoneyOverview = defineQuery(MONEY, {
   name: 'get_money_overview',
   description:
-    "The person's money at a glance for a month (YYYY-MM): spent (debits in spend categories, in integer paise), income, today's and yesterday's spend, the top categories, how many statements wait for review, and when they last imported one. `today` is their local date (YYYY-MM-DD). Start here before listing transactions.",
+    "The person's money at a glance for a month (YYYY-MM): spent (debits in spend categories, in integer paise; transfers between their own accounts excluded, split transactions counted by part), income, today's and yesterday's spend, the top categories, budgets (what's left, safe to spend today, any over), how many statements wait for review, and when they last imported one. `today` is their local date (YYYY-MM-DD). Start here before listing transactions.",
   args: { month: v.string(), today: v.string() },
   returns: v.object({
     hasData: v.boolean(),
@@ -103,33 +109,32 @@ export const getMoneyOverview = defineQuery(MONEY, {
     lastImportAt: v.number(),
     accounts: v.number(),
     line: v.string(),
+    hasBudgets: v.boolean(),
+    safeTodayPaise: v.number(),
+    budgetLeftPaise: v.number(),
+    budgetLine: v.string(),
+    overLine: v.string(),
+    overCount: v.number(),
   }),
   run: async (ctx, { userId }, { month, today }) => {
     if (!isMonth(month)) fail('month must be YYYY-MM.');
     if (!isDate(today)) fail('today must be YYYY-MM-DD.');
     const cats = catMap(await categoriesOf(ctx, userId));
+    const kindOf = kindOfCats(cats);
     const rows = await monthRows(ctx, userId, month);
+    const totals = totalsOf(rows, kindOf);
     const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
-    let spent = 0;
-    let income = 0;
-    let todayPaise = 0;
-    let yesterdayPaise = 0;
-    const byCat = new Map<string, number>();
-    for (const t of rows) {
-      if (isSpend(t, cats)) {
-        spent += t.amountPaise;
-        byCat.set(t.categoryKey, (byCat.get(t.categoryKey) ?? 0) + t.amountPaise);
-        if (t.date === today) todayPaise += t.amountPaise;
-        if (t.date === yesterday) yesterdayPaise += t.amountPaise;
-      } else if (isIncome(t, cats)) income += t.amountPaise;
-    }
-    if (monthOf(yesterday) !== month) {
-      const before = await ctx.db
-        .query('moneyTransactions')
-        .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).eq('date', yesterday))
-        .take(500);
-      for (const t of before) if (isSpend(t, cats)) yesterdayPaise += t.amountPaise;
-    }
+    let todayPaise = totals.byDay.get(today)?.out ?? 0;
+    let yesterdayPaise = totals.byDay.get(yesterday)?.out ?? 0;
+    const yesterdayRows =
+      monthOf(yesterday) === month
+        ? rows.filter((t) => t.date === yesterday)
+        : await ctx.db
+            .query('moneyTransactions')
+            .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).eq('date', yesterday))
+            .take(500);
+    if (monthOf(yesterday) !== month) yesterdayPaise = totalsOf(yesterdayRows, kindOf).spent;
+    if (monthOf(today) !== month) todayPaise = 0;
     const statements = await ctx.db
       .query('moneyStatements')
       .withIndex('by_userId_and_createdAt', (q) => q.eq('userId', userId))
@@ -147,23 +152,32 @@ export const getMoneyOverview = defineQuery(MONEY, {
       .query('moneyAccounts')
       .withIndex('by_userId', (q) => q.eq('userId', userId))
       .take(50);
-    const top = [...byCat.entries()]
-      .sort((a, b) => b[1] - a[1])
+    const top = [...totals.byCategory.entries()]
+      .sort((a, b) => b[1].paise - a[1].paise)
       .slice(0, 3)
-      .map(([key, paise]) => ({
+      .map(([key, c]) => ({
         key,
         name: cats.get(key)?.name ?? 'Other',
         tint: cats.get(key)?.tint ?? 'area.c8',
-        paise,
+        paise: c.paise,
       }));
+    const budgets = await budgetsFor(ctx, userId, { month, today, cats, totals, rows });
+    const hasBudgets = budgets.lines.length > 0 || budgets.overall !== null;
+    const yesterdayTop = [...totalsOf(yesterdayRows, kindOf).byCategory.entries()]
+      .filter(([key]) => budgets.lines.some((l) => l.key === key))
+      .sort((a, b) => b[1].paise - a[1].paise)[0]?.[0];
+    const budgetLine = hasBudgets ? budgetFocus(budgets, yesterdayTop ?? null) : '';
     const line = !anyTxn
       ? 'Import a bank statement to see where your money goes.'
-      : `${formatInr(yesterdayPaise, { short: true })} spent yesterday · ${formatInr(spent, { short: true })} this month`;
+      : budgetLine !== '' && monthOf(today) === month
+        ? `${formatInr(yesterdayPaise, { short: true })} spent yesterday · ${budgetLine}`
+        : `${formatInr(yesterdayPaise, { short: true })} spent yesterday · ${formatInr(totals.spent, { short: true })} this month`;
+    const overLine = hasBudgets ? overNudge(budgets) : '';
     return {
       hasData: anyTxn,
       month,
-      spentPaise: spent,
-      incomePaise: income,
+      spentPaise: totals.spent,
+      incomePaise: totals.income,
       todayPaise,
       yesterdayPaise,
       count: rows.length,
@@ -172,6 +186,12 @@ export const getMoneyOverview = defineQuery(MONEY, {
       lastImportAt: lastImport?.importedAt ?? 0,
       accounts: accounts.length,
       line,
+      hasBudgets,
+      safeTodayPaise: budgets.safe ? budgets.safe.todayPaise : -1,
+      budgetLeftPaise: budgets.totalAvailablePaise - budgets.totalSpentPaise,
+      budgetLine,
+      overLine,
+      overCount: (budgets.overall?.status === 'over' ? 1 : 0) + budgets.lines.filter((l) => l.status === 'over').length,
     };
   },
 });
@@ -179,7 +199,7 @@ export const getMoneyOverview = defineQuery(MONEY, {
 export const listTransactions = defineQuery(MONEY, {
   name: 'list_transactions',
   description:
-    'Transactions, newest first. With `month` (YYYY-MM): that month, optionally only one `categoryKey`, or those whose merchant, narration or note contains `search`. Without `month`: the latest ones. Amounts are integer paise; `direction` is debit (money out) or credit (money in). Account numbers are only ever their last four digits.',
+    'Transactions, newest first. With `month` (YYYY-MM): that month, optionally only one `categoryKey` (a split transaction shows under each of its parts’ categories), or those whose merchant, narration or note contains `search`. Without `month`: the latest ones. Amounts are integer paise; `direction` is debit (money out) or credit (money in). Account numbers are only ever their last four digits.',
   args: {
     month: v.optional(v.string()),
     categoryKey: v.optional(v.string()),
@@ -207,7 +227,8 @@ export const listTransactions = defineQuery(MONEY, {
         .order('desc')
         .take(max + 1);
     }
-    if (categoryKey) rows = rows.filter((t) => t.categoryKey === categoryKey);
+    if (categoryKey)
+      rows = rows.filter((t) => partsOf(t).some((p) => p.categoryKey === categoryKey) || t.categoryKey === categoryKey);
     const q = (search ?? '').trim().toLowerCase();
     if (q)
       rows = rows.filter((t) =>
@@ -318,7 +339,7 @@ function knownCategory(merchant: string): { category?: string } {
 export const updateTransaction = defineMutation(MONEY, {
   name: 'update_transaction',
   description:
-    'Change a transaction’s merchant name, category or note. `remember` makes the category this merchant’s from now on, and applies it to their recent transactions.',
+    'Change a transaction’s merchant name, category or note (a new category replaces a split). `remember` makes the category this merchant’s from now on, and applies it to their recent transactions.',
   args: {
     id: v.string(),
     merchant: v.optional(v.string()),
@@ -338,7 +359,7 @@ export const updateTransaction = defineMutation(MONEY, {
     const note = a.note !== undefined ? a.note.trim().slice(0, 280) : undefined;
     await ctx.db.patch(t._id, {
       ...(merchant !== undefined ? { merchant } : {}),
-      ...(a.categoryKey !== undefined ? { categoryKey: a.categoryKey } : {}),
+      ...(a.categoryKey !== undefined ? { categoryKey: a.categoryKey, splits: undefined } : {}),
       ...(note !== undefined ? { note: note || undefined } : {}),
     });
     let updated = 1;
@@ -369,7 +390,9 @@ export const updateTransaction = defineMutation(MONEY, {
           r._id !== t._id &&
           r.merchant.toLowerCase() === name &&
           r.categoryKey !== a.categoryKey &&
-          r.direction === t.direction
+          r.direction === t.direction &&
+          !r.selfTransfer &&
+          !(r.splits && r.splits.length > 0)
         ) {
           await ctx.db.patch(r._id, { categoryKey: a.categoryKey });
           updated++;
@@ -387,7 +410,156 @@ export const deleteTransaction = defineMutation(MONEY, {
   returns: v.null(),
   run: async (ctx, { userId }, { id }) => {
     const t = await own(ctx, userId, 'moneyTransactions', id);
+    if (t.transferPeerId) {
+      const peer = await ctx.db.get(t.transferPeerId);
+      if (peer && peer.userId === userId) await ctx.db.patch(peer._id, { transferPeerId: undefined });
+    }
     await ctx.db.delete(t._id);
     return null;
+  },
+});
+
+export const splitTransaction = defineMutation(MONEY, {
+  name: 'split_transaction',
+  description:
+    'Split one transaction across categories (a supermarket bill that was half groceries, half household). The parts, in integer paise, must add up to the transaction exactly; an empty list removes the split.',
+  args: { id: v.string(), parts: v.array(split) },
+  returns: v.object({ parts: v.number() }),
+  run: async (ctx, { userId }, { id, parts }) => {
+    const t = await own(ctx, userId, 'moneyTransactions', id);
+    if (parts.length === 0) {
+      await ctx.db.patch(t._id, { splits: undefined });
+      return { parts: 0 };
+    }
+    if (t.selfTransfer) fail('A transfer between your accounts can’t be split.');
+    const problem = splitProblem(t.amountPaise, parts);
+    if (problem) fail(problem);
+    await ensureCategories(ctx, userId);
+    const cats = await categoriesOf(ctx, userId);
+    for (const p of parts) checkCategory(p.categoryKey, cats);
+    const clean = parts.map((p) => {
+      const note = p.note?.replace(/\s+/g, ' ').trim().slice(0, 80);
+      return { amountPaise: p.amountPaise, categoryKey: p.categoryKey, ...(note ? { note: maskText(note) } : {}) };
+    });
+    const largest = clean.reduce((a, b) => (b.amountPaise > a.amountPaise ? b : a));
+    await ctx.db.patch(t._id, { splits: clean, categoryKey: largest.categoryKey });
+    return { parts: clean.length };
+  },
+});
+
+const transferSide = v.object({
+  found: v.boolean(),
+  id: v.string(),
+  date: v.string(),
+  amountPaise: v.number(),
+  direction,
+  merchant: v.string(),
+  accountName: v.string(),
+  last4: v.string(),
+});
+
+const noSide = {
+  found: false,
+  id: '',
+  date: '',
+  amountPaise: 0,
+  direction: 'debit' as const,
+  merchant: '',
+  accountName: '',
+  last4: '',
+};
+
+async function sideOf(ctx: QueryCtx, t: Doc<'moneyTransactions'>) {
+  const account = t.accountId ? await ctx.db.get(t.accountId) : null;
+  return {
+    found: true,
+    id: t._id,
+    date: t.date,
+    amountPaise: t.amountPaise,
+    direction: t.direction,
+    merchant: t.merchant,
+    accountName: account?.name ?? (t.source === 'manual' ? 'Cash' : ''),
+    last4: account?.last4 ?? '',
+  };
+}
+
+const shiftDate = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+
+async function findPeer(ctx: QueryCtx, userId: Id<'users'>, t: Doc<'moneyTransactions'>) {
+  const near = await ctx.db
+    .query('moneyTransactions')
+    .withIndex('by_userId_and_date', (q) =>
+      q
+        .eq('userId', userId)
+        .gte('date', shiftDate(t.date, -TRANSFER_WINDOW_DAYS))
+        .lte('date', shiftDate(t.date, TRANSFER_WINDOW_DAYS)),
+    )
+    .take(1000);
+  const side = (d: Doc<'moneyTransactions'>) => ({
+    id: d._id as string,
+    date: d.date,
+    amountPaise: d.amountPaise,
+    direction: d.direction,
+    selfTransfer: d.selfTransfer,
+    ...(d.accountId ? { accountId: d.accountId as string } : {}),
+  });
+  const match = transferMatch(
+    side(t),
+    near.map((d) => ({ ...side(d), doc: d })),
+  );
+  return match?.doc ?? null;
+}
+
+export const getTransferMatch = defineQuery(MONEY, {
+  name: 'get_transfer_match',
+  description:
+    'For one transaction, the other side of a likely transfer between the person’s own accounts: the same amount the other way, in another account, within three days. `found` is false when there is none (or it is already paired).',
+  args: { id: v.string() },
+  returns: transferSide,
+  run: async (ctx, { userId }, { id }) => {
+    const t = await own(ctx, userId, 'moneyTransactions', id);
+    if (t.transferPeerId) {
+      const peer = await ctx.db.get(t.transferPeerId);
+      return peer && peer.userId === userId ? await sideOf(ctx, peer) : noSide;
+    }
+    if (t.selfTransfer) return noSide;
+    const peer = await findPeer(ctx, userId, t);
+    return peer ? await sideOf(ctx, peer) : noSide;
+  },
+});
+
+export const markSelfTransfer = defineMutation(MONEY, {
+  name: 'mark_self_transfer',
+  description:
+    'Mark a transaction as money moving between the person’s own accounts (on: true), so it counts as neither spend nor income, or unmark it (on: false). `peerId` marks the other side too (from get_transfer_match); unmarking one side unmarks both.',
+  args: { id: v.string(), on: v.boolean(), peerId: v.optional(v.string()) },
+  returns: v.object({ marked: v.number() }),
+  run: async (ctx, { userId }, { id, on, peerId }) => {
+    const t = await own(ctx, userId, 'moneyTransactions', id);
+    if (!on) {
+      await ctx.db.patch(t._id, { selfTransfer: undefined, transferPeerId: undefined });
+      let marked = 1;
+      if (t.transferPeerId) {
+        const peer = await ctx.db.get(t.transferPeerId);
+        if (peer && peer.userId === userId) {
+          await ctx.db.patch(peer._id, { selfTransfer: undefined, transferPeerId: undefined });
+          marked++;
+        }
+      }
+      return { marked };
+    }
+    let peer: Doc<'moneyTransactions'> | null = null;
+    if (peerId) {
+      peer = await own(ctx, userId, 'moneyTransactions', peerId);
+      if (peer._id === t._id || peer.direction === t.direction || peer.amountPaise !== t.amountPaise) {
+        fail('The other side must be the same amount, the other way.');
+      }
+      if (peer.transferPeerId && peer.transferPeerId !== t._id)
+        fail('That transaction is already paired with another.');
+    }
+    await ctx.db.patch(t._id, { selfTransfer: true, splits: undefined, ...(peer ? { transferPeerId: peer._id } : {}) });
+    if (peer) await ctx.db.patch(peer._id, { selfTransfer: true, splits: undefined, transferPeerId: t._id });
+    return { marked: peer ? 2 : 1 };
   },
 });

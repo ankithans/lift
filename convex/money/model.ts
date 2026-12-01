@@ -53,7 +53,22 @@ export const txnSource = v.union(v.literal('statement'), v.literal('manual'), v.
 
 export const ruleMatch = v.union(v.literal('merchant'), v.literal('vpa'), v.literal('keyword'));
 
+export const split = v.object({
+  amountPaise: v.number(),
+  categoryKey: v.string(),
+  note: v.optional(v.string()),
+});
+
 export const moneyTables = {
+  moneyBudgets: defineTable({
+    userId: v.id('users'),
+    categoryKey: v.string(),
+    from: v.string(),
+    monthlyPaise: v.number(),
+    rollover: v.boolean(),
+    updatedAt: v.number(),
+  }).index('by_userId_and_categoryKey_and_from', ['userId', 'categoryKey', 'from']),
+
   moneyAccounts: defineTable({
     userId: v.id('users'),
     name: v.string(),
@@ -99,6 +114,9 @@ export const moneyTables = {
     channel,
     categoryKey: v.string(),
     note: v.optional(v.string()),
+    splits: v.optional(v.array(split)),
+    selfTransfer: v.optional(v.boolean()),
+    transferPeerId: v.optional(v.id('moneyTransactions')),
     dedupHash: v.string(),
     upiRef: v.optional(v.string()),
     balancePaise: v.optional(v.number()),

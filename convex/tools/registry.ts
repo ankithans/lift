@@ -20,6 +20,7 @@ import * as profile from '../core/profile';
 import * as programs from '../core/programs';
 import * as progress from '../core/progress';
 import * as screen from '../core/screen';
+import * as spend from '../core/spend';
 import * as statements from '../core/statements';
 import * as tokens from '../core/tokens';
 import * as whoop from '../core/whoop';
@@ -42,6 +43,7 @@ export const CORE_MODULES = {
   programs,
   progress,
   screen,
+  spend,
   statements,
   tokens,
   whoop,

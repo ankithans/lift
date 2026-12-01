@@ -22,6 +22,7 @@ import {
   weekStart,
 } from '#/components/plan/parts'
 import { ScreenRemoteButton } from '#/components/plan/ScreenLink'
+import { TodayMoneyCard } from '#/components/money/TodayMoneyCard'
 import { clock as fmtClock, duration } from '#/components/plan/colors'
 import { AdjustSheet, BlockSheet, CloseoutSheet, useUndoable } from '#/components/plan/sheets'
 import type { Area } from '#/components/plan/fields'
@@ -112,6 +113,7 @@ function Today() {
             Set up my week
           </Link>
         </section>
+        <TodayMoneyCard today={today} className="mt-4" />
       </main>
     )
   }
@@ -243,6 +245,7 @@ function Today() {
             <div>
               {banners}
               {agenda}
+              <TodayMoneyCard today={today} className="mt-6" />
             </div>
           </div>
         ) : (
@@ -250,6 +253,7 @@ function Today() {
             {banners}
             {clock}
             <div className="mt-6">{agenda}</div>
+            <TodayMoneyCard today={today} className="mt-6" />
             <WeekPulse week={week} className="mt-10" />
           </>
         )}

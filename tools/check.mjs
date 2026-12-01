@@ -367,6 +367,7 @@ const PREFIX = {
   'mobile/data/notify.ts': ['notify'],
   'mobile/data/widgets.ts': ['widgets'],
   'mobile/data/money.ts': ['money'],
+  'mobile/data/money-spend.ts': ['money'],
   'mobile/data/inbox.ts': ['inbox'],
   'mobile/data/photos.ts': ['photos'],
   'mobile/data/nutrition.ts': ['nutrition'],

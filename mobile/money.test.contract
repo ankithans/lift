@@ -119,3 +119,129 @@ test "money spent by hand: an amount on the keypad, a category, saved and listed
   expect tree missing "money-add-error"
   expect tree missing "money-add-screen"
   expect text "money-spent" == "₹224.50"
+
+test "spend overview, category drill-down, budgets with safe-to-spend, Today brief and Daily Close nudge"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  clock settle
+  request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-10-08", "amountPaise": 90000, "direction": "debit", "merchant": "Swiggy", "categoryKey": "food"}} as ann
+  request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-11-01", "amountPaise": 6000000, "direction": "credit", "merchant": "Acme", "categoryKey": "salary"}} as ann
+  request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-11-05", "amountPaise": 150000, "direction": "debit", "merchant": "BigBasket", "categoryKey": "groceries"}} as ann
+  request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-11-09", "amountPaise": 124000, "direction": "debit", "merchant": "Swiggy", "categoryKey": "food"}} as ann
+  request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-11-10", "amountPaise": 150000, "direction": "debit", "merchant": "BookMyShow", "categoryKey": "fun"}} as ann
+  clock data
+  clock settle
+  expect text "today-money-yesterday" == "₹1,240"
+  expect text "today-money-month" == "₹4,240"
+  tap "today-money"
+  clock data
+  clock settle
+  expect tree has "money-overview"
+  expect tree has "money-in-out"
+  expect tree has "money-flow-card"
+  expect tree has "money-cats-card"
+  expect tree has "money-merchants-card"
+  tap "money-cat-bar-food"
+  clock data
+  clock settle
+  expect tree has "money-category-screen"
+  expect text "money-cat-spent" == "₹1,240"
+  expect tree has "money-cat-weeks"
+  expect tree has "money-cat-merchants"
+  tap "back"
+  clock data
+  tap "money-tab-budgets"
+  clock data
+  clock settle
+  expect tree has "money-budgets-empty"
+  tap "money-budget-add-food"
+  type "money-budget-amount" "10000"
+  tap "money-budget-save"
+  clock data
+  clock settle
+  expect tree has "money-safe-card"
+  expect tree has "money-budget-food"
+  tap "money-budget-add-fun"
+  type "money-budget-amount" "1000"
+  tap "money-budget-save"
+  clock data
+  clock settle
+  expect tree has "money-budget-fun"
+  tap "back"
+  clock data
+  clock settle
+  expect tree has "today-money-over"
+  expect tree has "today-money-safe"
+  expect text "today-money-brief" == "₹1,240 spent yesterday · Subscriptions & fun is ₹500 over budget"
+  tap "today-adjust"
+  clock data
+  clock settle
+  tap "adjust-close"
+  clock data
+  clock settle
+  expect tree has "close-money-over"
+
+test "split a transaction across categories and exclude a self-transfer from spend"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  clock settle
+  request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-11-08", "amountPaise": 250000, "direction": "debit", "merchant": "DMart", "categoryKey": "groceries"}} as ann
+  request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-11-09", "amountPaise": 500000, "direction": "debit", "merchant": "Own ICICI", "categoryKey": "other"}} as ann
+  clock data
+  clock settle
+  tap "today-money"
+  clock data
+  clock settle
+  expect text "money-spent" == "₹7,500"
+  tap "money-tab-list"
+  clock data
+  clock settle
+  tap "DMart"
+  clock data
+  clock settle
+  expect tree has "money-split-card"
+  tap "money-txn-split"
+  type "money-split-amount-0" "1600"
+  type "money-split-amount-1" "900"
+  tap "money-split-cat-1-shopping"
+  expect text "money-split-remaining" == "₹0"
+  tap "money-split-save"
+  clock data
+  clock settle
+  tap "back"
+  clock data
+  clock settle
+  tap "Own ICICI"
+  clock data
+  clock settle
+  tap "money-transfer-mark"
+  clock data
+  clock settle
+  tap "back"
+  clock data
+  clock settle
+  expect text "money-spent" == "₹2,500"
+  tap "money-tab-overview"
+  clock data
+  clock settle
+  expect tree has "money-cat-bar-groceries"
+  expect tree has "money-cat-bar-shopping"
+  expect tree has "money-transfers-note"
