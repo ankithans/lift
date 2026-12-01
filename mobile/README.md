@@ -52,6 +52,7 @@ iOS Simulator and Android emulator.
 ```sh
 npm run gate                           # from the repository root: rules, build, the app's tests on Lift's backend in memory, backend tests
 npm run check                          # from the repository root: the rules alone (tools/check.mjs)
+cd mobile
 node tools/android.mjs --no-install    # APK (arm64); before_build applies patches/ to Exact first
 bun exact.mjs ios                      # iOS Simulator .app (cross-compiled)
 bun exact.mjs web                      # dev server

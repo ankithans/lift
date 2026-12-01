@@ -264,7 +264,13 @@ async function serve(opts) {
   const streams = (r) => r.resourceType() === 'eventsource' || r.url().includes('/__tsd/');
   const log = [];
   let seen = 0;
+  // The account `signin` last signed in as; null once anything else may have changed it (any visit
+  // to /signin, or a command that names signing out), so `signin` then starts from a clean session.
   let signedInAs = null;
+  let inSignin = false;
+  page.on('framenavigated', (f) => {
+    if (!inSignin && f === page.mainFrame() && new URL(f.url()).pathname === '/signin') signedInAs = null;
+  });
   page.on('console', (m) => {
     if (m.type() === 'error' || m.type() === 'warning') {
       const at = m.location();
@@ -366,24 +372,29 @@ async function serve(opts) {
 
   const commands = {
     async signin(name = 'tester') {
-      if (signedInAs !== name) {
-        await context.clearCookies();
-        await page.goto(web);
-        await page.evaluate(() => localStorage.clear());
-        signedInAs = null;
+      inSignin = true;
+      try {
+        if (signedInAs !== name) {
+          await context.clearCookies();
+          await page.goto(web);
+          await page.evaluate(() => localStorage.clear());
+          signedInAs = null;
+        }
+        await page.goto(`${web}/signin`);
+        await settle();
+        if (new URL(page.url()).pathname === '/signin') {
+          await (await target('Continue with email')).click();
+          await page.getByPlaceholder('Email').fill(`${name}@example.com`);
+          await page.getByPlaceholder('Password').fill('stand-in-password');
+          await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+          await page.waitForURL((u) => u.pathname !== '/signin', { timeout: 10_000 });
+        }
+        await settle();
+        signedInAs = name;
+        return { person: `${name}@example.com` };
+      } finally {
+        inSignin = false;
       }
-      await page.goto(`${web}/signin`);
-      await settle();
-      if (new URL(page.url()).pathname === '/signin') {
-        await (await target('Continue with email')).click();
-        await page.getByPlaceholder('Email').fill(`${name}@example.com`);
-        await page.getByPlaceholder('Password').fill('stand-in-password');
-        await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-        await page.waitForURL((u) => u.pathname !== '/signin', { timeout: 10_000 });
-      }
-      await settle();
-      signedInAs = name;
-      return { person: `${name}@example.com` };
     },
     async open(route) {
       if (!route) throw new Error('open <route>, e.g. open /train');
@@ -466,6 +477,7 @@ async function serve(opts) {
         }
         try {
           if (!commands[cmd]) throw new Error(`Unknown command ${cmd}. Run: node tools/verify-web.mjs help`);
+          if (cmd !== 'signin' && /sign ?out|\/signin/i.test(JSON.stringify(args ?? []))) signedInAs = null;
           const value = await commands[cmd](...args);
           const errors = log.slice(seen).filter((l) => l.type !== 'warning');
           result = { ok: true, cmd, args, url: page.url(), errors, ...value };

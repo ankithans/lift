@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { DAY, HOUR, workoutFixture, type Fixture, type SetValues } from './workouts.fixture';
@@ -28,6 +28,8 @@ const statsOf = (f: Fixture, exerciseId: Id<'exercises'>) =>
       .unique(),
   );
 const setDoc = (f: Fixture, id: Id<'sets'>) => f.t.run(async (ctx) => ctx.db.get(id));
+
+afterEach(() => vi.useRealTimers());
 
 describe('adding sets', () => {
   test('a set is appended after the last one, as a working set unless told otherwise', async () => {
@@ -150,6 +152,8 @@ describe('completing sets', () => {
   });
 
   test('+30 s after the rest is over gives 30 s from now, not from the old deadline', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_700_000_000_000);
     const f = await workoutFixture();
     const { workoutId, sets } = await startWith(f.user, f.press, 1);
     await f.user.mutation(api.workouts.completeSet, { setId: sets[0], weightKg: 60, reps: 8 });

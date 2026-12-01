@@ -324,7 +324,7 @@ function Brightness({ link, now, send }: { link: LinkState; now: number; send: S
   const commit = () => {
     if (!drag) return
     const sent = drag.value
-    const settle = () => setDrag((d) => (d?.value === sent ? null : d))
+    const settle = () => setDrag((d) => (d === drag ? null : d))
     if (sent === set) settle()
     else void send({ brightness: sent }).finally(settle)
   }

@@ -240,6 +240,7 @@ component Mobile
     fails when match restMore { case some(r) => not r.ok, case none => true }
     available when ready and current(active) and active.has
   action pressStart
+    intentData = ""
     send kicked = widgetsStartToday(live.rev, today)
   action pressDone
     send blockDone = widgetsBlockDone(live.rev, today, floor((now / 60000 + me.offset) % 1440))

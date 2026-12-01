@@ -48,8 +48,8 @@ export async function loadWhoopDays(
     .query('whoopRecords')
     .withIndex('by_userId_and_startAt', (q) => q.eq('userId', userId).gte('startAt', from).lt('startAt', end))
     .take(2000);
+  if (todayAt !== undefined && !Number.isFinite(todayAt)) fail('todayAt must be a time in milliseconds.');
   if (todayAt !== undefined && (todayAt < from || todayAt >= end)) {
-    if (!Number.isFinite(todayAt)) fail('todayAt must be a time in milliseconds.');
     records.push(
       ...(await ctx.db
         .query('whoopRecords')
