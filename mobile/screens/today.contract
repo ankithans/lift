@@ -11,6 +11,7 @@ use PlanRhythm, PlanSync, PlanConnect, PlanToast, PlanBlockScreen, PlanAdjustScr
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 use SettingsScreenRemote from "./settings.contract"
 use TodayMoney from "./money.contract"
+use TodayInbox from "./inbox.contract"
 
 shape TodayDay
   date: string
@@ -261,6 +262,8 @@ component TodayHome
           else if day.date != today or not rhythm.loaded
             column margin="0 20px" min-height=380 border-radius=24 background-color="surface" testId="today-loading"
           else if rhythm.areas.length == 0
+            column padding="0 16px"
+              TodayInbox(rev=rev, open=open)
             column margin="0 16px" padding=24 border-radius=24 background-color="surface" gap=8 testId="today-setup"
               text "Plan your days in time blocks" role="heading" aria-level=2 font="-exact-title2" font-weight=650 letter-spacing="-0.02em" color="ink"
               text "Design your usual week once. Today becomes a live clock of it, and it all mirrors to Google Calendar."
@@ -271,6 +274,7 @@ component TodayHome
               TodayMoney(today=today, rev=rev, open=open)
           else
             column padding="0 16px"
+              TodayInbox(rev=rev, open=open)
               TodayCheckIn(day=day, nm=nm, whoop=whoop, energy=energy, goMinimum=goMinimum, adjust=adjust)
               if nm >= 1230 and not day.closed
                 button appearance="none" press=closeout testId="today-closeout" margin-bottom=16 padding=16 border-radius=20

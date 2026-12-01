@@ -29,7 +29,10 @@ export const UNDOABLE_TABLES: ReadonlySet<string> = new Set([
   'rhythmBlocks',
   'planDays',
   'screenLinks',
+  'items',
 ] satisfies TableNames[]);
+
+const UNRECORDED: ReadonlySet<string> = new Set(['userKeys'] satisfies TableNames[]);
 
 export const NOT_UNDOABLE = {
   outside: "It changed a connection or a link, which can't be put back from here.",
@@ -103,7 +106,7 @@ export class Recorder {
           return async (...args: unknown[]) => {
             const id: unknown = await Reflect.apply(target.insert, target, args);
             const table = asTable(String(args[0]));
-            if (table && typeof id === 'string' && !this.entries.has(id))
+            if (table && !UNRECORDED.has(table) && typeof id === 'string' && !this.entries.has(id))
               this.entries.set(id, { table, id, before: null });
             return id;
           };

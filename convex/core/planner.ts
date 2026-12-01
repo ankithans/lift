@@ -414,6 +414,57 @@ const cleanTodos = (todos: { text: string; done: boolean }[]) =>
     .map((t) => ({ text: t.text.trim().slice(0, 140), done: t.done }))
     .filter((t) => t.text);
 
+export async function placeBlock(
+  ctx: MutationCtx,
+  userId: Id<'users'>,
+  a: {
+    date: string;
+    areaId: string;
+    title: string;
+    start: number;
+    end: number;
+    intent?: string;
+    fixed?: boolean;
+    kind?: Block['kind'];
+    remindMin?: number;
+    todos?: { text: string; done: boolean }[];
+    itemId?: Id<'items'>;
+  },
+) {
+  const row = await ensureDay(ctx, userId, a.date);
+  const key = newKey();
+  const { start, end } = checkRange(a.start, a.end);
+  const b: Block = {
+    key,
+    areaId: await checkArea(ctx, userId, a.areaId),
+    title: cleanTitle(a.title),
+    start,
+    end,
+    kind: a.kind ?? 'block',
+    fixed: a.fixed ?? false,
+    status: 'planned',
+    ...(cleanIntent(a.intent) ? { intent: cleanIntent(a.intent) } : {}),
+    ...(a.remindMin !== undefined ? { remindMin: a.remindMin } : {}),
+    ...(a.itemId ? { itemId: a.itemId } : {}),
+  };
+  const todos = cleanTodos(a.todos ?? []);
+  if (todos.length) b.todos = todos;
+  await saveBlocks(ctx, row, [...row.blocks, b]);
+  return key;
+}
+
+async function followItem(ctx: MutationCtx, userId: Id<'users'>, b: Block, to: 'done' | 'removed') {
+  if (!b.itemId) return;
+  const item = await ctx.db.get(b.itemId);
+  if (!item || item.userId !== userId || item.status !== 'scheduled') return;
+  if (to === 'done') await ctx.db.patch(item._id, { status: 'done', triagedAt: Date.now() });
+  else
+    await ctx.db.patch(item._id, {
+      status: 'inbox',
+      links: item.links.filter((l) => !(l.kind === 'block' && l.key === b.key)),
+    });
+}
+
 export const addBlock = defineMutation(access('plan', 'write'), {
   name: 'add_block',
   syncsCalendar: true,
@@ -433,27 +484,7 @@ export const addBlock = defineMutation(access('plan', 'write'), {
   },
   audit: true,
   returns: v.string(),
-  run: async (ctx, { userId }, a) => {
-    const row = await ensureDay(ctx, userId, a.date);
-    const key = newKey();
-    const { start, end } = checkRange(a.start, a.end);
-    const b: Block = {
-      key,
-      areaId: await checkArea(ctx, userId, a.areaId),
-      title: cleanTitle(a.title),
-      start,
-      end,
-      kind: a.kind ?? 'block',
-      fixed: a.fixed ?? false,
-      status: 'planned',
-      ...(cleanIntent(a.intent) ? { intent: cleanIntent(a.intent) } : {}),
-      ...(a.remindMin !== undefined ? { remindMin: a.remindMin } : {}),
-    };
-    const todos = cleanTodos(a.todos ?? []);
-    if (todos.length) b.todos = todos;
-    await saveBlocks(ctx, row, [...row.blocks, b]);
-    return key;
-  },
+  run: async (ctx, { userId }, a) => await placeBlock(ctx, userId, a),
   summarize: (a) => `added ${quoted(a.title)} to ${dayLabel(a.date)} at ${timeLabel(a.start)}`,
   touches: (_a, key) => [key],
 });
@@ -504,6 +535,7 @@ export const updateBlock = defineMutation(access('plan', 'write'), {
       row,
       row.blocks.map((x) => (x.key === a.key ? next : x)),
     );
+    if (a.status === 'done' && b.status !== 'done') await followItem(ctx, userId, next, 'done');
     if (a.alsoRhythm) {
       const id = ctx.db.normalizeId('rhythmBlocks', a.key);
       const r = id ? await ctx.db.get(id) : null;
@@ -543,12 +575,13 @@ export const removeBlock = defineMutation(access('plan', 'write'), {
   returns: v.null(),
   run: async (ctx, { userId }, { date, key }) => {
     const row = await ensureDay(ctx, userId, date);
-    findBlock(row, key);
+    const gone = findBlock(row, key);
     await saveBlocks(
       ctx,
       row,
       row.blocks.filter((b) => b.key !== key),
     );
+    await followItem(ctx, userId, gone, 'removed');
     return null;
   },
   summarize: async (a, _r, look) => `removed ${await blockTitle(look, a.date, a.key)} from ${dayLabel(a.date)}`,

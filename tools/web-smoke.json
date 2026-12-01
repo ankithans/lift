@@ -26,6 +26,14 @@
     ["tap", "What your AI did"],
     ["shot", "smoke-7-activity"],
     ["tap", "Undo: ChatGPT logged your body weight as 78.4"],
-    ["shot", "smoke-8-activity-undone"]
+    ["shot", "smoke-8-activity-undone"],
+    ["open", "/"],
+    ["tap", "fab-capture"],
+    ["type", "What do you want to capture?", "Pack lifting straps"],
+    ["tap", "capture-save"],
+    ["open", "/inbox"],
+    ["shot", "smoke-9-inbox"],
+    ["tap", "inbox-action-done"],
+    ["shot", "smoke-10-inbox-zero"]
   ]
 }

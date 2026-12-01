@@ -16,6 +16,7 @@ import { sources as settings } from './data/settings.ts';
 import { sources as music } from './data/music.ts';
 import { sources as notify } from './data/notify.ts';
 import { PICKED, sources as money } from './data/money.ts';
+import { sources as inbox } from './data/inbox.ts';
 import { WIDGETS_FILE, sources as widgets } from './data/widgets.ts';
 
 export const grants = [
@@ -49,6 +50,7 @@ const sources: Sources = {
   ...notify,
   ...widgets,
   ...money,
+  ...inbox,
 };
 
 export const answer: Answer = (source, args, store, storage, native) => sources[source](args, store, storage, native);

@@ -18,6 +18,7 @@ import { Route as SigninRouteImport } from './routes/signin'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppActivityRouteImport } from './routes/_app/activity'
+import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppPlanRouteImport } from './routes/_app/plan'
 import { Route as AppProgramRouteImport } from './routes/_app/program'
 import { Route as AppProgressRouteImport } from './routes/_app/progress'
@@ -82,6 +83,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppActivityRoute = AppActivityRouteImport.update({
   id: '/activity',
   path: '/activity',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInboxRoute = AppInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPlanRoute = AppPlanRouteImport.update({
@@ -199,6 +205,7 @@ export interface FileRoutesByFullPath {
   '/signin': typeof SigninRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/activity': typeof AppActivityRoute
+  '/inbox': typeof AppInboxRoute
   '/plan': typeof AppPlanRoute
   '/program': typeof AppProgramRoute
   '/progress': typeof AppProgressRoute
@@ -229,6 +236,7 @@ export interface FileRoutesByTo {
   '/signin': typeof SigninRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/activity': typeof AppActivityRoute
+  '/inbox': typeof AppInboxRoute
   '/plan': typeof AppPlanRoute
   '/program': typeof AppProgramRoute
   '/progress': typeof AppProgressRoute
@@ -262,6 +270,7 @@ export interface FileRoutesById {
   '/signin': typeof SigninRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_app/activity': typeof AppActivityRoute
+  '/_app/inbox': typeof AppInboxRoute
   '/_app/plan': typeof AppPlanRoute
   '/_app/program': typeof AppProgramRoute
   '/_app/progress': typeof AppProgressRoute
@@ -296,6 +305,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/.well-known/$'
     | '/activity'
+    | '/inbox'
     | '/plan'
     | '/program'
     | '/progress'
@@ -326,6 +336,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/.well-known/$'
     | '/activity'
+    | '/inbox'
     | '/plan'
     | '/program'
     | '/progress'
@@ -358,6 +369,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/.well-known/$'
     | '/_app/activity'
+    | '/_app/inbox'
     | '/_app/plan'
     | '/_app/program'
     | '/_app/progress'
@@ -461,6 +473,13 @@ declare module '@tanstack/react-router' {
       path: '/activity'
       fullPath: '/activity'
       preLoaderRoute: typeof AppActivityRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inbox': {
+      id: '/_app/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof AppInboxRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/plan': {
@@ -615,6 +634,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppActivityRoute: typeof AppActivityRoute
+  AppInboxRoute: typeof AppInboxRoute
   AppPlanRoute: typeof AppPlanRoute
   AppProgramRoute: typeof AppProgramRoute
   AppProgressRoute: typeof AppProgressRoute
@@ -635,6 +655,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppActivityRoute: AppActivityRoute,
+  AppInboxRoute: AppInboxRoute,
   AppPlanRoute: AppPlanRoute,
   AppProgramRoute: AppProgramRoute,
   AppProgressRoute: AppProgressRoute,

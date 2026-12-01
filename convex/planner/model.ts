@@ -66,6 +66,7 @@ export const block = v.object({
   todos: v.optional(v.array(todo)),
   status: blockStatus,
   remindMin: v.optional(v.number()),
+  itemId: v.optional(v.id('items')),
 });
 export type Block = Infer<typeof block>;
 

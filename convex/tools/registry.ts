@@ -8,6 +8,7 @@ import * as account from '../core/account';
 import * as activity from '../core/activity';
 import * as calendar from '../core/calendar';
 import * as connections from '../core/connections';
+import * as inbox from '../core/inbox';
 import * as library from '../core/library';
 import * as money from '../core/money';
 import * as music from '../core/music';
@@ -26,6 +27,7 @@ export const CORE_MODULES = {
   activity,
   calendar,
   connections,
+  inbox,
   library,
   money,
   music,

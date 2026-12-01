@@ -6,6 +6,7 @@ import { musicTables } from './music/model';
 import { calendarTables } from './calendar/model';
 import { plannerTables } from './planner/model';
 import { moneyTables } from './money/model';
+import { inboxTables } from './inbox/model';
 
 /**
  * Lift data model.
@@ -62,6 +63,7 @@ export default defineSchema({
   ...calendarTables,
   ...plannerTables,
   ...moneyTables,
+  ...inboxTables,
 
   profiles: defineTable({
     userId: v.id('users'),
