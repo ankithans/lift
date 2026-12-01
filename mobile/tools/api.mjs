@@ -25,6 +25,7 @@ const MODULES = [
   'spotify',
   'tokens',
   'screen',
+  'account',
 ];
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..');

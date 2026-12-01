@@ -7,6 +7,8 @@ import { api, internal } from './_generated/api';
 import { parseTokens } from './music/api';
 import { spotifyItem } from './music/spotify';
 import { youtubeItem } from './music/youtube';
+import { openTokens, SEALED } from './lib/vault';
+import type { Id } from './_generated/dataModel';
 const modules = import.meta.glob('./**/*.ts');
 function setup() {
   const t = convexTest(schema, modules);
@@ -123,7 +125,7 @@ describe('music refresh and cache fencing', () => {
     const result = await Promise.all([owner.action(api.spotify.sdkToken, {}), owner.action(api.spotify.sdkToken, {})]);
     expect(result.map((x) => x.accessToken)).toEqual(['renewed', 'renewed']);
     expect(fetcher).toHaveBeenCalledTimes(1);
-    expect((await t.run((ctx) => ctx.db.get(connectionId)))?.refreshToken).toBe('rotated');
+    expect(await sealedRefresh(t, connectionId)).toBe('rotated');
   });
   test('a refresh 429 retains usable credentials and releases the lease with a cooldown', async () => {
     vi.stubEnv('SPOTIFY_CLIENT_ID', 'test-id');
@@ -172,7 +174,7 @@ describe('music refresh and cache fencing', () => {
       refreshToken: 'rotated-refresh',
       expiresAt: 0,
     });
-    expect((await t.run((ctx) => ctx.db.get(connectionId)))?.refreshToken).toBe('rotated-refresh');
+    expect(await sealedRefresh(t, connectionId)).toBe('rotated-refresh');
     await t.mutation(internal.musicStore.claimRefresh, { connectionId, lease: 'uncertain' });
     await t.run((ctx) => ctx.db.patch(connectionId, { refreshUntil: 0 }));
     expect(await t.mutation(internal.musicStore.claimRefresh, { connectionId, lease: 'retry' })).toBe('reconnect');
@@ -321,3 +323,11 @@ test('provider parsers tolerate absent product/refresh fields and preserve ident
   expect(spotifyItem({ id: 'track', name: 'Track', artists: [{ name: 'Artist' }] })?.subtitle).toBe('Artist');
   expect(youtubeItem({ snippet: { title: 'Deleted video', resourceId: { videoId: 'x' } } }, false)).toBeNull();
 });
+
+async function sealedRefresh(t: ReturnType<typeof convexTest>, id: Id<'musicConnections'>) {
+  return await t.run(async (ctx) => {
+    const c = (await ctx.db.get(id))!;
+    expect(c.refreshToken.startsWith(SEALED)).toBe(true);
+    return (await openTokens(ctx, 'musicConnections', c)).refreshToken;
+  });
+}

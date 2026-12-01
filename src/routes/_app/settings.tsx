@@ -17,6 +17,9 @@ import { CalendarSettingsRow } from '#/components/calendar/CalendarConnection'
 import { ScreenLinkRow } from '#/components/plan/ScreenLink'
 import { ClockFaceRow } from '#/components/plan/ClockFacePicker'
 import { clearWhoopCache } from '#/components/whoop/useWhoop'
+import { AccountDataRows } from '#/components/account/AccountData'
+import { ScopePicker } from '#/components/account/ScopePicker'
+import { AREAS, describeScopes, scopesFor, type Area, type Level, type Preset } from '#/components/account/scopes'
 
 export const Route = createFileRoute('/_app/settings')({
   head: () => ({ meta: [{ title: 'Settings · Lift' }] }),
@@ -125,6 +128,7 @@ function Settings() {
         <span className="flex-1">Privacy</span>
         <ChevronRight aria-hidden className="size-4 text-muted" />
       </a>
+      <AccountDataRows />
       <button
         onClick={() => {
           clearWhoopCache()
@@ -181,6 +185,11 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
   const [token, setToken] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [revoking, setRevoking] = useState<{ _id: Id<'apiTokens'>; name: string } | null>(null)
+  const [preset, setPreset] = useState<Preset>('all')
+  const [custom, setCustom] = useState<Record<Area, Level>>(
+    () => Object.fromEntries(AREAS.map((a) => [a.module, 'none'])) as Record<Area, Level>,
+  )
+  const scopes = scopesFor(preset, custom)
 
   const claudeCmd = token
     ? `claude mcp add --transport http lift ${MCP_URL} --header "Authorization: Bearer ${token}"`
@@ -201,8 +210,8 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
       <Sheet open={shown && !open && revoking === null} onClose={onClose} title="AI access" size="tall">
         <div className="pb-2">
           <p className="text-[15px] leading-6 text-muted">
-            Let Claude, Codex or any MCP client read your training and log or adjust workouts. Every change they make is
-            recorded.
+            Let Claude, Codex or any MCP client read your training and log or adjust workouts. Each token can only do
+            what you chose for it, and every change it makes is recorded.
           </p>
           <h3 className="mb-1 mt-6 text-[13px] font-[500] text-muted">Access tokens</h3>
           {tokens && tokens.length === 0 && <p className="py-3 text-[15px] text-muted">No tokens yet.</p>}
@@ -215,6 +224,7 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
                   <span className="num block text-[13px] text-muted">
                     {t.prefix}… · {t.lastUsedAt ? `used ${fmtRelativeDay(t.lastUsedAt).toLowerCase()}` : 'never used'}
                   </span>
+                  <span className="block truncate text-xs text-subtle">{describeScopes(t.scopes)}</span>
                 </span>
                 <button
                   className="h-11 px-2 text-[14px] font-[550] text-danger"
@@ -265,7 +275,7 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
         open={open}
         onClose={() => setOpen(false)}
         title={token ? 'Connect your agent' : 'New access token'}
-        size={token ? 'tall' : 'auto'}
+        size={token || preset === 'custom' ? 'tall' : 'auto'}
       >
         {!token ? (
           <form
@@ -274,7 +284,7 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
               e.preventDefault()
               setBusy(true)
               try {
-                const res = await create({ name })
+                const res = await create({ name, scopes })
                 setToken(res.token)
               } finally {
                 setBusy(false)
@@ -291,7 +301,13 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
               className="field mt-2"
               placeholder="Claude"
             />
-            <button disabled={busy || !name.trim()} className="btn btn-primary mt-4 w-full">
+            <ScopePicker
+              preset={preset}
+              custom={custom}
+              onPreset={setPreset}
+              onCustom={(area, level) => setCustom((c) => ({ ...c, [area]: level }))}
+            />
+            <button disabled={busy || !name.trim() || scopes.length === 0} className="btn btn-primary mt-5 w-full">
               Create token
             </button>
           </form>

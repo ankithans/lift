@@ -1,0 +1,79 @@
+import type { PaginationOptions, PaginationResult } from 'convex/server';
+import type { Id, TableNames } from '../_generated/dataModel';
+import type { DatabaseReader } from '../_generated/server';
+
+type Row = { _id: Id<TableNames> } & Record<string, unknown>;
+type Rows = {
+  take(n: number): Promise<Row[]>;
+  paginate(opts: PaginationOptions): Promise<PaginationResult<Row>>;
+};
+type Finder = (db: DatabaseReader, userId: Id<'users'>) => Rows;
+
+export const OWNED = {
+  profiles: (db, u) => db.query('profiles').withIndex('by_userId', (q) => q.eq('userId', u)),
+  exercises: (db, u) => db.query('exercises').withIndex('by_userId_and_name', (q) => q.eq('userId', u)),
+  programs: (db, u) => db.query('programs').withIndex('by_userId', (q) => q.eq('userId', u)),
+  programDays: (db, u) => db.query('programDays').withIndex('by_userId', (q) => q.eq('userId', u)),
+  programExercises: (db, u) => db.query('programExercises').withIndex('by_userId', (q) => q.eq('userId', u)),
+  workouts: (db, u) => db.query('workouts').withIndex('by_userId_and_startedAt', (q) => q.eq('userId', u)),
+  workoutExercises: (db, u) => db.query('workoutExercises').withIndex('by_userId', (q) => q.eq('userId', u)),
+  sets: (db, u) => db.query('sets').withIndex('by_userId_and_doneAt', (q) => q.eq('userId', u)),
+  exerciseStats: (db, u) => db.query('exerciseStats').withIndex('by_userId_and_exerciseId', (q) => q.eq('userId', u)),
+  bodyMetrics: (db, u) =>
+    db.query('bodyMetrics').withIndex('by_userId_and_kind_and_measuredAt', (q) => q.eq('userId', u)),
+  areas: (db, u) => db.query('areas').withIndex('by_userId', (q) => q.eq('userId', u)),
+  rhythmBlocks: (db, u) => db.query('rhythmBlocks').withIndex('by_userId', (q) => q.eq('userId', u)),
+  planDays: (db, u) => db.query('planDays').withIndex('by_userId_and_date', (q) => q.eq('userId', u)),
+  calendarBusy: (db, u) => db.query('calendarBusy').withIndex('by_userId_and_date', (q) => q.eq('userId', u)),
+  screenLinks: (db, u) => db.query('screenLinks').withIndex('by_userId', (q) => q.eq('userId', u)),
+  calendarConnections: (db, u) => db.query('calendarConnections').withIndex('by_userId', (q) => q.eq('userId', u)),
+  calendarEvents: (db, u) => db.query('calendarEvents').withIndex('by_userId_and_date', (q) => q.eq('userId', u)),
+  calendarStates: (db, u) => db.query('calendarStates').withIndex('by_userId', (q) => q.eq('userId', u)),
+  whoopConnections: (db, u) => db.query('whoopConnections').withIndex('by_userId', (q) => q.eq('userId', u)),
+  whoopStates: (db, u) => db.query('whoopStates').withIndex('by_userId', (q) => q.eq('userId', u)),
+  whoopRecords: (db, u) => db.query('whoopRecords').withIndex('by_userId_and_startAt', (q) => q.eq('userId', u)),
+  whoopEvents: (db, u) => db.query('whoopEvents').withIndex('by_userId_and_done_and_at', (q) => q.eq('userId', u)),
+  musicConnections: (db, u) =>
+    db.query('musicConnections').withIndex('by_userId_and_provider', (q) => q.eq('userId', u)),
+  musicStates: (db, u) => db.query('musicStates').withIndex('by_userId_and_provider', (q) => q.eq('userId', u)),
+  apiTokens: (db, u) => db.query('apiTokens').withIndex('by_userId', (q) => q.eq('userId', u)),
+  devicePairings: (db, u) => db.query('devicePairings').withIndex('by_approvedBy', (q) => q.eq('approvedBy', u)),
+  activity: (db, u) => db.query('activity').withIndex('by_userId_and_at', (q) => q.eq('userId', u)),
+  authSessions: (db, u) => db.query('authSessions').withIndex('userId', (q) => q.eq('userId', u)),
+  authAccounts: (db, u) => db.query('authAccounts').withIndex('userIdAndProvider', (q) => q.eq('userId', u)),
+  userKeys: (db, u) => db.query('userKeys').withIndex('by_userId', (q) => q.eq('userId', u)),
+} satisfies Partial<Record<TableNames, Finder>>;
+export type OwnedTable = keyof typeof OWNED;
+export const OWNED_TABLES = Object.keys(OWNED) as OwnedTable[];
+
+export const rowsOf = (db: DatabaseReader, table: OwnedTable, userId: Id<'users'>): Rows => OWNED[table](db, userId);
+
+export const CHILD_TABLES = {
+  musicCache: 'musicConnections',
+  authRefreshTokens: 'authSessions',
+  authVerifiers: 'authSessions',
+  authVerificationCodes: 'authAccounts',
+  authRateLimits: 'users',
+} as const satisfies Partial<Record<TableNames, TableNames>>;
+
+export const NOT_EXPORTED: ReadonlySet<TableNames> = new Set<TableNames>([
+  'userKeys',
+  'authRefreshTokens',
+  'authVerifiers',
+  'authVerificationCodes',
+  'authRateLimits',
+  'musicCache',
+]);
+
+export const REDACTED_FIELDS: ReadonlySet<string> = new Set([
+  'accessToken',
+  'refreshToken',
+  'tokenHash',
+  'secretHash',
+  'stateHash',
+  'secret',
+  'wrapped',
+  'token',
+  'lease',
+  'refreshLease',
+]);

@@ -18,6 +18,7 @@ use ProgressScreens from "./screens/progress.contract"
 use HistoryScreens from "./screens/history.contract"
 use LibraryScreens from "./screens/library.contract"
 use SettingsScreens from "./screens/settings.contract"
+use SettingsGoodbye, SettingsGone from "./screens/settings-goodbye.contract"
 use WorkoutActivity, LiveState, WorkoutLive, LiftReminders, ForgetReminders from "./screens/workout-live.contract"
 use WorkoutDone from "./screens/workout-parts.contract"
 use notificationclick, NotificationEvent from "@exact/notifications"
@@ -87,6 +88,7 @@ component Mobile
   state pairing = false
   state clearTry = 0
   state signinError = ""
+  state goodbye = false
   // The socket's reconnect backoff (the convex recipe's), in seconds.
   state waited = 0
   state wait = 1
@@ -114,6 +116,7 @@ component Mobile
   mutation finished as shape Session then afterFinish
   mutation browsed as shape BrowserResult
   mutation signedOut as shape SignOut then afterSignOut
+  mutation removed as shape SettingsGone then afterRemove
   mutation zoned as shape Reply
   mutation kicked as shape Reply then afterKick
   mutation restMore as shape WorkoutDone then afterRest
@@ -123,6 +126,9 @@ component Mobile
   derive pairError = match paired { case some(p) => p.error, case none => "" }
   derive resumeError = match resumed { case some(r) => r.error, case none => "" }
   derive signOutError = match signedOut { case some(r) => r.error, case none => "" }
+  derive deleteError = match removed { case some(r) => r.error, case none => "" }
+  derive closing = pending(removed)
+  derive gone = match removed { case some(r) => r, case none => SettingsGone(ok=false, error="", deleted=0, revoked=[]) }
 
   // The clock: every 15 s, and every second while a clock with seconds shows.
   task tickFirst mount
@@ -314,6 +320,19 @@ component Mobile
     pairing = false
   action signOut(localOnly: bool)
     send signedOut = accountSignOut(localOnly)
+  action deleteAccount(confirm: string)
+    if not pending(removed)
+      send removed = settingsDeleteAccount(confirm)
+  action afterRemove
+    match removed
+      case some(r)
+        if r.ok
+          goodbye = true
+          send signedOut = accountSignOut(true)
+      case none
+        goodbye = false
+  action leaveGoodbye
+    goodbye = false
   action afterSignOut
     match signedOut
       case some(r)
@@ -334,15 +353,17 @@ component Mobile
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow notificationclick=notified testId="app" width="100%" height="100%"
       font-family="Inter" background-color="canvas" color="ink" display="flex" flex-direction="column" position="relative"
-      if not stored.has
+      if goodbye
+        SettingsGoodbye(gone=gone, done=leaveGoodbye)
+      else if not stored.has
         SignIn(pairing=pairing, code=pairCode, busy=(pending(paired) or pending(finished)), connected=connected, web=(page.platform == "web"),
           error=signinError, startPair=startPair, reopen=reopen, cancelPair=cancelPair)
-      else if not ready
+      else if not ready and not closing
         Connecting(connected=connected, error=(authed ? "" : resumeError), signOut=signOut(true))
-      else if not me.onboarded
+      else if not me.onboarded and not closing
         Welcome(me=me, rev=live.rev)
       // Mounted only once signed in: UIKit presents a route's screen even under display="none".
-      if ready and me.onboarded
+      if not goodbye and ((ready and me.onboarded) or closing)
         column flex=1 min-height=0 position="relative"
           for t in nav.tabs key=t.name
             column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
@@ -359,9 +380,10 @@ component Mobile
                     TodayScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
                       me=me, now=now, today=today, rev=live.rev, active=active, shown=(nav.tab == "today"),
                       front=(nav.tab == "today" and top(nav).id == e.id), open=open, back=back)
-                  if ready and e.name.startsWith("settings")
+                  if (ready or closing) and e.name.startsWith("settings")
                     SettingsScreens(route=e.name, entry=e.id, me=me, now=now, rev=live.rev, appearance=appearance,
                       open=open, back=back, setAppearance=setAppearance, signOut=signOut, signOutError=signOutError,
+                      deleteAccount=deleteAccount, deleteError=deleteError, deleting=closing,
                       notify=notifyPrefs, setNotify=setNotify)
                   if ready and (e.name.startsWith("plan") or e.name.startsWith("rhythm"))
                     PlanScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,

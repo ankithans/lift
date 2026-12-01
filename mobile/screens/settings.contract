@@ -66,6 +66,24 @@ shape SettingsLink
   error: string
   url: string
 
+shape SettingsCount
+  n: number
+  more: bool
+
+shape SettingsAccountData
+  workouts: SettingsCount
+  programs: SettingsCount
+  bodyMetrics: SettingsCount
+  planDays: SettingsCount
+  tokens: number
+  connections: string[]
+
+shape SettingsExport
+  ok: bool
+  error: string
+  fileName: string
+  json: string
+
 fn settingsRest(sec: number): string = `${floor(sec / 60)}:${sec % 60 < 10 ? "0" : ""}${sec % 60}`
 fn settingsDay(n: number): string = n == 0 ? "Sunday" : (n == 6 ? "Saturday" : "Monday")
 fn settingsFaceName(id: string): string = id == "halo" ? "Halo" : (id == "island" ? "Island" : (id == "origin" ? "Origin" : (id == "horizon" ? "Horizon" : (id == "tape" ? "Tape" : (id == "focus" ? "Focus" : (id == "sentence" ? "Sentence" : (id == "matrix" ? "Matrix" : "Classic")))))))
@@ -82,6 +100,9 @@ fn settingsModeIcon(id: string): string = id == "clock" ? "symbol:icon.clock-3" 
 fn settingsLive(seenAt: number, now: number): bool = seenAt > 0 and now - seenAt < 180000
 fn settingsFailure(code: string): string = code == "offline" ? "Can’t reach Lift. Check your connection." : "Lift had a problem loading this."
 fn settingsWhoopLabel(status: string): string = status == "disconnected" ? "Connect" : (status == "reconnect" ? "Reconnect" : (status == "syncing" ? "Syncing…" : "Connected"))
+fn settingsCount(c: SettingsCount, one: string, many: string): string = `${c.n}${c.more ? "+" : ""} ${c.n == 1 and not c.more ? one : many}`
+fn settingsTokensErased(n: number): string = n == 0 ? "No AI tokens" : `${n} AI ${n == 1 ? "token" : "tokens"}`
+fn settingsProviderName(p: string): string = p == "whoop" ? "WHOOP" : (p == "google_calendar" ? "Google Calendar" : (p == "youtube" ? "YouTube Music" : "Spotify"))
 fn settingsCalendarLabel(c: SettingsCalendar): string = not c.connected ? "Connect" : (c.status == "reconnect" ? "Reconnect" : (c.error != "" ? "Needs attention" : "Connected"))
 
 component SettingsScreens
@@ -99,6 +120,9 @@ component SettingsScreens
     // phone alone, when Lift can't be reached. `signOutError` is why the last one did not happen.
     signOut: action
     signOutError: string
+    deleteAccount: action
+    deleteError: string
+    deleting: bool
     notify: string[]
     setNotify: action
   view
@@ -115,7 +139,8 @@ component SettingsScreens
         SettingsClock(me=me, rev=rev, back=back)
       else
         SettingsHome(me=me, now=now, rev=rev, appearance=appearance, open=open, back=back,
-          setAppearance=setAppearance, signOut=signOut, signOutError=signOutError, notify=notify, setNotify=setNotify)
+          setAppearance=setAppearance, signOut=signOut, signOutError=signOutError, deleteAccount=deleteAccount, deleteError=deleteError,
+          deleting=deleting, notify=notify, setNotify=setNotify)
 
 // --- Settings ---------------------------------------------------------------------------------
 
@@ -130,6 +155,9 @@ component SettingsHome
     setAppearance: action
     signOut: action
     signOutError: string
+    deleteAccount: action
+    deleteError: string
+    deleting: bool
     notify: string[]
     setNotify: action
   // What was just picked, shown until the live profile has it.
@@ -139,6 +167,10 @@ component SettingsHome
   state nameDraft = ""
   // Sign out was confirmed in this sheet: its outcome (the root's) is this sheet's to show.
   state signingOut = false
+  state exportNote = ""
+  state confirmText = ""
+  state deleteAsked = false
+  state deleteOpen = false
   derive today = now > 0 ? formatDate(now, me.offset, "iso") : ""
   resource profile = settingsProfile(rev) as shape SettingsProfile
   resource program = settingsProgram(rev) as shape SettingsProgram else empty(name="")
@@ -150,6 +182,11 @@ component SettingsHome
   mutation named as shape Reply then afterName
   mutation browsed as shape BrowserResult
   resource alerts = notificationStatus() as shape NotificationStatus
+  resource held = settingsAccount(rev) when deleteOpen as shape SettingsAccountData
+  mutation exported as shape SettingsExport then afterExport
+  derive exportError = match exported { case some(r) => r.error, case none => "" }
+  derive armed = confirmText.trim() == "DELETE"
+  derive busyDeleting = deleteAsked and deleting
   mutation allowed as shape NotificationStatus
   derive shownUnit = unit != "" ? unit : profile.unit
   derive shownWeek = week >= 0 ? week : profile.weekStartsOn
@@ -220,6 +257,42 @@ component SettingsHome
   action signOutHere
     signingOut = true
     signOut(true)
+  action askExport
+    exportNote = ""
+    showModal("settings-export")
+  action closeExport
+    close("settings-export")
+  action runExport
+    if not pending(exported)
+      exportNote = ""
+      send exported = settingsExport()
+  action afterExport
+    match exported
+      case some(r)
+        if r.ok
+          saveFile("settings-export-file", text=r.json, suggestedName=r.fileName)
+      case none
+        exportNote = ""
+  action exportSaved(name)
+    haptic("success")
+    exportNote = `Saved ${name}.`
+  action exportCancelled
+    exportNote = "The file wasn’t saved."
+  action askDelete
+    confirmText = ""
+    deleteAsked = false
+    exportNote = ""
+    deleteOpen = true
+    showModal("settings-delete")
+  action closeDelete
+    if not busyDeleting
+      close("settings-delete")
+  action typeConfirm(v: string)
+    confirmText = v
+  action confirmDelete
+    if armed and not busyDeleting
+      deleteAsked = true
+      deleteAccount("DELETE")
   action web(path: string)
     send browsed = openBrowser(url=`${profile.web}${path}`)
   action go(path: string)
@@ -319,11 +392,72 @@ component SettingsHome
             SettingsLabel(label="Account")
             SettingsGroup()
               SettingsRow(label="Privacy", value="", sub="", press=web("/privacy"), tid="settings-privacy", last=false)
+              SettingsRow(label="Export your data", value="JSON", sub="", press=askExport, tid="settings-export", last=false)
+              button appearance="none" press=askDelete testId="settings-delete" min-height=56 padding="10px 14px 10px 16px"
+                display="flex" flex-direction="row" align-items="center" gap=12 text-align="start"
+                border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
+                text "Delete account" flex=1 font="-exact-callout" color="danger"
+                image "symbol:icon.chevron-right" color="faint" font-size="1rem"
               button appearance="none" press=askSignOut testId="settings-signout" min-height=56 padding="0 16px"
                 display="flex" flex-direction="row" align-items="center" gap=12
                 image "symbol:icon.log-out" color="danger" font-size="1.25rem"
                 text "Sign out" flex=1 font="-exact-callout" font-weight=550 color="danger" text-align="start"
             text "Lift 1.0 · made for lifting, not scrolling" font="-exact-caption1" color="subtle" text-align="center" padding-top=32
+
+      input id="settings-export-file" testId="settings-export-file" display="none" change=exportSaved cancel=exportCancelled
+
+      SettingsSheet(sid="settings-export", label="Export your data", close=closeExport)
+        column padding="24px 20px 16px 20px" gap=10
+          text "Export your data" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
+          text "One JSON file with everything Lift keeps for you: workouts and every set, programs, records, body measurements, your plan and usual week, WHOOP readings, connections, AI tokens and the activity log."
+            font="-exact-subheadline" line-height=1.45 color="muted"
+          text "Secrets stay out: connection tokens, token hashes and screen-link addresses show as “[withheld]”."
+            font="-exact-footnote" line-height=1.45 color="subtle"
+          SettingsExportStatus(error=(pending(exported) ? "" : exportError), note=exportNote, tid="settings-export")
+          row padding-top=10
+            SettingsButton(label=(pending(exported) ? "Preparing your file…" : "Download JSON"), tone="accent", press=runExport,
+              disabled=pending(exported), tid="settings-export-download")
+
+      SettingsSheet(sid="settings-delete", label="Delete your account?", close=closeDelete)
+        scroll max-height="86vh"
+          column padding="24px 20px 16px 20px" gap=10
+            text "Delete your account?" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
+            row gap=12 padding=16 border-radius=16 background-color="danger.dim" align-items="flex-start"
+              image "symbol:icon.info" color="danger" font-size="1.25rem"
+              text "This permanently erases everything below and signs you out on every device. It can’t be undone. Nothing happens until you confirm at the bottom."
+                flex=1 font="-exact-footnote" line-height=1.45 color="ink"
+            text "What will be erased" font="-exact-footnote" font-weight=550 color="muted" padding-top=12
+            if not current(held)
+              text "Counting…" font="-exact-callout" color="muted" padding="12px 0"
+            else
+              column testId="settings-delete-counts"
+                SettingsErased(label=`${settingsCount(held.workouts, "workout", "workouts")} and every set`)
+                SettingsErased(label=settingsCount(held.programs, "program", "programs"))
+                SettingsErased(label=settingsCount(held.bodyMetrics, "body measurement", "body measurements"))
+                SettingsErased(label=`${settingsCount(held.planDays, "planned day", "planned days")}, your usual week and areas`)
+                SettingsErased(label=`${settingsTokensErased(held.tokens)}, the activity log, devices and your profile`)
+              if held.connections.length > 0
+                text "Access Lift gives back" font="-exact-footnote" font-weight=550 color="muted" padding-top=12
+                for c in held.connections key=c
+                  column padding="12px 0" gap=2 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line" testId=`settings-delete-gives-${c}`
+                    text settingsProviderName(c) font="-exact-callout" color="ink"
+                    text (c == "spotify" ? "Lift deletes its keys. Spotify doesn’t let apps revoke themselves, so you’ll get a link to remove Lift there." : "Lift revokes its access with the provider, then deletes its keys.")
+                      font="-exact-footnote" line-height=1.4 color="muted"
+            row padding-top=14
+              SettingsButton(label=(pending(exported) ? "Preparing your file…" : "Download your data first"), tone="", press=runExport,
+                disabled=(pending(exported) or busyDeleting), tid="settings-delete-export")
+            SettingsExportStatus(error=(pending(exported) ? "" : exportError), note=exportNote, tid="settings-delete-export")
+            text "Type DELETE to confirm" font="-exact-footnote" color="muted" padding-top=14
+            input value=confirmText input=typeConfirm submit=confirmDelete aria-label="Type DELETE to confirm" placeholder="DELETE" testId="settings-delete-field"
+              autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck=false disabled=busyDeleting
+              appearance="none" height=52 padding="0 16px" border-radius=14 background-color="raised" border-width=1 border-style="solid" border-color="line.strong"
+              color="ink" font-size="1rem"
+            if deleteAsked and not deleting and deleteError != ""
+              text deleteError font-size="0.875rem" line-height=1.45 color="danger" role="alert" testId="settings-delete-error"
+            row gap=8 padding-top=8
+              SettingsButton(label="Keep account", tone="", press=closeDelete, disabled=busyDeleting, tid="settings-delete-keep")
+              SettingsButton(label=(busyDeleting ? "Deleting…" : "Delete forever"), tone="danger", press=confirmDelete,
+                disabled=(not armed or busyDeleting), tid="settings-delete-confirm")
 
       // The name Lift calls you.
       SettingsSheet(sid="settings-name", label="Your name", close=closeName)
@@ -1077,6 +1211,23 @@ component SettingsLabel
     label: string
   view
     text label.toUpperCase() font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted" padding="28px 20px 8px 20px"
+
+component SettingsErased
+  props
+    label: string
+  view
+    text label font="-exact-callout" color="ink" padding="12px 0" border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
+
+component SettingsExportStatus
+  props
+    error: string
+    note: string
+    tid: string
+  view
+    if error != ""
+      text error font-size="0.875rem" line-height=1.45 color="danger" role="alert" testId=`${tid}-error`
+    else if note != ""
+      text note font-size="0.875rem" line-height=1.45 color="muted" role="status" testId=`${tid}-note`
 
 // A grouped panel of rows, as the web's settings list on a surface card.
 component SettingsGroup

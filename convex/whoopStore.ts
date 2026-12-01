@@ -6,6 +6,7 @@ import { internalMutation } from './_generated/server';
 import { requestCalendarSync } from './calendar/trigger';
 import { record, job, kind } from './whoop/model';
 import { fail } from './lib/util';
+import { openTokens, sealTokens } from './lib/vault';
 
 const limits = new RateLimiter(components.rateLimiter, {
   whoopMinute: { kind: 'token bucket', rate: 75, period: MINUTE, capacity: 1 },
@@ -66,7 +67,7 @@ export const install = internalMutation({
     if (old?.status === 'disconnecting') fail('Disconnect is still finishing. Try again shortly.');
     if (old) await ctx.db.delete(old._id);
     await ctx.db.insert('whoopConnections', {
-      ...args,
+      ...(await sealTokens(ctx, args.userId, 'whoopConnections', args)),
       connectedAt: Date.now(),
       status: 'connected',
       backfilledAt: old?.backfilledAt,
@@ -115,7 +116,7 @@ export const claim = internalMutation({
       return null;
     }
     await ctx.db.patch(c._id, { lease, leaseUntil: Date.now() + 120_000, lastAttemptAt: Date.now() });
-    return { ...c, lease };
+    return { ...(await openTokens(ctx, 'whoopConnections', c)), lease };
   },
 });
 export const budget = internalMutation({
@@ -146,7 +147,7 @@ export const tokens = internalMutation({
     const c = await ctx.db.get(connectionId);
     if (!c || c.lease !== lease || c.status !== 'syncing') return false;
     await ctx.db.patch(c._id, {
-      ...tokens,
+      ...(await sealTokens(ctx, c.userId, 'whoopConnections', tokens)),
       refreshInFlight: false,
       refreshedAt: Date.now(),
       refreshCount: (c.refreshCount ?? 0) + 1,
@@ -346,7 +347,10 @@ export const erase = internalMutation({
 export const readConnection = internalMutation({
   args: connId,
   returns: v.union(schema.doc('whoopConnections'), v.null()),
-  handler: async (ctx, { connectionId }) => await ctx.db.get(connectionId),
+  handler: async (ctx, { connectionId }) => {
+    const c = await ctx.db.get(connectionId);
+    return c && (await openTokens(ctx, 'whoopConnections', c));
+  },
 });
 
 /** Explicitly used for end-to-end token-rotation verification; never callable by clients. */

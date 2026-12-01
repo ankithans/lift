@@ -6,6 +6,8 @@ import { api, internal } from './_generated/api';
 import { dateKey, matchingWorkout } from './whoop/model';
 import { parseRecord } from './whoop/api';
 import { verifySignature } from './whoop/signature';
+import { openTokens, SEALED } from './lib/vault';
+import type { Id } from './_generated/dataModel';
 const modules = import.meta.glob('./**/*.ts');
 afterEach(() => vi.useRealTimers());
 const sensor = {
@@ -185,7 +187,7 @@ describe('WHOOP ownership, calendar dates and deduplication', () => {
         expiresAt: 999999,
       }),
     ).toBe(true);
-    expect((await t.run((ctx) => ctx.db.get(id)))?.refreshToken).toBe('rotated-refresh');
+    expect(await sealedRefresh(t, id)).toBe('rotated-refresh');
     await t.run((ctx) => ctx.db.patch(id, { refreshInFlight: true, leaseUntil: 0 }));
     expect(await t.mutation(internal.whoopStore.claim, { connectionId: id, lease: 'three' })).toBeNull();
     expect((await t.run((ctx) => ctx.db.get(id)))?.status).toBe('reconnect');
@@ -271,3 +273,11 @@ test('v2 recovery webhook uses the sleep UUID, deduplicates delivery and deletes
   expect(events).toHaveLength(1);
   expect(events[0].done).toBe(true);
 });
+
+async function sealedRefresh(t: ReturnType<typeof convexTest>, id: Id<'whoopConnections'>) {
+  return await t.run(async (ctx) => {
+    const c = (await ctx.db.get(id))!;
+    expect(c.refreshToken.startsWith(SEALED)).toBe(true);
+    return (await openTokens(ctx, 'whoopConnections', c)).refreshToken;
+  });
+}

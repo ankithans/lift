@@ -126,8 +126,8 @@ export const api = {
     sdkToken: makeFunctionReference<'action', {}, { accessToken: string; expiresAt: number; }>('spotify:sdkToken'),
   },
   tokens: {
-    list: makeFunctionReference<'query', {}, { name: string; createdAt: number; prefix: string; lastUsedAt: number | null; _id: Id<"apiTokens">; }[]>('tokens:list'),
-    create: makeFunctionReference<'action', { name: string; }, { token: string; }>('tokens:create'),
+    list: makeFunctionReference<'query', {}, { name: string; createdAt: number; prefix: string; scopes: string[]; lastUsedAt: number | null; _id: Id<"apiTokens">; }[]>('tokens:list'),
+    create: makeFunctionReference<'action', { scopes?: string[] | undefined; name: string; }, { token: string; }>('tokens:create'),
     revoke: makeFunctionReference<'mutation', { tokenId: Id<"apiTokens">; }, null>('tokens:revoke'),
   },
   screen: {
@@ -135,5 +135,10 @@ export const api = {
     createLink: makeFunctionReference<'action', {}, { url: string; }>('screen:createLink'),
     revokeLink: makeFunctionReference<'mutation', {}, null>('screen:revokeLink'),
     control: makeFunctionReference<'mutation', { mode?: "training" | "health" | "recovery" | "sleep" | "strain" | "clock" | "day" | "week" | "trends" | "focus" | undefined; cycleSec?: number | null | undefined; cycleModes?: ("training" | "health" | "recovery" | "sleep" | "strain" | "clock" | "day" | "week" | "trends" | "focus")[] | undefined; brightness?: number | undefined; theme?: "auto" | "dark" | "light" | undefined; note?: string | null | undefined; noteTone?: "focus" | "call" | "gym" | "dnd" | "custom" | undefined; noteUntil?: number | null | undefined; fullscreen?: boolean | undefined; reload?: boolean | undefined; }, null>('screen:control'),
+  },
+  account: {
+    exportData: makeFunctionReference<'action', {}, { fileName: string; json: string; }>('account:exportData'),
+    deleteAccount: makeFunctionReference<'action', { confirm: string; }, { deleted: number; revoked: { provider: "spotify" | "whoop" | "youtube" | "google_calendar"; outcome: "revoked" | "already_gone" | "failed" | "manual"; manageAt: string; }[]; }>('account:deleteAccount'),
+    data: makeFunctionReference<'query', {}, { programs: { n: number; more: boolean; }; tokens: number; workouts: { n: number; more: boolean; }; email: string | null; bodyMetrics: { n: number; more: boolean; }; planDays: { n: number; more: boolean; }; connections: ("spotify" | "whoop" | "youtube" | "google_calendar")[]; }>('account:data'),
   },
 };

@@ -5,6 +5,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import type { Id } from './_generated/dataModel';
 import schema from './schema';
 import { libraryPage, provider, tokenFields } from './music/model';
+import { openTokens, sealTokens } from './lib/vault';
 
 const limits = new RateLimiter(components.rateLimiter, {
   request: { kind: 'token bucket', rate: 60, period: MINUTE, capacity: 15 },
@@ -86,7 +87,11 @@ export const install = internalMutation({
       await ctx.db.delete(old._id);
       await ctx.scheduler.runAfter(0, internal.musicStore.eraseCache, { connectionId: old._id });
     }
-    await ctx.db.insert('musicConnections', { ...args, connectedAt: Date.now(), status: 'connected' });
+    await ctx.db.insert('musicConnections', {
+      ...(await sealTokens(ctx, args.userId, 'musicConnections', args)),
+      connectedAt: Date.now(),
+      status: 'connected',
+    });
     return null;
   },
 });
@@ -132,7 +137,7 @@ export const authorize = internalMutation({
       .unique();
     if (!c || c.status !== 'connected') return fail('RECONNECT');
     if ((c.blockedUntil ?? 0) > Date.now()) return fail('RATE_LIMITED');
-    return c;
+    return await openTokens(ctx, 'musicConnections', c);
   },
 });
 export const budget = internalMutation({
@@ -146,7 +151,10 @@ export const budget = internalMutation({
 export const getConnection = internalQuery({
   args: connectionId,
   returns: v.union(schema.doc('musicConnections'), v.null()),
-  handler: (ctx, a) => ctx.db.get(a.connectionId),
+  handler: async (ctx, a) => {
+    const c = await ctx.db.get(a.connectionId);
+    return c && (await openTokens(ctx, 'musicConnections', c));
+  },
 });
 export const claimRefresh = internalMutation({
   args: { ...connectionId, lease: v.string() },
@@ -177,9 +185,14 @@ export const finishRefresh = internalMutation({
   handler: async (ctx, { connectionId: id, lease, refreshToken, ...tokens }) => {
     const c = await ctx.db.get(id);
     if (!c || c.status !== 'connected' || c.refreshLease !== lease) return false;
+    const sealed = await sealTokens(ctx, c.userId, 'musicConnections', {
+      accessToken: tokens.accessToken,
+      refreshToken,
+    });
     await ctx.db.patch(id, {
       ...tokens,
-      refreshToken: refreshToken ?? c.refreshToken,
+      accessToken: sealed.accessToken,
+      refreshToken: sealed.refreshToken ?? c.refreshToken,
       refreshLease: undefined,
       refreshUntil: undefined,
       refreshCount: (c.refreshCount ?? 0) + 1,

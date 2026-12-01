@@ -1,0 +1,50 @@
+use PrimaryButton from "../parts.contract"
+use openBrowser, BrowserResult from "@exact/in-app-browser"
+
+shape SettingsRevoked
+  provider: string
+  outcome: string
+  manageAt: string
+
+shape SettingsGone
+  ok: bool
+  error: string
+  deleted: number
+  revoked: SettingsRevoked[]
+
+fn settingsGoneName(p: string): string = p == "whoop" ? "WHOOP" : (p == "google_calendar" ? "Google Calendar" : (p == "youtube" ? "YouTube Music" : "Spotify"))
+fn settingsGoneSaid(o: string): string = o == "revoked" ? "Access revoked" : (o == "already_gone" ? "Access was already gone" : (o == "failed" ? "Couldn’t reach it: remove Lift there" : "Remove Lift there to finish"))
+fn settingsGoneTodo(o: string): bool = o == "failed" or o == "manual"
+
+component SettingsGoodbye
+  props
+    gone: SettingsGone
+    done: action
+  mutation browsed as shape BrowserResult
+  action visit(url: string)
+    send browsed = openBrowser(url=url)
+  view
+    scroll flex=1 min-height=0 testId="goodbye" background-color="canvas"
+      column max-width="26rem" margin="0 auto" padding="0 24px 40px 24px" gap=12
+        column gap=12 padding-top=96 padding-bottom=8
+          image "assets/icon-1024.png" alt="" width=56 height=56 border-radius=14
+          text "Your account is deleted" role="heading" aria-level=1 font="-exact-title1" font-weight=700 letter-spacing="-0.02em" color="ink" padding-top=12
+          text `Everything Lift kept for you is erased, and every device is signed out. ${gone.deleted} ${gone.deleted == 1 ? "record was" : "records were"} removed.`
+            font="-exact-body" line-height=1.45 color="muted" testId="goodbye-deleted"
+        if gone.revoked.length > 0
+          text "Connected services" font="-exact-footnote" font-weight=550 color="muted" padding-top=16
+          column
+            for r in gone.revoked key=r.provider
+              row min-height=56 gap=12 align-items="center" padding="8px 0" border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
+                testId=`goodbye-${r.provider}`
+                image (settingsGoneTodo(r.outcome) ? "symbol:icon.info" : "symbol:icon.check") color=(settingsGoneTodo(r.outcome) ? "warning" : "success") font-size="1.25rem"
+                column flex=1 min-width=0 gap=2
+                  text settingsGoneName(r.provider) font="-exact-callout" color="ink"
+                  text settingsGoneSaid(r.outcome) font="-exact-footnote" color="muted"
+                if settingsGoneTodo(r.outcome) and r.manageAt != ""
+                  button appearance="none" press=visit(r.manageAt) testId=`goodbye-open-${r.provider}` aria-label=`Open ${settingsGoneName(r.provider)} to remove Lift`
+                    min-height=36 padding="0 12px" border-radius=18 background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
+                    text "Open" font="-exact-subheadline" font-weight=600 color="ink"
+                    image "symbol:icon.external-link" color="ink" font-size="0.875rem"
+        column padding-top=24
+          PrimaryButton(label="Done", icon="", press=done, disabled=false, tid="goodbye-done")

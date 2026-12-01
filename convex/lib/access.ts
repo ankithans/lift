@@ -73,3 +73,28 @@ export function accessProblems(commands: readonly Declared[]): string[] {
   }
   return problems;
 }
+
+export const SCOPE_ALL = 'all';
+export const SCOPE_LEVELS = ['read', 'write', '*'] as const;
+
+export function scopeProblem(scope: string): string | null {
+  if (scope === SCOPE_ALL) return null;
+  const [module, level, ...rest] = scope.split(':');
+  if (rest.length || !known(MODULES, module) || !known(SCOPE_LEVELS, level))
+    return `${JSON.stringify(scope)} is not a scope: use "all" or <module>:read|write|*, with a module from ${MODULES.join(', ')}`;
+  return null;
+}
+
+export function scopeAllows(scopes: readonly string[], cmd: Declared): boolean {
+  if (!agentMayRun(cmd)) return false;
+  if (scopes.includes(SCOPE_ALL)) return true;
+  const { module } = cmd.access as Access;
+  if (scopes.includes(`${module}:*`) || scopes.includes(`${module}:write`)) return true;
+  return scopes.includes(`${module}:read`) && !writes(cmd);
+}
+
+export function scopeRefusal(scopes: readonly string[], cmd: Declared): string {
+  const { module } = cmd.access as Access;
+  const needs = writes(cmd) ? `${module}:write` : `${module}:read`;
+  return `This token may not use ${cmd.name}: it needs the ${needs} scope, and the token has ${scopes.join(', ') || 'none'}. Make a token with that scope in Lift → Settings → AI access.`;
+}

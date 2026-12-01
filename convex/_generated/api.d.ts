@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as account from "../account.js";
 import type * as agent from "../agent.js";
 import type * as auth from "../auth.js";
 import type * as calendar from "../calendar.js";
@@ -17,6 +18,7 @@ import type * as calendar_render from "../calendar/render.js";
 import type * as calendar_trigger from "../calendar/trigger.js";
 import type * as calendarHttp from "../calendarHttp.js";
 import type * as calendarSync from "../calendarSync.js";
+import type * as core_account from "../core/account.js";
 import type * as core_calendar from "../core/calendar.js";
 import type * as core_library from "../core/library.js";
 import type * as core_music from "../core/music.js";
@@ -32,11 +34,15 @@ import type * as crons from "../crons.js";
 import type * as data_templates from "../data/templates.js";
 import type * as http from "../http.js";
 import type * as importer from "../importer.js";
+import type * as lib_access from "../lib/access.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_commands from "../lib/commands.js";
 import type * as lib_crypto from "../lib/crypto.js";
+import type * as lib_owned from "../lib/owned.js";
+import type * as lib_revoke from "../lib/revoke.js";
 import type * as lib_time from "../lib/time.js";
 import type * as lib_util from "../lib/util.js";
+import type * as lib_vault from "../lib/vault.js";
 import type * as library from "../library.js";
 import type * as music from "../music.js";
 import type * as music_api from "../music/api.js";
@@ -60,6 +66,7 @@ import type * as seed from "../seed.js";
 import type * as spotify from "../spotify.js";
 import type * as tokens from "../tokens.js";
 import type * as tools_registry from "../tools/registry.js";
+import type * as vault from "../vault.js";
 import type * as whoop from "../whoop.js";
 import type * as whoop_api from "../whoop/api.js";
 import type * as whoop_model from "../whoop/model.js";
@@ -76,6 +83,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  account: typeof account;
   agent: typeof agent;
   auth: typeof auth;
   calendar: typeof calendar;
@@ -85,6 +93,7 @@ declare const fullApi: ApiFromModules<{
   "calendar/trigger": typeof calendar_trigger;
   calendarHttp: typeof calendarHttp;
   calendarSync: typeof calendarSync;
+  "core/account": typeof core_account;
   "core/calendar": typeof core_calendar;
   "core/library": typeof core_library;
   "core/music": typeof core_music;
@@ -100,11 +109,15 @@ declare const fullApi: ApiFromModules<{
   "data/templates": typeof data_templates;
   http: typeof http;
   importer: typeof importer;
+  "lib/access": typeof lib_access;
   "lib/auth": typeof lib_auth;
   "lib/commands": typeof lib_commands;
   "lib/crypto": typeof lib_crypto;
+  "lib/owned": typeof lib_owned;
+  "lib/revoke": typeof lib_revoke;
   "lib/time": typeof lib_time;
   "lib/util": typeof lib_util;
+  "lib/vault": typeof lib_vault;
   library: typeof library;
   music: typeof music;
   "music/api": typeof music_api;
@@ -128,6 +141,7 @@ declare const fullApi: ApiFromModules<{
   spotify: typeof spotify;
   tokens: typeof tokens;
   "tools/registry": typeof tools_registry;
+  vault: typeof vault;
   whoop: typeof whoop;
   "whoop/api": typeof whoop_api;
   "whoop/model": typeof whoop_model;
