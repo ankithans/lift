@@ -603,8 +603,8 @@ function applyOutbox(w: RawWorkout): RawWorkout {
       const v: Partial<RawSet> = {};
       for (const [k, val] of Object.entries(op.args))
         if (k !== 'setId' && val !== undefined) (v as Record<string, unknown>)[k] = val;
-      if (op.name === 'completeSet') out = { ...out, ...v, done: true };
-      else if (op.name === 'uncompleteSet') out = { ...out, done: false, isPr: false };
+      if (op.name === 'completeSet') out = { ...out, ...v, done: true, doneAt: op.at };
+      else if (op.name === 'uncompleteSet') out = { ...out, done: false, isPr: false, doneAt: undefined };
       else out = { ...out, ...v };
     }
     return out;

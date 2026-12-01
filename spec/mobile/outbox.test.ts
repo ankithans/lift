@@ -10,6 +10,7 @@ const lift = vi.hoisted(() => ({
   online: true,
   ran: [] as { name: string; args: unknown }[],
   afterRun: () => {},
+  workout: null as unknown,
 }));
 
 vi.mock('../../mobile/data/core.ts', async (load) => {
@@ -22,6 +23,7 @@ vi.mock('../../mobile/data/core.ts', async (load) => {
       lift.afterRun();
       return null;
     },
+    read: <T>(_rev: number, _ref: unknown, _args: unknown, shape: (v: never) => T) => shape(lift.workout as never),
   };
 });
 
@@ -93,4 +95,42 @@ test('while the phone cannot save the outbox, a newer edit is refused, so a rela
   app = await launch();
   await app.workoutFlush(['ann'], store, storage);
   expect(lift.ran.map((r) => r.name)).not.toContain('workouts:uncompleteSet');
+});
+
+test('a set completed offline is the workout’s last set, at the time it was logged', async () => {
+  const set = (id: string, done: boolean, doneAt?: number) => ({
+    _id: id,
+    done,
+    order: id === 'set1' ? 0 : 1,
+    kind: 'working',
+    ...(doneAt ? { doneAt } : {}),
+  });
+  lift.workout = {
+    _id: 'w1',
+    title: 'Push',
+    startedAt: NOW - 3_600_000,
+    exercises: [
+      {
+        _id: 'we1',
+        exerciseId: 'ex1',
+        order: 0,
+        restSec: 90,
+        exercise: { _id: 'ex1', name: 'Bench', tracking: 'weight_reps' },
+        sets: [set('set1', true, NOW - 600_000), set('set2', false)],
+        previous: [],
+        best: null,
+      },
+    ],
+  };
+  const { storage } = phone();
+  const app = await launch();
+  lift.online = false;
+  const reply = await app.workoutLogSet(
+    ['set2', '60', '8', '', '', 'weight_reps', 'kg', 'Bench', 'ann', NOW],
+    store,
+    storage,
+  );
+  expect(reply).toMatchObject({ ok: true, queued: true });
+  const view = await app.workoutActive(['kg', 'ann', Math.floor(NOW / 3_600_000), 1], store, storage);
+  expect(view).toMatchObject({ lastSetId: 'set2', lastAt: NOW });
 });
