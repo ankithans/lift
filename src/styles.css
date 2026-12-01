@@ -27,6 +27,11 @@
   --color-dial-track: #141416;
   --color-dial-night: #08080a;
 
+  --text-caption: 13px;
+  --text-caption--line-height: 18px;
+  --text-callout: 15px;
+  --text-callout--line-height: 22px;
+
   --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
   --radius-control: 12px;
@@ -608,5 +613,32 @@
   }
   .animate-spin {
     animation-duration: 1.2s !important;
+  }
+}
+
+/* Pages that follow the device's light or dark setting instead of the app's dark theme: the OAuth
+   consent screen (src/routes/oauth.authorize.tsx), which people reach from ChatGPT or Claude. */
+@media (prefers-color-scheme: light) {
+  .theme-auto {
+    --color-canvas: #f6f5f1;
+    --color-surface: #ffffff;
+    --color-raised: #efede7;
+    --color-pressed: #e4e1d9;
+    --color-line: #e4e1da;
+    --color-line-strong: #cfcac0;
+    --color-ink: #121416;
+    --color-muted: #50565c;
+    --color-subtle: #646a70;
+    --color-faint: #c9c5bc;
+    --color-edge: #a8a49c;
+    --color-accent: #0b7a45;
+    --color-accent-ink: #ffffff;
+    --color-accent-dim: #0b7a451a;
+    --color-warning: #9a5b00;
+    --color-danger: #b42318;
+    color-scheme: light;
+  }
+  .theme-auto .btn-primary:hover {
+    background: #096a3c;
   }
 }

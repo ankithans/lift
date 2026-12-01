@@ -119,7 +119,7 @@ export const connectMusic = defineAction(access('music', 'write'), {
 
 export const disconnectMusicTool = defineMutation(access('music', 'write'), {
   name: 'disconnect_music',
-  description: 'Unlink Spotify or YouTube from Lift. Only when the user asks; they can reconnect with connect_music.',
+  description: 'Unlink Spotify or YouTube from Lift. connect_music links it again.',
   args: { provider },
   audit: true,
   returns: v.null(),

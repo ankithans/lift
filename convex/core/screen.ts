@@ -142,7 +142,7 @@ export const createScreenLink = defineAction(access('screen', 'write'), {
 
 export const revokeScreenLink = defineMutation(access('screen', 'write'), {
   name: 'revoke_screen_link',
-  description: "Turn off the user's display-screen link; open screens stop showing the plan. Only when the user asks.",
+  description: "Turn off the user's display-screen link; open screens stop showing the plan until a new link is made.",
   args: {},
   audit: true,
   returns: v.null(),

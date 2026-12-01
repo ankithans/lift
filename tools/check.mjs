@@ -158,6 +158,8 @@ const NOT_A_PERSON = {
   'convex/pairing.ts': 'signing in itself: a device with no session starts and watches a pairing',
   'convex/screenView.ts':
     "opened by a secret screen link with no sign-in: the link's token is the caller, not a person",
+  'convex/oauth.ts':
+    "an app's OAuth authorize request is checked before anyone signs in; allowing it is a command (convex/core/connections.ts)",
 };
 rule(
   'one-door-backend',

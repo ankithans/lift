@@ -4,9 +4,13 @@ import { internal } from './_generated/api';
 import { httpAction, type ActionCtx } from './_generated/server';
 import { toolListing } from './agent';
 import { auth } from './auth';
-import { validateArgs } from './lib/commands';
+import { validateArgs, type AnyCommand } from './lib/commands';
 import { TOOL_BY_NAME } from './tools/registry';
+import { DIRECTORY_TOOLS } from './tools/annotations';
 import { sha256Hex } from './lib/crypto';
+import { mcpResource, resourceMetadataUrl } from './lib/oauth';
+import { DEFAULT_SCOPES, scopeAllows, toolScope, type Scope } from './lib/scopes';
+import * as oauthHttp from './oauthHttp';
 
 import { callback as whoopCallback, webhook as whoopWebhook } from './whoopHttp';
 import { gcalCallback, spotifyCallback, youtubeCallback } from './musicHttp';
@@ -22,25 +26,41 @@ auth.addHttpRoutes(http);
 
 // ---------------------------------------------------------------------------
 // MCP (Model Context Protocol) over Streamable HTTP, JSON responses.
-// Auth: `Authorization: Bearer lift_…` personal access token (Settings → AI access).
 
-const SERVER_INFO = { name: 'lift', title: 'Lift — workout tracker', version: '1.0.0' };
-const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const INSTRUCTIONS = `Lift is the user's strength-training log and program, and their day planner (time blocks mirrored to Google Calendar).
-- Planner: the Rhythm is the usual week (get_rhythm; set_rhythm_block, variant 'standard' or the 'minimum' bad-day version); each date starts from it and is bent per date without touching the Rhythm. get_day_plan / get_week_plan read a date (times are minutes from local midnight). Bend a day with shift_day (running late), extend_block (overran), set_day_mode (minimum | off | normal), update_block (move, intent = what exactly, status done/skipped), add_block, swap_blocks, close_day (nightly shutdown + tomorrow's first move). Only change the Rhythm when the user wants every week to change. A kind 'workout' block is the gym slot: its title and exercises come from the training program.
-- Weights are always kilograms; RIR = reps in reserve (0 = failure).
-- Find exercise ids with search_exercises before adding/swapping exercises.
-- get_week / get_program show the plan; list_workouts + get_workout show history; get_exercise shows per-exercise history and PRs.
-- get_whoop shows recovery, sleep, strain and activities (check it before planning a hard session). Music: get_music_connections, browse_music, get_spotify_playback, control_spotify. connect_whoop / connect_music return a link the user must open.
-- To change the workout for one date only ("just this week"), use override_day, then edit the returned day; never edit the weekly program for a one-off change. clear_day_override goes back to the usual plan.
-- Changes you make are recorded in the activity log (list_activity) and attributed to this token.
-- Be conservative with destructive tools (delete_workout, remove_*, disconnect_*, revoke_api_token). Confirm with the user first.`;
+const SERVER_INFO = {
+  name: 'lift',
+  title: 'Lift',
+  version: '1.1.0',
+  websiteUrl: 'https://lift.ankithans.com',
+  icons: [{ src: 'https://lift.ankithans.com/icon-512.png', mimeType: 'image/png', sizes: ['512x512'] }],
+};
+const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+
+type Profile = 'full' | 'directory';
+
+function instructions(profile: Profile) {
+  const lines = [
+    "Lift holds one person's strength training (program, workouts, sets, personal records, body measurements) and their day planner (time blocks, mirrored to Google Calendar when connected).",
+    'Units: weights are kilograms; RIR is reps in reserve (0 = failure); planner times are minutes from local midnight; dates are YYYY-MM-DD in the person’s time zone.',
+    'Training: get_program and get_week show the weekly program; list_workouts and get_workout show past sessions; get_exercise shows one exercise’s history and records. Exercise ids come from search_exercises.',
+    'One date or every week: override_day changes the workout on one date only and leaves the weekly program as it is; the program tools change every week.',
+    'Planner: get_rhythm is the usual week; get_day_plan and get_week_plan show dates. add_block, update_block, shift_day, set_day_mode and close_day change one date and leave the usual week as it is.',
+    'Health: get_whoop shows WHOOP recovery, sleep, strain and activities when WHOOP is connected.',
+    'Every change is recorded in the activity log (list_activity) under this connection’s name.',
+  ];
+  if (profile === 'full') {
+    lines.push(
+      'More tools for this token: extend_block, swap_blocks and set_rhythm_block (set_rhythm_block changes every week); music (get_music_connections, browse_music, get_spotify_playback, control_spotify); connect_whoop and connect_music return a link the person opens to approve.',
+    );
+  }
+  return lines.join('\n');
+}
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version',
-  'Access-Control-Expose-Headers': 'Mcp-Session-Id',
+  'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate',
 };
 
 type RpcRequest = { jsonrpc: '2.0'; id?: string | number | null; method: string; params?: Record<string, unknown> };
@@ -54,22 +74,57 @@ const rpcError = (id: RpcRequest['id'], code: number, message: string) => ({
   error: { code, message },
 });
 
-async function authenticate(ctx: ActionCtx, req: Request) {
+type Caller = { userId: string; name: string; scopes: readonly string[]; profile: Profile };
+
+const directoryOnly = () => process.env.MCP_OAUTH_TOOLS !== 'full';
+
+async function authenticate(ctx: ActionCtx, req: Request): Promise<Caller | null | 'invalid'> {
   const header = req.headers.get('Authorization') ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-  if (!token.startsWith('lift_')) return null;
-  const found = await ctx.runQuery(internal.agent.resolveToken, { tokenHash: await sha256Hex(token) });
-  if (found && Date.now() - found.lastUsedAt > 10 * 60 * 1000) {
+  if (!token) return null;
+  if (!token.startsWith('lift_')) return 'invalid';
+  const tokenHash = await sha256Hex(token);
+  if (token.startsWith('lift_at_')) {
+    const now = Date.now();
+    const found = await ctx.runQuery(internal.oauth.resolveAccess, { tokenHash, now });
+    // Protocol: RFC 8707 audience binding, a token issued for another resource is refused.
+    if (found && found.resource === mcpResource()) {
+      if (now - found.lastUsedAt > 10 * 60 * 1000)
+        await ctx.runMutation(internal.oauth.touchGrant, { grantId: found.grantId });
+      return {
+        userId: found.userId,
+        name: found.name,
+        scopes: found.scopes,
+        profile: directoryOnly() ? 'directory' : 'full',
+      };
+    }
+  }
+  const found = await ctx.runQuery(internal.agent.resolveToken, { tokenHash });
+  if (!found) return 'invalid';
+  if (Date.now() - found.lastUsedAt > 10 * 60 * 1000) {
     await ctx.runMutation(internal.agent.touchToken, { tokenId: found.tokenId });
   }
-  return found;
+  return { userId: found.userId, name: found.name, scopes: found.scopes, profile: 'full' };
 }
 
-async function handle(
-  ctx: ActionCtx,
-  caller: { userId: string; name: string },
-  msg: RpcRequest,
-): Promise<object | null> {
+const visibleTo = (caller: Caller) => (tool: AnyCommand) =>
+  (caller.profile === 'full' || DIRECTORY_TOOLS.has(tool.name)) && scopeAllows(caller.scopes, toolScope(tool));
+
+function missingScope(caller: Caller, msg: RpcRequest): Scope | null {
+  if (msg.method !== 'tools/call') return null;
+  const tool = TOOL_BY_NAME.get(String(msg.params?.name ?? ''));
+  if (!tool || (caller.profile === 'directory' && !DIRECTORY_TOOLS.has(tool.name))) return null;
+  const needed = toolScope(tool);
+  return scopeAllows(caller.scopes, needed) ? null : needed;
+}
+
+const challenge = (params: Record<string, string>) =>
+  'Bearer ' +
+  Object.entries({ realm: 'lift', ...params, resource_metadata: resourceMetadataUrl() })
+    .map(([k, v]) => `${k}="${v.replace(/"/g, "'")}"`)
+    .join(', ');
+
+async function handle(ctx: ActionCtx, caller: Caller, msg: RpcRequest): Promise<object | null> {
   const { id, method, params } = msg;
   const isNotification = id === undefined;
   switch (method) {
@@ -82,19 +137,29 @@ async function handle(
           protocolVersion: PROTOCOL_VERSIONS.includes(requested) ? requested : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
           serverInfo: SERVER_INFO,
-          instructions: INSTRUCTIONS,
+          instructions: instructions(caller.profile),
         },
       };
     }
     case 'ping':
       return { jsonrpc: '2.0', id, result: {} };
     case 'tools/list':
-      return { jsonrpc: '2.0', id, result: { tools: toolListing() } };
+      return { jsonrpc: '2.0', id, result: { tools: toolListing(visibleTo(caller)) } };
     case 'tools/call': {
       const name = String(params?.name ?? '');
       const args = (params?.arguments ?? {}) as Record<string, unknown>;
       const tool = TOOL_BY_NAME.get(name);
-      if (!tool) return rpcError(id, -32602, `Unknown tool: ${name}`);
+      if (!tool || (caller.profile === 'directory' && !DIRECTORY_TOOLS.has(name))) {
+        return rpcError(id, -32602, `Unknown tool: ${name}`);
+      }
+      const needed = missingScope(caller, msg);
+      if (needed) {
+        return rpcError(
+          id,
+          -32003,
+          `This connection may not use ${name}: it needs the ${needed} permission. Reconnect Lift and allow it.`,
+        );
+      }
       try {
         let result: unknown;
         if (tool.kind === 'query') {
@@ -152,19 +217,52 @@ async function handle(
 
 const mcp = httpAction(async (ctx, req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+  const caller = await authenticate(ctx, req);
+  if (caller === null || caller === 'invalid') {
+    // Protocol: RFC 9728 §5.1, the 401 names the resource metadata and the scopes to ask for.
+    const params: Record<string, string> = { scope: DEFAULT_SCOPES.join(' ') };
+    if (caller === 'invalid') {
+      params.error = 'invalid_token';
+      params.error_description = 'The access token is invalid, expired or revoked';
+    }
+    return json(
+      rpcError(
+        null,
+        -32001,
+        'Missing or invalid token. Connect Lift again, or create a token in Lift → Settings → AI access.',
+      ),
+      401,
+      { 'WWW-Authenticate': challenge(params) },
+    );
+  }
   if (req.method === 'GET')
     return json({ error: 'SSE stream not supported; POST JSON-RPC messages.' }, 405, { Allow: 'POST' });
-  const caller = await authenticate(ctx, req);
-  if (!caller) {
-    return json(rpcError(null, -32001, 'Missing or invalid token. Create one in Lift → Settings → AI access.'), 401, {
-      'WWW-Authenticate': 'Bearer realm="lift"',
-    });
-  }
   let body: unknown;
   try {
     body = await req.json();
   } catch {
     return json(rpcError(null, -32700, 'Parse error'), 400);
+  }
+  if (!Array.isArray(body) && typeof body === 'object' && body !== null) {
+    const needed = missingScope(caller, body as RpcRequest);
+    if (needed) {
+      // Protocol: MCP 2025-11-25 step-up, 403 insufficient_scope lets the client ask for more.
+      return json(
+        rpcError(
+          (body as RpcRequest).id,
+          -32003,
+          `This connection needs the ${needed} permission. Reconnect Lift and allow it.`,
+        ),
+        403,
+        {
+          'WWW-Authenticate': challenge({
+            error: 'insufficient_scope',
+            scope: [...new Set([...caller.scopes, needed])].join(' '),
+            error_description: `Needs ${needed}`,
+          }),
+        },
+      );
+    }
   }
   const messages = Array.isArray(body) ? body : [body];
   const responses: object[] = [];
@@ -173,7 +271,7 @@ const mcp = httpAction(async (ctx, req) => {
       responses.push(rpcError(null, -32600, 'Invalid request'));
       continue;
     }
-    const out = await handle(ctx, { userId: caller.userId, name: caller.name }, m as RpcRequest);
+    const out = await handle(ctx, caller, m as RpcRequest);
     if (out) responses.push(out);
   }
   if (responses.length === 0) return new Response(null, { status: 202, headers: CORS });
@@ -182,6 +280,23 @@ const mcp = httpAction(async (ctx, req) => {
 
 for (const method of ['POST', 'GET', 'OPTIONS'] as const) {
   http.route({ path: '/mcp', method, handler: mcp });
+}
+
+for (const path of ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp']) {
+  http.route({ path, method: 'GET', handler: oauthHttp.protectedResource });
+  http.route({ path, method: 'OPTIONS', handler: oauthHttp.preflight });
+}
+// Vendor: Convex Auth already serves /.well-known/openid-configuration for its sessions, so RFC 8414 only.
+http.route({ path: '/.well-known/oauth-authorization-server', method: 'GET', handler: oauthHttp.authorizationServer });
+http.route({ path: '/.well-known/oauth-authorization-server', method: 'OPTIONS', handler: oauthHttp.preflight });
+http.route({ path: '/.well-known/openai-apps-challenge', method: 'GET', handler: oauthHttp.openaiChallenge });
+for (const [path, handler] of [
+  ['/oauth/register', oauthHttp.register],
+  ['/oauth/token', oauthHttp.token],
+  ['/oauth/revoke', oauthHttp.revoke],
+] as const) {
+  http.route({ path, method: 'POST', handler });
+  http.route({ path, method: 'OPTIONS', handler: oauthHttp.preflight });
 }
 
 // ---------------------------------------------------------------------------

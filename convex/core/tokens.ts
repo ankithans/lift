@@ -43,7 +43,7 @@ export const listTokens = defineQuery(access('account', 'read'), {
 export const revokeToken = defineMutation(access('account', 'write'), {
   name: 'revoke_api_token',
   description:
-    'Revoke a Lift API token so it stops working immediately. Only when the user asks. Revoking the token you are using ends your own access.',
+    'Revoke a Lift API token so it stops working immediately. Revoking the token making this call ends this connection’s access.',
   args: { tokenId: v.id('apiTokens') },
   audit: true,
   returns: v.null(),

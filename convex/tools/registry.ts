@@ -5,6 +5,7 @@
 import { agentMayRun } from '../lib/access';
 import type { AnyCommand } from '../lib/commands';
 import * as calendar from '../core/calendar';
+import * as connections from '../core/connections';
 import * as library from '../core/library';
 import * as music from '../core/music';
 import * as planner from '../core/planner';
@@ -18,6 +19,7 @@ import * as workouts from '../core/workouts';
 
 export const CORE_MODULES = {
   calendar,
+  connections,
   library,
   music,
   planner,

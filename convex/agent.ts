@@ -2,20 +2,28 @@ import { v } from 'convex/values';
 import { internalMutation, internalQuery } from './_generated/server';
 import { TOOL_BY_NAME, TOOLS } from './tools/registry';
 import { writes } from './lib/access';
-import { objectSchema, runMutationCommand, validateArgs } from './lib/commands';
+import { objectSchema, runMutationCommand, validateArgs, type AnyCommand } from './lib/commands';
+import { TOOL_HINTS } from './tools/annotations';
 import { fail } from './lib/util';
 
-export function toolListing() {
-  return TOOLS.map((t) => ({
-    name: t.name,
-    description: t.description,
-    inputSchema: objectSchema(t.args),
-    annotations: {
-      readOnlyHint: !writes(t),
-      destructiveHint: /delete|remove|disconnect|revoke/.test(t.name),
-      openWorldHint: t.kind === 'action',
-    },
-  }));
+export function toolListing(visible: (tool: AnyCommand) => boolean = () => true) {
+  return TOOLS.filter(visible).map((t) => {
+    const hints = TOOL_HINTS[t.name];
+    const readOnly = !writes(t);
+    return {
+      name: t.name,
+      title: hints?.title ?? t.name,
+      description: t.description,
+      inputSchema: objectSchema(t.args),
+      annotations: {
+        title: hints?.title ?? t.name,
+        readOnlyHint: readOnly,
+        destructiveHint: !readOnly && hints?.destructive === true,
+        idempotentHint: readOnly || hints?.idempotent === true,
+        openWorldHint: hints?.openWorld === true,
+      },
+    };
+  });
 }
 
 export const resolveToken = internalQuery({
@@ -26,7 +34,13 @@ export const resolveToken = internalQuery({
       .withIndex('by_tokenHash', (q) => q.eq('tokenHash', tokenHash))
       .unique();
     if (!token || token.revokedAt) return null;
-    return { tokenId: token._id, userId: token.userId, name: token.name, lastUsedAt: token.lastUsedAt ?? 0 };
+    return {
+      tokenId: token._id,
+      userId: token.userId,
+      name: token.name,
+      scopes: token.scopes,
+      lastUsedAt: token.lastUsedAt ?? 0,
+    };
   },
 });
 
