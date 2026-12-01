@@ -245,3 +245,70 @@ test "split a transaction across categories and exclude a self-transfer from spe
   expect tree has "money-cat-bar-groceries"
   expect tree has "money-cat-bar-shopping"
   expect tree has "money-transfers-note"
+
+test "bank alerts: the iPhone Shortcut gets a key once, an alert lands in Money, and the switches stick"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  clock settle
+  request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-11-09", "amountPaise": 9900, "direction": "debit", "merchant": "Chai Point"}} as ann
+  clock data
+  clock settle
+  tap "today-money"
+  clock data
+  tap "money-alerts-open"
+  clock data
+  clock settle
+  expect tree has "money-alerts-iphone"
+  expect tree missing "money-alerts-key"
+  tap "money-alerts-make-key"
+  clock data
+  clock settle
+  expect tree has "money-alerts-key"
+  expect tree has "money-alerts-step-3"
+  request POST "/test/expect" {"path": "money:alertCapture", "args": {}, "has": {"shortcut": true, "autoAdd": true}} as ann
+  tap "money-alerts-auto"
+  clock data
+  clock settle
+  request POST "/test/expect" {"path": "money:alertCapture", "args": {}, "has": {"autoAdd": false}} as ann
+  tap "money-alerts-auto"
+  clock data
+  request POST "/test/call" {"path": "money:setAlertCapture", "kind": "mutation", "args": {"android": true}} as ann
+  request POST "/test/call" {"path": "money:captureAlerts", "kind": "action", "args": {"messages": [{"sender": "VM-HDFCBK-S", "body": "Sent Rs.250.00 From HDFC Bank A/C *1234 To SWIGGY On 10/11/26 Ref 433212345678", "receivedAt": 1794290400000}]}} as ann
+  clock data
+  clock settle
+  expect tree has "money-alerts-recent"
+  expect text "money-alerts-counts" == "Last 30 days: 1 added · 0 to review · 0 already in Lift"
+  tap "money-alerts-stop"
+  clock data
+  clock settle
+  request POST "/test/expect" {"path": "money:alertCapture", "args": {}, "has": {"shortcut": false}} as ann
+
+test "bank alerts: a new person reaches them from the import screen"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  clock settle
+  tap "today-money-start"
+  clock data
+  tap "money-import-alerts"
+  clock data
+  clock settle
+  expect tree has "money-alerts-iphone"
+  expect tree has "money-alerts-make-key"

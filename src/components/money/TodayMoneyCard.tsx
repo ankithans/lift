@@ -70,6 +70,12 @@ export function TodayMoneyCard({ today, className = '' }: { today: string; class
         className={`text-xs leading-relaxed ${o.overCount > 0 ? 'text-warning' : 'text-muted'}`}
       >
         {o.line}
+        {o.fromAlerts > 0 && (
+          <span data-testid="today-money-alerts">
+            {' · '}
+            {o.fromAlerts} new from bank alerts
+          </span>
+        )}
       </p>
 
       <div className="flex items-end justify-between gap-4">

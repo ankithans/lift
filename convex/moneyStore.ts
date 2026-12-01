@@ -100,8 +100,6 @@ export const stageStatement = internalMutation({
       if (!isPaise(l.amountPaise) || (l.balancePaise !== undefined && !Number.isSafeInteger(l.balancePaise))) {
         fail('Lift read an amount it couldn’t keep exactly. Nothing was imported.');
       }
-      let duplicate = false;
-      let confirmsId: Id<'moneyTransactions'> | undefined;
       const twin = await findTwin(
         ctx,
         a.userId,
@@ -114,11 +112,12 @@ export const stageStatement = internalMutation({
         },
         { sources: ['sms', 'email'], exclude: claimed },
       );
-      if (twin && (twin.strength !== 'weak' || twin.txn.date === l.date) && twin.txn.statementId === undefined) {
-        confirmsId = twin.txn._id;
-        claimed.add(twin.txn._id);
-        duplicate = true;
-      } else duplicate = await isDuplicate(ctx, a.userId, l);
+      const confirmsId: Id<'moneyTransactions'> | undefined =
+        twin && (twin.strength !== 'weak' || twin.txn.date === l.date) && twin.txn.statementId === undefined
+          ? twin.txn._id
+          : undefined;
+      if (confirmsId) claimed.add(confirmsId);
+      const duplicate = confirmsId !== undefined || (await isDuplicate(ctx, a.userId, l));
       if (duplicate) duplicates++;
       else fresh++;
       await ctx.db.insert('moneyStatementLines', {

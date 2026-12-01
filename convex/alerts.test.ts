@@ -85,12 +85,14 @@ describe('the alert endpoint (iPhone Shortcut)', () => {
   test('needs an active key; a stopped key stops working at once', async () => {
     const { user, post } = await setup();
     const at = Date.now() - HOUR;
+    expect((await user.query(api.money.alertCapture, {})).endpoint).toBe('');
+    vi.stubEnv('CONVEX_SITE_URL', 'https://lift.example/');
     expect((await post(null, hdfcUpi(at))).status).toBe(401);
     expect((await post('lsms_not-a-real-key', hdfcUpi(at))).status).toBe(401);
     expect((await post('lift_an-mcp-token', hdfcUpi(at))).status).toBe(401);
     const { key, endpoint } = await user.action(api.money.createAlertKey, {});
     expect(key).toMatch(/^lsms_/);
-    expect(endpoint).toMatch(/\/money\/alerts$/);
+    expect(endpoint).toBe('https://lift.example/money/alerts');
     const ok = await post(key, hdfcUpi(at));
     expect(ok.status).toBe(200);
     expect(await ok.json()).toMatchObject({ ok: true, added: 1 });

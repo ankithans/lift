@@ -52,7 +52,8 @@ const isRead = (x: unknown): x is Read => {
     typeof r.isCard === 'boolean' &&
     typeof r.counterparty === 'string' &&
     typeof r.date === 'string' &&
-    typeof r.channel === 'string'
+    typeof r.channel === 'string' &&
+    (SCHEMA.properties.channel.enum as readonly string[]).includes(r.channel)
   );
 };
 

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { isBankMessage, parseSms, receivedDate, senderBank } from './sms';
+import { isBankAlert, SMS_BODY_BANKS, SMS_SENDERS } from '../../mobile/data/money-sms';
+import { BODY_BANKS, isBankMessage, parseSms, receivedDate, SENDER_HEADERS, senderBank } from './sms';
 
 const ON = '2026-11-28';
 
@@ -328,5 +329,22 @@ describe('bank SMS parsers', () => {
     const lateEvening = Date.UTC(2026, 10, 28, 20, 0);
     expect(receivedDate(lateEvening, 'Asia/Kolkata')).toBe('2026-11-29');
     expect(receivedDate(lateEvening, 'UTC')).toBe('2026-11-28');
+  });
+});
+
+describe('the phone filters exactly as Lift reads', () => {
+  test('the same bank sender IDs and bank names', () => {
+    expect([...SMS_SENDERS].sort()).toEqual(Object.values(SENDER_HEADERS).flat().sort());
+    const device = new RegExp(SMS_BODY_BANKS, 'i');
+    for (const [, re] of BODY_BANKS)
+      expect(device.test(re.source.replace(/\\b|\\s\*|[()|^$]/g, ' ').trim())).toBe(true);
+  });
+
+  test('every fixture passes the phone’s filter, and every non-transaction is kept on the phone', () => {
+    for (const f of FIXTURES) expect(isBankAlert(f.sender, f.body), f.name).toBe(isBankMessage(f.sender, f.body));
+    for (const f of FIXTURES) expect(isBankAlert(f.sender, f.body), f.name).toBe(true);
+    expect(isBankAlert('+919876543210', 'Sent you Rs 500 for dinner')).toBe(false);
+    expect(isBankAlert('VM-HDFCBK', '482913 is OTP for txn of INR 1,299.00 at AMAZON. Do not share.')).toBe(false);
+    expect(isBankAlert('VM-KOTAKB', 'Get a pre-approved personal loan of up to Rs 5,00,000. Apply now')).toBe(false);
   });
 });

@@ -248,6 +248,21 @@
         Money data is never used for advertising or credit decisions and is never shared except as described above.
         This section will be updated with details before those features are available to you.
       </p>
+      <h3 id="sms">Bank SMS alerts (optional)</h3>
+      <p>
+        If you turn on bank alerts, Lift adds transactions from the SMS alerts your bank sends you. On Android, with your
+        permission (READ_SMS), the Lift app looks only at messages from known bank sender IDs (such as HDFCBK or
+        ICICIB) or that name a bank, and sends to Lift only those that look like money moving (debited, credited,
+        spent). Messages from people, one-time passwords, offers and reminders stay on your phone. On iPhone, a Shortcut
+        you add yourself sends the messages your automation picks, with a key only you have.
+      </p>
+      <p>
+        Lift reads each alert once to find the amount, date, account (last four digits only), merchant and reference,
+        keeps those as a transaction or for you to review, and does not keep the message text. If you also turn on
+        “Let AI read alerts Lift doesn’t know”, an alert Lift’s own rules can’t read is sent, with account numbers
+        masked, to Anthropic to read; nothing else is. You can turn capture off, stop the Shortcut or remove the SMS
+        permission at any time; deleting your account deletes everything captured.
+      </p>
 
       <h2 id="processors">Who processes data</h2>
       <p>
@@ -278,6 +293,10 @@
             <tr>
               <td>Apple</td>
               <td>Sign in with Apple, and app distribution</td>
+            </tr>
+            <tr>
+              <td>Anthropic</td>
+              <td>Reading a bank SMS alert Lift’s own rules can’t read, only when you turn on AI reading (United States)</td>
             </tr>
             <tr>
               <td>WHOOP, Spotify</td>

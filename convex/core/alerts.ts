@@ -24,7 +24,10 @@ const countsV = v.object({
 
 const BANK_NAMES: Record<string, string> = { ...INSTITUTION_NAMES, other: 'Bank' };
 
-export const alertEndpoint = () => `${(process.env.CONVEX_SITE_URL ?? '').replace(/\/$/, '')}/money/alerts`;
+export const alertEndpoint = () => {
+  const site = (process.env.CONVEX_SITE_URL ?? '').replace(/\/$/, '');
+  return site === '' ? '' : `${site}/money/alerts`;
+};
 
 export const getAlertCapture = defineQuery(MONEY, {
   name: 'get_alert_capture',
