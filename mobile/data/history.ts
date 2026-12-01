@@ -12,7 +12,7 @@ import {
   isBake,
   localDay,
   LiftError,
-  midnightOf,
+  localTime,
   mutate,
   MONTHS,
   MONTHS_LONG,
@@ -463,6 +463,9 @@ function sessionOf(w: WorkoutT, unit: Unit): Result<'historySession'> {
   };
 }
 
+const unfinishedSets = new Map<string, string>();
+const unfinishedExercises = new Map<string, string>();
+
 const workoutOf = (rev: number, id: string) =>
   read(rev, api.workouts.get, { workoutId: id as Id<'workouts'> }, (w) => w);
 const SET_KINDS = ['working', 'warmup', 'drop', 'failure'] as const;
@@ -543,9 +546,14 @@ export const sources: Pick<
         const w = await workoutOf(rev, workoutId);
         const we = w.exercises.find((x) => x._id === weId);
         if (!we) throw new LiftError('refused', 'That exercise is no longer in this workout.');
-        const last = [...we.sets].sort((a, b) => a.order - b.order).pop();
+        const left = we.sets.find((t) => t._id === unfinishedSets.get(we._id) && !t.done);
+        const last = [...we.sets]
+          .filter((t) => t !== left)
+          .sort((a, b) => a.order - b.order)
+          .pop();
         const timed = we.exercise.tracking === 'duration';
-        const setId = await mutate(api.workouts.addSet, { workoutExerciseId: we._id });
+        const setId = left?._id ?? (await mutate(api.workouts.addSet, { workoutExerciseId: we._id }));
+        unfinishedSets.set(we._id, setId);
         await mutate(api.workouts.completeSet, {
           setId,
           weightKg: last?.weightKg ?? null,
@@ -553,6 +561,7 @@ export const sources: Pick<
           durationSec: last?.durationSec ?? (timed ? 30 : null),
           rir: last?.rir ?? null,
         });
+        unfinishedSets.delete(we._id);
       })(),
     ),
 
@@ -561,36 +570,47 @@ export const sources: Pick<
   historyAddExercise: async ([workoutId, exerciseId, rev]) =>
     replyOf(
       (async () => {
-        const weId = await mutate(api.workouts.addExercise, {
-          workoutId: workoutId as Id<'workouts'>,
-          exerciseId: exerciseId as Id<'exercises'>,
-          sets: 1,
-        });
-        const w = await workoutOf(rev, workoutId);
+        const key = `${workoutId}/${exerciseId}`;
+        const before = await workoutOf(rev, workoutId);
+        const left = before.exercises.find((x) => x._id === unfinishedExercises.get(key));
+        const weId =
+          left?._id ??
+          (await mutate(api.workouts.addExercise, {
+            workoutId: workoutId as Id<'workouts'>,
+            exerciseId: exerciseId as Id<'exercises'>,
+            sets: 1,
+          }));
+        unfinishedExercises.set(key, weId);
+        const w = left ? before : await workoutOf(rev, workoutId);
         const we = w.exercises.find((x) => x._id === weId);
         const timed = we?.exercise.tracking === 'duration';
-        for (const t of we?.sets ?? []) {
+        for (const t of (we?.sets ?? []).filter((x) => !x.done)) {
           await mutate(api.workouts.completeSet, {
             setId: t._id,
             reps: timed ? null : we?.repLow || 8,
             durationSec: timed ? 30 : null,
           });
         }
+        unfinishedExercises.delete(key);
       })(),
     ),
   historyRemoveExercise: async ([weId]) =>
     write(api.workouts.removeExercise, { workoutExerciseId: weId as Id<'workoutExercises'> }),
-  historyRename: async ([workoutId, title, notes]) =>
-    write(api.workouts.update, { workoutId: workoutId as Id<'workouts'>, title, notes }),
+  historyRename: async ([workoutId, field, value]) =>
+    field === 'title' || field === 'notes'
+      ? write(api.workouts.update, {
+          workoutId: workoutId as Id<'workouts'>,
+          ...(field === 'title' ? { title: value } : { notes: value }),
+        })
+      : refusal('That field can’t be changed.'),
 
   // New start and finish clock times on the workout's own day; a finish before the start is the next day.
   historyRetime: async ([workoutId, date, start, end]) => {
     const a = minutesOf(start);
     const b = end.trim() === '' ? null : minutesOf(end);
     if (a === null || (end.trim() !== '' && b === null)) return refusal('Times are 24-hour, like 07:30 or 18:45.');
-    const midnight = midnightOf(date);
-    const startedAt = midnight + a * 60000;
-    const finish = b === null ? {} : { finishedAt: midnight + b * 60000 + (b <= a ? 86400000 : 0) };
+    const startedAt = localTime(date, a);
+    const finish = b === null ? {} : { finishedAt: b <= a ? localTime(addDays(date, 1), b) : localTime(date, b) };
     return write(api.workouts.update, { workoutId: workoutId as Id<'workouts'>, startedAt, ...finish });
   },
   historyDelete: async ([workoutId]) => write(api.workouts.remove, { workoutId: workoutId as Id<'workouts'> }),

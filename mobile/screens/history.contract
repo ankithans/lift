@@ -614,12 +614,12 @@ component HistorySessionScreen
     if v.trim() == ""
       editError = "A workout needs a title."
     else if v.trim() != w.title
-      send edited = historyRename(id, v.trim(), w.notes)
+      send edited = historyRename(id, "title", v.trim())
   action editNotes(v: string)
     notesDraft = v
   action commitNotes(v: string)
     if v.trim() != w.notes
-      send edited = historyRename(id, w.title, v.trim())
+      send edited = historyRename(id, "notes", v.trim())
   action editStart(v: string)
     startDraft = v
   action editEnd(v: string)
