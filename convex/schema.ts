@@ -7,6 +7,7 @@ import { calendarTables } from './calendar/model';
 import { plannerTables } from './planner/model';
 import { moneyTables } from './money/model';
 import { inboxTables } from './inbox/model';
+import { habitTables } from './habits/model';
 import { photoTables } from './photos/model';
 import { nutritionTables } from './nutrition/model';
 import { medicalTables } from './medical/model';
@@ -69,6 +70,7 @@ export default defineSchema({
   ...plannerTables,
   ...moneyTables,
   ...inboxTables,
+  ...habitTables,
   ...photoTables,
   ...nutritionTables,
   ...medicalTables,

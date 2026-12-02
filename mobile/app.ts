@@ -16,7 +16,9 @@ import { sources as settings } from './data/settings.ts';
 import { sources as music } from './data/music.ts';
 import { sources as notify } from './data/notify.ts';
 import { PICKED, sources as money } from './data/money.ts';
+import { sources as moneyAlerts } from './data/money-alerts.ts';
 import { sources as inbox } from './data/inbox.ts';
+import { sources as habits } from './data/habits.ts';
 import { sources as photos } from './data/photos.ts';
 import { sources as nutrition } from './data/nutrition.ts';
 import { sources as medical } from './data/medical.ts';
@@ -53,7 +55,9 @@ const sources: Sources = {
   ...notify,
   ...widgets,
   ...money,
+  ...moneyAlerts,
   ...inbox,
+  ...habits,
   ...photos,
   ...nutrition,
   ...medical,

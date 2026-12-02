@@ -373,7 +373,9 @@ const PREFIX = {
   'mobile/data/widgets.ts': ['widgets'],
   'mobile/data/money.ts': ['money'],
   'mobile/data/money-spend.ts': ['money'],
+  'mobile/data/money-alerts.ts': ['money'],
   'mobile/data/inbox.ts': ['inbox'],
+  'mobile/data/habits.ts': ['habits'],
   'mobile/data/photos.ts': ['photos'],
   'mobile/data/nutrition.ts': ['nutrition'],
   'mobile/data/medical.ts': ['medical'],
@@ -395,6 +397,7 @@ for (const file of mobileData.filter((f) => /Pick<\s*Sources/.test(read(f)))) {
 for (const [what, cmd] of [
   ['mobile/data/api.gen.ts', ['node', 'mobile/tools/api.mjs', '--check']],
   ['mobile/data/shared.gen.ts', ['node', 'mobile/tools/shared.mjs', '--check']],
+  ['public/shortcuts/lift-bank-alerts.unsigned.shortcut', ['node', 'tools/shortcut.mjs', '--check']],
 ]) {
   try {
     execFileSync(cmd[0], cmd.slice(1), { cwd: root, stdio: 'pipe' });

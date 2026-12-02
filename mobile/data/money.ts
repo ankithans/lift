@@ -205,7 +205,8 @@ function periodOf(from: string, to: string) {
 }
 
 function statementRow(s: RawStatement['statement']) {
-  const title = s.status === 'failed' ? s.fileName : s.last4 === '' ? s.bank : `${s.bank} ••${s.last4}`;
+  const title =
+    s.status === 'failed' || s.format === 'alerts' ? s.fileName : s.last4 === '' ? s.bank : `${s.bank} ••${s.last4}`;
   const detail =
     s.status === 'imported'
       ? `${s.added} added${s.duplicates > 0 ? ` · ${s.duplicates} already in Lift` : ''}`

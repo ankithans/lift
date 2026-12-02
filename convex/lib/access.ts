@@ -10,6 +10,7 @@ export const MODULES = [
   'account',
   'money',
   'inbox',
+  'habits',
   'email',
   'notes',
   'sources',

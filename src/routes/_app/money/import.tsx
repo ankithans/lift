@@ -40,7 +40,7 @@ function StatementReview({ statementId, today, onDone }: { statementId: string; 
           {added} {added === 1 ? 'transaction' : 'transactions'} added
         </h2>
         <p className="text-sm text-muted">
-          {s.bank} {s.last4 ? `••${s.last4}` : ''}
+          {s.format === 'alerts' ? s.fileName : `${s.bank} ${s.last4 ? `••${s.last4}` : ''}`}
         </p>
         <div className="mt-2 flex gap-2">
           <Link to="/money" className="btn btn-primary btn-sm">
@@ -86,7 +86,7 @@ function StatementReview({ statementId, today, onDone }: { statementId: string; 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="t-title text-ink" data-testid="money-statement-title">
-              {s.last4 ? `${s.bank} ••${s.last4}` : s.bank}
+              {s.format === 'alerts' ? s.fileName : s.last4 ? `${s.bank} ••${s.last4}` : s.bank}
             </h2>
             <p className="text-xs text-muted">
               {s.format.toUpperCase()} · {s.from && s.to ? `${s.from} – ${s.to}` : s.fileName}
@@ -393,7 +393,11 @@ function MoneyImportPage() {
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-semibold text-ink">
-                      {s.status === 'failed' ? s.fileName : s.last4 ? `${s.bank} ••${s.last4}` : s.bank}
+                      {s.status === 'failed' || s.format === 'alerts'
+                        ? s.fileName
+                        : s.last4
+                          ? `${s.bank} ••${s.last4}`
+                          : s.bank}
                     </div>
                     <div className="text-xs text-muted">
                       {s.status === 'imported'

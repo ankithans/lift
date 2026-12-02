@@ -7,6 +7,7 @@ import { PageHeader } from '#/components/PageHeader'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { useCalendarReturnNotice } from '#/components/calendar/CalendarConnection'
 import { TodayNutrition } from '#/components/coaching/TodayNutrition'
+import { TodayHabits } from '#/components/habits/TodayHabits'
 import { TodayInbox } from '#/components/inbox/TodayInbox'
 import { Agenda, type AgendaActions } from '#/components/plan/Agenda'
 import {
@@ -103,6 +104,7 @@ function Today() {
     return (
       <main className="page">
         {header}
+        <TodayHabits today={today} />
         <TodayInbox />
         <TodayNutrition date={today} />
         <section className="rounded-[24px] bg-surface p-6">
@@ -152,6 +154,7 @@ function Today() {
 
   const banners = (
     <>
+      <TodayHabits today={today} />
       <TodayInbox />
       <TodayNutrition date={today} />
       <CheckIn day={day} date={today} nowMin={nowMin} onAdjust={() => setSheet({ t: 'adjust' })} />

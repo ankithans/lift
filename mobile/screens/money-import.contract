@@ -139,6 +139,8 @@ component MoneyImportScreen
     go(`/money/statement/${id}`)
   action seeAlready
     go(`/money/statement/${importedId}`)
+  action toAlerts
+    go("/money/alerts")
   view
     column flex=1 min-height=0
       TopBar(title="Import", back=back)
@@ -189,6 +191,15 @@ component MoneyImportScreen
                 row padding="6px 12px" border-radius=999 background-color="raised"
                   text b font="-exact-footnote" font-weight=600 color="ink"
             text "CSV, XLS, XLSX or PDF, up to 8 MB. Password-protected PDFs work too." font="-exact-footnote" color="muted" line-height=1.4
+          button appearance="none" press=toAlerts testId="money-import-alerts" padding="14px 16px" border-radius=20 background-color="surface"
+            display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
+            :active
+              background-color = "pressed"
+            image "symbol:icon.message-square-text" font-size="1.25rem" color="accent"
+            column flex=1 min-width=0 gap=2
+              text "Or add from bank alerts" font="-exact-callout" font-weight=600 color="ink"
+              text "Lift can turn the SMS your bank sends into transactions as they arrive." font="-exact-footnote" color="muted" line-height=1.4
+            image "symbol:icon.chevron-right" font-size="1rem" color="muted"
           if statements.length > 0
             column gap=8
               text "Recent imports" font="-exact-footnote" font-weight=600 letter-spacing="0.04em" color="muted" padding-left=4

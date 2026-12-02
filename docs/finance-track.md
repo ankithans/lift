@@ -6,10 +6,11 @@ Today card or Daily Brief line, tests and the gate green, screenshots in both th
 
 ## Ground rules (every batch)
 
-- **Sources we may use:** bank and card statements a person uploads (CSV, XLS/XLSX, PDF), a
-  forwarding address for bank alert emails (F3), manual entry. **Not:** Account Aggregator (needs a
-  licensed FIU partner), the Gmail API (restricted scope, a paid yearly security review), SMS
-  reading (impossible on iOS, a Play review at best). A batch that needs one of these stops and asks.
+- **Sources we may use:** bank and card statements a person uploads (CSV, XLS/XLSX, PDF), bank SMS
+  alerts (F3: Android with `READ_SMS` under Play's SMS-based money management exception, iPhone through a
+  Shortcut the person adds), a forwarding address for bank alert emails (F3b), manual entry. **Not:**
+  Account Aggregator (needs a licensed FIU partner), the Gmail API (restricted scope, a paid yearly security
+  review). A batch that needs one of these stops and asks.
 - **Amounts are integer paise** (`amountPaise: v.int64()`-safe integers stored as `v.number()`,
   checked with `Number.isSafeInteger`), never floats. Parsing goes from the statement's text to
   paise without a float in between. INR is shown the Indian way: ₹1,23,456.78.
@@ -83,15 +84,103 @@ Today card or Daily Brief line, tests and the gate green, screenshots in both th
   - Statement drag-and-drop import on web uses the same `api.money.importStatement` action and
     staged review flow as native; bulk multi-file drop can follow in F3/F7 if needed.
 
-### F3 — Bank alert emails by forwarding
+### F3 — Automatic capture: bank SMS alerts (done, branch `fin/3`)
+
+**What shipped**
+
+- **Android** (`mobile/modules/android/Module.kt`, `mobile/data/money-alerts.ts`, `mobile/data/money-sms.ts`,
+  `mobile/screens/money-alerts.contract`): Money → Bank alerts (the speech-bubble button) shows a prominent
+  disclosure, then asks for `READ_SMS` only when the person taps **Allow SMS access**. Lift reads the inbox from a
+  watermark (`moneyCapture.scannedTo`; the first scan looks back 7 days) when Money opens and on **Check now**.
+  On the phone, Kotlin looks past the sender only for known bank sender IDs (`SMS_SENDERS`, e.g. `VM-HDFCBK-S`) or
+  bodies naming a bank, and never past a phone-number sender; the data module then keeps only alerts that look like
+  money moving (no OTPs, offers, reminders, requests, declines). Only those leave the phone, in batches of 50,
+  through the signed-in session (`capture_alerts`). `RECEIVE_SMS` is not requested: no background receiver.
+  Exact allows only normal permissions in `host.android.permissions`, so `patches/exact-android-app-read-sms.patch`
+  lets an app (never a package) declare `READ_SMS`.
+- **iPhone** (`tools/shortcut.mjs` → `public/shortcuts/lift-bank-alerts.unsigned.shortcut`, signed as
+  `public/shortcuts/Send to Lift.shortcut`): a "Send to Lift"
+  Shortcut that POSTs the message (and its sender) to `POST <CONVEX_SITE_URL>/money/alerts` with
+  `Authorization: Bearer lsms_…`. Its import questions ask for the key and the address, so no key is in the file.
+  The in-app guide (native and web `/money/alerts`) walks through: make a key → add the Shortcut → Shortcuts →
+  Automation → Message (Sender = the bank, or Message Contains "debited"/"credited") → Run Immediately → Run
+  Shortcut with Shortcut Input. Step pictures are placeholders until real screenshots are taken on an iPhone.
+- **Endpoint** (`convex/moneyHttp.ts`): per-person key (shown once, only its SHA-256 and last 4 kept,
+  `create_alert_key`; a new key replaces the old; **Stop the Shortcut** clears it), HTTPS (Convex site URL),
+  JSON `{sender, body, receivedAt}` or `{messages: [...]}` (≤ 50, body ≤ 1,000 chars, request ≤ 64 KB; also the
+  Shortcut's `from`/`content`/`date`), 401 without a live key, 403 when capture is off, 413/400 on bad input,
+  429 + `Retry-After` past 60 alerts a minute or 600 an hour per person (`@convex-dev/rate-limiter`).
+- **Parsing** (`convex/money/sms.ts`): deterministic per-bank templates for HDFC, ICICI, SBI, Axis, Kotak and Paytm
+  Payments Bank (UPI sent/received, card spend, NEFT/salary credit, account debit), then a generic reader for any
+  known bank. Dates come from the message when within a day ahead / 10 days back of arrival, else the person's
+  local arrival date. Amounts go text → paise with no float. Account numbers keep 3–4 last digits; ICICI's 3-digit
+  `XX123` matches an account whose last four end in those digits.
+- **AI fallback** (`convex/money/ai.ts`): only when the person turns on "Let AI read alerts Lift doesn't know" *and*
+  `ANTHROPIC_API_KEY` is set on the deployment. An alert no bank template recognises is sent, with long digit runs
+  masked, to Claude (`claude-opus-5-5`, low effort, structured JSON output, server-side refusal fallback). Its
+  reading always waits for review.
+- **Dedupe** (`convex/money/match.ts`): an alert matches an existing transaction (statement, forwarded email or an
+  earlier alert) on amount + direction within ±2 days, and then: same UPI reference → same; different references →
+  different payments; same account → likely the same; account unknown on one side → a weak match, which lands in
+  review left out by default. The same SMS twice within 6 hours (vault HMAC fingerprint of sender + text) is a
+  repeat. A **statement imported later confirms** an alert's transaction (`confirmsId` on the staged line): the
+  alert row gains the statement, balance and reference, and no second row is added.
+- **Review**: clear alerts are added straight away (`source: 'sms'`) unless the person turns that off; anything
+  unclear (generic reader, a bank only named in the body, AI, a weak match) goes into a rolling "Bank SMS alerts"
+  statement (`format: 'alerts'`) in the existing To review flow, where rows can be recategorised, left out,
+  confirmed or discarded. Lines a parser guessed carry `guess: true`.
+- **Storage**: the SMS text is never stored. `moneyAlerts` keeps per alert: bank, how it came, when, the parsed
+  amount/direction/date, what happened (added, review, duplicate, confirmed, dismissed, unread) and the resulting
+  transaction; `moneyCapture` keeps the switches, the key's hash and hint and the scan watermark. Both are in
+  `OWNED` (export, with the key hash withheld, and account deletion).
+- **Agents**: one new read-only MCP tool, `get_alert_capture` (switches, counts, recent alerts without text or key;
+  logged as "looked at how your bank alerts reach Lift"). `set_alert_capture`, `create_alert_key` and
+  `capture_alerts` are app-only (`access('money', 'none')`).
+- **Today**: `get_money_overview.fromAlerts` (added in the last 24 h); the web Today card says "N new from bank
+  alerts"; the alerts statement shows in the card's "to review" count.
+
+**Proof (2026-12-01)**
+
+- Android, on a Pixel 10 Pro XL emulator (Android 17) with the release APK against the in-memory backend: the
+  disclosure, the system prompt after **Allow SMS access**, then four SMS sent to the phone (HDFC and ICICI debits,
+  an HDFC OTP, a personal text with an amount): 2 added, and the OTP and the personal text never left the phone.
+- iPhone, on an iOS 27.2 simulator: the signed Shortcut opens with Set Up Shortcut and the key question; a copy
+  aimed at the in-memory backend (`mobile/server.ts` serves `POST /money/alerts`) posted an HDFC alert that Lift
+  read and held for review (no sender on a text-only run).
+- A new person reaches Bank alerts from the import screen ("Or add from bank alerts"), since Money's own header
+  shows only once there is a transaction.
+
+**Limits**
+
+- Android reads new alerts when Lift opens (no background receiver); an alert from a phone left closed for days
+  arrives on the next open.
+- Templates cover the common formats as of late 2026; banks change wording. Unknown wording falls to the generic
+  reader (review) or, with AI on, to Claude (review). Credit-card bill payments, EMIs and NACH debits are read as
+  plain debits; F4 recognises them as recurring.
+- iOS: iOS 15+ imports only a signed Shortcut. `public/shortcuts/Send to Lift.shortcut` is the generated file
+  signed with `shortcuts sign --mode anyone` (Apple's signature, no Apple ID in it); `tools/shortcut.mjs --check`
+  (in the gate) fails when the generator's output no longer matches what was signed, and the header of
+  `tools/shortcut.mjs` says how to sign again. The app's "Get the Shortcut" opens
+  `lift.ankithans.com/shortcuts/Send%20to%20Lift.shortcut`, live after the next web deploy: Safari downloads it,
+  and opening it shows Set Up Shortcut with the key question (an iCloud share link would be one tap fewer).
+  A text-only run (no Sender) still parses when the body names the bank, but waits for review.
+- Fields stay in the clear like the rest of money until F7's field encryption.
+
+**Store policy**
+
+- Google Play: `READ_SMS` needs the Permissions Declaration (SMS-based money management). The text, data safety
+  answers and demo plan are in `docs/play-sms-declaration.md`. Until it is approved, a Play upload of a build with
+  `READ_SMS` is held; dropping the permission from `mobile/app.json` ships Android without SMS capture.
+- Apple: no special entitlement; the Shortcut is the person's own automation. App Review notes should say the app
+  does not read messages itself.
+
+### F3b — Bank alert emails by forwarding (next)
 
 - A per-person forwarding address (`<random>@in.lift…`, Cloudflare Email Routing → a Worker → a
   Convex HTTP action with a shared secret). Parsers for HDFC/ICICI/SBI/Axis/Kotak debit, credit,
   card and UPI alert formats; Gmail's forwarding-confirmation mail handled.
-- Alerts land as transactions with `source: 'email'`, deduped against statements (the
-  statement later confirms the alert's row instead of adding a second).
-- The raw email is parsed and dropped; only the parsed fields are kept. Address rotation and
-  "stop forwarding" in Settings. Today: "3 new transactions from alerts".
+- Alerts land through the same ingest as SMS (`convex/money/ingest.ts`, `source: 'email'`) and the same dedupe;
+  the raw email is parsed and dropped. Address rotation and "stop forwarding" in Settings.
 
 ### F4 — Recurring bills and subscriptions
 
@@ -134,4 +223,6 @@ Today card or Daily Brief line, tests and the gate green, screenshots in both th
 - **The file key.** Originals are kept only when `MONEY_FILE_KEY` (32 random bytes, base64) is set
   on the deployment; without it nothing raw is stored. Setting it on prod is Ankit's call.
 - **Retention window.** 30 days by default for kept originals.
-- **Forwarding domain for F3** (a subdomain of lift.ankithans.com on Cloudflare Email Routing).
+- **Forwarding domain for F3b** (a subdomain of lift.ankithans.com on Cloudflare Email Routing).
+- **F3 SMS capture:** submit the Play SMS declaration (`docs/play-sms-declaration.md`) before the next Play upload;
+  set `ANTHROPIC_API_KEY` on prod only if AI reading should be offered; take the five guide screenshots on an iPhone (the steps show placeholders).

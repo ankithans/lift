@@ -324,6 +324,13 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
       release();
     } else if (pathname === '/test/whoop') {
       await seedWhoop(await person(name), Number(body.days ?? 30));
+    } else if (pathname === '/test/habits') {
+      const habits = await user.query(api.habits.list, {});
+      for (const [habit, dates] of Object.entries(body)) {
+        const h = habits.find((x) => x.name === habit);
+        if (!h) return Response.json({ error: `No habit named ${habit}.` }, { status: 404 });
+        for (const date of dates as string[]) await user.mutation(api.habits.check, { habitId: h._id, date });
+      }
     } else if (pathname === '/test/call' || pathname === '/test/expect') {
       const path = String(body.path ?? '');
       const expecting = pathname === '/test/expect';
@@ -460,9 +467,12 @@ async function seedWhoop(id: Awaited<ReturnType<typeof person>>, days: number) {
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const fieldOf = (got: unknown, k: string): unknown =>
+  Array.isArray(got) ? got[Number(k)] : isRecord(got) ? got[k] : undefined;
+
 const matches = (got: unknown, want: unknown): boolean =>
-  isRecord(want) && isRecord(got)
-    ? Object.keys(want).every((k) => matches(got[k], want[k]))
+  isRecord(want) && (isRecord(got) || Array.isArray(got))
+    ? Object.keys(want).every((k) => matches(fieldOf(got, k), want[k]))
     : JSON.stringify(got) === JSON.stringify(want);
 
 function expected(path: string, value: unknown, has: Json | undefined): Response {
@@ -512,6 +522,9 @@ const withCors = (response: Response) => {
   return new Response(response.body, { status: response.status, headers });
 };
 
+const isShortcutAlert = (request: Request, pathname: string) =>
+  pathname === '/money/alerts' && request.method === 'POST';
+
 Bun.serve<Session, never>({
   hostname: '127.0.0.1',
   port: Number(process.env.PORT ?? 3210),
@@ -533,6 +546,11 @@ Bun.serve<Session, never>({
     if (kind && request.method === 'POST') return withCors(await httpCall(kind, request));
     const own = await testRoute(request, pathname);
     if (own) return withCors(own);
+    if (isShortcutAlert(request, pathname)) {
+      return withCors(
+        await t.fetch(pathname, { method: 'POST', headers: request.headers, body: await request.text() }),
+      );
+    }
     return withCors(
       new Response('Lift’s backend in memory, for the app’s tests (mobile/server.ts).', {
         status: pathname === '/' ? 200 : 404,

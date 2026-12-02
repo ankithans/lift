@@ -45,6 +45,8 @@ export const OWNED = {
   apiTokens: (db, u) => db.query('apiTokens').withIndex('by_userId', (q) => q.eq('userId', u)),
   devicePairings: (db, u) => db.query('devicePairings').withIndex('by_approvedBy', (q) => q.eq('approvedBy', u)),
   items: (db, u) => db.query('items').withIndex('by_userId_and_status_and_occurredAt', (q) => q.eq('userId', u)),
+  habits: (db, u) => db.query('habits').withIndex('by_userId_and_order', (q) => q.eq('userId', u)),
+  habitCheckins: (db, u) => db.query('habitCheckins').withIndex('by_userId_and_date', (q) => q.eq('userId', u)),
   activity: (db, u) => db.query('activity').withIndex('by_userId_and_at', (q) => q.eq('userId', u)),
   activityChanges: (db, u) => db.query('activityChanges').withIndex('by_userId_and_at', (q) => q.eq('userId', u)),
   authSessions: (db, u) => db.query('authSessions').withIndex('userId', (q) => q.eq('userId', u)),
@@ -60,6 +62,8 @@ export const OWNED = {
   moneyCategoryRules: (db, u) => db.query('moneyCategoryRules').withIndex('by_userId', (q) => q.eq('userId', u)),
   moneyTransactions: (db, u) => db.query('moneyTransactions').withIndex('by_userId_and_date', (q) => q.eq('userId', u)),
   moneyStatementLines: (db, u) => db.query('moneyStatementLines').withIndex('by_userId', (q) => q.eq('userId', u)),
+  moneyCapture: (db, u) => db.query('moneyCapture').withIndex('by_userId', (q) => q.eq('userId', u)),
+  moneyAlerts: (db, u) => db.query('moneyAlerts').withIndex('by_userId_and_createdAt', (q) => q.eq('userId', u)),
   moneyStatements: (db, u) =>
     db.query('moneyStatements').withIndex('by_userId_and_createdAt', (q) => q.eq('userId', u)),
 } satisfies Partial<Record<TableNames, Finder>>;
