@@ -25,6 +25,10 @@ const HELP = {
   open: ['open <route>', 'Go to a route, e.g. / or /train, and wait until the page settles.'],
   tap: ['tap <text|testid>', 'Click the element with that data-testid, else the button, link or text with that name.'],
   type: ['type <label> <text>', 'Fill the field with that label or placeholder.'],
+  swipe: [
+    'swipe <text|testid> left|right',
+    'Swipe the row that element is in: left shows its actions, right hides them.',
+  ],
   text: ['text', "The page's visible text, to read a screen without a screenshot."],
   shot: ['shot <name> [full]', 'Save what the screen shows to .verify/<name>.png; full: the whole page.'],
   console: ['console', 'Console errors and warnings (and uncaught page errors) since the session started.'],
@@ -282,6 +286,7 @@ async function serve(opts) {
     }
   });
   page.on('pageerror', (e) => log.push({ type: 'pageerror', text: String(e.stack ?? e.message) }));
+  page.on('crash', () => log.push({ type: 'pageerror', text: 'the page crashed' }));
   page.on('requestfailed', (r) => {
     if (!local(r.url()) || streams(r) || r.failure()?.errorText === 'net::ERR_ABORTED') return;
     log.push({ type: 'error', text: `request failed: ${r.url()} (${r.failure()?.errorText})` });
@@ -415,6 +420,18 @@ async function serve(opts) {
     async type(label, text) {
       if (!label || text === undefined) throw new Error('type <label> <text>');
       await page.getByLabel(label).or(page.getByPlaceholder(label)).first().fill(text, { timeout: 5_000 });
+      await settle();
+      return {};
+    },
+    async swipe(what, way) {
+      if (!what || !['left', 'right'].includes(way)) throw new Error('swipe <text|testid> left|right');
+      await (
+        await target(what)
+      ).evaluate((el, left) => {
+        const row = el.closest('[data-swipe]');
+        if (!row) throw new Error('that element is not in a row that swipes');
+        row.scrollTo({ left: left ? row.scrollWidth : 0, behavior: 'instant' });
+      }, way === 'left');
       await settle();
       return {};
     },

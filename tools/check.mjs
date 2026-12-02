@@ -33,7 +33,12 @@ const SKIP_DIRS = new Set([
   '.wrangler',
   'patches',
 ]);
-const GENERATED = new Set(['src/routeTree.gen.ts', 'mobile/data/api.gen.ts', 'mobile/app.contract.d.ts']);
+const GENERATED = new Set([
+  'src/routeTree.gen.ts',
+  'mobile/data/api.gen.ts',
+  'mobile/data/shared.gen.ts',
+  'mobile/app.contract.d.ts',
+]);
 function walk(dir) {
   const out = [];
   if (!existsSync(join(root, dir))) return out;
@@ -391,6 +396,7 @@ for (const file of mobileData.filter((f) => /Pick<\s*Sources/.test(read(f)))) {
 // Generated files are current.
 for (const [what, cmd] of [
   ['mobile/data/api.gen.ts', ['node', 'mobile/tools/api.mjs', '--check']],
+  ['mobile/data/shared.gen.ts', ['node', 'mobile/tools/shared.mjs', '--check']],
   ['public/shortcuts/lift-bank-alerts.unsigned.shortcut', ['node', 'tools/shortcut.mjs', '--check']],
 ]) {
   try {

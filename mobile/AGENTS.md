@@ -84,6 +84,7 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 | Onboarding | (root, before Today) | `screens/onboarding.contract` | `data/settings.ts` | `profile`, `programs` | `app.test.contract` |
 | Delete account | `settingsDelete` | `screens/account.contract` | `data/account.ts` | `account` | `app.test.contract` |
 | Today | `today`, `today*` | `screens/today*.contract`, `screens/planner.contract` | `data/today.ts` | `planner`, `programs`, `native` | `planner.test.contract` |
+| Quick add (the +) | `todayQuick` | `screens/quickadd.contract` | `data/plan.ts` (`planQuick`), `data/shared.gen.ts` (from `../shared/`, by `tools/shared.mjs`) | `planner`, `inbox` | `planner.test.contract`, `../shared/quickadd.test.ts` |
 | Plan, the usual week | `plan*`, `rhythm*` | `screens/plan*.contract`, `screens/planner.contract` | `data/plan.ts` | `planner`, `calendar` | `planner.test.contract` |
 | Train, program | `train*`, `day*`, `program*` | `screens/train*.contract` | `data/train.ts` | `programs`, `native` | `train.test.contract` |
 | Library | `library`, `exercise` | `screens/library*.contract` | `data/library.ts` | `library` | `train.test.contract` |
@@ -105,6 +106,7 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 | The device's zone and locale come from `exactTime()` (`time.timeZone`), never the platform's `Intl` in `data/`, so a test's `time-zone` holds on any machine | check.mjs device-facts |
 | Calls are typed: no `any` (check.mjs no-any); casts only fall (no-cast ratchet) | check.mjs; TypeScript in the build |
 | `data/api.gen.ts` matches `convex/` | check.mjs (runs `tools/api.mjs --check`); CI |
+| `data/shared.gen.ts` matches `../shared/` (logic the web and the app share) | check.mjs (runs `tools/shared.mjs --check`) |
 | Sources are prefixed by area | check.mjs source-prefix |
 | Nothing polls Lift or bumps a refresh counter | check.mjs no-refresh-counter |
 | Colours are app.forma tokens (light and dark) | check.mjs colour-token |

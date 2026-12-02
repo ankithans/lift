@@ -21,6 +21,7 @@ import {
   hm,
   isBake,
   localDay,
+  localTime,
   MONTHS,
   mutate,
   ok,
@@ -32,6 +33,15 @@ import {
   ymd,
   type Reply,
 } from './core.ts';
+import {
+  parseQuickAdd,
+  planQuickAdd,
+  quickChips,
+  quickDays,
+  quickSummary,
+  type QuickFix,
+  type QuickKind,
+} from './shared.gen.ts';
 
 type RawDay = FunctionReturnType<typeof api.planner.day>;
 type RawBlock = RawDay['blocks'][number];
@@ -320,7 +330,54 @@ type PlanSources =
   | 'planSetup'
   | 'planSyncNow'
   | 'planStartWorkout'
-  | 'planConnectCalendar';
+  | 'planConnectCalendar'
+  | 'planQuick'
+  | 'planQuickAdd';
+
+const QUICK_KINDS: QuickKind[] = ['date', 'time', 'duration', 'area'];
+
+function quickView(
+  text: string,
+  today: string,
+  nowMin: number,
+  areas: Result<'planRhythm'>['areas'],
+  ignore: string[],
+  fixKind: string,
+  fixDate: string,
+  fixStart: number,
+  fixMinutes: number,
+  fixArea: string,
+): Result<'planQuick'> {
+  const ctx = {
+    today,
+    nowMin,
+    areas: areas.map((a) => ({ id: a.id, name: a.name, archived: a.archived })),
+    ignore: QUICK_KINDS.filter((k) => ignore.includes(k)),
+  };
+  const parsed = parseQuickAdd(text, ctx);
+  const fix: QuickFix = {
+    ...(fixKind === 'block' || fixKind === 'task' ? { kind: fixKind } : {}),
+    ...(fixDate === 'none' ? { date: null } : fixDate ? { date: fixDate } : {}),
+    ...(fixStart >= 0 ? { start: fixStart } : {}),
+    ...(fixMinutes > 0 ? { minutes: fixMinutes } : {}),
+    ...(fixArea ? { areaId: fixArea } : {}),
+  };
+  const plan = planQuickAdd(parsed, ctx, fix);
+  return {
+    title: plan.title,
+    kind: plan.kind,
+    date: plan.date,
+    start: plan.kind === 'task' && plan.dueMin !== null ? plan.dueMin : plan.start,
+    end: plan.end,
+    areaId: plan.areaId,
+    tint: areaTint(areas.find((a) => a.id === plan.areaId)?.colorId),
+    dueAt: plan.dueMin === null ? 0 : localTime(plan.date, plan.dueMin),
+    chips: quickChips(parsed, plan, ctx, fix),
+    read: [...new Set(parsed.tokens.map((t) => t.kind))],
+    days: quickDays(today),
+    summary: quickSummary(plan, today),
+  };
+}
 
 export const sources: Pick<Sources, PlanSources> = {
   planDay: ([date, today, rev]) =>
@@ -624,6 +681,20 @@ export const sources: Pick<Sources, PlanSources> = {
   planSyncNow: () => plain('Syncing with Google Calendar.', () => mutate(api.calendar.syncNow, {})),
   planStartWorkout: ([programDayId]) =>
     plain('', () => mutate(api.workouts.start, { programDayId: programDayId as Id<'programDays'> })),
+
+  planQuick: ([text, today, nowMin, areas, ignore, fixKind, fixDate, fixStart, fixMinutes, fixArea]) =>
+    quickView(text, today, nowMin, areas, ignore, fixKind, fixDate, fixStart, fixMinutes, fixArea),
+  planQuickAdd: async ([title, date, start, end, areaId]) => {
+    if (!title.trim()) return refusal('Give it a name first.');
+    if (!areaId) return refusal('Pick an area for the block.');
+    try {
+      await mutate(api.planner.addBlock, { date, areaId: area(areaId), title: title.trim(), start, end, remindMin: 5 });
+      return ok;
+    } catch (e) {
+      if (isBake(e)) throw e;
+      return refusal(explain(e).message);
+    }
+  },
 
   // Google's sign-in link for the calendar, opened in the in-app browser.
   planConnectCalendar: async () => {

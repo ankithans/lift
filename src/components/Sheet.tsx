@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useKeyboardInset } from '#/lib/hooks/keyboard'
 import { openOverlay } from '#/lib/overlays'
 
 /**
@@ -15,6 +16,9 @@ export function Sheet({
   footer,
   size = 'auto',
   className = '',
+  label,
+  aboveKeyboard = false,
+  focusField = true,
 }: {
   open: boolean
   onClose: () => void
@@ -23,6 +27,9 @@ export function Sheet({
   footer?: ReactNode
   size?: 'auto' | 'tall'
   className?: string
+  label?: string
+  aboveKeyboard?: boolean
+  focusField?: boolean
 }) {
   const [mounted, setMounted] = useState(open)
   const [visible, setVisible] = useState(false)
@@ -31,6 +38,8 @@ export function Sheet({
   const panel = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const returnFocus = useRef<HTMLElement | null>(null)
+  const keyboard = useKeyboardInset()
+  const lift = aboveKeyboard ? keyboard : 0
 
   // Dialog behaviour: focus moves in, background is inert, focus returns on close.
   useEffect(() => {
@@ -50,11 +59,13 @@ export function Sheet({
   useEffect(() => {
     if (!open || !mounted) return
     const id = requestAnimationFrame(() => {
-      const first = panel.current?.querySelector<HTMLElement>('[autofocus], input, textarea, [data-autofocus]')
+      const first = focusField
+        ? panel.current?.querySelector<HTMLElement>('[autofocus], input, textarea, [data-autofocus]')
+        : null
       ;(first ?? panel.current)?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(id)
-  }, [open, mounted])
+  }, [open, mounted, focusField])
 
   useEffect(() => {
     if (open) {
@@ -71,11 +82,13 @@ export function Sheet({
   useEffect(() => {
     if (!open || !mounted) return
     const id = requestAnimationFrame(() => {
-      const first = panel.current?.querySelector<HTMLElement>('[autofocus], input, textarea, [data-autofocus]')
+      const first = focusField
+        ? panel.current?.querySelector<HTMLElement>('[autofocus], input, textarea, [data-autofocus]')
+        : null
       ;(first ?? panel.current)?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(id)
-  }, [open, mounted])
+  }, [open, mounted, focusField])
 
   // Back button / gesture closes the sheet instead of leaving the page.
   const closeRef = useRef(onClose)
@@ -122,26 +135,29 @@ export function Sheet({
       data-sheet-open={open ? '' : undefined}
       {...(typeof title === 'string' || typeof title === 'number'
         ? { 'aria-labelledby': titleId }
-        : { 'aria-label': 'Dialog' })}
+        : { 'aria-label': label ?? 'Dialog' })}
     >
       <div
         onClick={onClose}
         style={{ top: 'var(--music-video-space, 0px)' }}
         className={`pointer-events-auto absolute inset-0 bg-black/55 transition-opacity duration-150 ${visible ? 'opacity-100' : 'opacity-0'}`}
       />
-      <div className="pointer-events-none absolute inset-0 flex items-end justify-center md:items-center md:p-6">
+      <div
+        className="pointer-events-none absolute inset-0 flex items-end justify-center md:items-center md:p-6"
+        style={lift ? { bottom: lift } : undefined}
+      >
         <div
           ref={panel}
           tabIndex={-1}
           style={{
-            maxHeight: 'min(92dvh, calc(100dvh - var(--music-video-space, 0px) - var(--safe-top)))',
+            maxHeight: `min(92dvh, calc(100dvh - ${lift}px - var(--music-video-space, 0px) - var(--safe-top)))`,
             transform: visible ? `translateY(${drag}px)` : 'translateY(100%)',
             transition:
               startY.current !== null
                 ? 'none'
                 : `transform ${visible ? 240 : 180}ms cubic-bezier(0.22,1,0.36,1), opacity 160ms`,
           }}
-          className={`pointer-events-auto flex w-full max-w-[560px] flex-col rounded-t-[28px] border border-b-0 border-[#303030] bg-surface pb-[var(--safe-bottom)] md:rounded-[28px] md:border-b md:pb-0 ${
+          className={`pointer-events-auto flex w-full max-w-[560px] flex-col rounded-t-[28px] border border-b-0 border-[#303030] bg-surface ${lift ? 'pb-0' : 'pb-[var(--safe-bottom)]'} md:rounded-[28px] md:border-b md:pb-0 ${
             size === 'tall' ? 'h-[92dvh] md:h-[80dvh]' : 'max-h-[92dvh] md:max-h-[80dvh]'
           } ${visible ? 'md:opacity-100' : 'md:opacity-0'} outline-none`}
         >

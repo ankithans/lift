@@ -26,6 +26,7 @@ use MoneyScreens from "./screens/money.contract"
 use InboxScreens from "./screens/inbox.contract"
 use NutritionScreens from "./screens/nutrition.contract"
 use MedicalScreens from "./screens/medical.contract"
+use QuickAddScreen from "./screens/quickadd.contract"
 use HabitScreens from "./screens/habits.contract"
 use WorkoutActivity, LiveState, WorkoutLive, LiftReminders, ForgetReminders from "./screens/workout-live.contract"
 use WorkoutDone from "./screens/workout-parts.contract"
@@ -49,6 +50,7 @@ routes nav
     activity "/settings/activity"
     todayBlock "/today/block/:key"
     todayAdd "/today/add/:id"
+    todayQuick "/today/new"
     todayAdjust "/today/adjust"
     todayClose "/today/close"
     todayScreen "/today/screen"
@@ -115,6 +117,7 @@ component Mobile
   state signinNotice = ""
   state captureToast = ""
   state captureToastKey = 0
+  state captureLink = "/inbox"
   // The socket's reconnect backoff (the convex recipe's), in seconds.
   state waited = 0
   state wait = 1
@@ -290,14 +293,20 @@ component Mobile
   action clearCaptureToast
     captureToast = ""
   action openCapture
-    nav = go(nav, "/inbox/capture")
+    nav = go(nav, "/today/new")
   action afterCapture(msg: string)
     nav = back(nav)
     captureToast = msg
+    captureLink = "/inbox"
+    captureToastKey = captureToastKey + 1
+  action afterQuick(msg: string, link: string)
+    nav = back(nav)
+    captureToast = msg
+    captureLink = link
     captureToastKey = captureToastKey + 1
   action openInboxFromToast
     captureToast = ""
-    nav = open(nav, "/inbox")
+    nav = open(nav, captureLink)
 
   // The session.
   action resume
@@ -412,14 +421,17 @@ component Mobile
             column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
               for e in t.stack key=e.id
                 column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 display="flex" flex-direction="column"
-                  background-color="canvas" padding-top="var(--exact-safe-area-inset-top)" box-sizing="border-box"
+                  navigationPresentation=(e.name == "todayQuick" ? "modal" : "") navigationDetent=(e.name == "todayQuick" ? "fit-content" : "")
+                  background-color="canvas" padding-top=(e.name == "todayQuick" ? "0" : "var(--exact-safe-area-inset-top)") box-sizing="border-box"
                   padding-bottom=(isRoot(e.name) ? "calc(88px + var(--exact-safe-area-inset-bottom))" : "var(--exact-safe-area-inset-bottom)")
                   // Android's Back at another tab's root goes to Today (it presses the route's `back`
                   // control); only Today's root leaves the app, as Android apps with tabs do.
                   if isRoot(e.name) and e.name != "today"
                     button id="back" appearance="none" press=toToday aria-label="Back to Today" testId=`back-${e.name}`
                       position="absolute" top=0 left=0 width=1 height=1 opacity=0
-                  if ready and (e.name == "today" or e.name.startsWith("today"))
+                  if ready and e.name == "todayQuick"
+                    QuickAddScreen(me=me, now=now, today=today, rev=live.rev, back=back, done=afterQuick, open=open)
+                  if ready and (e.name == "today" or e.name.startsWith("today")) and e.name != "todayQuick"
                     TodayScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
                       me=me, now=now, today=today, rev=live.rev, active=active, shown=(nav.tab == "today"),
                       front=(nav.tab == "today" and top(nav).id == e.id), open=open, back=back)
@@ -484,7 +496,7 @@ component Mobile
             image "symbol:icon.play" color="accent.ink" font-size="1.25rem"
             text elapsed(now - active.startedAt) font="-exact-callout" font-weight=650 color="accent.ink" font-variant-numeric="tabular-nums"
         else
-          button appearance="none" press=openCapture testId="fab" aria-label="Capture"
+          button appearance="none" press=openCapture testId="fab" aria-label="New"
             width=64 height=64 border-radius=22 background-color="accent.fill"
             box-shadow="0 10px 30px var(--shadow)" display="flex" align-items="center" justify-content="center"
             image "symbol:icon.plus" color="accent.ink" font-size="1.625rem"
@@ -494,10 +506,10 @@ component Mobile
           border-width=1 border-style="solid" border-color="line.strong" box-shadow="0 8px 28px var(--shadow)"
           align-items="center" gap=12 aria-live="polite" role="status" testId="capture-toast"
           text captureToast flex=1 min-width=0 font="-exact-subheadline" font-weight=500 color="ink" testId="capture-toast-text"
-          if shownRoute != "inbox"
+          if shownRoute != "inbox" or captureLink != "/inbox"
             button appearance="none" press=openInboxFromToast testId="capture-toast-open" height=32 padding="0 12px" border-radius=16
               background-color="accent.dim" display="flex" align-items="center" justify-content="center"
-              text "Inbox" font="-exact-footnote" font-weight=650 color="accent"
+              text (captureLink == "/inbox" ? "Inbox" : "View") font="-exact-footnote" font-weight=650 color="accent"
 
 // Signed in, before the session is open: offline at launch, or Lift is slow. Nothing is lost;
 // it opens by itself once the socket is back.

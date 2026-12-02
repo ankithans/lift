@@ -32,11 +32,12 @@
     ["shot", "smoke-8-activity-undone"],
     ["open", "/"],
     ["tap", "fab-capture"],
-    ["type", "What do you want to capture?", "Pack lifting straps"],
-    ["tap", "capture-save"],
+    ["type", "What and when", "Pack lifting straps fri"],
+    ["shot", "smoke-9-quick-add"],
+    ["tap", "quick-save"],
     ["open", "/inbox"],
-    ["shot", "smoke-9-inbox"],
+    ["shot", "smoke-10-inbox"],
     ["tap", "inbox-action-done"],
-    ["shot", "smoke-10-inbox-zero"]
+    ["shot", "smoke-11-inbox-zero"]
   ]
 }

@@ -5,6 +5,7 @@ import {
   ArrowLeftRight,
   CalendarRange,
   Check,
+  ChevronDown,
   Coffee,
   Dumbbell,
   Moon,
@@ -25,7 +26,17 @@ import { tap } from '#/lib/haptics'
 import { toast } from '#/lib/toast'
 import { useMe } from '#/lib/me'
 import { areaColor, COLOR_IDS, GCAL_COLORS, span, duration } from './colors'
-import { AreaPicker, Label, ReminderPicker, TimeRange, Todos, Toggle, WeekdayPicker, type Area } from './fields'
+import {
+  AreaPicker,
+  Label,
+  reminderLabel,
+  ReminderPicker,
+  TimeRange,
+  Todos,
+  Toggle,
+  WeekdayPicker,
+  type Area,
+} from './fields'
 
 export type DayData = NonNullable<FunctionReturnType<typeof api.planner.day>>
 export type DayBlock = DayData['blocks'][number]
@@ -103,12 +114,14 @@ export function BlockSheet({
   const [remind, setRemind] = useState<number | null>(null)
   const [alsoRhythm, setAlsoRhythm] = useState(false)
   const [swapping, setSwapping] = useState(false)
+  const [more, setMore] = useState(false)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     if (!open) return
     setSwapping(false)
     setAlsoRhythm(false)
+    setMore(Boolean(block && (block.intent || block.todos?.length)))
     if (block) {
       setTitle(block.kind === 'workout' ? block.title.split(' · ')[0] : block.title)
       setAreaId(block.areaId)
@@ -188,12 +201,22 @@ export function BlockSheet({
   }
 
   const others = (day?.blocks ?? []).filter((b) => b.key !== block?.key && b.status !== 'skipped')
+  const stepsLeft = todos.filter((t) => !t.done).length
+  const detailLine = [
+    intent.trim() ? 'Note' : '',
+    stepsLeft ? `${stepsLeft} step${stepsLeft === 1 ? '' : 's'}` : '',
+    `Reminder ${reminderLabel(remind).toLowerCase()}`,
+    fixed ? 'Fixed time' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      size="tall"
+      aboveKeyboard
+      focusField={creating}
       title={
         <span className="flex items-center gap-2">
           <span className="size-3 rounded-full" style={{ background: color }} />
@@ -239,42 +262,85 @@ export function BlockSheet({
           </button>
         </div>
       ) : (
-        <div className="pb-4">
+        <div className="pb-2">
+          {!workout && (
+            <input
+              id="block-title"
+              data-testid="block-title"
+              aria-label="Title"
+              className="mb-2 h-11 w-full bg-transparent text-xl font-[650] tracking-[-0.01em] text-ink placeholder:text-subtle focus:outline-none"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  void save()
+                }
+              }}
+              placeholder="What’s the block?"
+              enterKeyHint="done"
+              autoFocus={creating}
+            />
+          )}
           {!creating && (
-            <div className="-mx-1 mb-5 grid grid-cols-3 gap-2">
+            <div className="mb-1 flex flex-wrap gap-2" role="group" aria-label="This day">
               {block.status === 'done' ? (
-                <ActionTile icon={<Undo2 className="size-5" />} label="Not done" onClick={() => setStatus('planned')} />
+                <ActionPill
+                  icon={<Undo2 className="size-4" />}
+                  label="Not done"
+                  testId="tile-undone"
+                  onClick={() => setStatus('planned')}
+                />
               ) : (
-                <ActionTile
-                  icon={<Check className="size-5" strokeWidth={2.6} />}
+                <ActionPill
+                  icon={<Check className="size-4" strokeWidth={2.6} />}
                   label="Done"
                   tone="accent"
+                  testId="tile-done"
                   onClick={() => setStatus('done')}
                 />
               )}
               {block.status === 'skipped' ? (
-                <ActionTile
-                  icon={<RotateCcw className="size-5" />}
+                <ActionPill
+                  icon={<RotateCcw className="size-4" />}
                   label="Restore"
+                  testId="tile-restore"
                   onClick={() => setStatus('planned')}
                 />
               ) : (
-                <ActionTile
-                  icon={<SkipForward className="size-5" />}
+                <ActionPill
+                  icon={<SkipForward className="size-4" />}
                   label="Skip today"
+                  testId="tile-skip"
                   onClick={() => setStatus('skipped')}
                 />
               )}
-              <ActionTile icon={<ArrowLeftRight className="size-5" />} label="Swap" onClick={() => setSwapping(true)} />
+              <ActionPill
+                icon={<ArrowLeftRight className="size-4" />}
+                label="Swap"
+                testId="tile-swap"
+                onClick={() => setSwapping(true)}
+              />
+              <ActionPill
+                icon={<Trash2 className="size-4" />}
+                label="Delete block"
+                iconOnly
+                tone="danger"
+                testId="block-delete"
+                onClick={() => {
+                  onClose()
+                  void undoable(date, snapshot, () => remove({ date, key: block.key }), `Removed ${block.title}`)
+                }}
+              />
             </div>
           )}
 
           {workout && block?.workout && (
-            <div className="mb-5 rounded-2xl bg-raised p-4">
-              <div className="flex items-center gap-2 text-[13px] text-muted">
+            <div className="mb-1 mt-3 rounded-2xl bg-raised p-4">
+              <div className="flex items-center gap-2 text-caption text-muted">
                 <Dumbbell className="size-4" /> From your training program
               </div>
-              <div className="mt-1 text-[18px] font-[620]">
+              <div className="mt-1 text-lg font-[620]">
                 {block.title.split(' · ').slice(1).join(' · ') || 'Workout'}
               </div>
               {block.workout.status === 'active' ? (
@@ -309,26 +375,13 @@ export function BlockSheet({
                   </button>
                 </div>
               ) : (
-                <p className="mt-1 text-[13px] text-muted">
+                <p className="mt-1 text-caption text-muted">
                   Rest day in your program. Keep the time for mobility or a walk, or skip it.
                 </p>
               )}
             </div>
           )}
 
-          {!workout && (
-            <>
-              <Label htmlFor="block-title">Title</Label>
-              <input
-                id="block-title"
-                className="field"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Deep work, DSA, Team sync…"
-                autoFocus={creating}
-              />
-            </>
-          )}
           <Label>Area</Label>
           <AreaPicker areas={areas} value={areaId} onChange={setAreaId} />
           <Label>Time</Label>
@@ -340,51 +393,63 @@ export function BlockSheet({
               setEnd(e)
             }}
           />
-          <Label htmlFor="block-intent">What exactly?</Label>
-          <textarea
-            id="block-intent"
-            className="field h-auto min-h-[76px] resize-none py-3 leading-6"
-            value={intent}
-            onChange={(e) => setIntent(e.target.value)}
-            placeholder={
-              workout ? 'Optional note for the session' : 'One concrete outcome, e.g. “NeetCode 150 #34–36, redo #31”'
-            }
-            rows={2}
-          />
-          {!workout && (
+          <button
+            type="button"
+            data-testid="block-more"
+            aria-expanded={more}
+            onClick={() => setMore(!more)}
+            className="mt-4 flex min-h-11 w-full items-center gap-3 border-t border-line pt-2 text-left"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-callout font-[600]">Details</span>
+              {!more && (
+                <span data-testid="block-more-summary" className="block truncate text-caption text-muted">
+                  {detailLine}
+                </span>
+              )}
+            </span>
+            <ChevronDown className={`size-4 text-muted transition-transform ${more ? 'rotate-180' : ''}`} />
+          </button>
+          {more && (
             <>
-              <Label>Steps</Label>
-              <Todos todos={todos} onChange={setTodos} />
-            </>
-          )}
-          <Label>Reminder before it starts</Label>
-          <ReminderPicker value={remind} onChange={setRemind} />
-          <div className="mt-3 divide-y divide-line border-y border-line">
-            <Toggle
-              on={fixed}
-              onChange={setFixed}
-              label="Fixed time"
-              hint="Stays put when you push the rest of the day (work hours, calls)"
-            />
-            {!creating && isRhythmKey(block.key) && (
-              <Toggle
-                on={alsoRhythm}
-                onChange={setAlsoRhythm}
-                label="Also change my usual week"
-                hint="Apply title, area, time and intent to every day this block repeats"
+              <Label htmlFor="block-intent">What exactly?</Label>
+              <textarea
+                id="block-intent"
+                className="field h-auto min-h-[64px] resize-none py-2.5 leading-6"
+                value={intent}
+                onChange={(e) => setIntent(e.target.value)}
+                placeholder={
+                  workout
+                    ? 'Optional note for the session'
+                    : 'One concrete outcome, e.g. “NeetCode 150 #34–36, redo #31”'
+                }
+                rows={2}
               />
-            )}
-          </div>
-          {!creating && !isRhythmKey(block.key) && (
-            <button
-              className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 text-[14px] text-danger"
-              onClick={() => {
-                onClose()
-                void undoable(date, snapshot, () => remove({ date, key: block.key }), `Removed ${block.title}`)
-              }}
-            >
-              <Trash2 className="size-4" /> Delete block
-            </button>
+              {!workout && (
+                <>
+                  <Label>Steps</Label>
+                  <Todos todos={todos} onChange={setTodos} />
+                </>
+              )}
+              <Label>Reminder before it starts</Label>
+              <ReminderPicker value={remind} onChange={setRemind} />
+              <div className="mt-3 divide-y divide-line border-y border-line">
+                <Toggle
+                  on={fixed}
+                  onChange={setFixed}
+                  label="Fixed time"
+                  hint="Stays put when you push the rest of the day (work hours, calls)"
+                />
+                {!creating && isRhythmKey(block.key) && (
+                  <Toggle
+                    on={alsoRhythm}
+                    onChange={setAlsoRhythm}
+                    label="Also change my usual week"
+                    hint="Apply title, area, time and intent to every day this block repeats"
+                  />
+                )}
+              </div>
+            </>
           )}
         </div>
       )}
@@ -392,24 +457,37 @@ export function BlockSheet({
   )
 }
 
-function ActionTile({
+function ActionPill({
   icon,
   label,
   onClick,
   tone,
+  testId,
+  iconOnly = false,
 }: {
   icon: React.ReactNode
   label: string
   onClick: () => void
-  tone?: 'accent'
+  tone?: 'accent' | 'danger'
+  testId: string
+  iconOnly?: boolean
 }) {
+  const colours =
+    tone === 'accent'
+      ? 'bg-accent text-accent-ink'
+      : tone === 'danger'
+        ? 'bg-danger/15 text-danger'
+        : 'bg-raised text-ink'
   return (
     <button
+      type="button"
+      data-testid={testId}
+      aria-label={label}
       onClick={onClick}
-      className={`press flex h-[68px] flex-col items-center justify-center gap-1 rounded-2xl text-[13px] font-[580] ${tone === 'accent' ? 'bg-accent text-accent-ink' : 'bg-raised text-ink'}`}
+      className={`press inline-flex h-9 items-center gap-1.5 rounded-full text-caption font-[650] ${iconOnly ? 'px-2.5' : 'px-3.5'} ${colours}`}
     >
       {icon}
-      {label}
+      {!iconOnly && label}
     </button>
   )
 }

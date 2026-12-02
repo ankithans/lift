@@ -9,7 +9,7 @@ import { useCalendarReturnNotice } from '#/components/calendar/CalendarConnectio
 import { TodayNutrition } from '#/components/coaching/TodayNutrition'
 import { TodayHabits } from '#/components/habits/TodayHabits'
 import { TodayInbox } from '#/components/inbox/TodayInbox'
-import { Agenda } from '#/components/plan/Agenda'
+import { Agenda, type AgendaActions } from '#/components/plan/Agenda'
 import {
   CheckIn,
   LiveClock,
@@ -63,6 +63,7 @@ function Today() {
     nowMin: Math.floor(nowMin / 30) * 30,
   })
   const update = useMutation(api.planner.updateBlock)
+  const remove = useMutation(api.planner.removeBlock)
   const undoable = useUndoable()
   const size = useDialSize(desktop)
   const areas: Area[] = rhythm?.areas ?? []
@@ -139,6 +140,16 @@ function Today() {
       )}
     </div>
   )
+  const setStatus = (key: string, status: 'planned' | 'done' | 'skipped', message: string) =>
+    void undoable(today, day.snapshot, () => update({ date: today, key, status }), message)
+  const rowActions: AgendaActions = {
+    done: (b) =>
+      b.status === 'done'
+        ? setStatus(b.key, 'planned', `${b.title} is back on`)
+        : setStatus(b.key, 'done', `${b.title} done`),
+    skip: (b) => setStatus(b.key, 'skipped', `Skipped ${b.title}`),
+    remove: (b) => void undoable(today, day.snapshot, () => remove({ date: today, key: b.key }), `Removed ${b.title}`),
+  }
   const editing = sheet?.t === 'block' ? (day.blocks.find((b) => b.key === sheet.key) ?? null) : null
 
   const banners = (
@@ -192,7 +203,7 @@ function Today() {
         </div>
       )}
       {sectionHead('Today', dayOver ? `${duration(doneMin)} done` : `${left.length} to go · ${duration(doneMin)} done`)}
-      <Agenda blocks={day.blocks} busy={day.busy} nowMin={nowMin} onOpen={open} onAdd={add} />
+      <Agenda blocks={day.blocks} busy={day.busy} nowMin={nowMin} onOpen={open} onAdd={add} actions={rowActions} />
       <button
         onClick={() => add(Math.ceil(nowMin / 15) * 15)}
         className="press mt-1 flex h-10 w-full items-center gap-2 rounded-[14px] pl-[61px] text-[13.5px] text-subtle hover:text-ink"
@@ -207,14 +218,7 @@ function Today() {
               <button
                 key={b.key}
                 className="chip h-9"
-                onClick={() =>
-                  void undoable(
-                    today,
-                    day.snapshot,
-                    () => update({ date: today, key: b.key, status: 'planned' }),
-                    `${b.title} is back on`,
-                  )
-                }
+                onClick={() => setStatus(b.key, 'planned', `${b.title} is back on`)}
               >
                 <RotateCcw className="size-3.5" /> {b.title}
               </button>
