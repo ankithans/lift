@@ -40,7 +40,13 @@ export const categoryKind = v.union(
   v.literal('invest'),
 );
 
-export const statementFormat = v.union(v.literal('csv'), v.literal('xls'), v.literal('xlsx'), v.literal('pdf'));
+export const statementFormat = v.union(
+  v.literal('csv'),
+  v.literal('xls'),
+  v.literal('xlsx'),
+  v.literal('pdf'),
+  v.literal('alerts'),
+);
 
 export const statementStatus = v.union(
   v.literal('review'),
@@ -49,7 +55,18 @@ export const statementStatus = v.union(
   v.literal('discarded'),
 );
 
-export const txnSource = v.union(v.literal('statement'), v.literal('manual'), v.literal('email'));
+export const txnSource = v.union(v.literal('statement'), v.literal('manual'), v.literal('email'), v.literal('sms'));
+
+export const alertVia = v.union(v.literal('android'), v.literal('shortcut'));
+
+export const alertStatus = v.union(
+  v.literal('added'),
+  v.literal('review'),
+  v.literal('duplicate'),
+  v.literal('confirmed'),
+  v.literal('dismissed'),
+  v.literal('unread'),
+);
 
 export const ruleMatch = v.union(v.literal('merchant'), v.literal('vpa'), v.literal('keyword'));
 
@@ -122,6 +139,7 @@ export const moneyTables = {
     balancePaise: v.optional(v.number()),
     source: txnSource,
     statementId: v.optional(v.id('moneyStatements')),
+    alertId: v.optional(v.id('moneyAlerts')),
     createdAt: v.number(),
   })
     .index('by_userId_and_date', ['userId', 'date'])
@@ -174,7 +192,45 @@ export const moneyTables = {
     balancePaise: v.optional(v.number()),
     duplicate: v.boolean(),
     skip: v.boolean(),
+    accountId: v.optional(v.id('moneyAccounts')),
+    alertId: v.optional(v.id('moneyAlerts')),
+    confirmsId: v.optional(v.id('moneyTransactions')),
+    guess: v.optional(v.boolean()),
   })
     .index('by_statementId_and_order', ['statementId', 'order'])
     .index('by_userId', ['userId']),
+
+  moneyCapture: defineTable({
+    userId: v.id('users'),
+    android: v.boolean(),
+    tokenHash: v.optional(v.string()),
+    tokenHint: v.optional(v.string()),
+    tokenAt: v.optional(v.number()),
+    autoAdd: v.boolean(),
+    aiAssist: v.boolean(),
+    lastAt: v.optional(v.number()),
+    scannedTo: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index('by_userId', ['userId'])
+    .index('by_tokenHash', ['tokenHash']),
+
+  moneyAlerts: defineTable({
+    userId: v.id('users'),
+    fingerprint: v.string(),
+    via: alertVia,
+    bank: v.string(),
+    receivedAt: v.number(),
+    status: alertStatus,
+    parser: v.string(),
+    amountPaise: v.optional(v.number()),
+    direction: v.optional(direction),
+    date: v.optional(v.string()),
+    transactionId: v.optional(v.id('moneyTransactions')),
+    statementId: v.optional(v.id('moneyStatements')),
+    createdAt: v.number(),
+  })
+    .index('by_userId_and_fingerprint', ['userId', 'fingerprint'])
+    .index('by_userId_and_createdAt', ['userId', 'createdAt'])
+    .index('by_statementId', ['statementId']),
 };

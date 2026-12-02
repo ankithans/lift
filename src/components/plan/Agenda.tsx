@@ -1,6 +1,6 @@
-import { CalendarDays, Check, ChevronDown, Dumbbell, Lock, Plus } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, Dumbbell, Lock, Plus, SkipForward, Trash2, Undo2 } from 'lucide-react'
 import { AgentChip } from '#/components/activity/AgentChip'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { alpha, areaColor, clock, duration } from './colors'
 
 export type AgendaBlock = {
@@ -16,6 +16,12 @@ export type AgendaBlock = {
   area: { name: string; colorId: string } | null
 }
 type Busy = { start: number; end: number; title: string }
+export type AgendaActions = {
+  done: (b: AgendaBlock) => void
+  skip: (b: AgendaBlock) => void
+  remove: (b: AgendaBlock) => void
+}
+const ACTION_WIDTH = 68
 
 type Row =
   | { t: 'block'; b: AgendaBlock; start: number }
@@ -33,6 +39,7 @@ export function Agenda({
   nowMin,
   onOpen,
   onAdd,
+  actions,
   size = 'md',
   foldPast = true,
   showTodos = false,
@@ -43,6 +50,7 @@ export function Agenda({
   nowMin: number | null
   onOpen?: (key: string) => void
   onAdd?: (start: number) => void
+  actions?: AgendaActions
   size?: 'md' | 'lg'
   foldPast?: boolean
   showTodos?: boolean
@@ -145,9 +153,10 @@ export function Agenda({
         const progress = isNow ? (nowMin! - b.start) / (b.end - b.start) : 0
         const todosLeft = (b.todos ?? []).filter((t) => !t.done).length
         const Row = onOpen ? 'button' : 'div'
-        return (
+        const row = (
           <Row
             key={b.key}
+            data-testid={`agenda-${b.key}`}
             {...(onOpen ? { onClick: () => onOpen(b.key) } : {})}
             className={`relative grid w-full items-center overflow-hidden text-left ${onOpen ? 'press' : ''} ${
               lg
@@ -216,10 +225,67 @@ export function Agenda({
             )}
           </Row>
         )
+        return actions && onOpen && !lg ? (
+          <SwipeRow key={b.key} block={b} actions={actions}>
+            {row}
+          </SwipeRow>
+        ) : (
+          row
+        )
       })}
       {live.length === 0 && busy.length === 0 && (
         <p className={`text-subtle ${lg ? 'py-6 text-[22px]' : 'py-4 text-center text-[13px]'}`}>Nothing planned.</p>
       )}
+    </div>
+  )
+}
+
+function SwipeRow({ block, actions, children }: { block: AgendaBlock; actions: AgendaActions; children: ReactNode }) {
+  const act = (run: (b: AgendaBlock) => void) => (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.currentTarget.closest('[data-swipe]')?.scrollTo({ left: 0, behavior: 'smooth' })
+    run(block)
+  }
+  const action = 'press flex shrink-0 flex-col items-center justify-center gap-0.5 text-xs font-[650]'
+  const isDone = block.status === 'done'
+  return (
+    <div
+      data-swipe
+      data-testid={`agenda-swipe-${block.key}`}
+      className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-[14px]"
+    >
+      <div className="w-full shrink-0 snap-start">{children}</div>
+      <div className="flex shrink-0 snap-end" role="group" aria-label={`Actions for ${block.title}`}>
+        <button
+          type="button"
+          aria-label={isDone ? `Mark ${block.title} not done` : `Mark ${block.title} done`}
+          onClick={act(actions.done)}
+          style={{ width: ACTION_WIDTH }}
+          className={`${action} bg-accent text-accent-ink`}
+        >
+          {isDone ? <Undo2 className="size-4" /> : <Check className="size-4" strokeWidth={2.6} />}
+          {isDone ? 'Undo' : 'Done'}
+        </button>
+        <button
+          type="button"
+          aria-label={`Skip ${block.title} today`}
+          onClick={act(actions.skip)}
+          style={{ width: ACTION_WIDTH }}
+          className={`${action} bg-raised text-ink`}
+        >
+          <SkipForward className="size-4" />
+          Skip
+        </button>
+        <button
+          type="button"
+          aria-label={`Delete ${block.title} from today`}
+          onClick={act(actions.remove)}
+          style={{ width: ACTION_WIDTH }}
+          className={`${action} bg-danger text-canvas`}
+        >
+          <Trash2 className="size-4" />
+          Delete
+        </button>
+      </div>
     </div>
   )
 }

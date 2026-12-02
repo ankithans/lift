@@ -18,6 +18,7 @@ import { Route as SigninRouteImport } from './routes/signin'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppActivityRouteImport } from './routes/_app/activity'
+import { Route as AppHabitsRouteImport } from './routes/_app/habits'
 import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppMedicalRouteImport } from './routes/_app/medical'
 import { Route as AppNutritionRouteImport } from './routes/_app/nutrition'
@@ -41,6 +42,7 @@ import { Route as AppLibraryIndexRouteImport } from './routes/_app/library/index
 import { Route as AppLibrarySlugRouteImport } from './routes/_app/library/$slug'
 import { Route as AppMoneyIndexRouteImport } from './routes/_app/money/index'
 import { Route as AppMoneyIdRouteImport } from './routes/_app/money/$id'
+import { Route as AppMoneyAlertsRouteImport } from './routes/_app/money/alerts'
 import { Route as AppMoneyImportRouteImport } from './routes/_app/money/import'
 import { Route as AppNotesIndexRouteImport } from './routes/_app/notes/index'
 import { Route as AppNotesIdRouteImport } from './routes/_app/notes/$id'
@@ -91,6 +93,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppActivityRoute = AppActivityRouteImport.update({
   id: '/activity',
   path: '/activity',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHabitsRoute = AppHabitsRouteImport.update({
+  id: '/habits',
+  path: '/habits',
   getParentRoute: () => AppRoute,
 } as any)
 const AppInboxRoute = AppInboxRouteImport.update({
@@ -208,6 +215,11 @@ const AppMoneyIdRoute = AppMoneyIdRouteImport.update({
   path: '/money/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMoneyAlertsRoute = AppMoneyAlertsRouteImport.update({
+  id: '/money/alerts',
+  path: '/money/alerts',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppMoneyImportRoute = AppMoneyImportRouteImport.update({
   id: '/money/import',
   path: '/money/import',
@@ -253,6 +265,7 @@ export interface FileRoutesByFullPath {
   '/signin': typeof SigninRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/activity': typeof AppActivityRoute
+  '/habits': typeof AppHabitsRoute
   '/inbox': typeof AppInboxRoute
   '/medical': typeof AppMedicalRoute
   '/nutrition': typeof AppNutritionRoute
@@ -273,6 +286,7 @@ export interface FileRoutesByFullPath {
   '/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/library/$slug': typeof AppLibrarySlugRoute
   '/money/$id': typeof AppMoneyIdRoute
+  '/money/alerts': typeof AppMoneyAlertsRoute
   '/money/import': typeof AppMoneyImportRoute
   '/notes/$id': typeof AppNotesIdRoute
   '/pair/$code': typeof AppPairCodeRoute
@@ -292,6 +306,7 @@ export interface FileRoutesByTo {
   '/signin': typeof SigninRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/activity': typeof AppActivityRoute
+  '/habits': typeof AppHabitsRoute
   '/inbox': typeof AppInboxRoute
   '/medical': typeof AppMedicalRoute
   '/nutrition': typeof AppNutritionRoute
@@ -313,6 +328,7 @@ export interface FileRoutesByTo {
   '/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/library/$slug': typeof AppLibrarySlugRoute
   '/money/$id': typeof AppMoneyIdRoute
+  '/money/alerts': typeof AppMoneyAlertsRoute
   '/money/import': typeof AppMoneyImportRoute
   '/notes/$id': typeof AppNotesIdRoute
   '/pair/$code': typeof AppPairCodeRoute
@@ -334,6 +350,7 @@ export interface FileRoutesById {
   '/signin': typeof SigninRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_app/activity': typeof AppActivityRoute
+  '/_app/habits': typeof AppHabitsRoute
   '/_app/inbox': typeof AppInboxRoute
   '/_app/medical': typeof AppMedicalRoute
   '/_app/nutrition': typeof AppNutritionRoute
@@ -355,6 +372,7 @@ export interface FileRoutesById {
   '/_app/history/$workoutId': typeof AppHistoryWorkoutIdRoute
   '/_app/library/$slug': typeof AppLibrarySlugRoute
   '/_app/money/$id': typeof AppMoneyIdRoute
+  '/_app/money/alerts': typeof AppMoneyAlertsRoute
   '/_app/money/import': typeof AppMoneyImportRoute
   '/_app/notes/$id': typeof AppNotesIdRoute
   '/_app/pair/$code': typeof AppPairCodeRoute
@@ -377,6 +395,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/.well-known/$'
     | '/activity'
+    | '/habits'
     | '/inbox'
     | '/medical'
     | '/nutrition'
@@ -397,6 +416,7 @@ export interface FileRouteTypes {
     | '/history/$workoutId'
     | '/library/$slug'
     | '/money/$id'
+    | '/money/alerts'
     | '/money/import'
     | '/notes/$id'
     | '/pair/$code'
@@ -416,6 +436,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/.well-known/$'
     | '/activity'
+    | '/habits'
     | '/inbox'
     | '/medical'
     | '/nutrition'
@@ -437,6 +458,7 @@ export interface FileRouteTypes {
     | '/history/$workoutId'
     | '/library/$slug'
     | '/money/$id'
+    | '/money/alerts'
     | '/money/import'
     | '/notes/$id'
     | '/pair/$code'
@@ -457,6 +479,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/.well-known/$'
     | '/_app/activity'
+    | '/_app/habits'
     | '/_app/inbox'
     | '/_app/medical'
     | '/_app/nutrition'
@@ -478,6 +501,7 @@ export interface FileRouteTypes {
     | '/_app/history/$workoutId'
     | '/_app/library/$slug'
     | '/_app/money/$id'
+    | '/_app/money/alerts'
     | '/_app/money/import'
     | '/_app/notes/$id'
     | '/_app/pair/$code'
@@ -569,6 +593,13 @@ declare module '@tanstack/react-router' {
       path: '/activity'
       fullPath: '/activity'
       preLoaderRoute: typeof AppActivityRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/habits': {
+      id: '/_app/habits'
+      path: '/habits'
+      fullPath: '/habits'
+      preLoaderRoute: typeof AppHabitsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/inbox': {
@@ -732,6 +763,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMoneyIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/money/alerts': {
+      id: '/_app/money/alerts'
+      path: '/money/alerts'
+      fullPath: '/money/alerts'
+      preLoaderRoute: typeof AppMoneyAlertsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/money/import': {
       id: '/_app/money/import'
       path: '/money/import'
@@ -786,6 +824,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppActivityRoute: typeof AppActivityRoute
+  AppHabitsRoute: typeof AppHabitsRoute
   AppInboxRoute: typeof AppInboxRoute
   AppMedicalRoute: typeof AppMedicalRoute
   AppNutritionRoute: typeof AppNutritionRoute
@@ -802,6 +841,7 @@ interface AppRouteChildren {
   AppHistoryWorkoutIdRoute: typeof AppHistoryWorkoutIdRoute
   AppLibrarySlugRoute: typeof AppLibrarySlugRoute
   AppMoneyIdRoute: typeof AppMoneyIdRoute
+  AppMoneyAlertsRoute: typeof AppMoneyAlertsRoute
   AppMoneyImportRoute: typeof AppMoneyImportRoute
   AppNotesIdRoute: typeof AppNotesIdRoute
   AppPairCodeRoute: typeof AppPairCodeRoute
@@ -815,6 +855,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppActivityRoute: AppActivityRoute,
+  AppHabitsRoute: AppHabitsRoute,
   AppInboxRoute: AppInboxRoute,
   AppMedicalRoute: AppMedicalRoute,
   AppNutritionRoute: AppNutritionRoute,
@@ -831,6 +872,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppHistoryWorkoutIdRoute: AppHistoryWorkoutIdRoute,
   AppLibrarySlugRoute: AppLibrarySlugRoute,
   AppMoneyIdRoute: AppMoneyIdRoute,
+  AppMoneyAlertsRoute: AppMoneyAlertsRoute,
   AppMoneyImportRoute: AppMoneyImportRoute,
   AppNotesIdRoute: AppNotesIdRoute,
   AppPairCodeRoute: AppPairCodeRoute,

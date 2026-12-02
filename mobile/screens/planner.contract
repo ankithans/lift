@@ -147,7 +147,7 @@ component PlanLabel
   props
     label: string
   view
-    text label font="-exact-footnote" font-weight=550 color="muted" margin-top=22 margin-bottom=8
+    text label font="-exact-footnote" font-weight=550 color="muted" margin-top=16 margin-bottom=8
 
 // A chip: a raised pill, inked when on.
 component PlanChip
@@ -215,19 +215,22 @@ component PlanSaveBar
         opacity=(disabled ? 0.45 : 1) display="flex" align-items="center" justify-content="center" -exact-press-haptic="impact-light"
         text label font="-exact-body" font-weight=650 color="accent.ink"
 
-// A big square action (Done, Skip today, Swap).
-component PlanTile
+// A small action on a block's day (Done, Skip today, Swap, Delete).
+component PlanPill
   props
     icon: string
     label: string
-    accent: bool
+    tone: string
     press: action
     tid: string
   view
-    button appearance="none" press=press testId=tid flex=1 height=70 border-radius=18 background-color=(accent ? "accent.fill" : "raised")
-      display="flex" flex-direction="column" align-items="center" justify-content="center" gap=5 -exact-press-haptic="impact-light"
-      image icon color=(accent ? "accent.ink" : "ink") font-size="1.25rem"
-      text label font="-exact-footnote" font-weight=600 color=(accent ? "accent.ink" : "ink")
+    button appearance="none" press=press testId=tid aria-label=(tid == "block-delete" ? "Delete block" : label) height=36
+      padding=(label == "" ? "0 11px" : "0 14px") border-radius=18
+      background-color=(tone == "accent" ? "accent.fill" : (tone == "danger" ? "danger.dim" : "raised"))
+      display="flex" flex-direction="row" align-items="center" gap=6 -exact-press-haptic="impact-light"
+      image icon font-size="0.9375rem" color=(tone == "accent" ? "accent.ink" : (tone == "danger" ? "danger" : "ink"))
+      if label != ""
+        text label font="-exact-footnote" font-weight=650 color=(tone == "accent" ? "accent.ink" : (tone == "danger" ? "danger" : "ink"))
 
 // Areas as chips in a strip; the chosen one is filled with its colour.
 component PlanAreaPicker
@@ -286,14 +289,14 @@ component PlanTimeRow
   view
     row align-items="center" gap=10
       text label width=44 font-size="0.875rem" color="muted"
-      button appearance="none" press=minus aria-label=`${label} 15 minutes earlier` testId=`${label.toLowerCase()}-minus` width=44 height=44
-        border-radius=22 background-color="raised" display="flex" align-items="center" justify-content="center" -exact-press-haptic="selection"
+      button appearance="none" press=minus aria-label=`${label} 15 minutes earlier` testId=`${label.toLowerCase()}-minus` width=40 height=40
+        border-radius=20 background-color="raised" display="flex" align-items="center" justify-content="center" -exact-press-haptic="selection"
         image "symbol:icon.minus" color="ink" font-size="1.0625rem"
       input appearance="none" value=value input=edit change=commit submit=commit(value) inputmode="numeric" aria-label=`${label} time`
-        testId=`${label.toLowerCase()}-time` width=112 height=46 border-radius=14 background-color="raised" color="ink"
-        font-size="1.1875rem" font-weight=620 text-align="center" font-variant-numeric="tabular-nums"
-      button appearance="none" press=plus aria-label=`${label} 15 minutes later` testId=`${label.toLowerCase()}-plus` width=44 height=44
-        border-radius=22 background-color="raised" display="flex" align-items="center" justify-content="center" -exact-press-haptic="selection"
+        testId=`${label.toLowerCase()}-time` width="6rem" height=42 border-radius=14 background-color="raised" color="ink"
+        font="-exact-headline" text-align="center" font-variant-numeric="tabular-nums"
+      button appearance="none" press=plus aria-label=`${label} 15 minutes later` testId=`${label.toLowerCase()}-plus` width=40 height=40
+        border-radius=20 background-color="raised" display="flex" align-items="center" justify-content="center" -exact-press-haptic="selection"
         image "symbol:icon.plus" color="ink" font-size="1.0625rem"
 
 component PlanReminders
@@ -496,7 +499,9 @@ component PlanBlockEditor
   state step = ""
   state alsoRhythm = false
   state swapping = false
+  state moreD = none
   derive creating = block.key == ""
+  derive more = match moreD { case some(v) => v, case none => block.intent != "" or block.todos.length > 0 }
   derive workout = block.kind == "workout"
   derive title = match titleD { case some(v) => v, case none => block.baseTitle }
   derive areaId = match areaD { case some(v) => v, case none => block.areaId }
@@ -510,6 +515,8 @@ component PlanBlockEditor
   derive canSave = areaId != "" and (workout or title.trim() != "") and not saving
   derive len = to - from
   derive heading = creating ? "New block" : (workout ? "Training" : "Block")
+  derive stepsLeft = todos.filter(t => not t.done).length
+  derive detailLine = `${intent.trim() != "" ? "Note · " : ""}${stepsLeft > 0 ? `${stepsLeft} step${stepsLeft == 1 ? "" : "s"} · ` : ""}Reminder ${planRemind(remind).toLowerCase()}${fixed ? " · Fixed time" : ""}`
   action editTitle(v: string)
     titleD = some(v)
   action pickArea(id: string)
@@ -565,6 +572,8 @@ component PlanBlockEditor
     if canSave
       submit(title, areaId, from, to, intent, (step.trim() != "" and todos.length < 8 ? todos.concat([PlanTodo(text=step.trim(), done=false)]) : todos),
         fixed, remind, alsoRhythm)
+  action flipMore
+    moreD = some(not more)
   action startSwap
     swapping = true
   action stopSwap
@@ -591,75 +600,78 @@ component PlanBlockEditor
             button appearance="none" press=stopSwap margin-top=14 height=50 border-radius=25 background-color="raised" testId="swap-cancel"
               text "Cancel" font="-exact-callout" font-weight=600 color="ink"
         else
-          column padding="4px 20px 28px 20px"
-            if not creating
-              row gap=8 margin-bottom=4
-                if block.status == "done"
-                  PlanTile(icon="symbol:icon.undo-2", label="Not done", accent=false, press=status(block, "planned"), tid="tile-undone")
-                else
-                  PlanTile(icon="symbol:icon.check", label="Done", accent=true, press=status(block, "done"), tid="tile-done")
-                if block.status == "skipped"
-                  PlanTile(icon="symbol:icon.rotate-ccw", label="Restore", accent=false, press=status(block, "planned"), tid="tile-restore")
-                else
-                  PlanTile(icon="symbol:icon.skip-forward", label="Skip today", accent=false, press=status(block, "skipped"), tid="tile-skip")
-                PlanTile(icon="symbol:icon.arrow-left-right", label="Swap", accent=false, press=startSwap, tid="tile-swap")
-            if workout and block.hasWorkout
-              PlanWorkoutCard(block=block, starting=starting, error=startError, start=start(block.programDayId), open=open)
+          column padding="0 20px 24px 20px"
             if not workout
-              PlanLabel(label="Title")
-              input appearance="none" value=title input=editTitle placeholder="Deep work, DSA, Team sync…" autofocus=creating
-                aria-label="Title" testId="block-title" height=50 padding="0 16px" border-radius=14 background-color="raised"
-                color="ink" font-size="1rem"
+              input appearance="none" value=title input=editTitle placeholder="What’s the block?" autofocus=creating
+                aria-label="Title" testId="block-title" min-height=48 padding="4px 0" border="none" background-color="canvas"
+                color="ink" font="-exact-title2" font-weight=650 letter-spacing="-0.01em"
+            if not creating
+              row gap=8 flex-wrap="wrap" margin-top=6 role="group" aria-label="This day"
+                if block.status == "done"
+                  PlanPill(icon="symbol:icon.undo-2", label="Not done", tone="", press=status(block, "planned"), tid="tile-undone")
+                else
+                  PlanPill(icon="symbol:icon.check", label="Done", tone="accent", press=status(block, "done"), tid="tile-done")
+                if block.status == "skipped"
+                  PlanPill(icon="symbol:icon.rotate-ccw", label="Restore", tone="", press=status(block, "planned"), tid="tile-restore")
+                else
+                  PlanPill(icon="symbol:icon.skip-forward", label="Skip today", tone="", press=status(block, "skipped"), tid="tile-skip")
+                PlanPill(icon="symbol:icon.arrow-left-right", label="Swap", tone="", press=startSwap, tid="tile-swap")
+                PlanPill(icon="symbol:icon.trash-2", label="", tone="danger", press=remove(block), tid="block-delete")
+            if workout and block.hasWorkout
+              column margin-top=12
+                PlanWorkoutCard(block=block, starting=starting, error=startError, start=start(block.programDayId), open=open)
             PlanLabel(label="Area")
             PlanAreaPicker(areas=areas, value=areaId, pick=pickArea)
             PlanLabel(label="Time")
             PlanTimeRange(start=from, end=to, startText=(match startText { case some(v) => v, case none => hm(from) }),
               endText=(match endText { case some(v) => v, case none => hm(to) }), nudgeStart=nudgeStart, nudgeEnd=nudgeEnd,
               typeStart=typeStart, typeEnd=typeEnd, commitStart=commitStart, commitEnd=commitEnd, setLength=lengthOf)
-            PlanLabel(label="What exactly?")
-            textarea appearance="none" value=intent input=editIntent rows=3 aria-label="What exactly?" testId="block-intent"
-              placeholder=(workout ? "Optional note for the session" : "One concrete outcome, e.g. “NeetCode 150 #34–36, redo #31”")
-              min-height=84 padding="12px 16px" border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.45
-            if not workout
-              PlanLabel(label="Steps")
-              column
-                // Steps have no id; a step is its place in the list (as on the web).
-                // exact-accept lower-key-position
-                for t, i in todos key=i
-                  row min-height=46 align-items="center" gap=10
-                    button appearance="none" press=toggleTodo(i) aria-label=(t.done ? `Mark ${t.text} not done` : `Mark ${t.text} done`)
-                      width=24 height=24 border-radius=7 flex-shrink=0 border-width=(t.done ? 0 : 1.5) border-style="solid" border-color="edge"
-                      background-color=(t.done ? "accent.fill" : "canvas") display="flex" align-items="center" justify-content="center"
-                      testId=`todo-${i}`
-                      if t.done
-                        image "symbol:icon.check" color="accent.ink" font-size="0.9375rem"
-                    input appearance="none" value=t.text input=editTodo(i) aria-label="Checklist item" testId=`todo-text-${i}` flex=1
-                      min-width=0 height=42 color=(t.done ? "muted" : "ink") font-size="0.9375rem" border="none" background-color="canvas"
-                      text-decoration=(t.done ? "line-through" : "none")
-                    button appearance="none" press=removeTodo(i) aria-label="Remove item" testId=`todo-drop-${i}` width=36 height=36
-                      display="flex" align-items="center" justify-content="center"
-                      image "symbol:icon.minus" color="muted" font-size="1rem"
-                if todos.length < 8
-                  row min-height=46 align-items="center" gap=10
-                    image "symbol:icon.plus" color="subtle" font-size="1.125rem" width=24
-                    input appearance="none" value=step input=editStep submit=addStep enterkeyhint="done" placeholder="Add a step"
-                      aria-label="Add a step" testId="todo-new" flex=1 min-width=0 height=42 font-size="0.9375rem" color="ink" border="none"
-                      background-color="canvas"
-            PlanLabel(label="Reminder before it starts")
-            PlanReminders(value=remind, pick=setRemind)
-            column margin-top=14 border-top-width=1 border-top-style="solid" border-top-color="line" border-bottom-width=1
-              border-bottom-style="solid" border-bottom-color="line"
-              PlanToggle(on=fixed, label="Fixed time", hint="Stays put when you push the rest of the day (work hours, calls)",
-                press=flipFixed, tid="block-fixed")
-              if not creating and block.rhythm
-                view height=1 background-color="line"
-                PlanToggle(on=alsoRhythm, label="Also change my usual week",
-                  hint="Apply title, area, time and intent to every day this block repeats", press=flipRhythm, tid="block-rhythm")
-            if not creating and not block.rhythm
-              button appearance="none" press=remove(block) testId="block-delete" margin-top=16 min-height=48 display="flex" flex-direction="row"
-                align-items="center" justify-content="center" gap=8
-                image "symbol:icon.trash-2" color="danger" font-size="1rem"
-                text "Delete block" font="-exact-subheadline" color="danger"
+            button appearance="none" press=flipMore testId="block-more" aria-expanded=more margin-top=18 min-height=44
+              display="flex" flex-direction="row" align-items="center" gap=10 border-top-width=1 border-top-style="solid" border-top-color="line"
+              padding-top=10
+              column flex=1 min-width=0 gap=2 align-items="flex-start"
+                text "Details" font="-exact-subheadline" font-weight=600 color="ink"
+                if not more
+                  text detailLine font="-exact-footnote" color="muted" text-align="left" testId="block-more-summary"
+              image (more ? "symbol:icon.chevron-up" : "symbol:icon.chevron-down") color="muted" font-size="1rem"
+            if more
+              PlanLabel(label="What exactly?")
+              textarea appearance="none" value=intent input=editIntent rows=2 aria-label="What exactly?" testId="block-intent"
+                placeholder=(workout ? "Optional note for the session" : "One concrete outcome, e.g. “NeetCode 150 #34–36, redo #31”")
+                min-height=64 padding="10px 14px" border-radius=14 background-color="raised" color="ink" font="-exact-callout" line-height=1.45
+              if not workout
+                PlanLabel(label="Steps")
+                column
+                  // exact-accept lower-key-position
+                  for t, i in todos key=i
+                    row min-height=44 align-items="center" gap=10
+                      button appearance="none" press=toggleTodo(i) aria-label=(t.done ? `Mark ${t.text} not done` : `Mark ${t.text} done`)
+                        width=24 height=24 border-radius=7 flex-shrink=0 border-width=(t.done ? 0 : 1.5) border-style="solid" border-color="edge"
+                        background-color=(t.done ? "accent.fill" : "canvas") display="flex" align-items="center" justify-content="center"
+                        testId=`todo-${i}`
+                        if t.done
+                          image "symbol:icon.check" color="accent.ink" font-size="0.9375rem"
+                      input appearance="none" value=t.text input=editTodo(i) aria-label="Checklist item" testId=`todo-text-${i}` flex=1
+                        min-width=0 height=40 color=(t.done ? "muted" : "ink") font="-exact-callout" border="none" background-color="canvas"
+                        text-decoration=(t.done ? "line-through" : "none")
+                      button appearance="none" press=removeTodo(i) aria-label="Remove item" testId=`todo-drop-${i}` width=36 height=36
+                        display="flex" align-items="center" justify-content="center"
+                        image "symbol:icon.minus" color="muted" font-size="1rem"
+                  if todos.length < 8
+                    row min-height=44 align-items="center" gap=10
+                      image "symbol:icon.plus" color="subtle" font-size="1.125rem" width=24
+                      input appearance="none" value=step input=editStep submit=addStep enterkeyhint="done" placeholder="Add a step"
+                        aria-label="Add a step" testId="todo-new" flex=1 min-width=0 height=40 font="-exact-callout" color="ink" border="none"
+                        background-color="canvas"
+              PlanLabel(label="Reminder before it starts")
+              PlanReminders(value=remind, pick=setRemind)
+              column margin-top=12 border-top-width=1 border-top-style="solid" border-top-color="line"
+                PlanToggle(on=fixed, label="Fixed time", hint="Stays put when you push the rest of the day (work hours, calls)",
+                  press=flipFixed, tid="block-fixed")
+                if not creating and block.rhythm
+                  view height=1 background-color="line"
+                  PlanToggle(on=alsoRhythm, label="Also change my usual week",
+                    hint="Apply title, area, time and intent to every day this block repeats", press=flipRhythm, tid="block-rhythm")
       if not swapping
         PlanSaveBar(label=(saving ? "Saving…" : (creating ? "Add to the day" : "Save")), press=save, disabled=(not canSave), error=error, tid="block-save")
 

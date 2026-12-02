@@ -303,6 +303,18 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
       links: [],
     }),
   );
+  const habitId = add(
+    await ctx.db.insert('habits', {
+      userId,
+      name: `${tag} read`,
+      icon: 'book-open',
+      colorId: '2',
+      order: 0,
+      schedule: { days: [1, 2, 3, 4, 5] },
+      startDate: '2026-11-30',
+    }),
+  );
+  add(await ctx.db.insert('habitCheckins', { userId, habitId, date: '2026-11-30', at: 1 }));
   const noteId = add(
     await ctx.db.insert('notes', {
       userId,
@@ -441,6 +453,31 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
       statementId,
       createdAt: 1,
       ...line,
+    }),
+  );
+  add(
+    await ctx.db.insert('moneyCapture', {
+      userId,
+      android: true,
+      tokenHash: `${tag}-alert-key-hash`,
+      tokenHint: 'ab12',
+      tokenAt: 1,
+      autoAdd: true,
+      aiAssist: false,
+      createdAt: 1,
+    }),
+  );
+  add(
+    await ctx.db.insert('moneyAlerts', {
+      userId,
+      fingerprint: `${tag}-alert`,
+      via: 'android',
+      bank: 'hdfc',
+      receivedAt: 1,
+      status: 'review',
+      parser: 'hdfc',
+      statementId,
+      createdAt: 1,
     }),
   );
   const grantId = add(

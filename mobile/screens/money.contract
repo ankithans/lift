@@ -1,6 +1,7 @@
 use Account, Reply from "../shapes.contract"
 use TopBar, PrimaryButton, SecondaryButton, TextButton, ErrorLine, plural from "../parts.contract"
 use MoneyImportScreen, MoneyStatementScreen, MoneySheet, MoneyAvatar, MoneyCategory from "./money-import.contract"
+use MoneyAlertsScreen, MoneySmsAuto from "./money-alerts.contract"
 use MoneySplitPart, MoneyRow, MoneyDay, MoneyList, MoneyTransferPeer, MoneySplitCheck, MoneySeg, MoneyRowView, MoneyOverviewPanel, MoneyBudgetsPanel, MoneyCategoryScreen from "./money-spend.contract"
 
 shape MoneySegment
@@ -91,6 +92,8 @@ component MoneyScreens
         MoneyAddScreen(entry=entry, today=today, yesterday=formatDate(now - 86400000, me.offset, "iso"), rev=rev, back=back)
       else if route == "moneyImport"
         MoneyImportScreen(entry=entry, today=today, rev=rev, go=go, back=back)
+      else if route == "moneyAlerts"
+        MoneyAlertsScreen(entry=entry, rev=rev, go=go, back=back)
       else if route == "moneyStatement"
         MoneyStatementScreen(entry=entry, id=id, today=today, rev=rev, open=open, back=back)
 
@@ -189,6 +192,8 @@ component MoneyHome
     search = ""
   action importNow
     go("/money/import")
+  action alertsNow
+    go("/money/alerts")
   action addNow
     go("/money/add")
   action openTxn(id: string)
@@ -199,7 +204,11 @@ component MoneyHome
     refresh list
   view
     column flex=1 min-height=0
+      MoneySmsAuto(rev=rev)
       TopBar(title="Money", back=back)
+        button appearance="none" press=alertsNow aria-label="Bank alerts" testId="money-alerts-open" width=44 height=44 border-radius=22
+          display="flex" align-items="center" justify-content="center" background-color="raised"
+          image "symbol:icon.message-square-text" font-size="1.25rem" color="ink"
         button appearance="none" press=importNow aria-label="Import a statement" testId="money-import" width=44 height=44 border-radius=22
           display="flex" align-items="center" justify-content="center" background-color="raised"
           image "symbol:icon.file-up" font-size="1.25rem" color="ink"

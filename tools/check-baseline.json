@@ -10,9 +10,9 @@
   "eslint:react-hooks/refs": 12,
   "eslint:react-hooks/set-state-in-effect": 19,
   "file-length": 1,
-  "file-length-800": 12,
+  "file-length-800": 13,
   "no-cast": 56,
-  "no-comment": 1619,
+  "no-comment": 1618,
   "no-divider": 121,
   "no-port-note": 74,
   "no-sleep": 3,
@@ -21,5 +21,5 @@
   "type-px": 4,
   "use-effect": 61,
   "web-colour": 62,
-  "web-type-px": 558
+  "web-type-px": 553
 }

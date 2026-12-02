@@ -87,6 +87,11 @@ export const SCOPE_WORDS: Record<Module, { area: string; read: string; write: st
   },
   money: { area: 'Money', read: 'See your accounts, transactions and spending', write: 'Change money records' },
   inbox: { area: 'Inbox', read: 'See your inbox items', write: 'Capture notes, tasks and reminders to your inbox' },
+  habits: {
+    area: 'Habits',
+    read: 'See your daily habits, which are done and your streak',
+    write: 'Check off habits and add, change or delete them',
+  },
   email: { area: 'Email', read: 'See your email', write: 'Change email' },
   notes: {
     area: 'Notes and journal',

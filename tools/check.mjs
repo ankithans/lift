@@ -33,7 +33,12 @@ const SKIP_DIRS = new Set([
   '.wrangler',
   'patches',
 ]);
-const GENERATED = new Set(['src/routeTree.gen.ts', 'mobile/data/api.gen.ts', 'mobile/app.contract.d.ts']);
+const GENERATED = new Set([
+  'src/routeTree.gen.ts',
+  'mobile/data/api.gen.ts',
+  'mobile/data/shared.gen.ts',
+  'mobile/app.contract.d.ts',
+]);
 function walk(dir) {
   const out = [];
   if (!existsSync(join(root, dir))) return out;
@@ -368,7 +373,9 @@ const PREFIX = {
   'mobile/data/widgets.ts': ['widgets'],
   'mobile/data/money.ts': ['money'],
   'mobile/data/money-spend.ts': ['money'],
+  'mobile/data/money-alerts.ts': ['money'],
   'mobile/data/inbox.ts': ['inbox'],
+  'mobile/data/habits.ts': ['habits'],
   'mobile/data/notes.ts': ['notes'],
   'mobile/data/photos.ts': ['photos'],
   'mobile/data/nutrition.ts': ['nutrition'],
@@ -388,7 +395,11 @@ for (const file of mobileData.filter((f) => /Pick<\s*Sources/.test(read(f)))) {
 }
 
 // Generated files are current.
-for (const [what, cmd] of [['mobile/data/api.gen.ts', ['node', 'mobile/tools/api.mjs', '--check']]]) {
+for (const [what, cmd] of [
+  ['mobile/data/api.gen.ts', ['node', 'mobile/tools/api.mjs', '--check']],
+  ['mobile/data/shared.gen.ts', ['node', 'mobile/tools/shared.mjs', '--check']],
+  ['public/shortcuts/lift-bank-alerts.unsigned.shortcut', ['node', 'tools/shortcut.mjs', '--check']],
+]) {
   try {
     execFileSync(cmd[0], cmd.slice(1), { cwd: root, stdio: 'pipe' });
   } catch (e) {

@@ -9,7 +9,7 @@
     },
     "android": {
       "launchImage": { "src": "assets/splash.png", "width": 96 },
-      "permissions": ["android.permission.ACCESS_NETWORK_STATE"],
+      "permissions": ["android.permission.ACCESS_NETWORK_STATE", "android.permission.READ_SMS"],
       "notificationChannels": [
         {
           "id": "live",

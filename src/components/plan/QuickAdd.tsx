@@ -1,0 +1,422 @@
+import { Link, useNavigate } from '@tanstack/react-router'
+import { useMutation, useQuery } from 'convex/react'
+import {
+  CalendarClock,
+  CalendarDays,
+  Clock3,
+  Inbox,
+  Minus,
+  Plus,
+  RotateCcw,
+  Timer,
+  type LucideIcon,
+} from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { api } from '../../../convex/_generated/api'
+import {
+  parseQuickAdd,
+  planQuickAdd,
+  quickChips,
+  quickDays,
+  quickLength,
+  quickSummary,
+  QUICK_LENGTHS,
+  type QuickChip,
+  type QuickFix,
+  type QuickKind,
+} from '../../../shared/quickadd'
+import { captureErrorText } from '#/components/inbox/CaptureSheet'
+import { Sheet } from '#/components/Sheet'
+import { tap } from '#/lib/haptics'
+import { dateKey } from '#/lib/time'
+import { toast } from '#/lib/toast'
+import { useNow } from '#/lib/useNow'
+import { areaColor, fromHHMM, hhmm } from './colors'
+import { minutesNow } from './parts'
+
+type ChipKind = QuickChip['kind']
+
+const CHIP_ICONS: Record<Exclude<ChipKind, 'what' | 'area'>, LucideIcon> = {
+  date: CalendarDays,
+  time: Clock3,
+  duration: Timer,
+}
+
+function dueEpoch(date: string, minutes: number) {
+  const [y, m, d] = date.split('-').map(Number)
+  return new Date(y, m - 1, d, Math.floor(minutes / 60), minutes % 60).getTime()
+}
+
+export function QuickAddSheet({
+  open,
+  onClose,
+  onMore,
+}: {
+  open: boolean
+  onClose: () => void
+  onMore: (text: string) => void
+}) {
+  return (
+    <Sheet open={open} onClose={onClose} label="New" aboveKeyboard>
+      <QuickAddForm key={open ? 'open' : 'closed'} onClose={onClose} onMore={onMore} />
+    </Sheet>
+  )
+}
+
+function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text: string) => void }) {
+  const navigate = useNavigate()
+  const rhythm = useQuery(api.planner.rhythm)
+  const addBlock = useMutation(api.planner.addBlock)
+  const capture = useMutation(api.inbox.capture)
+  const now = useNow(30_000)
+  const [text, setText] = useState('')
+  const [ignore, setIgnore] = useState<QuickKind[]>([])
+  const [fix, setFix] = useState<QuickFix>({})
+  const [picker, setPicker] = useState<ChipKind | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const today = dateKey(now)
+  const areas = rhythm?.areas ?? []
+  const ctx = {
+    today,
+    nowMin: minutesNow(now),
+    areas: areas.map((a) => ({ id: a._id, name: a.name, archived: a.archived })),
+    ignore,
+  }
+  const parsed = parseQuickAdd(text, ctx)
+  const plan = planQuickAdd(parsed, ctx, fix)
+  const chips = quickChips(parsed, plan, ctx, fix)
+  const block = plan.kind === 'block'
+  const area = areas.find((a) => a._id === plan.areaId)
+  const needsSetup = block && rhythm !== undefined && areas.every((a) => a.archived)
+  const canSave = plan.title.trim() !== '' && !busy && (!block || area !== undefined)
+  const read = new Set(parsed.tokens.map((t) => t.kind))
+
+  const patch = (next: QuickFix) => {
+    setFix({ ...fix, ...next })
+    setError('')
+  }
+  const at = plan.kind === 'task' && plan.dueMin !== null ? plan.dueMin : plan.start
+  const setStart = (minutes: number) =>
+    patch({ start: Math.max(0, Math.min(1435, minutes)), ...(block ? {} : { kind: 'task' as const }) })
+  const choose = (next: QuickFix) => {
+    patch(next)
+    setPicker(null)
+  }
+  const keepAsText = (kind: QuickKind) => {
+    setIgnore([...ignore, kind])
+    const cleared = { ...fix }
+    if (kind === 'date') delete cleared.date
+    if (kind === 'time') delete cleared.start
+    if (kind === 'duration') delete cleared.minutes
+    if (kind === 'area') delete cleared.areaId
+    setFix(cleared)
+    setPicker(null)
+  }
+
+  const save = async () => {
+    if (!canSave) return
+    setBusy(true)
+    setError('')
+    try {
+      if (block && area) {
+        await addBlock({
+          date: plan.date,
+          areaId: area._id,
+          title: plan.title,
+          start: plan.start,
+          end: plan.end,
+          remindMin: 5,
+        })
+        tap('success')
+        onClose()
+        toast(quickSummary(plan, today), {
+          action: { label: 'View', run: () => void navigate({ to: '/plan', search: { date: plan.date } }) },
+          ms: 4500,
+        })
+      } else {
+        const res = await capture({
+          text: plan.title,
+          kind: 'task',
+          ...(plan.dueMin === null ? {} : { dueAt: dueEpoch(plan.date, plan.dueMin) }),
+        })
+        tap('success')
+        onClose()
+        toast(res.duplicate ? 'Already in your inbox' : quickSummary(plan, today), {
+          action: { label: 'Open', run: () => void navigate({ to: '/inbox' }) },
+          ms: 4500,
+        })
+      }
+    } catch (e) {
+      setError(captureErrorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form
+      data-testid="quick-add"
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save()
+      }}
+    >
+      <div className="flex items-center gap-2">
+        <label htmlFor="quick-text" className="sr-only">
+          What and when
+        </label>
+        <input
+          id="quick-text"
+          data-testid="quick-text"
+          data-autofocus
+          autoFocus
+          autoComplete="off"
+          enterKeyHint="done"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            setError('')
+          }}
+          placeholder="gym tomorrow 7am 1h #health"
+          className="h-12 min-w-0 flex-1 rounded-2xl bg-raised px-4 text-base text-ink placeholder:text-subtle focus:outline-none focus:ring-1 focus:ring-accent"
+        />
+        <button
+          type="submit"
+          data-testid="quick-save"
+          disabled={!canSave}
+          className="btn btn-primary h-12 shrink-0 px-5 text-callout"
+        >
+          {busy ? 'Adding…' : 'Add'}
+        </button>
+      </div>
+
+      {text.trim() === '' ? (
+        <p data-testid="quick-hint" className="text-caption text-muted">
+          Type it the way you’d say it: a time makes it a block on your day, no time makes it a task in your Inbox.
+        </p>
+      ) : (
+        <div data-testid="quick-chips" role="group" aria-label="What Lift understood" className="flex flex-wrap gap-2">
+          {chips.map((c) => {
+            const Icon =
+              c.kind === 'what' ? (block ? CalendarClock : Inbox) : c.kind === 'area' ? null : CHIP_ICONS[c.kind]
+            const tone = c.warn
+              ? 'bg-warning/15 text-warning'
+              : c.parsed
+                ? 'bg-accent-dim text-accent'
+                : 'bg-raised text-ink'
+            return (
+              <button
+                key={c.kind}
+                type="button"
+                data-testid={`quick-chip-${c.kind}`}
+                aria-expanded={picker === c.kind}
+                onClick={() => setPicker(picker === c.kind ? null : c.kind)}
+                className={`press num relative inline-flex h-9 items-center before:absolute before:inset-x-0 before:-inset-y-1.5 gap-1.5 whitespace-nowrap rounded-full px-3 text-caption font-[600] ${tone} ${
+                  picker === c.kind ? 'ring-1 ring-ink' : ''
+                }`}
+              >
+                {Icon ? (
+                  <Icon className={`size-3.5 ${c.warn || c.parsed ? '' : 'text-muted'}`} />
+                ) : (
+                  <span
+                    className={`size-2.5 rounded-full ${c.warn ? 'bg-warning' : ''}`}
+                    style={c.warn ? undefined : { background: areaColor(area?.colorId) }}
+                  />
+                )}
+                <span data-testid={`quick-chip-${c.kind}-label`}>{c.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {picker && text.trim() !== '' && (
+        <div data-testid="quick-picker" className="space-y-2 rounded-2xl bg-raised/60 p-3">
+          {picker === 'what' && (
+            <Options>
+              <Option on={block} testId="quick-kind-block" onClick={() => choose({ kind: 'block' })}>
+                Time block
+              </Option>
+              <Option on={!block} testId="quick-kind-task" onClick={() => choose({ kind: 'task' })}>
+                Task in Inbox
+              </Option>
+            </Options>
+          )}
+          {picker === 'date' && (
+            <Options>
+              {quickDays(today).map((d) => (
+                <Option
+                  key={d.date}
+                  on={d.date === plan.date && (block || plan.dueMin !== null)}
+                  testId={`quick-date-${d.date}`}
+                  onClick={() => choose({ date: d.date })}
+                >
+                  {d.label}
+                </Option>
+              ))}
+              {!block && (
+                <Option on={plan.dueMin === null} testId="quick-date-none" onClick={() => choose({ date: null })}>
+                  No date
+                </Option>
+              )}
+              <input
+                type="date"
+                aria-label="Another date"
+                min={today}
+                value={plan.date}
+                onChange={(e) => e.target.value && choose({ date: e.target.value })}
+                className="num h-9 rounded-full bg-raised px-3 text-caption text-ink"
+              />
+            </Options>
+          )}
+          {picker === 'time' && (
+            <div className="flex items-center justify-center gap-2">
+              <Step label="15 minutes earlier" testId="quick-earlier" onClick={() => setStart(at - 15)}>
+                <Minus className="size-4" />
+              </Step>
+              <input
+                type="time"
+                step={300}
+                data-testid="quick-time"
+                aria-label={block ? 'Start time' : 'Due time'}
+                value={hhmm(Math.min(at, 1439))}
+                onChange={(e) => e.target.value && setStart(fromHHMM(e.target.value))}
+                className="num h-10 w-[136px] rounded-2xl bg-raised px-3 text-center text-base font-[600] text-ink"
+              />
+              <Step label="15 minutes later" testId="quick-later" onClick={() => setStart(at + 15)}>
+                <Plus className="size-4" />
+              </Step>
+            </div>
+          )}
+          {picker === 'duration' && (
+            <Options>
+              {QUICK_LENGTHS.map((m) => (
+                <Option
+                  key={m}
+                  on={plan.end - plan.start === m}
+                  testId={`quick-len-${m}`}
+                  onClick={() => choose({ minutes: m })}
+                >
+                  {quickLength(m)}
+                </Option>
+              ))}
+            </Options>
+          )}
+          {picker === 'area' && (
+            <Options>
+              {areas
+                .filter((a) => !a.archived)
+                .map((a) => (
+                  <Option
+                    key={a._id}
+                    on={a._id === plan.areaId}
+                    testId={`quick-area-${a._id}`}
+                    onClick={() => choose({ areaId: a._id })}
+                  >
+                    <span className="size-2.5 rounded-full" style={{ background: areaColor(a.colorId) }} />
+                    {a.name}
+                  </Option>
+                ))}
+            </Options>
+          )}
+          {picker !== 'what' && read.has(picker) && (
+            <button
+              type="button"
+              data-testid="quick-keep-text"
+              onClick={() => keepAsText(picker)}
+              className="flex min-h-8 items-center gap-1.5 text-caption text-muted hover:text-ink"
+            >
+              <RotateCcw className="size-3.5" /> Keep those words in the title
+            </button>
+          )}
+        </div>
+      )}
+
+      {needsSetup && (
+        <div data-testid="quick-setup-card" className="flex items-center gap-3 rounded-2xl bg-raised/60 p-3">
+          <p className="flex-1 text-caption text-muted">
+            A block goes in an area of your week. Set up your week once to add blocks.
+          </p>
+          <Link
+            to="/plan"
+            data-testid="quick-setup"
+            onClick={onClose}
+            className="btn btn-primary h-9 px-3 text-caption"
+          >
+            Set up
+          </Link>
+        </div>
+      )}
+      {error && (
+        <p role="alert" data-testid="quick-error" className="text-caption text-danger">
+          {error}
+        </p>
+      )}
+      <button
+        type="button"
+        data-testid="quick-more"
+        onClick={() => onMore(text)}
+        className="flex min-h-8 items-center text-caption text-subtle hover:text-ink"
+      >
+        A note, link or reminder instead
+      </button>
+    </form>
+  )
+}
+
+function Options({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap items-center gap-2">{children}</div>
+}
+
+function Option({
+  on,
+  testId,
+  onClick,
+  children,
+}: {
+  on: boolean
+  testId: string
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      aria-pressed={on}
+      onClick={onClick}
+      className={`press relative inline-flex h-9 items-center before:absolute before:inset-x-0 before:-inset-y-1.5 gap-1.5 whitespace-nowrap rounded-full px-3 text-caption font-[600] ${
+        on ? 'bg-ink text-canvas' : 'bg-raised text-ink'
+      }`}
+    >
+      {children}
+    </button>
+  )
+}
+
+function Step({
+  label,
+  testId,
+  onClick,
+  children,
+}: {
+  label: string
+  testId: string
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      data-testid={testId}
+      onClick={onClick}
+      className="press grid size-10 place-items-center rounded-full bg-raised text-ink"
+    >
+      {children}
+    </button>
+  )
+}

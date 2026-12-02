@@ -1,0 +1,382 @@
+use Account, Reply, AgentMark from "../shapes.contract"
+use TopBar, PrimaryButton, SecondaryButton, IconButton, Empty, ErrorLine, AgentChip, agentBy from "../parts.contract"
+use HistorySheet from "./history.contract"
+
+shape HabitSlice
+  id: string
+  color: string
+  done: bool
+  d: string
+
+shape HabitDayCell
+  date: string
+  letter: string
+  status: string
+  isToday: bool
+  frac: number
+  label: string
+
+shape HabitRow
+  id: string
+  name: string
+  icon: string
+  color: string
+  done: bool
+  workout: bool
+  note: string
+
+shape HabitWeek
+  date: string
+  has: bool
+  title: string
+  subtitle: string
+  allDone: bool
+  streak: number
+  due: number
+  done: number
+  count: number
+  max: number
+  ring: bool
+  slices: HabitSlice[]
+  days: HabitDayCell[]
+  todo: HabitRow[]
+  finished: HabitRow[]
+  resting: HabitRow[]
+  summary: string
+
+shape HabitToggle
+  ok: bool
+  error: string
+  allDone: bool
+  streak: number
+
+shape HabitItem
+  id: string
+  name: string
+  icon: string
+  iconName: string
+  colorId: string
+  color: string
+  days: string
+  daysText: string
+  workout: bool
+
+shape HabitMotion
+  prefersReducedMotion: bool
+
+keyframes habitBump
+  0% scale=1
+  35% scale=1.4
+  70% scale=0.92
+  100% scale=1
+
+keyframes habitRise
+  from opacity=0 translate="0px 6px"
+  to opacity=1 translate="0px 0px"
+
+keyframes habitLeave
+  to opacity=0 scale=0.96
+
+fn habitDayLetter(i: number): string = "MTWTFSS".slice(i, i + 1)
+fn habitDayName(i: number): string = i == 0 ? "Monday" : (i == 1 ? "Tuesday" : (i == 2 ? "Wednesday" : (i == 3 ? "Thursday" : (i == 4 ? "Friday" : (i == 5 ? "Saturday" : "Sunday")))))
+fn habitFlip(days: string, i: number): string = `${days.slice(0, i)}${days.slice(i, i + 1) == "1" ? "0" : "1"}${days.slice(i + 1)}`
+
+component HabitCircle
+  props
+    week: HabitWeek
+    still: bool
+    size: number
+  view
+    column position="relative" width=size height=size flex-shrink=0 testId="habit-circle"
+      role="img" aria-label=week.summary
+      column position="absolute" top=0 left=0 right=0 bottom=0
+        opacity=(week.allDone ? 0 : 1) scale=(week.allDone ? 0.55 : 1) rotate=(week.allDone ? "-40deg" : "0deg")
+        transition=(still ? "none" : "opacity 260ms ease, scale -exact-spring(260, 18, 1), rotate 420ms ease")
+        svg width=size height=size viewBox="0 0 64 64" aria-hidden=true
+          if week.slices.length == 0
+            circle cx=32 cy=32 r=26 fill="none" stroke="line.strong" stroke-width=4 stroke-dasharray="3 5" stroke-linecap="round"
+          else if week.ring
+            circle cx=32 cy=32 r=26 fill="none" stroke="raised" stroke-width=9
+            for s, i in week.slices key=s.id
+              path d=s.d fill="none" stroke=s.color opacity=(s.done ? 1 : 0.28) stroke-width=9 stroke-linecap="round"
+                transition=(still ? "none" : "opacity 320ms ease") testId=`habit-slice-${i}`
+          else
+            for s, i in week.slices key=s.id
+              path d=s.d fill=s.color opacity=(s.done ? 1 : 0.24) stroke="surface" stroke-width=2.5 stroke-linejoin="round"
+                transition=(still ? "none" : "opacity 320ms ease") testId=`habit-slice-${i}`
+      column position="absolute" top=0 left=0 right=0 bottom=0 align-items="center" justify-content="center"
+        opacity=(week.allDone ? 1 : 0) scale=(week.allDone ? 1 : 0.4)
+        transition=(still ? "none" : "opacity 220ms ease, scale -exact-spring(300, 16, 1)")
+        testId=(week.allDone ? "habit-check" : "habit-check-hidden")
+        svg width=size height=size viewBox="0 0 64 64" aria-hidden=true
+          circle cx=32 cy=32 r=30 fill="success"
+          path d="M19 33 L28 42 L46 23" fill="none" stroke="surface" stroke-width=6 stroke-linecap="round" stroke-linejoin="round"
+            stroke-dasharray="44" stroke-dashoffset=(week.allDone ? 0 : 44)
+            transition=(still ? "none" : "stroke-dashoffset 360ms ease 140ms")
+
+component HabitDay
+  props
+    cell: HabitDayCell
+    i: number
+  view
+    column align-items="center" gap=6 flex=1 min-width=0 aria-label=cell.label testId=`habit-day-${i}`
+      text cell.letter font="-exact-caption1" font-weight=(cell.isToday ? 700 : 500) color=(cell.isToday ? "ink" : "subtle")
+      svg width=24 height=24 viewBox="0 0 24 24" aria-hidden=true
+        if cell.status == "done"
+          circle cx=12 cy=12 r=10 fill="success"
+          path d="M7.5 12.5 L10.5 15.5 L16.5 9" fill="none" stroke="surface" stroke-width=2.4 stroke-linecap="round" stroke-linejoin="round"
+        else if cell.status == "partial"
+          circle cx=12 cy=12 r=9 fill="none" stroke="line.strong" stroke-width=2.5
+          circle cx=12 cy=12 r=9 fill="none" stroke="success" stroke-width=2.5 stroke-linecap="round"
+            stroke-dasharray="56.55" stroke-dashoffset=(56.55 * (1 - cell.frac)) transform="rotate(-90 12 12)"
+        else if cell.status == "empty"
+          circle cx=12 cy=12 r=9 fill="none" stroke="line.strong" stroke-width=2.5
+        else if cell.status == "rest"
+          line x1=8 y1=12 x2=16 y2=12 stroke="faint" stroke-width=2.5 stroke-linecap="round"
+        else
+          circle cx=12 cy=12 r=9 fill="none" stroke="line" stroke-width=2 stroke-dasharray="2 3.2"
+      row width=4 height=4 border-radius=2 background-color=(cell.isToday ? "accent" : "transparent")
+
+component HabitLine
+  props
+    row: HabitRow
+    i: number
+    group: string
+    still: bool
+    toggle: action
+  view
+    button appearance="none" press=toggle disabled=row.workout testId=`habit-${group}-${i}`
+      role="checkbox" aria-checked=row.done aria-label=(row.note != "" ? `${row.name}. ${row.note}` : row.name)
+      display="flex" flex-direction="row" align-items="center" gap=12 min-height=52 padding="6px 2px" text-align="left"
+      animation=(still ? "none" : "habitRise 260ms ease both")
+      column width=36 height=36 border-radius=12 align-items="center" justify-content="center" flex-shrink=0
+        background-color=(row.done ? row.color : "raised") transition=(still ? "none" : "background-color 260ms ease")
+        image row.icon font-size="1.0625rem" color=(row.done ? "surface" : row.color)
+      column flex=1 min-width=0 gap=1
+        text row.name font="-exact-callout" font-weight=600 color=(row.done ? "muted" : "ink")
+          text-decoration=(row.done and not row.workout ? "line-through" : "none")
+          white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId=`habit-${group}-name-${i}`
+        if row.note != ""
+          text row.note font="-exact-caption1" color="subtle"
+      column width=28 height=28 border-radius=14 align-items="center" justify-content="center" flex-shrink=0
+        background-color=(row.done ? "success" : "transparent") border-width=(row.done ? 0 : 2) border-style="solid" border-color="line.strong"
+        transition=(still ? "none" : "background-color 220ms ease")
+        if row.done
+          image "symbol:icon.check" font-size="0.9375rem" color="surface"
+
+component TodayHabits
+  props
+    today: string
+    rev: number
+    open: action
+  resource w = habitsWeek(today, rev) when today != "" as shape HabitWeek
+  resource motion = exactViewport() as shape HabitMotion
+  mutation toggled as shape HabitToggle queue
+  state showDone = false
+  derive still = motion.prefersReducedMotion
+  action manage
+    open("/habits")
+  action flipDone
+    showDone = not showDone
+  action check(id: string)
+    haptic("selection")
+    send toggled = habitsToggle(id, w.date, true)
+  action uncheck(id: string)
+    haptic("selection")
+    send toggled = habitsToggle(id, w.date, false)
+  view
+    if current(w)
+      column margin="0 0 16px 0" padding=16 gap=14 border-radius=20 background-color="surface"
+        border-width=1 border-style="solid" border-color=(w.allDone ? "success" : "line") testId="today-habits"
+        transition=(still ? "none" : "border-color 300ms ease")
+        row align-items="center" gap=14
+          HabitCircle(week=w, still=still, size=56)
+          column flex=1 min-width=0 gap=2
+            text w.title role="heading" aria-level=3 font="-exact-headline" font-weight=650 color=(w.allDone ? "success" : "ink") testId="habit-title"
+            text w.subtitle font="-exact-footnote" color="muted" testId="habit-subtitle"
+          if w.has
+            for s in [w.streak] key=`${s}`
+              row align-items="center" gap=4 padding="4px 10px" border-radius=999
+                background-color=(s > 0 ? "pr.dim" : "raised") testId="habit-streak"
+                aria-label=`${s}-day streak`
+                animation=(still or s == 0 ? "none" : "habitBump 520ms ease-out both")
+                image "symbol:icon.flame" font-size="0.9375rem" color=(s > 0 ? "pr" : "subtle")
+                text `${s}` font="-exact-subheadline" font-weight=700 color=(s > 0 ? "pr" : "subtle") font-variant-numeric="tabular-nums" testId="habit-streak-count"
+          IconButton(icon=(w.has ? "symbol:icon.ellipsis" : "symbol:icon.plus"), label="Edit habits", press=manage, tid="habit-manage")
+        if not w.has
+          button appearance="none" press=manage testId="habit-add-first" height=44 border-radius=14 background-color="accent.dim"
+            display="flex" align-items="center" justify-content="center"
+            text "Add your first habit" font="-exact-subheadline" font-weight=650 color="accent"
+        else
+          row gap=2 testId="habit-week"
+            for d, i in w.days key=d.date
+              HabitDay(cell=d, i=i)
+          column gap=0
+            for r, i in w.todo key=r.id
+              HabitLine(row=r, i=i, group="todo", still=still, toggle=check(r.id))
+            if w.finished.length > 0
+              button appearance="none" press=flipDone testId="habit-done-toggle" aria-expanded=showDone
+                display="flex" flex-direction="row" align-items="center" gap=6 height=40 padding="0 2px"
+                text `Done (${w.finished.length})` font="-exact-footnote" font-weight=650 color="muted"
+                image (showDone ? "symbol:icon.chevron-up" : "symbol:icon.chevron-down") font-size="0.875rem" color="muted"
+              if showDone
+                for r, i in w.finished key=r.id
+                  HabitLine(row=r, i=i, group="done", still=still, toggle=uncheck(r.id))
+            for r, i in w.resting key=r.id
+              HabitLine(row=r, i=i, group="rest", still=still, toggle=check(r.id))
+
+component HabitScreens
+  props
+    entry: number
+    me: Account
+    today: string
+    rev: number
+    back: action
+  resource list = habitsList(rev) as shape HabitItem[]
+  resource marks = accountMarks(rev) as shape AgentMark[] else empty()
+  mutation saved as shape Reply then afterSave
+  mutation deleted as shape Reply then afterDelete
+  state editId = ""
+  state nameDraft = ""
+  state iconDraft = "check"
+  state colorDraft = "2"
+  state daysDraft = "1111111"
+  state workoutDraft = false
+  state tried = false
+  derive sheetId = `habit-edit-${entry}`
+  derive err = (tried and not pending(saved) and not pending(deleted)) ? (match saved { case some(r) => r.error, case none => "" }) : ""
+  derive full = current(list) and list.length >= 6
+
+  action openNew
+    editId = ""
+    nameDraft = ""
+    iconDraft = "check"
+    colorDraft = "276354".slice(min(5, current(list) ? list.length : 0), min(5, current(list) ? list.length : 0) + 1)
+    daysDraft = "1111111"
+    workoutDraft = false
+    tried = false
+    showModal(sheetId)
+  action openEdit(h: HabitItem)
+    editId = h.id
+    nameDraft = h.name
+    iconDraft = h.iconName
+    colorDraft = h.colorId
+    daysDraft = h.days
+    workoutDraft = h.workout
+    tried = false
+    showModal(sheetId)
+  action closeSheet
+    close(sheetId)
+  action typeName(v: string)
+    nameDraft = v
+  action pickIcon(v: string)
+    haptic("selection")
+    iconDraft = v
+  action pickColor(v: string)
+    haptic("selection")
+    colorDraft = v
+  action flipDay(i: number)
+    haptic("selection")
+    daysDraft = habitFlip(daysDraft, i)
+  action flipWorkout
+    workoutDraft = not workoutDraft
+    if workoutDraft and iconDraft == "check"
+      iconDraft = "dumbbell"
+  action save
+    if nameDraft.trim() != "" and not pending(saved)
+      tried = true
+      send saved = habitsSave(editId, nameDraft.trim(), iconDraft, colorDraft, daysDraft, workoutDraft, today)
+  action afterSave
+    if match saved { case some(r) => r.ok, case none => false }
+      haptic("success")
+      close(sheetId)
+  action remove
+    if editId != "" and not pending(deleted)
+      send deleted = habitsDelete(editId)
+  action afterDelete
+    if match deleted { case some(r) => r.ok, case none => false }
+      close(sheetId)
+  action retry
+    refresh list
+
+  view
+    column flex=1 min-height=0 testId="habits-screen"
+      TopBar(title="Habits", back=back)
+        if not full
+          IconButton(icon="symbol:icon.plus", label="Add a habit", press=openNew, tid="habits-add")
+      scroll flex=1 min-height=0
+        column padding="4px 16px 40px 16px" gap=14
+          text "Your daily non-negotiables. Check them off on Today; a day with everything done adds to your streak, and rest days never break it."
+            font="-exact-footnote" color="muted"
+          if not current(list) and failed(list)
+            ErrorLine(message=(match failure(list) { case some(f) => f.message, case none => "" }), retry=retry)
+          else if current(list)
+            if list.length == 0
+              Empty(icon="symbol:icon.flame", title="No habits yet", message="Add up to six things you do every day: training, reading, a walk, sleep on time.")
+                PrimaryButton(label="Add a habit", icon="symbol:icon.plus", press=openNew, disabled=false, tid="habits-empty-add")
+            else
+              column border-radius=20 background-color="surface" padding="4px 12px" testId="habits-list"
+                for h, i in list key=h.id
+                  button appearance="none" press=openEdit(h) testId=`habits-row-${i}`
+                    display="flex" flex-direction="row" align-items="center" gap=12 min-height=60 padding="8px 4px" text-align="left"
+                    border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+                    column width=36 height=36 border-radius=12 background-color=h.color align-items="center" justify-content="center" flex-shrink=0
+                      image h.icon font-size="1.0625rem" color="surface"
+                    column flex=1 min-width=0 gap=2
+                      row align-items="center" gap=6
+                        text h.name font="-exact-callout" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId=`habits-name-${i}`
+                        AgentChip(by=agentBy(marks, h.id), tid=`habits-chip-${i}`)
+                      text (h.workout ? `${h.daysText} · checks itself when you log a workout` : h.daysText) font="-exact-footnote" color="muted"
+                    image "symbol:icon.chevron-right" font-size="1rem" color="muted"
+              if full
+                text "Six habits is the most Today holds. Delete one to add another." font="-exact-footnote" color="subtle" text-align="center" testId="habits-full"
+              else
+                SecondaryButton(label="Add a habit", icon="symbol:icon.plus", press=openNew, disabled=false, tid="habits-add-more")
+
+      HistorySheet(sid=sheetId, title=(editId == "" ? "New habit" : "Edit habit"), close=closeSheet)
+        column gap=16 padding-bottom=8
+          input appearance="none" value=nameDraft input=typeName placeholder="Read 10 pages" maxlength=40
+            aria-label="Habit name" testId="habit-name-input" height=48 padding="0 14px" border-radius=14 background-color="raised"
+            font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+          column gap=8
+            text "Days" font="-exact-footnote" font-weight=650 color="muted"
+            row gap=6
+              for i in [0, 1, 2, 3, 4, 5, 6] key=`${i}`
+                button appearance="none" press=flipDay(i) testId=`habit-day-toggle-${i}` flex=1 height=40 border-radius=12
+                  role="checkbox" aria-checked=(daysDraft.slice(i, i + 1) == "1") aria-label=habitDayName(i)
+                  background-color=(daysDraft.slice(i, i + 1) == "1" ? "accent.fill" : "raised")
+                  display="flex" align-items="center" justify-content="center"
+                  text habitDayLetter(i) font="-exact-subheadline" font-weight=650 color=(daysDraft.slice(i, i + 1) == "1" ? "accent.ink" : "muted")
+            text "Days left off are rest days: they never break your streak." font="-exact-caption1" color="subtle"
+          column gap=8
+            text "Icon" font="-exact-footnote" font-weight=650 color="muted"
+            row gap=8 flex-wrap="wrap"
+              for ic in ["check", "dumbbell", "footprints", "bike", "book-open", "notebook-pen", "moon", "sun", "coffee", "heart", "sparkles", "flame", "timer", "zap", "music-2", "activity"] key=ic
+                button appearance="none" press=pickIcon(ic) testId=`habit-icon-${ic}` aria-label=ic aria-pressed=(iconDraft == ic)
+                  width=40 height=40 border-radius=12 background-color=(iconDraft == ic ? `area.c${colorDraft}` : "raised")
+                  display="flex" align-items="center" justify-content="center"
+                  image `symbol:icon.${ic}` font-size="1.125rem" color=(iconDraft == ic ? "surface" : "ink")
+          column gap=8
+            text "Colour" font="-exact-footnote" font-weight=650 color="muted"
+            row gap=8 flex-wrap="wrap"
+              for c in ["2", "7", "6", "3", "5", "4", "9", "10", "1", "11", "8"] key=c
+                button appearance="none" press=pickColor(c) testId=`habit-color-${c}` aria-label=`Colour ${c}` aria-pressed=(colorDraft == c)
+                  width=32 height=32 border-radius=16 background-color=`area.c${c}`
+                  border-width=(colorDraft == c ? 3 : 0) border-style="solid" border-color="ink"
+          button appearance="none" press=flipWorkout testId="habit-workout-toggle" role="switch" aria-checked=workoutDraft
+            display="flex" flex-direction="row" align-items="center" gap=12 min-height=52 padding="8px 12px" border-radius=14 background-color="raised" text-align="left"
+            image "symbol:icon.dumbbell" font-size="1.125rem" color="ink"
+            column flex=1 min-width=0 gap=1
+              text "Done when I log a workout" font="-exact-subheadline" font-weight=600 color="ink"
+              text "Checks itself on any day a workout is logged, and unchecks if it is deleted." font="-exact-caption1" color="muted"
+            row width=44 height=26 border-radius=13 padding=3 box-sizing="border-box"
+              background-color=(workoutDraft ? "success" : "line.strong") justify-content=(workoutDraft ? "flex-end" : "flex-start")
+              row width=20 height=20 border-radius=10 background-color="surface"
+          if err != ""
+            text err font-size="0.875rem" color="danger" role="alert" testId="habit-error"
+          PrimaryButton(label=(pending(saved) ? "Saving…" : (editId == "" ? "Add habit" : "Save")), icon="", press=save,
+            disabled=(nameDraft.trim() == "" or pending(saved)), tid="habit-save")
+          if editId != ""
+            button appearance="none" press=remove testId="habit-delete" height=48 border-radius=24
+              display="flex" align-items="center" justify-content="center"
+              text (pending(deleted) ? "Deleting…" : "Delete habit") font="-exact-subheadline" font-weight=600 color="danger"

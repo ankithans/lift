@@ -6,6 +6,7 @@ import {
   ChevronRight,
   FileCheck,
   FileUp,
+  MessageSquareText,
   Landmark,
   Lock,
   Plus,
@@ -70,6 +71,15 @@ function MoneyPage() {
       size="medium"
       action={
         <div className="flex items-center gap-2">
+          <Link
+            to="/money/alerts"
+            data-testid="money-alerts-open"
+            aria-label="Bank alerts"
+            className="btn btn-secondary btn-sm"
+          >
+            <MessageSquareText className="size-4" />
+            <span className="hidden sm:inline">Alerts</span>
+          </Link>
           <Link
             to="/money/import"
             data-testid="money-import"

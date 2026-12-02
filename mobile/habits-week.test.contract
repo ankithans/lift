@@ -1,0 +1,31 @@
+size 390x844
+time-zone "Asia/Kolkata"
+epoch "2026-11-29T06:00:00Z"
+
+test "the week row shows past days done, partial, empty or resting, and a rest day keeps the streak"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Read", "icon": "book-open", "days": [0, 1, 2, 3, 5, 6], "today": "2026-11-23"}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Walk", "icon": "footprints", "days": [0, 1, 2, 3, 5, 6], "today": "2026-11-23"}} as ann
+  request POST "/test/habits" {"Read": ["2026-11-23", "2026-11-24", "2026-11-27", "2026-11-28"], "Walk": ["2026-11-23", "2026-11-27", "2026-11-28"]} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  expect text "habit-subtitle" == "0 of 2 done"
+  expect text "habit-streak-count" == "2"
+  expect tree has "habit-day-6"
+  request POST "/test/expect" {"path": "habits:week", "args": {"today": "2026-11-29"}, "has": {"streak": 2, "days": {"0": {"status": "done"}, "1": {"status": "partial"}, "2": {"status": "empty"}, "3": {"status": "rest"}, "4": {"status": "done"}, "5": {"status": "done"}, "6": {"status": "empty"}}}} as ann
+  tap "habit-todo-0"
+  clock data
+  tap "habit-todo-0"
+  clock data
+  clock settle
+  expect text "habit-title" == "All done"
+  expect text "habit-streak-count" == "3"

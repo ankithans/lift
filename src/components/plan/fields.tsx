@@ -161,6 +161,8 @@ export const REMINDERS: { value: number | null; label: string }[] = [
   { value: 30, label: '30 min' },
 ]
 
+export const reminderLabel = (value: number | null) => REMINDERS.find((r) => r.value === value)?.label ?? 'Off'
+
 export function ReminderPicker({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
   return (
     <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">

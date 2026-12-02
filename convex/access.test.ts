@@ -12,7 +12,9 @@ test('agents keep exactly the tools they had before access was declared', () => 
   expect(peopleOnly.sort()).toEqual([
     'add_transaction',
     'approve_connection',
+    'capture_alerts',
     'confirm_statement',
+    'create_alert_key',
     'create_api_token',
     'delete_account',
     'delete_note',
@@ -35,6 +37,7 @@ test('agents keep exactly the tools they had before access was declared', () => 
     'mark_self_transfer',
     'note_from_inbox_item',
     'schedule_inbox_item',
+    'set_alert_capture',
     'set_budget',
     'set_statement_line',
     'split_transaction',

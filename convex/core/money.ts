@@ -94,7 +94,7 @@ async function toResult(
 export const getMoneyOverview = defineQuery(MONEY, {
   name: 'get_money_overview',
   description:
-    "The person's money at a glance for a month (YYYY-MM): spent (debits in spend categories, in integer paise; transfers between their own accounts excluded, split transactions counted by part), income, today's and yesterday's spend, the top categories, budgets (what's left, safe to spend today, any over), how many statements wait for review, and when they last imported one. `today` is their local date (YYYY-MM-DD). Start here before listing transactions.",
+    "The person's money at a glance for a month (YYYY-MM): how many transactions bank SMS alerts added in the last 24 hours (`fromAlerts`), spent (debits in spend categories, in integer paise; transfers between their own accounts excluded, split transactions counted by part), income, today's and yesterday's spend, the top categories, budgets (what's left, safe to spend today, any over), how many statements wait for review, and when they last imported one. `today` is their local date (YYYY-MM-DD). Start here before listing transactions.",
   args: { month: v.string(), today: v.string() },
   returns: v.object({
     hasData: v.boolean(),
@@ -115,6 +115,7 @@ export const getMoneyOverview = defineQuery(MONEY, {
     budgetLine: v.string(),
     overLine: v.string(),
     overCount: v.number(),
+    fromAlerts: v.number(),
   }),
   run: async (ctx, { userId }, { month, today }) => {
     if (!isMonth(month)) fail('month must be YYYY-MM.');
@@ -192,6 +193,12 @@ export const getMoneyOverview = defineQuery(MONEY, {
       budgetLine,
       overLine,
       overCount: (budgets.overall?.status === 'over' ? 1 : 0) + budgets.lines.filter((l) => l.status === 'over').length,
+      fromAlerts: (
+        await ctx.db
+          .query('moneyAlerts')
+          .withIndex('by_userId_and_createdAt', (q) => q.eq('userId', userId).gte('createdAt', Date.now() - DAY_MS))
+          .take(100)
+      ).filter((a) => a.status === 'added' || a.status === 'confirmed').length,
     };
   },
 });

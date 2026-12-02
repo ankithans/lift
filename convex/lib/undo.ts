@@ -35,6 +35,8 @@ export const UNDOABLE_TABLES: ReadonlySet<string> = new Set([
   'planDays',
   'screenLinks',
   'items',
+  'habits',
+  'habitCheckins',
   'notes',
   'noteTerms',
 ] satisfies TableNames[]);

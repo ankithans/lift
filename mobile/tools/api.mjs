@@ -30,6 +30,7 @@ const MODULES = [
   'activity',
   'money',
   'inbox',
+  'habits',
   'photos',
   'nutrition',
   'medical',

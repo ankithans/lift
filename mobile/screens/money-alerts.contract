@@ -1,0 +1,267 @@
+use Reply from "../shapes.contract"
+use TopBar, PrimaryButton, SecondaryButton, TextButton from "../parts.contract"
+use SettingsSwitch, SettingsSnippet from "./settings.contract"
+
+shape MoneyPage
+  platform: string
+
+shape MoneyAlertRow
+  id: string
+  bank: string
+  status: string
+  label: string
+  amount: string
+  credit: bool
+  when: string
+  via: string
+
+shape MoneyAlertCapture
+  found: bool
+  android: bool
+  shortcut: bool
+  keyHint: string
+  autoAdd: bool
+  aiAssist: bool
+  aiAvailable: bool
+  endpoint: string
+  lastAt: number
+  last: string
+  scanFrom: number
+  added: number
+  review: number
+  duplicate: number
+  unread: number
+  recent: MoneyAlertRow[]
+
+shape MoneySmsState
+  available: bool
+  granted: bool
+  blocked: bool
+
+shape MoneyAlertKey
+  ok: bool
+  error: string
+  key: string
+  endpoint: string
+
+shape MoneyScan
+  ok: bool
+  error: string
+  summary: string
+
+component MoneySmsAuto
+  props
+    rev: number
+  state done = false
+  resource page = exactPage() as shape MoneyPage
+  resource cap = moneyAlertCapture(rev) as shape MoneyAlertCapture else empty(found=false, android=false, recent=[])
+  resource sms = moneySmsState(0) when page.platform == "android" as shape MoneySmsState else empty(available=false, granted=false, blocked=false)
+  mutation scanned as shape MoneyScan
+  task scan when not done and current(cap) and cap.android and current(sms) and sms.granted
+    after(1, scanNow)
+  action scanNow
+    done = true
+    send scanned = moneySmsScan(cap.scanFrom)
+  view
+    column display="none"
+
+component MoneyAlertStep
+  props
+    n: number
+    title: string
+    detail: string
+    shot: string
+  view
+    row gap=12 align-items="flex-start" testId=`money-alerts-step-${n}`
+      column width="1.75rem" height="1.75rem" border-radius=14 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
+        text `${n}` font="-exact-footnote" font-weight=700 color="accent"
+      column flex=1 min-width=0 gap=6
+        text title font="-exact-callout" font-weight=600 color="ink" line-height=1.35
+        text detail font="-exact-footnote" color="muted" line-height=1.45
+        if shot != ""
+          column height=88 border-radius=14 border-width=1 border-style="dashed" border-color="line.strong" background-color="raised"
+            align-items="center" justify-content="center" gap=4 padding=8 aria-label=`Screenshot: ${shot}`
+            image "symbol:icon.smartphone" font-size="1.125rem" color="faint"
+            text shot font="-exact-caption1" color="faint" text-align="center"
+
+component MoneyAlertsScreen
+  props
+    entry: number
+    rev: number
+    go: action
+    back: action
+  state key = ""
+  state copied = ""
+  state scannedOnce = false
+  resource page = exactPage() as shape MoneyPage
+  resource cap = moneyAlertCapture(rev) as shape MoneyAlertCapture else empty(found=false, android=false, shortcut=false, recent=[])
+  resource sms = moneySmsState(0) when page.platform == "android" as shape MoneySmsState else empty(available=false, granted=false, blocked=false)
+  mutation set as shape Reply
+  mutation asked as shape MoneySmsState then afterAsk
+  mutation opened as shape MoneySmsState
+  mutation keyed as shape MoneyAlertKey then afterKey
+  mutation stopped as shape Reply
+  mutation scanned as shape MoneyScan
+  derive android = page.platform == "android"
+  derive capturing = cap.android and sms.granted
+  derive keyError = match keyed { case some(r) => r.error, case none => "" }
+  derive setError = match set { case some(r) => r.error, case none => "" }
+  derive scanError = match scanned { case some(r) => r.error, case none => "" }
+  derive scanSummary = match scanned { case some(r) => r.summary, case none => "" }
+  derive endpoint = cap.endpoint
+
+  task uncopy when copied != "" key=copied
+    after(1800, clearCopied)
+  task firstScan when android and not scannedOnce and current(cap) and cap.android and current(sms) and sms.granted
+    after(1, scanNow)
+
+  action clearCopied
+    copied = ""
+  action copy(what: string, text: string)
+    copyText(text)
+    haptic("success")
+    copied = what
+  action allow
+    haptic("selection")
+    send set = moneyAlertSet("android", true)
+    send asked = moneySmsAsk()
+  action afterAsk
+    refresh sms
+  action openSettings
+    send opened = moneySmsSettings()
+  action recheck
+    refresh sms
+  action turnOff
+    send set = moneyAlertSet("android", false)
+  action flipAuto
+    send set = moneyAlertSet("auto", not cap.autoAdd)
+  action flipAi
+    if cap.aiAvailable or cap.aiAssist
+      send set = moneyAlertSet("ai", not cap.aiAssist)
+  action scanNow
+    scannedOnce = true
+    if not pending(scanned)
+      send scanned = moneySmsScan(cap.scanFrom)
+  action makeKey
+    if not pending(keyed)
+      send keyed = moneyAlertKey()
+  action afterKey
+    match keyed
+      case some(r)
+        key = r.key
+      case none
+        key = key
+  action stopShortcut
+    key = ""
+    send stopped = moneyAlertStop()
+  action getShortcut
+    openURL("https://lift.ankithans.com/shortcuts/Send%20to%20Lift.shortcut")
+  action openReview
+    go("/money/import")
+
+  view
+    column flex=1 min-height=0
+      TopBar(title="Bank alerts", back=back)
+      scroll flex=1 min-height=0 testId="money-alerts"
+        column padding="8px 20px 48px 20px" gap=20
+          column gap=6
+            text "Add transactions from bank alerts" role="heading" aria-level=1 font-size="1.75rem" font-weight=700 letter-spacing="-0.03em" color="ink"
+            text "Your bank texts you each time money moves. Lift can turn those alerts into transactions, so Money stays current between statements."
+              font="-exact-subheadline" color="muted" line-height=1.45
+          if cap.found and (cap.android or cap.shortcut)
+            row padding="12px 14px" border-radius=16 background-color="surface" gap=12 align-items="center" testId="money-alerts-summary"
+              image "symbol:icon.message-square-text" font-size="1.25rem" color="accent"
+              column flex=1 min-width=0 gap=2
+                text cap.last font="-exact-callout" font-weight=600 color="ink"
+                text `Last 30 days: ${cap.added} added · ${cap.review} to review · ${cap.duplicate} already in Lift` font="-exact-footnote" color="muted"
+                  testId="money-alerts-counts"
+              if cap.review > 0
+                button appearance="none" press=openReview testId="money-alerts-review" min-height=36 padding="0 4px"
+                  text "Review" font="-exact-subheadline" font-weight=650 color="accent"
+          if android
+            column padding=16 border-radius=20 background-color="surface" gap=12 testId="money-alerts-android"
+              row gap=10 align-items="center"
+                image "symbol:icon.smartphone" font-size="1.125rem" color="accent"
+                text "Read bank SMS on this phone" flex=1 font="-exact-callout" font-weight=650 color="ink"
+              if capturing
+                text "On. Lift checks for new bank alerts whenever you open Money." font="-exact-footnote" color="muted" line-height=1.45 testId="money-alerts-on"
+                if scanSummary != ""
+                  text scanSummary font="-exact-footnote" color="ink" testId="money-alerts-scanned" role="status"
+                if scanError != ""
+                  text scanError font="-exact-footnote" color="danger" role="alert"
+                row gap=10
+                  SecondaryButton(label=(pending(scanned) ? "Checking…" : "Check now"), icon="symbol:icon.refresh-cw", press=scanNow, disabled=pending(scanned), tid="money-alerts-scan")
+                  TextButton(label="Turn off", icon="", press=turnOff, danger=false, tid="money-alerts-off")
+              else
+                column gap=8 testId="money-alerts-disclosure"
+                  text "What Lift reads" font="-exact-footnote" font-weight=600 letter-spacing="0.04em" color="muted"
+                  text "• Only messages from your banks’ sender IDs (like HDFCBK or ICICIB), or naming a bank. Messages from people are never read."
+                    font="-exact-footnote" color="ink" line-height=1.45
+                  text "• Of those, only alerts that look like money moving (debited, credited, spent) leave your phone. OTPs, offers and reminders stay on it."
+                    font="-exact-footnote" color="ink" line-height=1.45
+                  text "• Lift reads each alert once to find the amount, account and merchant. The message itself is never kept."
+                    font="-exact-footnote" color="ink" line-height=1.45
+                  text "• Turn it off here, or remove SMS access in Android Settings, at any time."
+                    font="-exact-footnote" color="ink" line-height=1.45
+                if sms.blocked
+                  text "Android won’t ask again. Allow SMS in Lift’s app settings, then come back." font="-exact-footnote" color="warning" testId="money-alerts-blocked"
+                  PrimaryButton(label="Open app settings", icon="symbol:icon.settings", press=openSettings, disabled=false, tid="money-alerts-settings")
+                  TextButton(label="I’ve allowed it", icon="", press=recheck, danger=false, tid="money-alerts-recheck")
+                else
+                  PrimaryButton(label="Allow SMS access", icon="symbol:icon.message-square-text", press=allow, disabled=pending(asked), tid="money-alerts-allow")
+                  TextButton(label="Not now", icon="", press=back, danger=false, tid="money-alerts-not-now")
+          else
+            column padding=16 border-radius=20 background-color="surface" gap=14 testId="money-alerts-iphone"
+              row gap=10 align-items="center"
+                image "symbol:icon.smartphone" font-size="1.125rem" color="accent"
+                text "On iPhone: a Shortcut sends bank alerts" flex=1 font="-exact-callout" font-weight=650 color="ink"
+              text "iOS doesn’t let apps read messages. A personal automation in the Shortcuts app can send each bank SMS to Lift as it arrives, with a key only you have."
+                font="-exact-footnote" color="muted" line-height=1.45
+              if key != ""
+                column gap=8 testId="money-alerts-key"
+                  SettingsSnippet(title="Your key (shown once)", code=key, what="key", copied=(copied == "key"), copy=copy("key", key))
+                  text "Paste it when the Shortcut asks. Lift keeps only a fingerprint of it; make a new one if you lose it." font="-exact-footnote" color="muted" line-height=1.4
+              else if cap.shortcut
+                row padding="10px 12px" border-radius=14 background-color="raised" gap=10 align-items="center" testId="money-alerts-key-on"
+                  image "symbol:icon.key-round" font-size="1rem" color="accent"
+                  text `Key ending ${cap.keyHint} is active` flex=1 font="-exact-subheadline" color="ink"
+              if keyError != ""
+                text keyError font="-exact-footnote" color="danger" role="alert"
+              column gap=14
+                MoneyAlertStep(n=1, title=(cap.shortcut ? "Make a new key (the old one stops)" : "Make your key"), detail="It lets the Shortcut send alerts to your Lift, and nothing else.", shot="")
+                PrimaryButton(label=(pending(keyed) ? "Making…" : (cap.shortcut ? "Make a new key" : "Make my key")), icon="symbol:icon.key-round", press=makeKey, disabled=pending(keyed), tid="money-alerts-make-key")
+                MoneyAlertStep(n=2, title="Add the “Send to Lift” Shortcut", detail="Download it, open it from Downloads, tap Set Up Shortcut and paste your key when it asks.", shot="Set Up Shortcut with the key question")
+                SecondaryButton(label="Get the Shortcut", icon="symbol:icon.external-link", press=getShortcut, disabled=false, tid="money-alerts-get-shortcut")
+                MoneyAlertStep(n=3, title="Shortcuts → Automation → New Automation → Message", detail="Under Sender, choose your bank (for example HDFCBK). Or use Message Contains “debited”, then add another for “credited”.", shot="Message automation: Sender or Message Contains")
+                MoneyAlertStep(n=4, title="Choose Run Immediately", detail="Turn off Notify When Run if you like. iOS 17 or later runs it without asking.", shot="Run Immediately selected")
+                MoneyAlertStep(n=5, title="Next → Run Shortcut → Send to Lift", detail="Set its input to Shortcut Input, then Done. The next bank SMS appears in Money.", shot="Run Shortcut action with Shortcut Input")
+              if endpoint != ""
+                SettingsSnippet(title="Endpoint (for your own automation)", code=endpoint, what="endpoint", copied=(copied == "endpoint"), copy=copy("endpoint", endpoint))
+              if cap.shortcut or key != ""
+                TextButton(label="Stop the Shortcut", icon="", press=stopShortcut, danger=false, tid="money-alerts-stop")
+          column background-color="surface" border-radius=20 overflow="hidden"
+            SettingsSwitch(label="Add clear alerts straight away", hint="Off: every alert waits in To review. Unclear ones always wait.", on=cap.autoAdd, press=flipAuto, tid="money-alerts-auto", last=false)
+            SettingsSwitch(label="Let AI read alerts Lift doesn’t know",
+              hint=(cap.aiAvailable ? "The alert, with account numbers masked, goes to Anthropic’s Claude. Its readings always wait for review." : "Not set up on this Lift yet."),
+              on=cap.aiAssist, press=flipAi, tid="money-alerts-ai", last=true)
+          if setError != ""
+            text setError font="-exact-footnote" color="danger" role="alert"
+          column background-color="surface" border-radius=20 padding=16 gap=12
+            text "Banks Lift reads" font="-exact-footnote" font-weight=600 letter-spacing="0.04em" color="muted"
+            row flex-wrap="wrap" gap=8
+              for b in ["HDFC", "ICICI", "SBI", "Axis", "Kotak", "Paytm Payments Bank"] key=b
+                row padding="6px 12px" border-radius=999 background-color="raised"
+                  text b font="-exact-footnote" font-weight=600 color="ink"
+            text "Lift checks each alert against your statements and earlier alerts (amount, date, account and UPI reference), so nothing is counted twice. A statement imported later confirms an alert’s transaction instead of adding another."
+              font="-exact-footnote" color="muted" line-height=1.4
+          if cap.recent.length > 0
+            column gap=8
+              text "Recent alerts" font="-exact-footnote" font-weight=600 letter-spacing="0.04em" color="muted" padding-left=4
+              column background-color="surface" border-radius=20 overflow="hidden" testId="money-alerts-recent"
+                for a, i in cap.recent key=a.id
+                  row padding="12px 16px" gap=12 align-items="center" border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+                    testId=`money-alert-${i}`
+                    column flex=1 min-width=0 gap=2
+                      text `${a.bank} · ${a.via}` font="-exact-callout" font-weight=600 color="ink"
+                      text `${a.label} · ${a.when}` font="-exact-footnote" color=(a.status == "review" ? "accent" : "muted")
+                    text a.amount font="-exact-callout" font-weight=600 color=(a.credit ? "success" : "ink") font-variant-numeric="tabular-nums"
