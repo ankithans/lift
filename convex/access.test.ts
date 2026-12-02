@@ -17,6 +17,7 @@ test('agents keep exactly the tools they had before access was declared', () => 
     'create_alert_key',
     'create_api_token',
     'delete_account',
+    'delete_note',
     'delete_transaction',
     'deny_connection',
     'discard_statement',
@@ -34,6 +35,7 @@ test('agents keep exactly the tools they had before access was declared', () => 
     'import_statement',
     'keep_statement_original',
     'mark_self_transfer',
+    'note_from_inbox_item',
     'schedule_inbox_item',
     'set_alert_capture',
     'set_budget',
@@ -42,7 +44,9 @@ test('agents keep exactly the tools they had before access was declared', () => 
     'triage_inbox_item',
     'undo_activity',
     'unschedule_inbox_item',
+    'update_note',
     'update_transaction',
+    'write_journal',
   ]);
   expect(TOOLS.length).toBe(COMMANDS.length - peopleOnly.length);
 });

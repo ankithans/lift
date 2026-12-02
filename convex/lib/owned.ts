@@ -44,6 +44,8 @@ export const OWNED = {
   musicStates: (db, u) => db.query('musicStates').withIndex('by_userId_and_provider', (q) => q.eq('userId', u)),
   apiTokens: (db, u) => db.query('apiTokens').withIndex('by_userId', (q) => q.eq('userId', u)),
   devicePairings: (db, u) => db.query('devicePairings').withIndex('by_approvedBy', (q) => q.eq('approvedBy', u)),
+  notes: (db, u) => db.query('notes').withIndex('by_userId_and_updatedAt', (q) => q.eq('userId', u)),
+  noteTerms: (db, u) => db.query('noteTerms').withIndex('by_userId_and_term_and_createdAt', (q) => q.eq('userId', u)),
   items: (db, u) => db.query('items').withIndex('by_userId_and_status_and_occurredAt', (q) => q.eq('userId', u)),
   habits: (db, u) => db.query('habits').withIndex('by_userId_and_order', (q) => q.eq('userId', u)),
   habitCheckins: (db, u) => db.query('habitCheckins').withIndex('by_userId_and_date', (q) => q.eq('userId', u)),
@@ -90,6 +92,7 @@ export const NOT_EXPORTED: ReadonlySet<TableNames> = new Set<TableNames>([
   'authRateLimits',
   'betaSignups',
   'musicCache',
+  'noteTerms',
 ]);
 
 export const REDACTED_FIELDS: ReadonlySet<string> = new Set([

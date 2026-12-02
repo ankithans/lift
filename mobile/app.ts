@@ -19,6 +19,7 @@ import { PICKED, sources as money } from './data/money.ts';
 import { sources as moneyAlerts } from './data/money-alerts.ts';
 import { sources as inbox } from './data/inbox.ts';
 import { sources as habits } from './data/habits.ts';
+import { sources as notes } from './data/notes.ts';
 import { sources as photos } from './data/photos.ts';
 import { sources as nutrition } from './data/nutrition.ts';
 import { sources as medical } from './data/medical.ts';
@@ -58,6 +59,7 @@ const sources: Sources = {
   ...moneyAlerts,
   ...inbox,
   ...habits,
+  ...notes,
   ...photos,
   ...nutrition,
   ...medical,

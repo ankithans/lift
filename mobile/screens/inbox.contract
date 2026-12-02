@@ -2,6 +2,7 @@ use Account, Reply, AgentMark from "../shapes.contract"
 use TopBar, PageTitle, PrimaryButton, SecondaryButton, Loading, ErrorLine, Empty, AgentChip, agentBy, plural from "../parts.contract"
 use SettingsSeg from "./settings.contract"
 use PlanRhythm from "./planner.contract"
+use NoteSaved from "./note.contract"
 
 shape InboxSummary
   waiting: number
@@ -141,6 +142,7 @@ component InboxHome
   mutation triaged as shape InboxTriaged then afterTriage
   mutation scheduled as shape InboxScheduled then afterSchedule
   mutation unscheduled as shape Reply then afterUnschedule
+  mutation noted as shape NoteSaved then afterNote
   derive failMessage = match failure(items) { case some(f) => f.message, case none => "" }
   derive activeDate = schedDate != "" ? schedDate : today
   derive defaultArea = match first(rhythm.areas) { case some(a) => a.id, case none => "" }
@@ -252,6 +254,22 @@ component InboxHome
       undoMode = ""
       undoId = ""
       send unscheduled = inboxUnschedule(target)
+  action makeNote(item: InboxItem)
+    if not pending(noted)
+      send noted = notesFromItem(item.id)
+  action afterNote
+    match noted
+      case some(r)
+        if r.ok
+          haptic("success")
+          go(`/notes/${r.id}`)
+        else
+          toast = r.error
+          toastBad = true
+          toastKey = toastKey + 1
+          undoMode = ""
+      case none
+        undoMode = ""
   action openBlock(date: string, key: string)
     open(`/plan/${date}/${key}`)
   action openPlanSetup
@@ -300,7 +318,7 @@ component InboxHome
               for item, idx in items key=item.id
                 InboxRow(item=item, idx=idx, tab=tab, by=agentBy(marks, item.id),
                   done=doTriage(item, "done"), keep=doTriage(item, "kept"), dismiss=doTriage(item, "dismissed"),
-                  restore=doTriage(item, "inbox"), schedule=openSchedule(item), unschedule=doUnschedule(item),
+                  restore=doTriage(item, "inbox"), schedule=openSchedule(item), unschedule=doUnschedule(item), note=makeNote(item),
                   openBlock=openBlock(item.blockDate, item.blockKey), openLink=openLink(item.url))
       if toast != ""
         row position="absolute" left=16 right=16 bottom=16 min-height=52 padding="10px 14px" box-sizing="border-box"
@@ -380,6 +398,7 @@ component InboxRow
     restore: action
     schedule: action
     unschedule: action
+    note: action
     openBlock: action
     openLink: action
   view
@@ -426,6 +445,10 @@ component InboxRow
                 background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
                 image "symbol:icon.book-open" font-size="0.875rem" color="muted"
                 text "Keep" font="-exact-footnote" font-weight=600 color="ink"
+            button appearance="none" press=note testId=`inbox-note-${idx}` height=34 padding="0 12px" border-radius=17
+              background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
+              image "symbol:icon.notes" font-size="0.875rem" color="muted"
+              text "Make a note" font="-exact-footnote" font-weight=600 color="ink"
             if item.blockKey != ""
               button appearance="none" press=unschedule testId=`inbox-unschedule-${idx}` height=34 padding="0 12px" border-radius=17
                 background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6

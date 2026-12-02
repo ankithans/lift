@@ -8,6 +8,7 @@ import {
   Dumbbell,
   History,
   Inbox,
+  NotebookPen,
   Plus,
   Wallet,
   type LucideIcon,
@@ -24,7 +25,7 @@ import { Avatar } from './Avatar'
 import { WorkoutBar } from './WorkoutBar'
 
 type Tab = {
-  to: '/' | '/inbox' | '/plan' | '/train' | '/library' | '/progress' | '/history' | '/money'
+  to: '/' | '/inbox' | '/notes' | '/plan' | '/train' | '/library' | '/progress' | '/history' | '/money'
   label: string
   icon: LucideIcon
   desktopOnly?: boolean
@@ -32,6 +33,7 @@ type Tab = {
 const TABS: Tab[] = [
   { to: '/', label: 'Today', icon: Clock3 },
   { to: '/inbox', label: 'Inbox', icon: Inbox, desktopOnly: true },
+  { to: '/notes', label: 'Notes', icon: NotebookPen, desktopOnly: true },
   { to: '/plan', label: 'Plan', icon: CalendarClock },
   { to: '/train', label: 'Train', icon: Dumbbell },
   { to: '/library', label: 'Library', icon: BookOpen, desktopOnly: true },

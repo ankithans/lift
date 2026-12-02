@@ -67,6 +67,13 @@ export const audit = internalQuery({
       medicalPlain += values.filter((x) => x !== undefined && !isSealed(x)).length;
     }
     out.push({ table: 'healthRecords', rows: medicalRows, plaintextFields: medicalPlain });
+    let noteRows = 0;
+    let notePlain = 0;
+    for await (const row of ctx.db.query('notes')) {
+      noteRows++;
+      notePlain += [row.title, row.body, row.win, row.change].filter((x) => x !== undefined && !isSealed(x)).length;
+    }
+    out.push({ table: 'notes', rows: noteRows, plaintextFields: notePlain });
     return out;
   },
 });

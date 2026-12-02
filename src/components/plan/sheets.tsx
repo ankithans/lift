@@ -25,6 +25,8 @@ import { Sheet } from '#/components/Sheet'
 import { tap } from '#/lib/haptics'
 import { toast } from '#/lib/toast'
 import { useMe } from '#/lib/me'
+import { AgentChip } from '#/components/activity/AgentChip'
+import { CHANGE_IDEAS, ChipField, EnergyPicker } from '#/components/notes/JournalFields'
 import { areaColor, COLOR_IDS, GCAL_COLORS, span, duration } from './colors'
 import {
   AreaPicker,
@@ -699,25 +701,65 @@ export function CloseoutSheet({
   tomorrow: DayData | undefined
 }) {
   const close = useMutation(api.planner.closeout)
+  const writeJournal = useMutation(api.notes.writeJournal)
   const money = useQuery(api.money.overview, open && date ? { month: date.slice(0, 7), today: date } : 'skip')
+  const notes = useQuery(api.notes.forDay, open && date ? { date } : 'skip')
   const [skipped, setSkipped] = useState<Set<string>>(new Set())
   const [intent, setIntent] = useState('')
   const [note, setNote] = useState('')
+  const [draft, setDraft] = useState<{ energy?: number | null; win?: string; change?: string }>({})
+  const [saving, setSaving] = useState(false)
   const blocks = (day?.blocks ?? []).filter((b) => b.status !== 'skipped' && b.kind !== 'ritual')
   const first = (tomorrow?.blocks ?? [])
     .filter((b) => b.status === 'planned' && b.kind !== 'ritual' && !b.fixed)
     .sort((a, b) => a.start - b.start)[0]
+  const journal = notes?.journal ?? null
+  const energy = draft.energy !== undefined ? draft.energy : (journal?.energy ?? null)
+  const win = draft.win ?? journal?.win ?? ''
+  const change = draft.change ?? journal?.change ?? ''
 
   useEffect(() => {
     if (!open) return
     setSkipped(new Set())
     setIntent(first?.intent ?? '')
-    setNote(day?.note ?? '')
+    setNote('')
+    setDraft({})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   const doneMin = blocks.filter((b) => !skipped.has(b.key)).reduce((n, b) => n + (b.end - b.start), 0)
   const plannedMin = blocks.reduce((n, b) => n + (b.end - b.start), 0)
+  const wins = [...new Set(blocks.filter((b) => !skipped.has(b.key)).map((b) => b.title.trim()))]
+    .filter(Boolean)
+    .slice(0, 3)
+  const missed = [
+    ...(day?.blocks ?? []).filter((b) => b.status === 'skipped' && b.kind !== 'ritual'),
+    ...blocks.filter((b) => skipped.has(b.key)),
+  ].map((b) => `Protect ${b.title.trim()}`)
+  const changes = [...new Set([...missed.slice(0, 2), ...CHANGE_IDEAS])].slice(0, 4)
+
+  const finish = async () => {
+    setSaving(true)
+    try {
+      await Promise.all([
+        close({ date, skipped: [...skipped], tomorrowIntent: intent || undefined }),
+        writeJournal({
+          date,
+          energy: energy ?? undefined,
+          win: win.trim() || undefined,
+          change: change.trim() || undefined,
+          note: note.trim() || undefined,
+        }),
+      ])
+      tap('success')
+      toast('Day closed. Tomorrow is set. 🌙')
+      onClose()
+    } catch {
+      toast('Could not close the day. Try again.', { tone: 'error' })
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <Sheet
@@ -728,22 +770,60 @@ export function CloseoutSheet({
       footer={
         <button
           className="btn btn-primary w-full"
-          onClick={async () => {
-            await close({ date, skipped: [...skipped], tomorrowIntent: intent || undefined, note: note || undefined })
-            tap('success')
-            toast('Day closed. Tomorrow is set. 🌙')
-            onClose()
-          }}
+          data-testid="close-day"
+          disabled={saving}
+          onClick={() => void finish()}
         >
           Close the day
         </button>
       }
     >
-      <div className="pb-4">
-        <p className="text-[14px] leading-5 text-muted">Tap anything that didn't happen. The rest counts as done.</p>
-        <div className="num mt-3 text-[28px] font-[650] tracking-[-0.02em]">
+      <div className="pb-4" data-testid="closeout">
+        <p className="text-callout text-muted">Sixty seconds: how it went, one win, one thing to change.</p>
+        <div className="mt-4 space-y-5">
+          <EnergyPicker value={energy} onChange={(v) => setDraft((d) => ({ ...d, energy: v }))} />
+          <ChipField
+            id="day-win"
+            label="One win"
+            value={win}
+            onChange={(v) => setDraft((d) => ({ ...d, win: v }))}
+            placeholder="What went well, however small"
+            ideas={wins}
+            testid="win-idea"
+          />
+          <ChipField
+            id="day-change"
+            label="One thing to change"
+            value={change}
+            onChange={(v) => setDraft((d) => ({ ...d, change: v }))}
+            placeholder="What you'll do differently tomorrow"
+            ideas={changes}
+            testid="change-idea"
+          />
+        </div>
+        {journal && journal.body && (
+          <div className="mt-4 rounded-2xl bg-raised p-3.5">
+            <div className="flex items-center gap-2 text-caption font-[600] text-muted">
+              In today's journal <AgentChip ids={[journal._id]} />
+            </div>
+            <p className="mt-1 line-clamp-3 whitespace-pre-line text-sm text-ink">{journal.body}</p>
+          </div>
+        )}
+        <Label htmlFor="day-note">A note about today (optional)</Label>
+        <textarea
+          id="day-note"
+          className="field h-auto min-h-[64px] resize-none py-3 leading-6"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="Anything else worth remembering"
+          rows={2}
+        />
+
+        <h3 className="mb-1 mt-6 text-caption font-[650] uppercase tracking-[0.08em] text-subtle">What got done</h3>
+        <p className="text-sm text-muted">Tap anything that didn't happen. The rest counts as done.</p>
+        <div className="num mt-2 text-2xl font-[650] tracking-[-0.02em]">
           {duration(doneMin)}{' '}
-          <span className="text-[15px] font-[500] text-muted">of {duration(plannedMin)} planned</span>
+          <span className="text-callout font-[500] text-muted">of {duration(plannedMin)} planned</span>
         </div>
         {money?.overLine && (
           <Link
@@ -759,7 +839,7 @@ export function CloseoutSheet({
             </span>
           </Link>
         )}
-        <div className="mt-3 divide-y divide-line">
+        <div className="mt-2 divide-y divide-line">
           {blocks.map((b) => {
             const off = skipped.has(b.key)
             return (
@@ -781,8 +861,8 @@ export function CloseoutSheet({
                 >
                   {!off && <Check className="size-4 text-black" strokeWidth={3} />}
                 </span>
-                <span className={`flex-1 text-[15px] ${off ? 'text-subtle line-through' : ''}`}>{b.title}</span>
-                <span className="num text-[13px] text-muted">{span(b.start, b.end)}</span>
+                <span className={`flex-1 text-callout ${off ? 'text-subtle line-through' : ''}`}>{b.title}</span>
+                <span className="num text-caption text-muted">{span(b.start, b.end)}</span>
               </button>
             )
           })}
@@ -797,14 +877,6 @@ export function CloseoutSheet({
           onChange={(e) => setIntent(e.target.value)}
           placeholder="Exactly what you'll start with, so the morning has no decisions"
           rows={2}
-        />
-        <Label htmlFor="day-note">One line about today (optional)</Label>
-        <input
-          id="day-note"
-          className="field"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="What worked, what didn't"
         />
       </div>
     </Sheet>

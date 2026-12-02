@@ -315,6 +315,22 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
     }),
   );
   add(await ctx.db.insert('habitCheckins', { userId, habitId, date: '2026-11-30', at: 1 }));
+  const noteId = add(
+    await ctx.db.insert('notes', {
+      userId,
+      kind: 'journal',
+      title: '',
+      body: `${tag} journal`,
+      date: '2026-12-01',
+      itemIds: [],
+      energy: 4,
+      words: 2,
+      source: 'user',
+      createdAt: 1,
+      updatedAt: 1,
+    }),
+  );
+  add(await ctx.db.insert('noteTerms', { userId, term: `${tag}-term`, noteId, createdAt: 1 }));
   const activityId = add(
     await ctx.db.insert('activity', { userId, actor: 'user', command: 'x', summary: 'did x', at: 1 }),
   );

@@ -341,6 +341,7 @@ component SettingsHome
             SettingsLabel(label="Coaching & health")
             SettingsGroup()
               SettingsRow(label="About you", value=profile.basicsSummary, sub="Birth date, height, sex and goal", press=go("/settings/basics"), tid="settings-basics", last=false)
+              SettingsRow(label="Notes and journal", value="Private", sub="Notes, the nightly journal, search", press=go("/notes"), tid="settings-notes", last=false)
               SettingsRow(label="Nutrition", value="", sub="Meals, macros, targets, supplements, caffeine", press=go("/nutrition"), tid="settings-nutrition", last=false)
               SettingsRow(label="Health records", value="Private", sub="Bloodwork, injuries and medical notes", press=go("/medical"), tid="settings-medical", last=true)
 

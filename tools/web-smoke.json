@@ -38,6 +38,24 @@
     ["open", "/inbox"],
     ["shot", "smoke-10-inbox"],
     ["tap", "inbox-action-done"],
-    ["shot", "smoke-11-inbox-zero"]
+    ["shot", "smoke-11-inbox-zero"],
+    ["agent", "append_to_journal", "{\"text\":\"Slept eight hours; keep tomorrow's run easy.\"}"],
+    ["open", "/"],
+    ["shot", "smoke-12-today-journal"],
+    ["open", "/notes"],
+    ["tap", "notes-new"],
+    ["type", "Title", "Shoulder rehab"],
+    ["type", "Note", "Ask the physio about the clicking"],
+    ["tap", "note-save"],
+    ["open", "/notes"],
+    ["type", "Search notes", "physio"],
+    ["shot", "smoke-13-notes-search"],
+    ["open", "/"],
+    ["tap", "fab-capture"],
+    ["type", "What and when", "Gift ideas for Mum"],
+    ["tap", "quick-save"],
+    ["open", "/inbox"],
+    ["tap", "inbox-action-note"],
+    ["shot", "smoke-14-inbox-to-note"]
   ]
 }

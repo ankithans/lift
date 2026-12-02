@@ -7,12 +7,14 @@
 use Account, ActiveBrief, Reply, Time, AgentMark from "../shapes.contract"
 use pad2, hm, dur, PrimaryButton, SmallPrimary, TopBar, Avatar, ErrorLine, AgentChip, agentBy from "../parts.contract"
 use TodayTodo, TodayBlock, TodayFace, todayMin, tc, tspan, isLive, isNowB, maxEnd from "./today-clock.contract"
-use PlanRhythm, PlanSync, PlanConnect, PlanToast, PlanBlockScreen, PlanAdjustScreen, PlanCloseScreen from "./planner.contract"
+use PlanRhythm, PlanSync, PlanConnect, PlanToast, PlanBlockScreen, PlanAdjustScreen from "./planner.contract"
+use PlanCloseScreen from "./close-day.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 use SettingsScreenRemote from "./settings.contract"
 use TodayMoney from "./money.contract"
 use TodayInbox from "./inbox.contract"
 use TodayHabits from "./habits.contract"
+use TodayNotes from "./notes.contract"
 use TodayNutrition from "./nutrition.contract"
 
 shape TodayDay
@@ -280,6 +282,7 @@ component TodayHome
             column padding="0 16px"
               TodayHabits(today=today, rev=rev, open=open)
               TodayInbox(rev=rev, open=open)
+              TodayNotes(me=me, now=now, today=today, rev=rev, open=open)
               TodayNutrition(today=today, rev=rev, open=open)
             column margin="0 16px" padding=24 border-radius=24 background-color="surface" gap=8 testId="today-setup"
               text "Plan your days in time blocks" role="heading" aria-level=2 font="-exact-title2" font-weight=650 letter-spacing="-0.02em" color="ink"
@@ -293,6 +296,7 @@ component TodayHome
             column padding="0 16px"
               TodayHabits(today=today, rev=rev, open=open)
               TodayInbox(rev=rev, open=open)
+              TodayNotes(me=me, now=now, today=today, rev=rev, open=open)
               TodayCheckIn(day=day, nm=nm, whoop=whoop, energy=energy, goMinimum=goMinimum, adjust=adjust)
               if nm >= 1230 and not day.closed
                 button appearance="none" press=closeout testId="today-closeout" margin-bottom=16 padding=16 border-radius=20
@@ -301,7 +305,7 @@ component TodayHome
                   image "symbol:icon.moon" font-size="1.25rem" color="accent"
                   column flex=1 min-width=0 gap=2
                     text "Close the day" font="-exact-subheadline" font-weight=600 color="ink"
-                    text "Two minutes: what got done, and tomorrow’s first move." font="-exact-footnote" color="muted"
+                    text "Sixty seconds: energy, one win, one thing to change." font="-exact-footnote" color="muted"
                   image "symbol:icon.chevron-right" font-size="1rem" color="muted"
               if day.mode != "normal"
                 row margin-bottom=16 padding="12px 16px" border-radius=20 background-color="surface" align-items="center" gap=12 testId="today-mode"

@@ -1,0 +1,234 @@
+use Account, AgentMark from "../shapes.contract"
+use TopBar, PageTitle, PrimaryButton, Loading, ErrorLine, AgentChip, agentBy from "../parts.contract"
+use SettingsSeg from "./settings.contract"
+use NoteScreen from "./note.contract"
+
+shape NoteRow
+  id: string
+  kind: string
+  heading: string
+  text: string
+  dateKey: string
+  date: string
+  area: string
+  tint: string
+  energy: number
+  agent: bool
+  updatedAt: number
+  words: number
+
+shape NotesDay
+  date: string
+  has: bool
+  id: string
+  energy: number
+  energyLabel: string
+  win: string
+  change: string
+  note: string
+  agent: bool
+  notes: NoteRow[]
+  lastDate: string
+  lastChange: string
+  lastEnergy: number
+
+fn noteBy(marks: AgentMark[], id: string, agent: bool): string = agentBy(marks, id) != "" ? agentBy(marks, id) : (agent ? "AI" : "")
+
+component TodayNotes
+  props
+    me: Account
+    now: number
+    today: string
+    rev: number
+    open: action
+  resource d = notesDay(today, rev) when today != "" as shape NotesDay else empty(has=false, notes=[], lastChange="", energy=0, win="", change="", note="")
+  resource marks = accountMarks(rev) as shape AgentMark[] else empty()
+  derive nm = floor((now / 60000 + me.offset) % 1440)
+  derive by = noteBy(marks, d.id, d.agent)
+  action openJournal
+    open(`/notes/${d.id}`)
+  action newNote
+    open("/notes/new?today=1")
+  action search
+    open("/notes?search=1")
+  view
+    if current(d) and d.has
+      button appearance="none" press=openJournal testId="today-journal" margin="0 0 16px 0" padding=16 border-radius=20
+        background-color="surface" border-width=1 border-style="solid" border-color="line"
+        display="flex" flex-direction="column" align-items="stretch" gap=8 text-align="left" aria-label="Tonight’s journal"
+        row align-items="center" gap=10
+          column width=36 height=36 border-radius=12 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
+            image "symbol:icon.moon" font-size="1.125rem" color="accent"
+          column flex=1 min-width=0 gap=4
+            row align-items="center" gap=8
+              text "Tonight’s journal" font="-exact-subheadline" font-weight=650 color="ink" white-space="nowrap"
+              AgentChip(by=by, tid="today-journal-chip")
+            if d.energy > 0
+              row gap=4 align-items="center" aria-label=`Energy ${d.energy} of 5` testId="today-journal-energy"
+                for i in [1, 2, 3, 4, 5] key=i
+                  view width=8 height=8 border-radius=4 background-color=(i <= d.energy ? "accent" : "line.strong")
+                text `Energy ${d.energy} of 5 · ${d.energyLabel}` margin-left=4 font="-exact-caption1" color="muted" font-variant-numeric="tabular-nums"
+          image "symbol:icon.chevron-right" font-size="1rem" color="muted"
+        if d.win != ""
+          text `Win: ${d.win}` font="-exact-footnote" color="ink" line-height=1.4 testId="today-journal-win"
+        if d.change != ""
+          text `Change: ${d.change}` font="-exact-footnote" color="ink" line-height=1.4 testId="today-journal-change"
+        if d.note != ""
+          text d.note font="-exact-footnote" color="muted" line-height=1.4 testId="today-journal-note"
+            white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+    else if current(d)
+      column testId="today-notes" margin="0 0 16px 0" padding=16 border-radius=20 gap=10
+        background-color="surface" border-width=1 border-style="solid" border-color="line"
+        row align-items="center" gap=10
+          column width=36 height=36 border-radius=12 background-color="raised" align-items="center" justify-content="center" flex-shrink=0
+            image "symbol:icon.notes" font-size="1.125rem" color="muted"
+          text "Notes" flex=1 min-width=0 font="-exact-subheadline" font-weight=650 color="ink"
+        if nm < 720 and d.lastChange != ""
+          row padding="10px 12px" border-radius=14 background-color="accent.dim" gap=8 align-items="flex-start" testId="today-notes-lastnight"
+            image "symbol:icon.sparkles" font-size="0.875rem" color="accent"
+            text `From last night: ${d.lastChange}` flex=1 min-width=0 font="-exact-footnote" color="ink" line-height=1.4
+        for n, i in d.notes.slice(0, 3) key=n.id
+          button appearance="none" press=open(`/notes/${n.id}`) testId=`today-note-${i}` min-height=40
+            display="flex" flex-direction="row" align-items="center" gap=8 text-align="left"
+            text n.heading flex=1 min-width=0 font="-exact-subheadline" color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+            AgentChip(by=noteBy(marks, n.id, n.agent), tid=`today-note-chip-${i}`)
+            image "symbol:icon.chevron-right" font-size="0.875rem" color="subtle"
+        if d.notes.length == 0 and not (nm < 720 and d.lastChange != "")
+          text (nm >= 1080 ? "Tonight, close the day in 60 seconds: energy, one win, one thing to change." : "Jot down what’s on your mind. A note linked to today shows here.")
+            font="-exact-footnote" color="muted" line-height=1.4 testId="today-notes-empty"
+        row gap=8
+          button appearance="none" press=newNote testId="today-notes-new" height=34 padding="0 12px" border-radius=17
+            background-color="accent.dim" display="flex" flex-direction="row" align-items="center" gap=6
+            image "symbol:icon.plus" font-size="0.875rem" color="accent"
+            text "New note" font="-exact-footnote" font-weight=650 color="accent"
+          button appearance="none" press=search testId="today-notes-search" height=34 padding="0 12px" border-radius=17
+            background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
+            image "symbol:icon.search" font-size="0.875rem" color="muted"
+            text "Search" font="-exact-footnote" font-weight=600 color="ink"
+
+component NotesScreens
+  props
+    route: string
+    entry: number
+    id: string
+    me: Account
+    now: number
+    today: string
+    rev: number
+    search: bool
+    linkToday: bool
+    open: action
+    go: action
+    back: action
+  view
+    column flex=1 min-height=0 testId=`route-${route}`
+      if route == "notes"
+        NotesHome(me=me, now=now, rev=rev, search=search, go=go, back=back)
+      else
+        NoteScreen(entry=entry, id=(route == "notesNote" ? id : ""), me=me, today=today, rev=rev, linkToday=linkToday, back=back)
+
+component NotesHome
+  props
+    me: Account
+    now: number
+    rev: number
+    search: bool
+    go: action
+    back: action
+  state query = ""
+  state kind = ""
+  resource rows = notesList(kind, query, rev) as shape NoteRow[] else empty()
+  resource marks = accountMarks(rev) as shape AgentMark[] else empty()
+  derive failMessage = match failure(rows) { case some(f) => f.message, case none => "" }
+  derive q = query.trim()
+  action typeQuery(v: string)
+    query = v
+  action clearQuery
+    query = ""
+  action setKind(k: string)
+    haptic("selection")
+    kind = k
+  action newNote
+    go("/notes/new")
+  action retry
+    refresh rows
+  view
+    column flex=1 min-height=0 testId="notes-screen"
+      TopBar(title="Notes", back=back)
+        button appearance="none" press=newNote aria-label="New note" testId="notes-new" width=44 height=44 border-radius=22
+          background-color="accent.fill" display="flex" align-items="center" justify-content="center"
+          image "symbol:icon.plus" color="accent.ink" font-size="1.25rem"
+      scroll flex=1 min-height=0 keyboardDismissMode="interactive" testId="notes-scroll"
+        column padding-bottom=48
+          PageTitle(eyebrow="Private · sealed at rest", title="Notes")
+          row margin="0 16px 12px 16px" height=46 padding="0 12px" border-radius=14 background-color="surface"
+            border-width=1 border-style="solid" border-color="line" align-items="center" gap=8
+            image "symbol:icon.search" font-size="1rem" color="muted"
+            input appearance="none" type="search" value=query input=typeQuery autofocus=search placeholder="Search notes and journal"
+              enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck=false outline="none"
+              aria-label="Search notes" testId="notes-search" flex=1 min-width=0 height=44 border="none" padding=0 background-color="transparent"
+              font-size="1rem" color="ink"
+            if query != ""
+              button appearance="none" press=clearQuery aria-label="Clear search" testId="notes-search-clear" width=32 height=32 border-radius=16
+                display="flex" align-items="center" justify-content="center"
+                image "symbol:icon.x" font-size="0.875rem" color="muted"
+          row role="radiogroup" aria-label="Show" appearance="none" margin="0 16px 16px 16px" padding=3 border-radius=12 background-color="raised" gap=2
+            SettingsSeg(label="All", on=(kind == ""), press=setKind(""), tid="notes-filter-all", grow=true)
+            SettingsSeg(label="Notes", on=(kind == "note"), press=setKind("note"), tid="notes-filter-note", grow=true)
+            SettingsSeg(label="Journal", on=(kind == "journal"), press=setKind("journal"), tid="notes-filter-journal", grow=true)
+          if failMessage != "" and rows.length == 0
+            ErrorLine(message=failMessage, retry=retry)
+          else if not current(rows) and rows.length == 0
+            Loading()
+          else if rows.length == 0 and q != ""
+            column align-items="center" gap=8 padding="40px 32px" testId="notes-no-results"
+              image "symbol:icon.search" font-size="2rem" color="muted"
+              text `No note has “${q}”` font="-exact-body" font-weight=600 color="ink" text-align="center" testId="notes-no-results-title"
+              text "Try another word, or fewer words." font="-exact-subheadline" color="muted" text-align="center"
+          else if rows.length == 0
+            column margin="8px 16px 0 16px" padding="36px 24px" border-radius=24 background-color="surface"
+              border-width=1 border-style="solid" border-color="line" align-items="center" gap=12 testId="notes-empty"
+              column width=64 height=64 border-radius=32 background-color="accent.dim" align-items="center" justify-content="center"
+                image "symbol:icon.notes" font-size="1.75rem" color="accent"
+              text (kind == "journal" ? "No journal yet" : "Your notes and nightly journal live here") role="heading" aria-level=2
+                font="-exact-title3" font-weight=700 color="ink" text-align="center"
+              text (kind == "journal" ? "Close the day from Today in 60 seconds: energy, one win, one thing to change." : "Write anything down. Close each day with a 60-second journal from Today.")
+                font="-exact-subheadline" color="muted" text-align="center" line-height=1.45 max-width="20rem"
+              column padding-top=8 align-self="stretch"
+                PrimaryButton(label="Write a note", icon="symbol:icon.plus", press=newNote, disabled=false, tid="notes-empty-new")
+          else
+            column padding="0 16px" gap=10 testId="notes-list"
+              for n, i in rows key=n.id
+                NotesRow(n=n, i=i, by=noteBy(marks, n.id, n.agent), ago=formatDay(n.updatedAt, now, me.offset, "list"), press=go(`/notes/${n.id}`))
+
+component NotesRow
+  props
+    n: NoteRow
+    i: number
+    by: string
+    ago: string
+    press: action
+  view
+    button appearance="none" press=press testId=`notes-row-${i}` padding=16 border-radius=20 background-color="surface"
+      border-width=1 border-style="solid" border-color="line" display="flex" flex-direction="column" align-items="stretch" gap=6 text-align="left"
+      row gap=8 align-items="center"
+        if n.kind == "journal"
+          image "symbol:icon.moon" font-size="0.875rem" color="accent"
+        text n.heading flex=1 min-width=0 font="-exact-callout" font-weight=600 color="ink" line-height=1.35 testId=`notes-heading-${i}`
+        text ago font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums" white-space="nowrap"
+      if n.text != ""
+        text n.text font="-exact-footnote" color="muted" line-height=1.4 testId=`notes-text-${i}`
+      if n.date != "" or n.area != "" or by != "" or n.energy > 0
+        row gap=6 align-items="center" flex-wrap="wrap"
+          if n.date != ""
+            row padding="2px 8px" border-radius=999 background-color="raised" align-items="center" gap=4
+              image "symbol:icon.calendar" font-size="0.75rem" color="muted"
+              text n.date font="-exact-caption1" color="muted"
+          if n.area != ""
+            row padding="2px 8px" border-radius=999 background-color="raised" align-items="center" gap=6
+              view width=8 height=8 border-radius=4 background-color=n.tint
+              text n.area font="-exact-caption1" color="muted"
+          if n.energy > 0
+            row padding="2px 8px" border-radius=999 background-color="accent.dim"
+              text `Energy ${n.energy}/5` font="-exact-caption1" font-weight=600 color="accent" font-variant-numeric="tabular-nums"
+          AgentChip(by=by, tid=`notes-chip-${i}`)

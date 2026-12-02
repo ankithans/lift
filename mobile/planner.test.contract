@@ -194,7 +194,7 @@ test "closing the day from Today counts what didn't happen as skipped"
   clock data
   tap "today-closeout"
   clock data
-  tap "Reading"
+  tap "Reading, 21:00–22:00"
   tap "close-save"
   clock data
   expect tree missing "closeout"

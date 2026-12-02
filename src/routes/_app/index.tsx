@@ -9,6 +9,7 @@ import { useCalendarReturnNotice } from '#/components/calendar/CalendarConnectio
 import { TodayNutrition } from '#/components/coaching/TodayNutrition'
 import { TodayHabits } from '#/components/habits/TodayHabits'
 import { TodayInbox } from '#/components/inbox/TodayInbox'
+import { TodayNotes } from '#/components/notes/TodayNotes'
 import { Agenda, type AgendaActions } from '#/components/plan/Agenda'
 import {
   CheckIn,
@@ -106,6 +107,7 @@ function Today() {
         {header}
         <TodayHabits today={today} />
         <TodayInbox />
+        <TodayNotes date={today} />
         <TodayNutrition date={today} />
         <section className="rounded-[24px] bg-surface p-6">
           <h2 className="text-[22px] font-[650] tracking-[-0.02em]">Plan your days in time blocks</h2>
@@ -161,16 +163,18 @@ function Today() {
       {nowMin >= 20 * 60 + 30 && !day.closedAt && (
         <button
           onClick={() => setSheet({ t: 'closeout' })}
+          data-testid="today-close-day"
           className="press mb-4 flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-left"
         >
           <Moon className="size-5 text-accent" />
           <span className="flex-1">
             <span className="block text-[15px] font-[600]">Close the day</span>
-            <span className="block text-[13px] text-muted">Two minutes: what got done, and tomorrow's first move.</span>
+            <span className="block text-[13px] text-muted">Sixty seconds: energy, one win, one thing to change.</span>
           </span>
           <ChevronRight className="size-4 text-muted" />
         </button>
       )}
+      <TodayNotes date={today} />
       {day.mode !== 'normal' && (
         <div className="mb-4 flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-[14px]">
           <Sparkles className="size-4 text-accent" />

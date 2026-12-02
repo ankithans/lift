@@ -10,7 +10,8 @@ use PageTitle, IconButton, Loading, ErrorLine, hm, dur, AgentChip, agentBy from 
 use PlanConnect, PlanGrid, PlanItem, PlanDay, PlanArea, PlanRhythm, PlanRhythmBlock, PlanSync from "./planner.contract"
 use planNowMin, planClock, planSpan, planPart, planNum, planParseTime, planClamp from "./planner.contract"
 use PlanLabel, PlanToggle, PlanBar, PlanSaveBar, PlanAreaPicker, PlanTimeRange, PlanReminders, PlanToast from "./planner.contract"
-use PlanBlockScreen, PlanAdjustScreen, PlanCloseScreen from "./planner.contract"
+use PlanBlockScreen, PlanAdjustScreen from "./planner.contract"
+use PlanCloseScreen from "./close-day.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 
 shape PlanSeg

@@ -50,6 +50,7 @@ function instructions(profile: Profile) {
     'Planner: get_rhythm is the usual week; get_day_plan and get_week_plan show dates. add_block, update_block, shift_day, set_day_mode and close_day change one date and leave the usual week as it is.',
     'Health: get_whoop shows WHOOP recovery, sleep, strain and activities attributed to the wake-up date in the person’s time zone.',
     'Coaching data: get_profile includes birthDate/age, heightCm, sex, training goal and goalDescription; list_body_metric_targets / set_body_metric_target track weight, waist and body-fat targets; list_progress_photos / add_progress_photo manage dated front/side/back photos with signed image URLs; get_nutrition_day / list_nutrition_days / log_nutrition_entry / set_nutrition_targets track meals, macros, supplements, caffeine and alcohol; list_health_records / add_health_record store sensitive bloodwork, injuries and medical notes (sealed at rest, read-logged).',
+    'Notes: search_notes finds notes and journal entries by any word; get_note reads one, list_notes and get_notes_for_day list them; create_note, append_to_note and append_to_journal only add (sealed at rest, every read logged).',
     'Every change is recorded in the activity log (list_activity) under this connection’s name; the person sees each as a sentence in Lift → Activity and can undo it for 24 hours.',
   ];
   if (profile === 'full') {

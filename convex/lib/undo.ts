@@ -37,6 +37,8 @@ export const UNDOABLE_TABLES: ReadonlySet<string> = new Set([
   'items',
   'habits',
   'habitCheckins',
+  'notes',
+  'noteTerms',
 ] satisfies TableNames[]);
 
 const UNRECORDED: ReadonlySet<string> = new Set(['userKeys'] satisfies TableNames[]);
