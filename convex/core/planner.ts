@@ -587,6 +587,12 @@ export const removeBlock = defineMutation(access('plan', 'write'), {
   summarize: async (a, _r, look) => `removed ${await blockTitle(look, a.date, a.key)} from ${dayLabel(a.date)}`,
 });
 
+async function splitOffPlan(ctx: Ctx, userId: Id<'users'>, date: string, tz: string, blocks: Block[]) {
+  const training = (await trainingByDate(ctx, userId, date, date, tz)).get(date);
+  const restDayGym = (b: Block) => withTraining(b, training, tz, date).workout?.rest === true;
+  return { onPlan: blocks.filter((b) => !restDayGym(b)), offPlan: blocks.filter(restDayGym) };
+}
+
 export const shiftDay = defineMutation(access('plan', 'write'), {
   name: 'shift_day',
   syncsCalendar: true,
@@ -599,8 +605,9 @@ export const shiftDay = defineMutation(access('plan', 'write'), {
     const row = await ensureDay(ctx, userId, date);
     const tz = await timezoneOf(ctx, userId);
     const from = fromMin ?? (date === localDate(Date.now(), tz) ? minutesNow(tz) : 0);
-    const { blocks, overflow } = pushRest(row.blocks, snap(from), snap(minutes));
-    await saveBlocks(ctx, row, [...blocks, ...overflow.map((b) => ({ ...b, status: 'skipped' as const }))]);
+    const { onPlan, offPlan } = await splitOffPlan(ctx, userId, date, tz, row.blocks);
+    const { blocks, overflow } = pushRest(onPlan, snap(from), snap(minutes));
+    await saveBlocks(ctx, row, [...blocks, ...offPlan, ...overflow.map((b) => ({ ...b, status: 'skipped' as const }))]);
     return { skipped: overflow.map((b) => b.title) };
   },
   summarize: (a) => `pushed the rest of ${dayLabel(a.date)} back ${Math.round(a.minutes)} min`,
@@ -619,10 +626,12 @@ export const extendBlock = defineMutation(access('plan', 'write'), {
     const b = findBlock(row, key);
     const delta = snap(minutes);
     const longer = { ...b, end: clampMin(b.end + delta) };
+    const tz = await timezoneOf(ctx, userId);
     const others = row.blocks.filter((x) => x.key !== key);
-    const { blocks, overflow } = pushRest([...others, { ...longer, fixed: true }], b.end, delta);
+    const { onPlan, offPlan } = await splitOffPlan(ctx, userId, date, tz, others);
+    const { blocks, overflow } = pushRest([...onPlan, { ...longer, fixed: true }], b.end, delta);
     const result = blocks.map((x) => (x.key === key ? longer : x));
-    await saveBlocks(ctx, row, [...result, ...overflow.map((o) => ({ ...o, status: 'skipped' as const }))]);
+    await saveBlocks(ctx, row, [...result, ...offPlan, ...overflow.map((o) => ({ ...o, status: 'skipped' as const }))]);
     return { skipped: overflow.map((o) => o.title) };
   },
   summarize: async (a, _r, look) =>

@@ -174,6 +174,76 @@ describe('planner commands', () => {
     expect(next!.blocks[0].start).toBe(H(7, 30));
   });
 
+  test('shift_day moves every block by the minutes asked, not around a gym slot hidden on a program rest day', async () => {
+    const { t, user, userId, prep } = await fixture();
+    const SAT = '2026-12-05';
+    await t.run(async (ctx) => {
+      const programId = await ctx.db.insert('programs', { userId, name: 'P' });
+      await ctx.db.insert('programDays', { userId, programId, order: 0, weekday: 6, title: 'Rest', kind: 'rest' });
+      const profile = (await ctx.db
+        .query('profiles')
+        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .unique())!;
+      await ctx.db.patch(profile._id, { activeProgramId: programId });
+      await ctx.db.insert('planDays', {
+        userId,
+        date: SAT,
+        mode: 'normal',
+        blocks: [
+          blk('dsa', 930, 1020, { areaId: prep }),
+          blk('system design', 1035, 1155, { areaId: prep }),
+          blk('gym', 1080, 1200, { areaId: prep, kind: 'workout', fixed: true }),
+          blk('walk', 1155, 1185, { areaId: prep }),
+          blk('uplauz', 1200, 1320, { areaId: prep }),
+        ],
+      });
+    });
+    const before = await user.query(api.planner.day, { date: SAT });
+    expect(before!.blocks.map((b) => b.key)).toEqual(['dsa', 'system design', 'walk', 'uplauz']);
+
+    const { skipped } = await user.mutation(api.planner.shiftDay, { date: SAT, minutes: 60, fromMin: 930 });
+    const after = await user.query(api.planner.day, { date: SAT });
+    const at = Object.fromEntries(after!.blocks.map((b) => [b.key, [b.start, b.end, b.status]]));
+    expect(skipped).toEqual([]);
+    expect(at).toEqual({
+      dsa: [990, 1080, 'planned'],
+      'system design': [1095, 1215, 'planned'],
+      walk: [1215, 1245, 'planned'],
+      uplauz: [1260, 1380, 'planned'],
+    });
+    const gym = after!.snapshot.blocks.find((b) => b.key === 'gym')!;
+    expect([gym.start, gym.end, gym.status]).toEqual([1080, 1200, 'planned']);
+  });
+
+  test('extend_block pushes later blocks by the minutes asked, not around a gym slot hidden on a program rest day', async () => {
+    const { t, user, userId, prep } = await fixture();
+    const SAT = '2026-12-05';
+    await t.run(async (ctx) => {
+      const programId = await ctx.db.insert('programs', { userId, name: 'P' });
+      await ctx.db.insert('programDays', { userId, programId, order: 0, weekday: 6, title: 'Rest', kind: 'rest' });
+      const profile = (await ctx.db
+        .query('profiles')
+        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .unique())!;
+      await ctx.db.patch(profile._id, { activeProgramId: programId });
+      await ctx.db.insert('planDays', {
+        userId,
+        date: SAT,
+        mode: 'normal',
+        blocks: [
+          blk('dsa', 930, 1020, { areaId: prep }),
+          blk('system design', 1035, 1155, { areaId: prep }),
+          blk('gym', 1080, 1200, { areaId: prep, kind: 'workout', fixed: true }),
+        ],
+      });
+    });
+    const { skipped } = await user.mutation(api.planner.extendBlock, { date: SAT, key: 'dsa', minutes: 60 });
+    const after = await user.query(api.planner.day, { date: SAT });
+    const at = Object.fromEntries(after!.blocks.map((b) => [b.key, [b.start, b.end]]));
+    expect(skipped).toEqual([]);
+    expect(at).toEqual({ dsa: [930, 1080], 'system design': [1095, 1215] });
+  });
+
   test.fails('shift_day never moves a block before midnight, whatever fromMin (spec/README.md)', async () => {
     const { user } = await fixture();
     const refused = await user.mutation(api.planner.shiftDay, { date: MON, minutes: -600, fromMin: -600 }).then(
