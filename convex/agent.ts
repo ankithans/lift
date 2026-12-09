@@ -5,6 +5,7 @@ import { TOOL_BY_NAME, TOOLS } from './tools/registry';
 import { SENSITIVE_MODULES, scopeAllows, scopeRefusal, writes } from './lib/access';
 import {
   actionIrreversible,
+  foreignIdIn,
   objectSchema,
   runLoggedQuery,
   runMutationCommand,
@@ -13,7 +14,7 @@ import {
 } from './lib/commands';
 import { TOOL_HINTS } from './tools/annotations';
 import { fail } from './lib/util';
-import { NOT_UNDOABLE } from './lib/undo';
+import { NOT_UNDOABLE, tableOf } from './lib/undo';
 import { readClause } from './lib/sentence';
 
 export function toolListing(visible: (tool: AnyCommand) => boolean = () => true) {
@@ -106,6 +107,8 @@ export const runQueryTool = internalQuery({
     await requireScope(ctx, { tokenId, oauthTokenId }, userId, cmd);
     const err = validateArgs(cmd.args, args ?? {});
     if (err) fail(err);
+    const foreign = foreignIdIn(cmd.args, args ?? {}, 'args', (id) => tableOf(ctx.db, id));
+    if (foreign) fail(foreign);
     return await cmd.run(ctx, { userId, actor: 'agent' }, args ?? {});
   },
 });

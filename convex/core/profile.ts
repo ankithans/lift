@@ -31,6 +31,15 @@ export function ageOf(birthDate: string | undefined, today: string): number | nu
   return age >= 0 && age <= 130 ? age : null;
 }
 
+function isTimeZone(zone: string) {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function getProfile(ctx: Ctx, userId: Id<'users'>) {
   return await ctx.db
     .query('profiles')
@@ -161,6 +170,10 @@ export const updateProfile = defineMutation(access('account', 'write'), {
     }
     if (raw.weekStartsOn !== undefined && ![0, 1, 6].includes(raw.weekStartsOn))
       throw new ConvexError('weekStartsOn must be 0, 1 or 6');
+    if (raw.timezone !== undefined && !isTimeZone(raw.timezone))
+      fail(
+        `${JSON.stringify(raw.timezone.slice(0, 60))} is not a time zone Lift knows. Use an IANA name such as Asia/Kolkata, Europe/London or America/New_York.`,
+      );
     const patch: Partial<{
       displayName: string;
       unit: 'kg' | 'lb';

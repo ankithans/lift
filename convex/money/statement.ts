@@ -122,8 +122,8 @@ function joinWrapped(first: string, more: string): string {
 
 function directionFrom(drcr: string, narration: string): 'debit' | 'credit' | null {
   const d = drcr.toLowerCase();
-  if (/^(dr|debit|d|withdrawal|paid|sent)/.test(d)) return 'debit';
-  if (/^(cr|credit|c|deposit|received)/.test(d)) return 'credit';
+  if (/^(dr|debit|withdrawal|paid|sent)\b|^d$|\b(withdrawal|debit)$/.test(d)) return 'debit';
+  if (/^(cr|credit|deposit|received)\b|^c$|\b(deposit|credit)$/.test(d)) return 'credit';
   const n = narration.toLowerCase();
   if (/^(paid to|paid for|money sent|sent to|transfer to)/.test(n)) return 'debit';
   if (/^(received from|money received|refund|cashback)/.test(n)) return 'credit';

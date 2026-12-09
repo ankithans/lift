@@ -213,6 +213,33 @@ describe('each bank’s statement parses', () => {
     ]);
   });
 
+  test('a Type column that says Deposit is money in, Withdrawal or Charges money out', () => {
+    const cells = (...xs: string[]) => xs.map((t) => ({ t }));
+    const parsed = readStatement(
+      [
+        cells('Date', 'Description', 'Type', 'Amount', 'Balance'),
+        cells('01/12/2026', 'ACME PAYROLL', 'Deposit', '50,000.00', '60,000.00'),
+        cells('02/12/2026', 'ATM CASH', 'Withdrawal', '2,000.00', '58,000.00'),
+        cells('03/12/2026', 'CHEQUE 000123 RAVI', 'Cheque deposit', '1,000.00', '59,000.00'),
+        cells('04/12/2026', 'SWIGGY', 'D', '250.00', '58,750.00'),
+        cells('05/12/2026', 'REFUND SWIGGY', 'C', '250.00', '59,000.00'),
+        cells('06/12/2026', 'SMS CHARGES', 'Charges', '-15.00', '58,985.00'),
+        cells('07/12/2026', 'NETFLIX', 'Direct debit', '649.00', '58,336.00'),
+      ],
+      'statement.csv',
+      false,
+    );
+    expect(parsed.lines.map((l) => l.direction)).toEqual([
+      'credit',
+      'debit',
+      'credit',
+      'debit',
+      'credit',
+      'debit',
+      'debit',
+    ]);
+  });
+
   test('a file that is not a statement says so', async () => {
     const bytes = new TextEncoder().encode('hello,world\n1,2\n');
     const { rows } = await readTable(bytes, 'notes.csv');

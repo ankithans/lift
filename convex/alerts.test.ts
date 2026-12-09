@@ -81,6 +81,12 @@ const hdfcUpi = (at: number, amount = '250.00', ref = '433212345678') => ({
   receivedAt: at,
 });
 
+const hdfcCard = (at: number, time = '08:15:03') => ({
+  sender: 'VM-HDFCBK-S',
+  body: `Spent Rs.180.00 On HDFC Bank Card 5678 At STARBUCKS On ${istDate(at)}:${time} Not You? Call 18002586161`,
+  receivedAt: at,
+});
+
 describe('the alert endpoint (iPhone Shortcut)', () => {
   test('needs an active key; a stopped key stops working at once', async () => {
     const { user, post } = await setup();
@@ -255,6 +261,45 @@ describe('dedupe against what is already there', () => {
     await user.action(api.money.captureAlerts, { messages: [hdfcUpi(at, '250.00', '433211110000')] });
     await user.action(api.money.captureAlerts, { messages: [hdfcUpi(at + 60_000, '250.00', '433222220000')] });
     expect(await txns(t, userId)).toHaveLength(2);
+  });
+
+  test('the same card amount at the same shop on two days is two payments', async () => {
+    const { t, user, userId } = await setup();
+    await user.mutation(api.money.setAlertCapture, { android: true });
+    const at = Date.now() - HOUR;
+    const first = await user.action(api.money.captureAlerts, { messages: [hdfcCard(at - 24 * HOUR)] });
+    expect(first).toMatchObject({ added: 1, duplicate: 0 });
+    const second = await user.action(api.money.captureAlerts, { messages: [hdfcCard(at)] });
+    expect(second).toMatchObject({ added: 1, duplicate: 0, review: 0 });
+    expect((await txns(t, userId)).map((x) => x.date).sort()).toEqual([istDate(at - 24 * HOUR), istDate(at)]);
+  });
+
+  test('a second card alert for the same amount on the same day waits for review, left out until the person says', async () => {
+    const { t, user, userId } = await setup();
+    await user.mutation(api.money.setAlertCapture, { android: true });
+    const at = Date.now() - HOUR;
+    await user.action(api.money.captureAlerts, { messages: [hdfcCard(at, '08:15:03')] });
+    const second = await user.action(api.money.captureAlerts, { messages: [hdfcCard(at, '13:40:10')] });
+    expect(second).toMatchObject({ added: 0, duplicate: 0, review: 1 });
+    expect(await txns(t, userId)).toHaveLength(1);
+    const [review] = await user.query(api.money.statements, {});
+    const staged = await user.query(api.money.statement, { id: review.id });
+    expect(staged.lines).toHaveLength(1);
+    expect(staged.lines[0]).toMatchObject({ amountPaise: 18000, skip: true });
+    await user.mutation(api.money.setLine, { statementId: review.id, order: staged.lines[0].order, skip: false });
+    expect(await user.mutation(api.money.confirm, { statementId: review.id })).toEqual({ added: 1, duplicates: 0 });
+    expect(await txns(t, userId)).toHaveLength(2);
+  });
+
+  test('the same card SMS delivered again a day later is still a duplicate', async () => {
+    const { t, user, userId } = await setup();
+    await user.mutation(api.money.setAlertCapture, { android: true });
+    const at = Date.now() - 30 * HOUR;
+    const sms = hdfcCard(at);
+    await user.action(api.money.captureAlerts, { messages: [sms] });
+    const again = await user.action(api.money.captureAlerts, { messages: [{ ...sms, receivedAt: at + 26 * HOUR }] });
+    expect(again).toMatchObject({ added: 0, duplicate: 1, review: 0 });
+    expect(await txns(t, userId)).toHaveLength(1);
   });
 
   test('a statement row with the same UPI reference makes the alert a duplicate', async () => {

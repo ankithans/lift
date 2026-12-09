@@ -23,7 +23,7 @@ import { requireUser } from './auth';
 import { fail } from './util';
 import { requestCalendarSync } from '../calendar/trigger';
 import { readClause, type Look } from './sentence';
-import { NOT_UNDOABLE, Recorder, storeChanges, undoBlocker } from './undo';
+import { NOT_UNDOABLE, Recorder, storeChanges, tableOf, undoBlocker } from './undo';
 
 export type Actor = 'user' | 'agent' | 'import' | 'system';
 export type Caller = { userId: Id<'users'>; actor: Actor; actorName?: string };
@@ -147,6 +147,7 @@ export async function runMutationCommand<A extends PropertyValidators, V extends
     if (cmd.syncsCalendar) await requestCalendarSync(ctx, caller.userId);
     return result;
   }
+  refuseForeignIds(ctx, cmd.args, args);
   const recorder = new Recorder(ctx.db);
   const result = await cmd.run({ ...ctx, db: recorder.db() }, caller, args);
   if (cmd.syncsCalendar) await requestCalendarSync(ctx, caller.userId);
@@ -178,6 +179,7 @@ export async function runLoggedQuery<A extends PropertyValidators, V extends Ret
   caller: Caller,
   args: ObjectType<A>,
 ): Promise<Infer<V>> {
+  refuseForeignIds(ctx, cmd.args, args);
   const result = await cmd.run(ctx, caller, args);
   await ctx.db.insert('activity', {
     userId: caller.userId,
@@ -191,6 +193,51 @@ export async function runLoggedQuery<A extends PropertyValidators, V extends Ret
     undoable: false,
   });
   return result;
+}
+
+type TableOfId = (id: string) => string | null;
+
+export function foreignId(v: GenericValidator, value: unknown, path: string, tableOfId: TableOfId): string | null {
+  if (value === undefined || value === null) return null;
+  if (v.kind === 'id') {
+    if (v.tableName.startsWith('_') || typeof value !== 'string' || tableOfId(value) === v.tableName) return null;
+    return `${path} is not an id from ${v.tableName}`;
+  }
+  if (v.kind === 'array' && Array.isArray(value)) {
+    for (const [i, item] of value.entries()) {
+      const problem = foreignId(v.element, item, `${path}[${i}]`, tableOfId);
+      if (problem) return problem;
+    }
+    return null;
+  }
+  if (v.kind === 'object' && typeof value === 'object') return foreignIdIn(v.fields, value, path, tableOfId);
+  if (v.kind === 'record' && typeof value === 'object') {
+    for (const [k, item] of Object.entries(value)) {
+      const problem = foreignId(v.value, item, `${path}.${k}`, tableOfId);
+      if (problem) return problem;
+    }
+    return null;
+  }
+  if (v.kind === 'union') {
+    const members: GenericValidator[] = v.members;
+    const fitting = members.filter((m) => check(m, value, path) === null);
+    const problems = fitting.map((m) => foreignId(m, value, path, tableOfId));
+    return problems.includes(null) ? null : (problems[0] ?? null);
+  }
+  return null;
+}
+
+export function foreignIdIn(fields: PropertyValidators, value: object, path: string, tableOfId: TableOfId) {
+  for (const [key, v] of Object.entries(fields)) {
+    const problem = foreignId(v, Reflect.get(value, key), `${path}.${key}`, tableOfId);
+    if (problem) return problem;
+  }
+  return null;
+}
+
+function refuseForeignIds(ctx: MutationCtx, fields: PropertyValidators, args: object) {
+  const problem = foreignIdIn(fields, args, 'args', (id) => tableOf(ctx.db, id));
+  if (problem) fail(problem);
 }
 
 export const actionIrreversible = (cmd: ActionCommand<PropertyValidators, Returns>) =>
