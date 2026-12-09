@@ -358,7 +358,7 @@ export const listNotes = defineQuery(access('notes', 'read'), {
     const take = Math.max(1, Math.min(Math.round(a.limit ?? 50), LIST_MAX));
     const date = checkDate(a.date);
     const keep = (n: Doc<'notes'>) => live(n) && (!a.kind || n.kind === a.kind);
-    let rows: Doc<'notes'>[] = [];
+    let rows: Doc<'notes'>[];
     if (a.deleted && actor !== 'agent')
       rows = await ctx.db
         .query('notes')
@@ -399,16 +399,17 @@ export const listNotes = defineQuery(access('notes', 'read'), {
           .order('desc')
           .take(50)
       ).filter(keep);
-      rows = pinned.slice(0, take);
-      let seen = 0;
-      if (rows.length < take)
-        for await (const n of ctx.db
+      const recent = (n: number) =>
+        ctx.db
           .query('notes')
           .withIndex('by_userId_and_updatedAt', (q) => q.eq('userId', userId))
-          .order('desc')) {
-          if (keep(n) && n.pinned !== true) rows.push(n);
-          if (rows.length >= take || ++seen >= SCAN_MAX) break;
-        }
+          .order('desc')
+          .take(n);
+      const unpinned = (found: Doc<'notes'>[]) => found.filter((n) => keep(n) && n.pinned !== true);
+      const first = await recent(take + 50);
+      const rest = unpinned(first);
+      const more = rest.length < take && first.length === take + 50 ? unpinned(await recent(SCAN_MAX)) : rest;
+      rows = [...pinned, ...more];
     }
     const areas = await areasOf(ctx, userId);
     return await Promise.all(rows.slice(0, take).map(async (n) => summaryOf(n, await openHead(ctx, n), areas)));
@@ -547,7 +548,7 @@ export const createNote = defineMutation(access('notes', 'write', NOTES_WRITE_OP
   description:
     'Start a new note. `body` is markdown; `title` is optional (the first words stand in for it). Link it to a day with `date` (YYYY-MM-DD), to an area of the plan with `areaId` (from get_rhythm), or to inbox items with `itemIds` (from list_inbox). Returns its id, for append_to_note.',
   args: noteArgs,
-  returns: v.object({ id: v.id('notes') }),
+  returns: v.object({ id: v.id('notes'), updatedAt: v.number() }),
   run: async (ctx, { userId, actor }, a) => {
     if (!oneLine(a.title, TITLE_MAX) && !cleanBody(a.body)) fail('Write something in the note first.');
     const note = await insertNote(ctx, userId, actor, {
@@ -558,7 +559,7 @@ export const createNote = defineMutation(access('notes', 'write', NOTES_WRITE_OP
       areaId: await checkArea(ctx, userId, a.areaId),
       itemIds: await checkItems(ctx, userId, a.itemIds),
     });
-    return { id: note._id };
+    return { id: note._id, updatedAt: note.updatedAt };
   },
   summarize: (a) => `started a new note${a.date ? ` for ${dayLabel(a.date)}` : ''}`,
   touches: (_a, r) => [r.id],

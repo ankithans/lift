@@ -48,6 +48,7 @@ const PUSHED = [
   /^\/history\/.+/,
   /^\/library\/.+/,
   /^\/money\/.+/,
+  /^\/notes\/.+/,
   /^\/program/,
   /^\/settings/,
   /^\/activity/,
@@ -72,7 +73,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pushed = PUSHED.some((r) => r.test(pathname))
   const dock = Boolean(me.activeWorkout) && !fullscreen && pathname !== '/train' && !pathname.startsWith('/day/')
   const tabs = !fullscreen && !pushed
-  const showFab = !fullscreen && !pathname.startsWith('/inbox')
+  const showFab = !fullscreen && !pathname.startsWith('/inbox') && !pathname.startsWith('/notes')
   useHotkey('q', !fullscreen && adding === null, () => overlayCount() === 0 && setAdding('quick'))
 
   const vars = {

@@ -25,6 +25,11 @@ const HELP = {
   open: ['open <route>', 'Go to a route, e.g. / or /train, and wait until the page settles.'],
   tap: ['tap <text|testid>', 'Click the element with that data-testid, else the button, link or text with that name.'],
   type: ['type <label> <text>', 'Fill the field with that label or placeholder.'],
+  keys: [
+    'keys <label> <text>',
+    'Type into the field with that label key by key, at its end; a line break in <text> presses Enter. For editors that format as you type.',
+  ],
+  see: ['see <text>', 'Wait until the page shows that text (up to 10 s), e.g. see Saved.'],
   swipe: [
     'swipe <text|testid> left|right',
     'Swipe the row that element is in: left shows its actions, right hides them.',
@@ -295,24 +300,41 @@ async function serve(opts) {
   const pending = new Set();
   let settled = () => {};
   const update = () => pending.size === 0 && settled();
+  const sockets = new Map();
+  const drop = (keys) => {
+    for (const key of keys) pending.delete(key);
+    keys.clear();
+  };
   page.on('websocket', (ws) => {
     if (!ws.url().startsWith(`ws://127.0.0.1:${backendPort}/`)) return;
+    for (const earlier of sockets.values()) drop(earlier);
+    const mine = new Set();
+    sockets.set(ws, mine);
+    const wait = (key) => {
+      mine.add(key);
+      pending.add(key);
+    };
+    const answer = (key) => {
+      mine.delete(key);
+      pending.delete(key);
+    };
     ws.on('framesent', ({ payload }) => {
+      if (sockets.get(ws) !== mine) return;
       const m = JSON.parse(String(payload));
-      if (m.type === 'ModifyQuerySet') pending.add(`q${m.newVersion}`);
-      if (m.type === 'Mutation' || m.type === 'Action') pending.add(`r${m.requestId}`);
+      if (m.type === 'ModifyQuerySet') wait(`q${m.newVersion}`);
+      if (m.type === 'Mutation' || m.type === 'Action') wait(`r${m.requestId}`);
     });
     ws.on('framereceived', ({ payload }) => {
       const m = JSON.parse(String(payload));
       if (m.type === 'Transition') {
-        for (const key of pending)
-          if (key[0] === 'q' && Number(key.slice(1)) <= m.endVersion.querySet) pending.delete(key);
+        for (const key of [...mine]) if (key[0] === 'q' && Number(key.slice(1)) <= m.endVersion.querySet) answer(key);
       }
-      if (m.type === 'MutationResponse' || m.type === 'ActionResponse') pending.delete(`r${m.requestId}`);
+      if (m.type === 'MutationResponse' || m.type === 'ActionResponse') answer(`r${m.requestId}`);
       update();
     });
     ws.on('close', () => {
-      pending.clear();
+      drop(mine);
+      sockets.delete(ws);
       update();
     });
   });
@@ -420,6 +442,27 @@ async function serve(opts) {
     async type(label, text) {
       if (!label || text === undefined) throw new Error('type <label> <text>');
       await page.getByLabel(label).or(page.getByPlaceholder(label)).first().fill(text, { timeout: 5_000 });
+      await settle();
+      return {};
+    },
+    async keys(label, text) {
+      if (!label || text === undefined) throw new Error('keys <label> <text>');
+      const exact = page.getByTestId(label).or(page.getByLabel(label, { exact: true }));
+      const loose = page.getByLabel(label).or(page.getByPlaceholder(label));
+      await until(`a field named "${label}"`, async () => (await exact.count()) + (await loose.count()), 5_000);
+      const field = ((await exact.count()) ? exact : loose).first();
+      await field.focus({ timeout: 5_000 });
+      await page.keyboard.press('ControlOrMeta+End');
+      for (const [i, line] of text.split('\n').entries()) {
+        if (i > 0) await page.keyboard.press('Enter');
+        await page.keyboard.type(line, { delay: 2 });
+      }
+      await settle();
+      return {};
+    },
+    async see(text) {
+      if (!text) throw new Error('see <text>');
+      await page.getByText(text).first().waitFor({ state: 'visible', timeout: 10_000 });
       await settle();
       return {};
     },
