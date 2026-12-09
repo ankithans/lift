@@ -20,6 +20,8 @@ import { actor } from '../schema';
 const MEDICAL_WRITE_OPT_IN =
   'Health records (bloodwork, injuries, medical notes) are sensitive coaching data. Opting in lets a coaching agent record lab panels, injury updates and medical notes; every field is sealed at rest, every read and write is logged in What your AI did, and writes can be undone for 24 hours.';
 
+const STATUS_SCAN_MAX = 2000;
+
 const KIND_WORD: Record<HealthRecordKind, string> = {
   lab: 'bloodwork record',
   injury: 'injury record',
@@ -150,8 +152,8 @@ export const listHealthRecords = defineQuery(access('medical', 'read'), {
     if (a.to !== undefined && !isDate(a.to)) fail('to must be YYYY-MM-DD.');
     if (a.from && a.to && a.from > a.to) fail('from must be on or before to.');
     const take = Math.max(1, Math.min(Math.round(a.limit ?? 60), 200));
-    const rows = a.kind
-      ? await ctx.db
+    const newestFirst = a.kind
+      ? ctx.db
           .query('healthRecords')
           .withIndex('by_userId_and_kind_and_date', (q) => {
             const base = q.eq('userId', userId).eq('kind', a.kind!);
@@ -161,8 +163,7 @@ export const listHealthRecords = defineQuery(access('medical', 'read'), {
             return base;
           })
           .order('desc')
-          .take(take)
-      : await ctx.db
+      : ctx.db
           .query('healthRecords')
           .withIndex('by_userId_and_date', (q) => {
             const base = q.eq('userId', userId);
@@ -171,10 +172,15 @@ export const listHealthRecords = defineQuery(access('medical', 'read'), {
             if (a.to) return base.lte('date', a.to);
             return base;
           })
-          .order('desc')
-          .take(take);
-    const filtered = a.injuryStatus ? rows.filter((r) => r.injuryStatus === a.injuryStatus) : rows;
-    return await Promise.all(filtered.map((r) => openRecord(ctx, r)));
+          .order('desc');
+    if (!a.injuryStatus) return await Promise.all((await newestFirst.take(take)).map((r) => openRecord(ctx, r)));
+    const matching: Doc<'healthRecords'>[] = [];
+    let scanned = 0;
+    for await (const r of newestFirst) {
+      if (r.injuryStatus === a.injuryStatus) matching.push(r);
+      if (matching.length >= take || ++scanned >= STATUS_SCAN_MAX) break;
+    }
+    return await Promise.all(matching.map((r) => openRecord(ctx, r)));
   },
   summarize: (a, r) => {
     const scope =

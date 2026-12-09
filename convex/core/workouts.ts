@@ -235,7 +235,7 @@ export const startWorkout = defineMutation(access('training', 'write'), {
   name: 'start_workout',
   syncsCalendar: true,
   description:
-    'Start a workout. Pass programDayId to start a planned day (pre-fills its exercises and sets), or nothing for an empty workout. Fails if a workout is already in progress.',
+    'Start a workout. Pass programDayId to start a planned day (pre-fills its exercises and sets), or nothing for an empty workout. If a workout is already in progress, nothing new is started and that workout’s id is returned, whatever was asked for (check get_active_workout first); one left open for more than 6 hours is closed out and a new one starts.',
   args: { programDayId: v.optional(v.id('programDays')), title: v.optional(v.string()) },
   audit: true,
   returns: v.id('workouts'),
@@ -905,6 +905,19 @@ export const discardWorkout = defineMutation(access('training', 'write'), {
   summarize: async (a, _r, look) => `deleted the workout ${quoted(await workoutTitle(look, a.workoutId))}`,
 });
 
+async function moveDoneSetsWith(ctx: MutationCtx, before: Doc<'workouts'>, after: Doc<'workouts'>) {
+  const shift = after.startedAt - before.startedAt;
+  const latest = Math.max(after.startedAt, after.finishedAt ?? Number.POSITIVE_INFINITY);
+  const exerciseIds = new Set<Id<'exercises'>>();
+  for (const s of await workoutSets(ctx, after._id)) {
+    if (!s.done || s.doneAt === undefined) continue;
+    exerciseIds.add(s.exerciseId);
+    const doneAt = Math.max(1, Math.min(latest, Math.max(after.startedAt, s.doneAt + shift)));
+    if (doneAt !== s.doneAt) await ctx.db.patch(s._id, { doneAt });
+  }
+  return exerciseIds;
+}
+
 export const updateWorkout = defineMutation(access('training', 'write'), {
   name: 'update_workout',
   syncsCalendar: true,
@@ -921,6 +934,13 @@ export const updateWorkout = defineMutation(access('training', 'write'), {
     const workout = await own(ctx, userId, 'workouts', workoutId);
     await ctx.db.patch(workout._id, patch);
     if (workout.status === 'completed') {
+      const moved = (await ctx.db.get(workout._id))!;
+      if (moved.startedAt !== workout.startedAt || moved.finishedAt !== workout.finishedAt) {
+        for (const id of await moveDoneSetsWith(ctx, workout, moved)) {
+          await rebuildPrs(ctx, userId, id);
+          await recomputeExerciseStats(ctx, userId, id);
+        }
+      }
       const updated = (await ctx.db.get(workout._id))!;
       await ctx.db.patch(workout._id, { stats: await computeStats(ctx, updated) });
     }

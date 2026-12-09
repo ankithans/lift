@@ -27,7 +27,7 @@ import {
   trainingMinutes,
   type DoneExercise,
 } from '../calendar/render';
-import { hhmm } from '../planner/engine';
+import { DAY_END, hhmm } from '../planner/engine';
 import type { Block } from '../planner/model';
 import { loadAreas, resolveRange, timezoneOf, trainingByDate, withTraining } from './planner';
 import { loadDayDetail } from './programs';
@@ -182,14 +182,15 @@ export async function buildPlan(ctx: Ctx, userId: Id<'users'>, now: number, purg
   for (const day of days) {
     const t = training.get(day.date);
     const used = new Set<string>();
-    const base = localToEpoch(day.date, '00:00', tz);
+    const epochAt = (minute: number) =>
+      minute >= DAY_END ? localToEpoch(addDays(day.date, 1), '00:00', tz) : localToEpoch(day.date, hhmm(minute), tz);
     for (const raw of day.blocks) {
       if (raw.status === 'skipped') continue;
       const area = areas.get(raw.areaId);
       const key = `${day.date}:${raw.key}`;
       const { block, workout } = withTraining(raw, t, tz, day.date);
-      const startAt = base + block.start * 60_000;
-      const endAt = base + block.end * 60_000;
+      const startAt = epochAt(block.start);
+      const endAt = epochAt(block.end);
       const link = `${appUrl()}/plan?date=${day.date}`;
       const reminderMin = block.status === 'planned' && block.remindMin !== undefined ? block.remindMin : null;
 

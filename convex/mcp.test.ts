@@ -303,6 +303,54 @@ describe('MCP covers WHOOP, music and tokens', () => {
     expect((await call('revoke_api_token', { tokenId })).isError).toBe(false);
   });
 
+  test('revoke_api_token takes only an API token’s id, never a connected app’s', async () => {
+    const { t, call, me } = await fixture();
+    const grantId = await t.run((ctx) =>
+      ctx.db.insert('oauthGrants', {
+        userId: me,
+        clientId: 'chatgpt',
+        clientName: 'ChatGPT',
+        scopes: ['training:read'],
+        resource: 'https://example.com/mcp',
+      }),
+    );
+    const refused = await call('revoke_api_token', { tokenId: grantId });
+    expect(refused).toMatchObject({ isError: true, text: 'args.tokenId is not an id from apiTokens' });
+    expect((await t.run((ctx) => ctx.db.get(grantId)))?.revokedAt).toBeUndefined();
+    expect((await call('revoke_api_token', { tokenId: 'not-an-id' })).text).toBe(
+      'args.tokenId is not an id from apiTokens',
+    );
+  });
+
+  test('a write or a read refuses an id from another table, inside a list too', async () => {
+    const { call, tokenId } = await fixture();
+    expect((await call('update_program_day', { dayId: tokenId, title: 'Push' })).text).toBe(
+      'args.dayId is not an id from programDays',
+    );
+    expect((await call('reorder_habits', { habitIds: [tokenId] })).text).toBe(
+      'args.habitIds[0] is not an id from habits',
+    );
+    expect((await call('get_note', { id: tokenId })).text).toBe('args.id is not an id from notes');
+    expect((await call('get_program_day', { dayId: tokenId })).text).toBe('args.dayId is not an id from programDays');
+  });
+
+  test('update_profile refuses a time zone that is not an IANA name, and keeps the one it had', async () => {
+    const { t, call, me } = await fixture();
+    const refused = await call('update_profile', { timezone: 'Asia/Bangalore' });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toMatch(/"Asia\/Bangalore" is not a time zone Lift knows.*Asia\/Kolkata/);
+    expect((await call('update_profile', { timezone: 'Europe/London' })).isError).toBe(false);
+    await call('update_profile', { timezone: 'Mars/Phobos' });
+    const profile = await t.run((ctx) =>
+      ctx.db
+        .query('profiles')
+        .withIndex('by_userId', (q) => q.eq('userId', me))
+        .unique(),
+    );
+    expect(profile?.timezone).toBe('Europe/London');
+    expect((await call('get_whoop', { from: '2026-11-25', to: '2026-11-26' })).isError).toBe(false);
+  });
+
   test('a revoked token stops working immediately', async () => {
     const { t, call, tokenId } = await fixture();
     await call('revoke_api_token', { tokenId });
@@ -353,5 +401,30 @@ describe('display screen over MCP', () => {
     });
     await call('revoke_screen_link');
     expect((await call('get_screen_link')).data).toBeNull();
+  });
+
+  test('a new note does not inherit the end time of the note it replaces', async () => {
+    const { t, call, me } = await fixture();
+    const hour = 3600_000;
+    const ended = Date.now() - 2 * hour;
+    const link = await t.run((ctx) =>
+      ctx.db.insert('screenLinks', {
+        userId: me,
+        token: 'screen-secret-screen-secret',
+        createdAt: 1,
+        note: 'Deep work till 10',
+        noteTone: 'focus',
+        noteSince: ended - hour,
+        noteUntil: ended,
+      }),
+    );
+    await call('control_screen', { note: 'Deep work till 10', noteTone: 'focus' });
+    expect((await t.run((ctx) => ctx.db.get(link)))?.noteUntil).toBe(ended);
+    await call('control_screen', { note: 'On a call' });
+    expect(await t.run((ctx) => ctx.db.get(link))).toMatchObject({ note: 'On a call', noteTone: 'custom' });
+    expect((await t.run((ctx) => ctx.db.get(link)))?.noteUntil).toBeUndefined();
+    const until = Date.now() + hour;
+    await call('control_screen', { note: 'Gym', noteUntil: until });
+    expect((await t.run((ctx) => ctx.db.get(link)))?.noteUntil).toBe(until);
   });
 });

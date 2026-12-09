@@ -1,14 +1,13 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import { pushRest, switchRest, nowAndNext, areaMinutes, weekdayOf } from './planner/engine';
+import { pushRest, switchRest, nowAndNext, areaMinutes } from './planner/engine';
 import type { Block } from './planner/model';
-import { addDays, localToEpoch, epochToLocal, paceFromHistory, trainingMinutes } from './calendar/render';
-import { localDate } from './lib/time';
+import { localToEpoch, epochToLocal, paceFromHistory, trainingMinutes } from './calendar/render';
 
 const modules = import.meta.glob('./**/*.ts');
 const A = 'area' as Id<'areas'>;
@@ -155,6 +154,18 @@ async function fixture() {
 }
 
 const MON = '2026-11-30';
+const TUE = '2026-12-01';
+const NEW_YORK = 'America/New_York';
+const CLOCKS_FORWARD = '2026-03-08';
+
+function onSundayBeforeThatMonday() {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-29T06:00:00Z'));
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('planner commands', () => {
   test('an untouched day is the rhythm; bending it copies the day and leaves the rhythm alone', async () => {
@@ -256,13 +267,49 @@ describe('planner commands', () => {
   });
 
   test('minimum day swaps what is ahead but keeps fixed work', async () => {
+    onSundayBeforeThatMonday();
     const { user } = await fixture();
-    const today = localDate(Date.now(), 'Asia/Kolkata');
-    const comingTuesday = addDays(today, ((2 - weekdayOf(today) + 7) % 7) + 7);
-    await user.mutation(api.planner.setDayMode, { date: comingTuesday, mode: 'minimum' });
-    const day = await user.query(api.planner.day, { date: comingTuesday });
+    await user.mutation(api.planner.setDayMode, { date: TUE, mode: 'minimum' });
+    const day = await user.query(api.planner.day, { date: TUE });
     expect(day!.mode).toBe('minimum');
     expect(day!.blocks.map((b) => b.title)).toEqual(['DSA (20 min)', 'Tessell']);
+  });
+
+  test('a minimum day and back to normal keep a fixed appointment added to that date; a day off clears it', async () => {
+    onSundayBeforeThatMonday();
+    const { user, prep } = await fixture();
+    const titles = async () => (await user.query(api.planner.day, { date: TUE }))!.blocks.map((b) => b.title);
+    await user.mutation(api.planner.addBlock, {
+      date: TUE,
+      areaId: prep,
+      title: 'Dentist',
+      start: H(16),
+      end: H(17),
+      fixed: true,
+    });
+    await user.mutation(api.planner.addBlock, { date: TUE, areaId: prep, title: 'Errands', start: H(18), end: H(19) });
+    await user.mutation(api.planner.setDayMode, { date: TUE, mode: 'minimum' });
+    expect(await titles()).toEqual(['DSA (20 min)', 'Tessell', 'Dentist']);
+    await user.mutation(api.planner.setDayMode, { date: TUE, mode: 'normal' });
+    expect(await titles()).toEqual(['DSA', 'Tessell', 'Dentist']);
+    await user.mutation(api.planner.setDayMode, { date: TUE, mode: 'off' });
+    expect(await titles()).toEqual([]);
+  });
+
+  test('a fixed appointment added to a minimum day wins the time over a minimum block it overlaps', async () => {
+    onSundayBeforeThatMonday();
+    const { user, prep } = await fixture();
+    await user.mutation(api.planner.addBlock, {
+      date: TUE,
+      areaId: prep,
+      title: 'Flight',
+      start: H(7, 30),
+      end: H(9),
+      fixed: true,
+    });
+    await user.mutation(api.planner.setDayMode, { date: TUE, mode: 'minimum' });
+    const day = await user.query(api.planner.day, { date: TUE });
+    expect(day!.blocks.map((b) => b.title)).toEqual(['Flight', 'Tessell']);
   });
 
   test('alsoRhythm edits the usual week too; undo restores a snapshot', async () => {
@@ -285,6 +332,34 @@ describe('planner commands', () => {
     });
     const mon = await user.query(api.planner.day, { date: MON });
     expect(mon!.blocks.find((b) => b.key === dsa)!.intent).toBe('Two pointers: #11, #15');
+  });
+
+  test('closeout sets tomorrow’s first move on the first block shown, not a gym slot hidden on a rest day', async () => {
+    const { t, user, userId, prep, dsa } = await fixture();
+    await t.run(async (ctx) => {
+      const programId = await ctx.db.insert('programs', { userId, name: 'P' });
+      await ctx.db.insert('programDays', { userId, programId, order: 0, weekday: 1, title: 'Rest', kind: 'rest' });
+      const profile = (await ctx.db
+        .query('profiles')
+        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .unique())!;
+      await ctx.db.patch(profile._id, { activeProgramId: programId });
+      await ctx.db.insert('rhythmBlocks', {
+        userId,
+        variant: 'standard',
+        weekdays: [1],
+        start: H(6),
+        end: H(7),
+        areaId: prep,
+        title: 'Gym',
+        kind: 'workout',
+        fixed: false,
+      });
+    });
+    await user.mutation(api.planner.closeout, { date: '2026-11-29', skipped: [], tomorrowIntent: 'Sliding window' });
+    const mon = await user.query(api.planner.day, { date: MON });
+    expect(mon!.blocks.map((b) => b.title)).toEqual(['DSA', 'Tessell']);
+    expect(mon!.blocks.find((b) => b.key === dsa)!.intent).toBe('Sliding window');
   });
 
   test("other users' areas are refused", async () => {
@@ -348,5 +423,83 @@ describe('planner commands', () => {
     });
     expect(plan.items.filter((i) => i.date === '2026-12-01').map((i) => i.summary)).not.toContain('Gym · rest day');
     expect(plan.items.filter((i) => i.date === '2026-12-01').some((i) => i.summary.startsWith('Gym'))).toBe(false);
+  });
+
+  async function inNewYork(userId: Id<'users'>, t: Awaited<ReturnType<typeof fixture>>['t']) {
+    await t.run(async (ctx) => {
+      const profile = (await ctx.db
+        .query('profiles')
+        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .unique())!;
+      await ctx.db.patch(profile._id, { timezone: NEW_YORK });
+    });
+  }
+  const newYorkClock = (at: number) =>
+    new Intl.DateTimeFormat('en-GB', { timeZone: NEW_YORK, hour: '2-digit', minute: '2-digit' }).format(at);
+
+  test('calendar plan: on the day the clocks change, a block keeps its wall-clock time and may end at midnight', async () => {
+    const { t, user, userId, prep } = await fixture();
+    await inNewYork(userId, t);
+    await user.mutation(api.planner.addBlock, {
+      date: CLOCKS_FORWARD,
+      areaId: prep,
+      title: 'Brunch',
+      start: H(9),
+      end: H(10),
+    });
+    await user.mutation(api.planner.addBlock, {
+      date: CLOCKS_FORWARD,
+      areaId: prep,
+      title: 'Wind down',
+      start: H(23),
+      end: H(24),
+    });
+    const plan = await t.query(internal.calendarSync.plan, {
+      userId,
+      now: Date.parse(`${CLOCKS_FORWARD}T12:00:00Z`),
+      purge: false,
+    });
+    const event = (summary: string) => plan.items.find((i) => i.date === CLOCKS_FORWARD && i.summary === summary)!;
+    expect([newYorkClock(event('Brunch').startAt), newYorkClock(event('Brunch').endAt)]).toEqual(['09:00', '10:00']);
+    expect(new Date(event('Wind down').startAt).toISOString()).toBe('2026-03-09T03:00:00.000Z');
+    expect(new Date(event('Wind down').endAt).toISOString()).toBe('2026-03-09T04:00:00.000Z');
+  });
+
+  test('on the day the clocks change, a logged workout and other calendar events sit at their wall-clock times', async () => {
+    const { t, user, userId, prep } = await fixture();
+    await inNewYork(userId, t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert('rhythmBlocks', {
+        userId,
+        variant: 'standard',
+        weekdays: [0],
+        start: H(17),
+        end: H(18, 30),
+        areaId: prep,
+        title: 'Gym',
+        kind: 'workout',
+        fixed: false,
+      });
+      await ctx.db.insert('workouts', {
+        userId,
+        title: 'Upper',
+        status: 'completed',
+        source: 'user',
+        startedAt: localToEpoch(CLOCKS_FORWARD, '18:00', NEW_YORK),
+        finishedAt: localToEpoch(CLOCKS_FORWARD, '19:15', NEW_YORK),
+      });
+      await ctx.db.insert('calendarBusy', {
+        userId,
+        date: CLOCKS_FORWARD,
+        title: 'Lunch with Sam',
+        startAt: localToEpoch(CLOCKS_FORWARD, '12:30', NEW_YORK),
+        endAt: localToEpoch(CLOCKS_FORWARD, '13:30', NEW_YORK),
+      });
+    });
+    const day = await user.query(api.planner.day, { date: CLOCKS_FORWARD });
+    expect(day!.blocks.find((b) => b.kind === 'workout')).toMatchObject({ start: H(18), end: H(19, 15) });
+    expect(day!.busy).toEqual([{ title: 'Lunch with Sam', start: H(12, 30), end: H(13, 30) }]);
+    const week = await user.query(api.planner.week, { start: CLOCKS_FORWARD, today: CLOCKS_FORWARD, nowMin: 0 });
+    expect(week!.days[0].busy).toEqual([{ title: 'Lunch with Sam', start: H(12, 30), end: H(13, 30) }]);
   });
 });

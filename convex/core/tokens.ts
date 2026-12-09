@@ -51,9 +51,10 @@ export const revokeToken = defineMutation(access('account', 'write'), {
   audit: true,
   returns: v.null(),
   run: async (ctx, { userId }, { tokenId }) => {
-    const token = await ctx.db.get(tokenId);
+    const normal = ctx.db.normalizeId('apiTokens', tokenId);
+    const token = normal ? await ctx.db.get(normal) : null;
     if (!token || token.userId !== userId) fail('Token not found');
-    if (!token.revokedAt) await ctx.db.patch(tokenId, { revokedAt: Date.now() });
+    if (!token.revokedAt) await ctx.db.patch(token._id, { revokedAt: Date.now() });
     return null;
   },
   irreversible: 'A revoked token stays revoked; make a new one in Settings.',
