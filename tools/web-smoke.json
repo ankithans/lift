@@ -74,6 +74,10 @@
     ["tap", "quick-save"],
     ["open", "/inbox"],
     ["tap", "inbox-action-note"],
-    ["shot", "smoke-14-inbox-to-note"]
+    ["shot", "smoke-14-inbox-to-note"],
+    ["open", "/partners"],
+    ["shot", "smoke-15-partners"],
+    ["tap", "partners-invite"],
+    ["shot", "smoke-16-partners-invite"]
   ]
 }

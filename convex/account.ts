@@ -6,6 +6,7 @@ import { userAction, userQuery } from './lib/commands';
 import { NOT_EXPORTED, OWNED_TABLES, REDACTED_FIELDS, rowsOf, type OwnedTable } from './lib/owned';
 import { grant, revocation, type Grant } from './lib/revoke';
 import { open, openTokens, SEALED_FIELDS, type SealedTable } from './lib/vault';
+import { forgetPartner } from './partners/links';
 
 export const exportData = userAction(c.exportData);
 export const deleteAccount = userAction(c.deleteAccount);
@@ -191,6 +192,7 @@ async function eraseChildren(ctx: MutationCtx, userId: Id<'users'>, budget: numb
     await ctx.storage.delete(photo.storageId);
     await drop(photo._id);
   }
+  if (deleted < budget) deleted += await forgetPartner(ctx, userId, budget - deleted);
   const user = await ctx.db.get(userId);
   // The beta waitlist is keyed by email (people join before they have an account).
   const email = user?.email?.trim().toLowerCase();

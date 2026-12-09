@@ -379,6 +379,10 @@ component SettingsHome
               SettingsRow(label="Display screen", value=(not current(screen) ? "…" : (not screen.has ? "Off" : (settingsLive(screen.seenAt, now) ? "Live" : "On"))),
                 sub="Your day on a monitor, TV or tablet", press=go("/settings/screen"), tid="settings-screen", last=true)
 
+            SettingsLabel(label="People")
+            SettingsGroup()
+              SettingsRow(label="Partners", value="", sub="A daily scoreboard with people you choose", press=go("/partners"), tid="settings-partners", last=true)
+
             SettingsLabel(label="Notifications")
             SettingsGroup()
               if alerts.state == "denied" or alerts.state == "prompt"

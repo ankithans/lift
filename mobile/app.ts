@@ -23,6 +23,7 @@ import { sources as notes } from './data/notes.ts';
 import { sources as photos } from './data/photos.ts';
 import { sources as nutrition } from './data/nutrition.ts';
 import { sources as medical } from './data/medical.ts';
+import { sources as partners } from './data/partners.ts';
 import { WIDGETS_FILE, sources as widgets } from './data/widgets.ts';
 
 export const grants = [
@@ -63,6 +64,7 @@ const sources: Sources = {
   ...photos,
   ...nutrition,
   ...medical,
+  ...partners,
 };
 
 export const answer: Answer = (source, args, store, storage, native) => sources[source](args, store, storage, native);

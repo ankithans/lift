@@ -52,6 +52,10 @@ describe('the tab bar and the + button', () => {
     expect(chromeFor('/notes')).toEqual({ fullscreen: false, tabs: true, fab: true })
   })
 
+  test.each(['/partners', '/partners/join/ABC123'])('%s is a pushed page whose scores the + would cover', (path) => {
+    expect(chromeFor(path)).toEqual({ fullscreen: false, tabs: false, fab: false })
+  })
+
   test.each(['/notes/new', '/notes/k57abc'])('%s, a note being written, hides both and nothing else', (path) => {
     expect(chromeFor(path)).toEqual({ fullscreen: false, tabs: false, fab: false })
   })

@@ -13,6 +13,7 @@ import { useOnline } from '#/lib/convex'
 import { OfflineWorkout } from '#/components/OfflineWorkout'
 
 const RETURN_KEY = 'lift:returnTo'
+const RETURNS = ['/pair/', '/partners/join/']
 
 export const Route = createFileRoute('/_app')({
   ssr: false,
@@ -31,7 +32,7 @@ function AppLayout() {
   useEffect(() => {
     if (!isLoading && !isAuthenticated && online) {
       // A device-pairing link opened signed out comes back here after Google sign-in (which returns to '/').
-      if (pathname.startsWith('/pair/')) sessionStorage.setItem(RETURN_KEY, pathname)
+      if (RETURNS.some((r) => pathname.startsWith(r))) sessionStorage.setItem(RETURN_KEY, pathname)
       navigate({ to: '/signin', replace: true })
     }
   }, [isLoading, isAuthenticated, online, navigate, pathname])
@@ -41,7 +42,7 @@ function AppLayout() {
     const back = sessionStorage.getItem(RETURN_KEY)
     if (!back) return
     sessionStorage.removeItem(RETURN_KEY)
-    if (back !== pathname && back.startsWith('/pair/')) navigate({ to: back, replace: true })
+    if (back !== pathname && RETURNS.some((r) => back.startsWith(r))) navigate({ to: back, replace: true })
     else if (back.startsWith('/oauth/authorize?')) window.location.replace(back)
   }, [isAuthenticated, me?.profile, pathname, navigate])
 

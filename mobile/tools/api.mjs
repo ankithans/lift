@@ -35,6 +35,7 @@ const MODULES = [
   'nutrition',
   'medical',
   'notes',
+  'partners',
 ];
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..');
