@@ -62,7 +62,7 @@
     ["shot", "smoke-14-inbox-to-note"],
     ["open", "/partners"],
     ["shot", "smoke-15-partners"],
-    ["tap", "partners-how"],
-    ["shot", "smoke-16-partners-scoring"]
+    ["tap", "partners-invite"],
+    ["shot", "smoke-16-partners-invite"]
   ]
 }

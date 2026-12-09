@@ -183,10 +183,10 @@ test "with two partners a chip or a swipe left switches the split; a big screen 
   tap "partners-chip-0"
   clock settle
   expect text "h2h-name-right" == "Bob"
-  tap "partners-swipe" drag -140 0 from 260 40
+  tap "h2h-body" drag -140 0 from 300 20
   clock settle
   expect text "h2h-name-right" == "Cat"
-  tap "partners-swipe" drag -140 0 from 260 40
+  tap "h2h-body" drag -140 0 from 300 20
   clock settle
   expect text "h2h-name-right" == "Bob"
   tap "partners-displays"
