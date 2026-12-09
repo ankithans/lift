@@ -1,7 +1,7 @@
 epoch "2026-11-10T06:30:00Z"
 time-zone "Asia/Kolkata"
 
-test "a first statement: Today offers Money, the file is read, reviewed, one row left out, and the rest added once"
+test "a first statement: Settings opens Money, the file is read, reviewed, one row left out, and the rest added once"
   clock data
   tap "sign-in"
   clock data
@@ -14,8 +14,15 @@ test "a first statement: Today offers Money, the file is read, reviewed, one row
   request POST "/test/program" {} as ann
   clock data
   clock settle
-  expect tree has "today-money-start"
-  tap "today-money-start"
+  expect tree missing "today-money-start"
+  tap "avatar"
+  clock data
+  clock settle
+  tap "settings-money"
+  clock data
+  clock settle
+  expect tree has "money-welcome"
+  tap "money-import"
   clock data
   expect tree has "money-choose"
   tap "money-file"
@@ -38,12 +45,7 @@ test "a first statement: Today offers Money, the file is read, reviewed, one row
   clock settle
   expect text "money-spent" == "₹7,836"
   expect text "money-summary" == "spent · ₹52,000 in · 6 transactions"
-  tap "back"
-  clock data
-  clock settle
-  expect text "today-money-month" == "₹7,836"
-  tap "today-money"
-  clock data
+  expect tree missing "today-money"
   tap "money-import"
   clock data
   tap "money-file"
@@ -65,7 +67,13 @@ test "a password-protected PDF asks once, says when it's wrong, and opens with t
   request POST "/test/program" {} as ann
   clock data
   clock settle
-  tap "today-money-start"
+  tap "avatar"
+  clock data
+  clock settle
+  tap "settings-money"
+  clock data
+  clock settle
+  tap "money-import"
   clock data
   tap "money-file"
   pick "money-file" "fixtures/money-hdfc-locked.pdf"
@@ -100,8 +108,10 @@ test "money spent by hand: an amount on the keypad, a category, saved and listed
   request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-11-09", "amountPaise": 9900, "direction": "debit", "merchant": "Chai Point"}} as ann
   clock data
   clock settle
-  expect text "today-money-yesterday" == "₹99"
-  tap "today-money"
+  tap "avatar"
+  clock data
+  clock settle
+  tap "settings-money"
   clock data
   tap "money-add"
   clock data
@@ -120,7 +130,7 @@ test "money spent by hand: an amount on the keypad, a category, saved and listed
   expect tree missing "money-add-screen"
   expect text "money-spent" == "₹224.50"
 
-test "spend overview, category drill-down, budgets with safe-to-spend, Today brief and Daily Close nudge"
+test "spend overview, category drill-down, budgets with safe-to-spend, and the Daily Close nudge"
   clock data
   tap "sign-in"
   clock data
@@ -140,9 +150,10 @@ test "spend overview, category drill-down, budgets with safe-to-spend, Today bri
   request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-11-10", "amountPaise": 150000, "direction": "debit", "merchant": "BookMyShow", "categoryKey": "fun"}} as ann
   clock data
   clock settle
-  expect text "today-money-yesterday" == "₹1,240"
-  expect text "today-money-month" == "₹4,240"
-  tap "today-money"
+  tap "avatar"
+  clock data
+  clock settle
+  tap "settings-money"
   clock data
   clock settle
   expect tree has "money-overview"
@@ -179,9 +190,7 @@ test "spend overview, category drill-down, budgets with safe-to-spend, Today bri
   tap "back"
   clock data
   clock settle
-  expect tree has "today-money-over"
-  expect tree has "today-money-safe"
-  expect text "today-money-brief" == "₹1,240 spent yesterday · Subscriptions & fun is ₹500 over budget"
+  expect tree missing "today-money"
   tap "today-adjust"
   clock data
   clock settle
@@ -207,7 +216,10 @@ test "split a transaction across categories and exclude a self-transfer from spe
   request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-11-09", "amountPaise": 500000, "direction": "debit", "merchant": "Own ICICI", "categoryKey": "other"}} as ann
   clock data
   clock settle
-  tap "today-money"
+  tap "avatar"
+  clock data
+  clock settle
+  tap "settings-money"
   clock data
   clock settle
   expect text "money-spent" == "₹7,500"
@@ -262,7 +274,10 @@ test "bank alerts: the iPhone Shortcut gets a key once, an alert lands in Money,
   request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-11-09", "amountPaise": 9900, "direction": "debit", "merchant": "Chai Point"}} as ann
   clock data
   clock settle
-  tap "today-money"
+  tap "avatar"
+  clock data
+  clock settle
+  tap "settings-money"
   clock data
   tap "money-alerts-open"
   clock data
@@ -305,7 +320,13 @@ test "bank alerts: a new person reaches them from the import screen"
   request POST "/test/program" {} as ann
   clock data
   clock settle
-  tap "today-money-start"
+  tap "avatar"
+  clock data
+  clock settle
+  tap "settings-money"
+  clock data
+  clock settle
+  tap "money-import"
   clock data
   tap "money-import-alerts"
   clock data

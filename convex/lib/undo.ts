@@ -3,6 +3,7 @@ import type { MutationCtx } from '../_generated/server';
 import schema from '../schema';
 import { REDACTED_FIELDS } from './owned';
 import type { Look } from './sentence';
+import { fail } from './util';
 
 type Db = MutationCtx['db'];
 type Row = Record<string, unknown>;
@@ -47,6 +48,7 @@ export const NOT_UNDOABLE = {
   outside: "It changed a connection or a link, which can't be put back from here.",
   nothing: 'Nothing changed, so there is nothing to undo.',
   large: 'It changed too much to undo in one step.',
+  gone: 'What this changed is no longer there, so there is nothing to put back.',
   external: 'It happened outside Lift, so Lift cannot take it back.',
 } as const;
 
@@ -264,6 +266,17 @@ function revertFields(before: Row, after: Row, now: Row): Row | null {
   return patch;
 }
 
+function withoutAddedItems(db: Pick<Db, 'normalizeId'>, after: Row, now: Row): Row | null {
+  const before: Row = { ...after };
+  for (const [field, value] of Object.entries(after)) {
+    const items = keyed(value);
+    if (!items || items.size === 0) continue;
+    before[field] = [...items].filter(([key]) => tableOf(db, key) !== null).map(([, item]) => item);
+  }
+  const patch = revertFields(before, after, now);
+  return patch && Object.keys(patch).length > 0 ? patch : null;
+}
+
 export type Stored = Doc<'activityChanges'>;
 
 type Step =
@@ -326,7 +339,12 @@ export async function planUndo(ctx: MutationCtx, rows: Stored[]): Promise<{ conf
     const now = id ? await ctx.db.get(id) : null;
     if (!id || !now) continue;
     if (!row.before) {
-      if (!same(clean(now), row.after ?? null)) return { conflict: row };
+      if (!same(clean(now), row.after ?? null)) {
+        const patch = withoutAddedItems(ctx.db, row.after ?? {}, clean(now));
+        if (!patch) return { conflict: row };
+        steps.push({ kind: 'revert', id, patch });
+        continue;
+      }
       if ((await childrenOf(ctx, table, row.docId)).some((child) => !created.has(child))) return { conflict: row };
       steps.push({ kind: 'remove', id });
       continue;
@@ -335,7 +353,25 @@ export async function planUndo(ctx: MutationCtx, rows: Stored[]): Promise<{ conf
     if (!patch) return { conflict: row };
     steps.push({ kind: 'revert', id, patch });
   }
+  if (steps.length === 0) fail(NOT_UNDOABLE.gone);
   return { steps };
+}
+
+const REPOINT_ROWS = 1000;
+
+async function repointChanges(ctx: MutationCtx, userId: Id<'users'>, ids: Map<string, string>) {
+  const pending = await ctx.db
+    .query('activityChanges')
+    .withIndex('by_userId_and_at', (q) => q.eq('userId', userId).gte('at', Date.now() - UNDO_WINDOW_MS))
+    .order('desc')
+    .take(REPOINT_ROWS);
+  for (const row of pending) {
+    const docId = ids.get(row.docId) ?? row.docId;
+    const before: unknown = remapIds(row.before, ids);
+    const after: unknown = remapIds(row.after, ids);
+    if (stable([docId, before, after]) === stable([row.docId, row.before, row.after])) continue;
+    await ctx.db.patch(row._id, { docId, ...(row.before ? { before } : {}), ...(row.after ? { after } : {}) });
+  }
 }
 
 const patchDoc = (db: Db, id: Id<TableNames>, value: Row): Promise<void> => Reflect.apply(db.patch, db, [id, value]);
@@ -355,6 +391,7 @@ export async function applyUndo(ctx: MutationCtx, steps: Step[]): Promise<string
     const fixed = remapRow(r.row.before, ids);
     if (stable(fixed) !== stable(r.row.before)) await ctx.db.replace(r.id, fixed);
   }
+  if (restored.length > 0) await repointChanges(ctx, restored[0].row.userId, ids);
   for (const step of steps) {
     if (step.kind === 'revert') {
       await patchDoc(ctx.db, step.id, remapRow(step.patch, ids));

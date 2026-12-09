@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
+import type { FunctionArgs } from 'convex/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
@@ -333,6 +334,64 @@ describe('sensitive health records: sealed at rest, read-logged, exported and er
     const latestWrite = (await asMe.query(api.activity.feed, {})).items.find((i) => i.kind === 'write')!;
     await asMe.mutation(api.activity.undo, { id: latestWrite._id });
     expect((await asMe.query(api.medical.list, { kind: 'injury' })).length).toBe(0);
+  });
+});
+
+describe('a profile with no time zone yet', () => {
+  test('nutrition and WHOOP use the same today as the journal (UTC)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-06-10T20:00:00Z'));
+    const { t, asMe, me } = await fixture();
+    await t.run(async (ctx) => {
+      const profile = await ctx.db
+        .query('profiles')
+        .withIndex('by_userId', (q) => q.eq('userId', me))
+        .unique();
+      await ctx.db.patch(profile!._id, { timezone: undefined });
+    });
+
+    expect((await asMe.mutation(api.notes.appendJournal, { text: 'Dinner was dal and rice.' })).date).toBe(
+      '2026-06-10',
+    );
+    await asMe.mutation(api.nutrition.log, { kind: 'meal', name: 'Dal and rice', calories: 600 });
+    expect(await asMe.query(api.nutrition.day, {})).toMatchObject({ date: '2026-06-10', totals: { calories: 600 } });
+    expect(await asMe.query(api.nutrition.days, {})).toMatchObject({ from: '2026-06-04', to: '2026-06-10' });
+    expect((await asMe.query(api.whoop.summary, {})).timezone).toBe('UTC');
+  });
+
+  test('with a time zone, a meal logged without a date lands on the local day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-06-10T20:00:00Z'));
+    const { asMe } = await fixture();
+    await asMe.mutation(api.nutrition.log, { kind: 'meal', name: 'Late snack', calories: 200 });
+    expect((await asMe.query(api.nutrition.day, {})).date).toBe('2026-06-11');
+    expect((await asMe.query(api.whoop.summary, {})).timezone).toBe('Asia/Kolkata');
+  });
+});
+
+describe('listing health records by injury status', () => {
+  test('the status narrows the records before the limit counts them', async () => {
+    const { asMe } = await fixture();
+    for (const [date, title, injuryStatus] of [
+      ['2026-01-10', 'Left shoulder impingement', 'active'],
+      ['2026-02-10', 'Right knee tendinopathy', 'active'],
+      ['2026-02-20', 'Ankle sprain', 'resolved'],
+    ] as const)
+      await asMe.mutation(api.medical.add, { kind: 'injury', date, title, injuryStatus });
+    for (const date of ['2026-03-01', '2026-04-01', '2026-05-01'])
+      await asMe.mutation(api.medical.add, { kind: 'lab', date, title: `Panel ${date}` });
+
+    const titles = async (args: FunctionArgs<typeof api.medical.list>) =>
+      (await asMe.query(api.medical.list, args)).map((r) => r.title);
+    expect(await titles({ injuryStatus: 'active', limit: 2 })).toEqual([
+      'Right knee tendinopathy',
+      'Left shoulder impingement',
+    ]);
+    expect(await titles({ injuryStatus: 'active', limit: 1 })).toEqual(['Right knee tendinopathy']);
+    expect(await titles({ kind: 'injury', injuryStatus: 'resolved', limit: 1 })).toEqual(['Ankle sprain']);
+    expect(await titles({ injuryStatus: 'active', to: '2026-01-31' })).toEqual(['Left shoulder impingement']);
+    expect(await titles({ kind: 'lab', injuryStatus: 'active' })).toEqual([]);
+    expect(await titles({ limit: 2 })).toEqual(['Panel 2026-05-01', 'Panel 2026-04-01']);
   });
 });
 

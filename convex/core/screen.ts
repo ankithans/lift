@@ -82,6 +82,7 @@ async function controlScreen(ctx: MutationCtx, userId: Id<'users'>, a: ObjectTyp
             note: text,
             noteTone: a.noteTone ?? 'custom',
             noteSince: link.note === text ? (link.noteSince ?? Date.now()) : Date.now(),
+            ...(link.note === text ? {} : { noteUntil: undefined }),
           };
         })()
       : {}),

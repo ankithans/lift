@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
+import { TOOL_BY_NAME } from './tools/registry';
 import { DAY, HOUR, workoutFixture, type Fixture, type SetValues } from './workouts.fixture';
 
 type User = Fixture['user'];
@@ -291,6 +292,41 @@ describe('finishing a workout', () => {
     expect((await f.user.query(api.workouts.active, {}))!._id).toBe(workoutId);
   });
 
+  test('starting while a workout is in progress starts nothing and answers with that workout, whatever day was asked for', async () => {
+    const f = await workoutFixture();
+    const legs = await f.t.run(async (ctx) => {
+      const programId = await ctx.db.insert('programs', { userId: f.me, name: 'P' });
+      const dayId = await ctx.db.insert('programDays', {
+        userId: f.me,
+        programId,
+        order: 0,
+        weekday: 1,
+        title: 'Legs',
+        kind: 'workout',
+      });
+      await ctx.db.insert('programExercises', {
+        userId: f.me,
+        programDayId: dayId,
+        exerciseId: f.squat,
+        order: 0,
+        sets: 3,
+        repLow: 5,
+        repHigh: 8,
+        restSec: 120,
+      });
+      return dayId;
+    });
+    const push = await f.user.mutation(api.workouts.start, { title: 'Push' });
+    expect(await f.user.mutation(api.workouts.start, { programDayId: legs })).toBe(push);
+    expect(await f.user.mutation(api.workouts.start, {})).toBe(push);
+    const active = (await f.user.query(api.workouts.active, {}))!;
+    expect(active).toMatchObject({ _id: push, title: 'Push', exercises: [] });
+    expect(active.programDayId).toBeUndefined();
+    expect(TOOL_BY_NAME.get('start_workout')?.description).toMatch(
+      /already in progress.*that workout’s id is returned/,
+    );
+  });
+
   test('d87a008 stale workouts: one left open for hours is closed out (or thrown away if empty) when the next starts', async () => {
     const f = await workoutFixture();
     const { workoutId, sets } = await startWith(f.user, f.press, 2);
@@ -399,6 +435,91 @@ describe('discarding a workout', () => {
   });
 });
 
+describe('moving a finished workout to another time', () => {
+  test('PR badges follow the new order of the history', async () => {
+    const f = await workoutFixture();
+    const first = await logged(f.user, f.press, [{ weightKg: 100, reps: 5 }], 10);
+    const second = await logged(f.user, f.press, [{ weightKg: 110, reps: 5 }], 5);
+    const badges = async (workoutId: Id<'workouts'>) => {
+      const w = await f.user.query(api.workouts.get, { workoutId });
+      return { prs: w.stats?.prs, flags: w.exercises.flatMap((e) => e.sets.map((x) => Boolean(x.isPr))) };
+    };
+    expect(await badges(second)).toEqual({ prs: 1, flags: [true] });
+
+    const startedAt = Date.now() - 20 * DAY;
+    await f.user.mutation(api.workouts.update, { workoutId: second, startedAt, finishedAt: startedAt + HOUR });
+
+    expect(await badges(second)).toEqual({ prs: 0, flags: [false] });
+    expect(await badges(first)).toEqual({ prs: 0, flags: [false] });
+
+    await f.user.mutation(api.workouts.update, {
+      workoutId: second,
+      startedAt: Date.now() - 5 * DAY,
+      finishedAt: Date.now() - 5 * DAY + HOUR,
+    });
+    expect(await badges(second)).toEqual({ prs: 1, flags: [true] });
+  });
+
+  test('its sets move with it, so muscle volume, exercise history and the last session agree with the new time', async () => {
+    const f = await workoutFixture();
+    const recent = await logged(f.user, f.press, [{ weightKg: 100, reps: 5 }], 3);
+    const moved = await logged(
+      f.user,
+      f.press,
+      [
+        { weightKg: 60, reps: 8 },
+        { weightKg: 60, reps: 7 },
+      ],
+      1,
+    );
+    const startedAt = Date.now() - 30 * DAY;
+    await f.user.mutation(api.workouts.update, { workoutId: moved, startedAt, finishedAt: startedAt + HOUR });
+
+    const now = Date.now();
+    expect(await f.user.query(api.progress.muscles, { from: now - 7 * DAY, to: now })).toMatchObject({
+      sets: 1,
+      workouts: 1,
+    });
+    expect(await f.user.query(api.progress.muscles, { from: startedAt, to: startedAt + HOUR + 1 })).toMatchObject({
+      sets: 2,
+      workouts: 1,
+    });
+
+    const press = await f.user.query(api.library.get, { id: f.press });
+    expect(press.sessions.map((x) => x.workoutId)).toEqual([recent, moved]);
+    expect(press.sessions[1].sets.map((x) => x.reps)).toEqual([8, 7]);
+    expect(press.stats?.lastSets).toEqual([{ weightKg: 100, reps: 5 }]);
+    expect((await statsOf(f, f.press))?.lastWorkoutId).toBe(recent);
+    expect((await f.user.query(api.workouts.get, { workoutId: moved })).stats).toMatchObject({
+      durationSec: 3600,
+      sets: 2,
+    });
+  });
+
+  test('a shorter finish time keeps every set inside the workout; a new title alone moves nothing', async () => {
+    const f = await workoutFixture();
+    const id = await logged(
+      f.user,
+      f.press,
+      [
+        { weightKg: 100, reps: 5 },
+        { weightKg: 100, reps: 4 },
+      ],
+      2,
+    );
+    const doneTimes = async () =>
+      (await f.user.query(api.workouts.get, { workoutId: id })).exercises.flatMap((e) => e.sets.map((x) => x.doneAt));
+    const before = await doneTimes();
+    await f.user.mutation(api.workouts.update, { workoutId: id, title: 'Renamed' });
+    expect(await doneTimes()).toEqual(before);
+
+    const w = await f.user.query(api.workouts.get, { workoutId: id });
+    const finishedAt = w.startedAt + 10 * 60_000;
+    await f.user.mutation(api.workouts.update, { workoutId: id, finishedAt });
+    expect((await doneTimes()).every((at) => at !== undefined && at >= w.startedAt && at <= finishedAt)).toBe(true);
+  });
+});
+
 describe('progress over the history', () => {
   test('records, recent exercises and exercise history read the same stats', async () => {
     const f = await workoutFixture();
@@ -420,6 +541,19 @@ describe('progress over the history', () => {
     ]);
     expect(await f.stranger.query(api.progress.prs, {})).toEqual([]);
     expect((await f.stranger.query(api.library.get, { id: f.press })).stats).toBeNull();
+  });
+
+  test('before the first workout the summary has no first workout time', async () => {
+    const f = await workoutFixture();
+    const summary = await f.user.query(api.progress.summary, { weekEnd: Date.now(), weeks: 4 });
+    expect(summary).toMatchObject({ totalWorkouts: 0, streakWeeks: 0, firstWorkoutAt: null });
+
+    const startedAt = Date.now() - 2 * DAY;
+    await logged(f.user, f.press, [{ weightKg: 100, reps: 5 }], 9);
+    await logged(f.user, f.press, [{ weightKg: 100, reps: 5 }], 2);
+    const after = await f.user.query(api.progress.summary, { weekEnd: Date.now(), weeks: 4 });
+    expect(after.totalWorkouts).toBe(2);
+    expect(after.firstWorkoutAt).toBeLessThan(startedAt - 6 * DAY);
   });
 
   test('weekly summary and muscle volume count working sets only', async () => {

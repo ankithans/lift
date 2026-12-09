@@ -64,10 +64,9 @@ one line, an Add button, and under it chips for what Lift read.
 - Enter adds. The toast says what was added and where ("Added Gym · Tomorrow 7:15") and links to it.
 - The longer capture form (note, link, reminder) is one link away and keeps what was typed.
 
-**Swipe on Today's rows.** In the app: right for Done (or not done), left for Skip today and
-Delete. On the web: left shows all three (one side, so a row rests where the browser puts it and
-needs no script to position it); the same buttons are reachable with Tab. Each leaves the toast
-with Undo, which restores the day exactly.
+**Today's rows do not swipe.** They did at first (Done, Skip today, Delete behind a sideways
+scroll on each row); that made Home slide sideways under a thumb, so it was removed on 2026-12-09.
+A row opens its block, where the same three actions are one tap away, each with Undo.
 
 **The block editor.** The title is the first thing, large, edited in place. Under it one row of
 small actions: Done, Skip today, Swap, Delete. Then Area and Time. What exactly, Steps, Reminder
@@ -79,8 +78,8 @@ for the time row.
 Delete now shows for every block on a day, including one from the usual week (it leaves that day
 only; the usual week is unchanged, and Undo puts it back).
 
-Nothing in the backend changed: quick add calls `planner.addBlock` and `inbox.capture`, the swipes
-call `planner.updateBlock` and `planner.removeBlock`, and Undo is `planner.restoreDay`.
+Nothing in the backend changed: quick add calls `planner.addBlock` and `inbox.capture`, the block's
+actions call `planner.updateBlock` and `planner.removeBlock`, and Undo is `planner.restoreDay`.
 
 ## Where it lives
 
@@ -88,9 +87,8 @@ call `planner.updateBlock` and `planner.removeBlock`, and Undo is `planner.resto
 | --------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | The parser, shared by both        | `shared/quickadd.ts` (tests: `shared/quickadd.test.ts`); the app's copy is `mobile/data/shared.gen.ts` |
 | Quick add                         | `mobile/screens/quickadd.contract`, `src/components/plan/QuickAdd.tsx`                                  |
-| Swipe rows                        | `TodaySwipeRow` in `mobile/screens/today.contract`, `SwipeRow` in `src/components/plan/Agenda.tsx`      |
 | The block editor                  | `PlanBlockScreen` in `mobile/screens/planner.contract`, `BlockSheet` in `src/components/plan/sheets.tsx` |
-| Tests                             | `mobile/planner.test.contract` (quick add, chips, swipe and Undo), `tools/web-smoke.json`               |
+| Tests                             | `mobile/planner.test.contract` (quick add, chips, Home's composition), `tools/web-smoke.json`               |
 
 ## Not done
 

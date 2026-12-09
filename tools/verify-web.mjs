@@ -30,10 +30,6 @@ const HELP = {
     'Type into the field with that label key by key, at its end; a line break in <text> presses Enter. For editors that format as you type.',
   ],
   see: ['see <text>', 'Wait until the page shows that text (up to 10 s), e.g. see Saved.'],
-  swipe: [
-    'swipe <text|testid> left|right',
-    'Swipe the row that element is in: left shows its actions, right hides them.',
-  ],
   text: ['text', "The page's visible text, to read a screen without a screenshot."],
   shot: ['shot <name> [full]', 'Save what the screen shows to .verify/<name>.png; full: the whole page.'],
   console: ['console', 'Console errors and warnings (and uncaught page errors) since the session started.'],
@@ -463,18 +459,6 @@ async function serve(opts) {
     async see(text) {
       if (!text) throw new Error('see <text>');
       await page.getByText(text).first().waitFor({ state: 'visible', timeout: 10_000 });
-      await settle();
-      return {};
-    },
-    async swipe(what, way) {
-      if (!what || !['left', 'right'].includes(way)) throw new Error('swipe <text|testid> left|right');
-      await (
-        await target(what)
-      ).evaluate((el, left) => {
-        const row = el.closest('[data-swipe]');
-        if (!row) throw new Error('that element is not in a row that swipes');
-        row.scrollTo({ left: left ? row.scrollWidth : 0, behavior: 'instant' });
-      }, way === 'left');
       await settle();
       return {};
     },

@@ -357,6 +357,15 @@ rule(
   (l) => /\bchanged\b\s*(\(|$|=|:)/.test(l.trim()) && !comment(l),
   'delete it: a resource that takes `rev` (live.rev) shows the write when it lands',
 );
+rule(
+  'lean-home',
+  ['mobile/screens/today.contract', 'src/routes/_app/index.tsx', 'src/components/plan/Agenda.tsx'],
+  (l) =>
+    /overflow-x(-auto|-scroll|="(scroll|auto)")|snap-x|scroll-snap-type|swipeContent|TodayMoney|TodayNutrition|components\/money\//.test(
+      l,
+    ) && !comment(l),
+  'keep Home to today (plan, habits, inbox): lay it out in a column, and reach Money and Nutrition from Settings',
+);
 const PREFIX = {
   'mobile/data/today.ts': ['today'],
   'mobile/data/plan.ts': ['plan', 'rhythm'],

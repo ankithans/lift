@@ -184,13 +184,18 @@ async function confirmLine(
   }
   if (l.duplicate || (await isDuplicate(ctx, userId, l))) return 'duplicate';
   if (s.format === 'alerts') {
-    const twin = await findTwin(ctx, userId, {
-      date: l.date,
-      amountPaise: l.amountPaise,
-      direction: l.direction,
-      ...(accountId ? { accountId } : {}),
-      ...(l.upiRef ? { upiRef: l.upiRef } : {}),
-    });
+    const twin = await findTwin(
+      ctx,
+      userId,
+      {
+        date: l.date,
+        amountPaise: l.amountPaise,
+        direction: l.direction,
+        ...(accountId ? { accountId } : {}),
+        ...(l.upiRef ? { upiRef: l.upiRef } : {}),
+      },
+      { distinct: (t, strength) => strength !== 'same' && t.source === 'sms' && t.dedupHash !== l.dedupHash },
+    );
     if (twin && twin.strength !== 'weak') return 'duplicate';
   }
   if (l.skip) return 'skipped';

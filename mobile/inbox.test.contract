@@ -79,6 +79,7 @@ test "triage: Done, Keep, Dismiss, Undo, and celebratory Inbox zero"
   expect text "inbox-title-0" == "Order magnesium"
 
 test "scheduling an item creates a planner block and links the two"
+  epoch now
   request POST "/test/program" {} as ann
   request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
   request POST "/test/call" {"path": "inbox:capture", "kind": "mutation", "args": {"text": "Book physio checkup", "kind": "task"}} as ann

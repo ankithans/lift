@@ -35,11 +35,27 @@ export function strengthOf(probe: Probe, t: Comparable): Twin['strength'] | null
 
 const RANK = { same: 0, likely: 1, weak: 2 } as const;
 
+export type AlertTwin = 'same' | 'another-day' | 'unsure';
+
+export function alertTwin(
+  probe: Probe,
+  dedupHash: string,
+  t: Comparable & { dedupHash: string },
+  strength: Twin['strength'],
+): AlertTwin {
+  if (strength === 'same' || t.dedupHash === dedupHash) return 'same';
+  return t.date === probe.date ? 'unsure' : 'another-day';
+}
+
 export async function findTwin(
   ctx: QueryCtx,
   userId: Id<'users'>,
   probe: Probe,
-  opts: { sources?: Doc<'moneyTransactions'>['source'][]; exclude?: Set<string> } = {},
+  opts: {
+    sources?: Doc<'moneyTransactions'>['source'][];
+    exclude?: Set<string>;
+    distinct?: (t: Doc<'moneyTransactions'>, strength: Twin['strength']) => boolean;
+  } = {},
 ): Promise<Twin | null> {
   const rows = await ctx.db
     .query('moneyTransactions')
@@ -55,7 +71,7 @@ export async function findTwin(
     if (opts.sources && !opts.sources.includes(t.source)) continue;
     if (opts.exclude?.has(t._id)) continue;
     const strength = strengthOf(probe, t);
-    if (!strength) continue;
+    if (!strength || opts.distinct?.(t, strength)) continue;
     const better =
       !best ||
       RANK[strength] < RANK[best.strength] ||

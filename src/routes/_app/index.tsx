@@ -6,11 +6,10 @@ import { api } from '../../../convex/_generated/api'
 import { PageHeader } from '#/components/PageHeader'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { useCalendarReturnNotice } from '#/components/calendar/CalendarConnection'
-import { TodayNutrition } from '#/components/coaching/TodayNutrition'
 import { TodayHabits } from '#/components/habits/TodayHabits'
 import { TodayInbox } from '#/components/inbox/TodayInbox'
 import { TodayNotes } from '#/components/notes/TodayNotes'
-import { Agenda, type AgendaActions } from '#/components/plan/Agenda'
+import { Agenda } from '#/components/plan/Agenda'
 import {
   CheckIn,
   LiveClock,
@@ -24,7 +23,6 @@ import {
   weekStart,
 } from '#/components/plan/parts'
 import { ScreenRemoteButton } from '#/components/plan/ScreenLink'
-import { TodayMoneyCard } from '#/components/money/TodayMoneyCard'
 import { clock as fmtClock, duration } from '#/components/plan/colors'
 import { AdjustSheet, BlockSheet, CloseoutSheet, useUndoable } from '#/components/plan/sheets'
 import type { Area } from '#/components/plan/fields'
@@ -42,8 +40,8 @@ function greeting(h: number) {
 }
 
 /**
- * Home: today as a live 24-hour clock, what's on now, and the rest of the day
- * as an agenda. Planning other days lives in Plan.
+ * Home: today only. Habits, the inbox, a live 24-hour clock, what's on now and the day's
+ * agenda. Nothing scrolls sideways; Money, Nutrition and other days have their own screens.
  */
 function Today() {
   const me = useMe()
@@ -64,7 +62,6 @@ function Today() {
     nowMin: Math.floor(nowMin / 30) * 30,
   })
   const update = useMutation(api.planner.updateBlock)
-  const remove = useMutation(api.planner.removeBlock)
   const undoable = useUndoable()
   const size = useDialSize(desktop)
   const areas: Area[] = rhythm?.areas ?? []
@@ -108,7 +105,6 @@ function Today() {
         <TodayHabits today={today} />
         <TodayInbox />
         <TodayNotes date={today} />
-        <TodayNutrition date={today} />
         <section className="rounded-[24px] bg-surface p-6">
           <h2 className="text-[22px] font-[650] tracking-[-0.02em]">Plan your days in time blocks</h2>
           <p className="mt-2 text-[15px] leading-6 text-muted">
@@ -118,7 +114,6 @@ function Today() {
             Set up my week
           </Link>
         </section>
-        <TodayMoneyCard today={today} className="mt-4" />
       </main>
     )
   }
@@ -144,21 +139,12 @@ function Today() {
   )
   const setStatus = (key: string, status: 'planned' | 'done' | 'skipped', message: string) =>
     void undoable(today, day.snapshot, () => update({ date: today, key, status }), message)
-  const rowActions: AgendaActions = {
-    done: (b) =>
-      b.status === 'done'
-        ? setStatus(b.key, 'planned', `${b.title} is back on`)
-        : setStatus(b.key, 'done', `${b.title} done`),
-    skip: (b) => setStatus(b.key, 'skipped', `Skipped ${b.title}`),
-    remove: (b) => void undoable(today, day.snapshot, () => remove({ date: today, key: b.key }), `Removed ${b.title}`),
-  }
   const editing = sheet?.t === 'block' ? (day.blocks.find((b) => b.key === sheet.key) ?? null) : null
 
   const banners = (
     <>
       <TodayHabits today={today} />
       <TodayInbox />
-      <TodayNutrition date={today} />
       <CheckIn day={day} date={today} nowMin={nowMin} onAdjust={() => setSheet({ t: 'adjust' })} />
       {nowMin >= 20 * 60 + 30 && !day.closedAt && (
         <button
@@ -207,7 +193,7 @@ function Today() {
         </div>
       )}
       {sectionHead('Today', dayOver ? `${duration(doneMin)} done` : `${left.length} to go · ${duration(doneMin)} done`)}
-      <Agenda blocks={day.blocks} busy={day.busy} nowMin={nowMin} onOpen={open} onAdd={add} actions={rowActions} />
+      <Agenda blocks={day.blocks} busy={day.busy} nowMin={nowMin} onOpen={open} onAdd={add} />
       <button
         onClick={() => add(Math.ceil(nowMin / 15) * 15)}
         className="press mt-1 flex h-10 w-full items-center gap-2 rounded-[14px] pl-[61px] text-[13.5px] text-subtle hover:text-ink"
@@ -256,7 +242,6 @@ function Today() {
             <div>
               {banners}
               {agenda}
-              <TodayMoneyCard today={today} className="mt-6" />
             </div>
           </div>
         ) : (
@@ -264,7 +249,6 @@ function Today() {
             {banners}
             {clock}
             <div className="mt-6">{agenda}</div>
-            <TodayMoneyCard today={today} className="mt-6" />
             <WeekPulse week={week} className="mt-10" />
           </>
         )}

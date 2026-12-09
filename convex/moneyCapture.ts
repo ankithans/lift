@@ -5,7 +5,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, internalQuery, type MutationCtx } from './_generated/server';
 import { timezoneOf } from './core/planner';
 import { cleanNarration, maskText } from './money/merchant';
-import { findTwin, strengthOf, type Probe } from './money/match';
+import { alertTwin, findTwin, strengthOf, type Probe } from './money/match';
 import { alertVia, direction } from './money/model';
 import { categorize } from './money/prepare';
 import { fail, type Ctx } from './lib/util';
@@ -220,8 +220,13 @@ async function land(
     accountId,
     ...(upiRef ? { upiRef } : {}),
   };
-  const twin = await findTwin(ctx, userId, probe);
-  if (twin && twin.strength !== 'weak') {
+  const dedupHash = `sms:${item.fingerprint}`;
+  const twin = await findTwin(ctx, userId, probe, {
+    distinct: (t, strength) => t.source === 'sms' && alertTwin(probe, dedupHash, t, strength) === 'another-day',
+  });
+  const fromAnotherAlert =
+    twin !== null && twin.txn.source === 'sms' && alertTwin(probe, dedupHash, twin.txn, twin.strength) === 'unsure';
+  if (twin && twin.strength !== 'weak' && !fromAnotherAlert) {
     await ctx.db.insert('moneyAlerts', { ...base, ...facts, status: 'duplicate', transactionId: twin.txn._id });
     counts.duplicate++;
     return;
@@ -233,7 +238,7 @@ async function land(
     .take(1000);
   const stagedTwin = staged.find((l) => {
     const strength = strengthOf(probe, l);
-    return strength === 'same' || strength === 'likely';
+    return strength !== null && strength !== 'weak' && alertTwin(probe, dedupHash, l, strength) === 'same';
   });
   if (stagedTwin) {
     await ctx.db.insert('moneyAlerts', { ...base, ...facts, status: 'duplicate' });
@@ -249,7 +254,6 @@ async function land(
   const channel = a.channel === 'other' ? cleaned.channel : a.channel;
   const merchant = cleaned.named ? cleaned.merchant : who ? maskText(who).slice(0, 48) : cleaned.merchant;
   const categoryKey = categorize({ ...cleaned, merchant, narration, direction: a.direction, channel }, rules);
-  const dedupHash = `sms:${item.fingerprint}`;
   const added = autoAdd && a.confident && !twin;
   if (added) {
     const alertId = await ctx.db.insert('moneyAlerts', { ...base, ...facts, status: 'added' });
