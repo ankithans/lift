@@ -83,6 +83,7 @@ test "block reminders are opt-in; on, a block reminds at its own time, and a day
   type "block-title" "Deep focus"
   tap "block-save"
   clock data
+  tap "plan-toast-close"
   tap "today-add"
   clock data
   type "block-title" "Reading"

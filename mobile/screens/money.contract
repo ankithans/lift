@@ -97,55 +97,6 @@ component MoneyScreens
       else if route == "moneyStatement"
         MoneyStatementScreen(entry=entry, id=id, today=today, rev=rev, open=open, back=back)
 
-component TodayMoney
-  props
-    today: string
-    rev: number
-    open: action
-  resource o = moneyOverview(today.slice(0, 7), today, rev) when today != "" as shape MoneyOverview else empty(has=false, segments=[], hasBudgets=false, safeTodayPaise=-1, overCount=0)
-  action go
-    open("/money")
-  action importNow
-    open("/money/import")
-  view
-    if current(o) and not o.has
-      button appearance="none" press=importNow testId="today-money-start" margin="16px 0 0 0" padding=16 border-radius=20
-        background-color="surface" display="flex" flex-direction="row" align-items="center" gap=14 text-align="left"
-        column width=44 height=44 border-radius=14 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
-          image "symbol:icon.wallet" font-size="1.375rem" color="accent"
-        column flex=1 min-width=0 gap=2
-          text "Money" font="-exact-subheadline" font-weight=650 color="ink"
-          text o.line font="-exact-footnote" color="muted" line-height=1.4
-        image "symbol:icon.chevron-right" font-size="1rem" color="muted"
-    else if current(o)
-      button appearance="none" press=go testId="today-money" margin="16px 0 0 0" padding=16 border-radius=20 background-color="surface"
-        display="flex" flex-direction="column" align-items="stretch" gap=10 text-align="left"
-        aria-label=`Money. ${o.line}`
-        row align-items="center" gap=8
-          image "symbol:icon.wallet" font-size="1rem" color="accent"
-          text "Money" flex=1 font="-exact-subheadline" font-weight=650 color="ink"
-          if o.overCount > 0
-            row padding="3px 9px" border-radius=999 background-color="danger.dim" testId="today-money-over"
-              text plural(o.overCount, "over budget", "over budget") font="-exact-caption1" font-weight=650 color="danger"
-          else if o.review > 0
-            row padding="3px 9px" border-radius=999 background-color="accent.dim" testId="today-money-review"
-              text plural(o.review, "to review", "to review") font="-exact-caption1" font-weight=650 color="accent"
-          image "symbol:icon.chevron-right" font-size="1rem" color="muted"
-        text o.line font="-exact-footnote" color=(o.overCount > 0 ? "warning" : "muted") line-height=1.4 testId="today-money-brief"
-        row gap=16 align-items="flex-end"
-          column flex=1 min-width=0 gap=2
-            text "Yesterday" font="-exact-caption1" font-weight=600 letter-spacing="0.04em" color="muted"
-            text o.yesterday font-size="1.5rem" font-weight=700 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums" testId="today-money-yesterday"
-          column flex=1 min-width=0 gap=2 align-items="flex-end"
-            text o.label font="-exact-caption1" font-weight=600 letter-spacing="0.04em" color="muted"
-            text o.spent font-size="1.5rem" font-weight=700 letter-spacing="-0.02em" color="ink" font-variant-numeric="tabular-nums" testId="today-money-month"
-        if o.hasBudgets and o.safeToday != ""
-          row justify-content="space-between" align-items="center" padding="8px 10px" border-radius=12 background-color="raised" testId="today-money-safe"
-            text "Safe to spend today" font="-exact-caption1" color="muted"
-            text o.safeToday font="-exact-caption1" font-weight=700 color=(o.overCount > 0 ? "danger" : "accent") font-variant-numeric="tabular-nums"
-        if o.segments.length > 0
-          MoneyBar(segments=o.segments, height=6)
-
 component MoneyBar
   props
     segments: MoneySegment[]

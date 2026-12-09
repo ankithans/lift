@@ -104,7 +104,11 @@ test "nutrition logs meals, supplements, caffeine and targets from Today"
   clock data
   clock +100
   clock data
-  tap "today-nutrition"
+  expect tree missing "today-nutrition"
+  tap "avatar"
+  clock data
+  clock settle
+  tap "settings-nutrition"
   clock settle
   clock data
   tap "nutrition-edit-targets"

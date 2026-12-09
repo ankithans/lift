@@ -32,28 +32,6 @@ shape NutritionDayView
   summaryLine: string
   entries: NutritionEntryRow[]
 
-component TodayNutrition
-  props
-    today: string
-    rev: number
-    open: action
-  resource day = nutritionDay(today, rev) when today != "" as shape NutritionDayView else empty()
-  action openNutrition
-    open("/nutrition")
-  view
-    button appearance="none" press=openNutrition testId="today-nutrition" margin-bottom=14 padding=16 border-radius=20
-      background-color="surface" display="flex" flex-direction="row" align-items="center" gap=12 text-align="left" width="100%"
-      column width=40 height=40 border-radius=12 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
-        image "symbol:icon.flame" font-size="1.125rem" color="accent"
-      column flex=1 min-width=0 gap=2
-        row align-items="baseline" gap=8
-          text "Nutrition" font="-exact-subheadline" font-weight=620 color="ink"
-          if current(day) and day.calories > 0
-            text `${day.calories} kcal` font="-exact-footnote" font-weight=600 color="accent" font-variant-numeric="tabular-nums" testId="today-nutrition-kcal"
-        text (current(day) ? day.summaryLine : "Log meals, macros & supplements") font="-exact-footnote" color="muted"
-          white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId="today-nutrition-line"
-      image "symbol:icon.chevron-right" font-size="1rem" color="muted"
-
 component NutritionMacroBar
   props
     label: string
