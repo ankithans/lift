@@ -70,6 +70,14 @@ export const block = v.object({
 });
 export type Block = Infer<typeof block>;
 
+export const retiredScreenCheckIns = {
+  seenAt: v.optional(v.number()),
+  seenMode: v.optional(v.string()),
+  seenFullscreen: v.optional(v.boolean()),
+  hostSeenAt: v.optional(v.number()),
+  hostBrightness: v.optional(v.number()),
+};
+
 export const plannerTables = {
   areas: defineTable({
     userId: v.id('users'),
@@ -130,14 +138,21 @@ export const plannerTables = {
     reloadAt: v.optional(v.number()),
     /** Last change from the remote, so screens apply it once. */
     controlAt: v.optional(v.number()),
-    /** Last check-in from an open screen, and what it showed. */
-    seenAt: v.optional(v.number()),
-    seenMode: v.optional(v.string()),
-    seenFullscreen: v.optional(v.boolean()),
-    hostSeenAt: v.optional(v.number()),
-    hostBrightness: v.optional(v.number()),
+    ...retiredScreenCheckIns,
   })
     .index('by_token', ['token'])
+    .index('by_userId', ['userId']),
+
+  screenPresence: defineTable({
+    userId: v.id('users'),
+    linkId: v.id('screenLinks'),
+    kind: v.union(v.literal('screen'), v.literal('host')),
+    at: v.number(),
+    mode: v.optional(v.string()),
+    fullscreen: v.optional(v.boolean()),
+    brightness: v.optional(v.number()),
+  })
+    .index('by_linkId_and_kind', ['linkId', 'kind'])
     .index('by_userId', ['userId']),
 
   planDays: defineTable({

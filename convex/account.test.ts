@@ -178,7 +178,9 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
   );
   add(await ctx.db.insert('planDays', { userId, date: '2026-12-01', mode: 'normal', blocks: [] }));
   add(await ctx.db.insert('calendarBusy', { userId, date: '2026-12-01', title: 'Call', startAt: 1, endAt: 2 }));
-  add(await ctx.db.insert('screenLinks', { userId, token: `${tag}-screen-secret`, createdAt: 1 }));
+  const screenLinkId = await ctx.db.insert('screenLinks', { userId, token: `${tag}-screen-secret`, createdAt: 1 });
+  add(screenLinkId);
+  add(await ctx.db.insert('screenPresence', { userId, linkId: screenLinkId, kind: 'host', at: 1, brightness: 40 }));
   add(
     await ctx.db.insert('calendarConnections', {
       userId,

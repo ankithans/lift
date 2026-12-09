@@ -16,6 +16,27 @@ const appUrl = () => (process.env.SITE_URL ?? 'https://lift.ankithans.com').repl
 
 const DEFAULT_CYCLE: ScreenMode[] = ['clock', 'day', 'week'];
 
+export async function presenceOf(ctx: QueryCtx, linkId: Id<'screenLinks'>, kind: 'screen' | 'host') {
+  return await ctx.db
+    .query('screenPresence')
+    .withIndex('by_linkId_and_kind', (q) => q.eq('linkId', linkId).eq('kind', kind))
+    .unique();
+}
+
+export async function dropScreenLinks(ctx: MutationCtx, userId: Id<'users'>) {
+  for (const old of await ctx.db
+    .query('screenLinks')
+    .withIndex('by_userId', (q) => q.eq('userId', userId))
+    .take(10)) {
+    for (const p of await ctx.db
+      .query('screenPresence')
+      .withIndex('by_linkId_and_kind', (q) => q.eq('linkId', old._id))
+      .take(10))
+      await ctx.db.delete(p._id);
+    await ctx.db.delete(old._id);
+  }
+}
+
 /** A user's current screen link and its remote-control state, if any. */
 export async function screenLinkOf(ctx: QueryCtx, userId: Id<'users'>) {
   const link = await ctx.db
@@ -23,6 +44,8 @@ export async function screenLinkOf(ctx: QueryCtx, userId: Id<'users'>) {
     .withIndex('by_userId', (q) => q.eq('userId', userId))
     .first();
   if (!link) return null;
+  const seen = await presenceOf(ctx, link._id, 'screen');
+  const host = await presenceOf(ctx, link._id, 'host');
   return {
     token: link.token,
     createdAt: link.createdAt,
@@ -36,11 +59,11 @@ export async function screenLinkOf(ctx: QueryCtx, userId: Id<'users'>) {
     noteSince: link.noteSince ?? null,
     noteUntil: link.noteUntil ?? null,
     fullscreen: link.fullscreen ?? false,
-    seenAt: link.seenAt ?? null,
-    seenMode: link.seenMode ?? null,
-    seenFullscreen: link.seenFullscreen ?? false,
-    hostSeenAt: link.hostSeenAt ?? null,
-    hostBrightness: link.hostBrightness ?? null,
+    seenAt: seen?.at ?? null,
+    seenMode: seen?.mode ?? null,
+    seenFullscreen: seen?.fullscreen ?? false,
+    hostSeenAt: host?.at ?? null,
+    hostBrightness: host?.brightness ?? null,
   };
 }
 
@@ -148,11 +171,7 @@ export const revokeScreenLink = defineMutation(access('screen', 'write'), {
   audit: true,
   returns: v.null(),
   run: async (ctx, { userId }) => {
-    for (const old of await ctx.db
-      .query('screenLinks')
-      .withIndex('by_userId', (q) => q.eq('userId', userId))
-      .take(10))
-      await ctx.db.delete(old._id);
+    await dropScreenLinks(ctx, userId);
     return null;
   },
   irreversible: 'A link that was turned off stays off; make a new one in Settings.',

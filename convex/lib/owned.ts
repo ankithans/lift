@@ -32,6 +32,7 @@ export const OWNED = {
   planDays: (db, u) => db.query('planDays').withIndex('by_userId_and_date', (q) => q.eq('userId', u)),
   calendarBusy: (db, u) => db.query('calendarBusy').withIndex('by_userId_and_date', (q) => q.eq('userId', u)),
   screenLinks: (db, u) => db.query('screenLinks').withIndex('by_userId', (q) => q.eq('userId', u)),
+  screenPresence: (db, u) => db.query('screenPresence').withIndex('by_userId', (q) => q.eq('userId', u)),
   calendarConnections: (db, u) => db.query('calendarConnections').withIndex('by_userId', (q) => q.eq('userId', u)),
   calendarEvents: (db, u) => db.query('calendarEvents').withIndex('by_userId_and_date', (q) => q.eq('userId', u)),
   calendarStates: (db, u) => db.query('calendarStates').withIndex('by_userId', (q) => q.eq('userId', u)),
