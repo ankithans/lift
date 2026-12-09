@@ -234,7 +234,9 @@ function PartnersPage() {
                       onScore={() => setSheet('scoring')}
                     />
                     {pair.others.length > 1 && (
-                      <p className="mt-3 text-center text-caption text-subtle">Swipe to compare with someone else.</p>
+                      <p className="mt-3 text-center text-caption text-subtle">
+                        Swipe, or tap a name above, to compare with someone else.
+                      </p>
                     )}
                   </div>
                 )

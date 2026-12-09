@@ -152,7 +152,7 @@ test "an invite is answered on the screen, sharing only what was switched on; in
   clock data
   expect tree has "partner-code"
 
-test "with two partners a chip switches the split; a big screen is made with a link shown once, listed, and turned off"
+test "with two partners a chip or a swipe left switches the split; a big screen is made with a link shown once, listed, and turned off"
   request POST "/test/clock" {"at": 2209269600000} as ann
   request POST "/test/program" {} as ann
   request POST "/test/partner" {"with": "bob", "share": ["habits"], "theirs": ["habits"]} as ann
@@ -181,6 +181,12 @@ test "with two partners a chip switches the split; a big screen is made with a l
   expect text "h2h-name-right" == "Cat"
   expect text "h2h-habits.done-right" == "Not shared"
   tap "partners-chip-0"
+  clock settle
+  expect text "h2h-name-right" == "Bob"
+  tap "partners-swipe" drag -140 0 from 260 40
+  clock settle
+  expect text "h2h-name-right" == "Cat"
+  tap "partners-swipe" drag -140 0 from 260 40
   clock settle
   expect text "h2h-name-right" == "Bob"
   tap "partners-displays"

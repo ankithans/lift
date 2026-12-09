@@ -594,10 +594,10 @@ component PartnerScreens
                       row role="tablist" aria-label="Partner" flex-wrap="wrap" gap=8 testId="partners-pager"
                         for p, i in board.pairs key=p.id
                           PartnerChip(side=p.right, on=(themId == "" ? i == 0 : p.id == themId), press=pickPartner(p.id), tid=`partners-chip-${i}`)
-                      column swipe=turnBy(1) swipe-flick="left"
-                        column swipe=turnBy(-1) swipe-flick="right"
-                          for p in partnerPick(board.pairs, themId) key=p.id
-                            PartnerSplit(pair=p, press=openPartner(p.id), how=openScoring)
+                      column swipe=turnBy(1) swipe-follow="left" touch-action="pan-y" transition="translate -exact-spring(300, 30, 1)" testId="partners-swipe"
+                        for p in partnerPick(board.pairs, themId) key=p.id
+                          PartnerSplit(pair=p, press=openPartner(p.id), how=openScoring)
+                      text "Swipe left, or tap a name above, to compare with someone else." text-align="center" font="-exact-caption1" color="subtle" testId="partners-swipe-hint"
                     else
                       for p in board.pairs key=p.id
                         PartnerSplit(pair=p, press=openPartner(p.id), how=openScoring)
