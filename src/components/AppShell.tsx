@@ -10,6 +10,7 @@ import {
   Inbox,
   NotebookPen,
   Plus,
+  Users,
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
@@ -25,7 +26,7 @@ import { Avatar } from './Avatar'
 import { WorkoutBar } from './WorkoutBar'
 
 type Tab = {
-  to: '/' | '/inbox' | '/notes' | '/plan' | '/train' | '/library' | '/progress' | '/history' | '/money'
+  to: '/' | '/inbox' | '/notes' | '/plan' | '/train' | '/library' | '/progress' | '/history' | '/partners' | '/money'
   label: string
   icon: LucideIcon
   desktopOnly?: boolean
@@ -39,6 +40,7 @@ const TABS: Tab[] = [
   { to: '/library', label: 'Library', icon: BookOpen, desktopOnly: true },
   { to: '/progress', label: 'Progress', icon: ChartNoAxesColumn },
   { to: '/history', label: 'History', icon: History },
+  { to: '/partners', label: 'Partners', icon: Users, desktopOnly: true },
   { to: '/money', label: 'Money', icon: Wallet, desktopOnly: true },
 ]
 
@@ -53,6 +55,7 @@ const PUSHED = [
   /^\/activity/,
   /^\/nutrition/,
   /^\/medical/,
+  /^\/partners/,
 ]
 
 function isActive(pathname: string, to: string) {
@@ -72,7 +75,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pushed = PUSHED.some((r) => r.test(pathname))
   const dock = Boolean(me.activeWorkout) && !fullscreen && pathname !== '/train' && !pathname.startsWith('/day/')
   const tabs = !fullscreen && !pushed
-  const showFab = !fullscreen && !pathname.startsWith('/inbox')
+  const showFab = !fullscreen && !pathname.startsWith('/inbox') && !pathname.startsWith('/partners')
   useHotkey('q', !fullscreen && adding === null, () => overlayCount() === 0 && setAdding('quick'))
 
   const vars = {

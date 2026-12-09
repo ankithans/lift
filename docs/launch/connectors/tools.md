@@ -3,7 +3,7 @@
 
 # Lift MCP tools
 
-Server: `https://lift.ankithans.com/mcp` (Streamable HTTP). 140 tools in all.
+Server: `https://lift.ankithans.com/mcp` (Streamable HTTP). 143 tools in all.
 
 ## Directory set (34 tools)
 
@@ -47,7 +47,7 @@ scopes the person allowed on the consent screen. Read-only tools need `<module>:
 | `finish_workout` | Finish workout | `training:write` |  | yes |  |  | Finish the active workout: drops sets that were not done, records PRs and stats. Returns the workout id. |
 | `log_workout` | Log completed workout | `training:write` |  |  |  |  | Record an already-completed workout in one call (e.g. from memory or another app). Exercise ids come from search_exercises. Weights in kg. |
 
-## Personal access tokens only (106 more)
+## Personal access tokens only (109 more)
 
 A token made in Lift → Settings → AI access sees these as well (power users: Claude Code, Codex, scripts).
 
@@ -105,6 +105,9 @@ A token made in Lift → Settings → AI access sees these as well (power users:
 | `log_nutrition_entry` | Log meal, supplement, caffeine or alcohol | `nutrition:write` |  |  |  |  | Log a meal, supplement, caffeine or alcohol entry for a date (YYYY-MM-DD, defaults to today). For meals pass calories, proteinG, carbsG, fatG, optional fiberG and mealSlot (breakfast\|lunch\|dinner\|snack). For supplements pass name and optional dose. For caffeine pass caffeineMg. For alcohol pass alcoholDrinks and optional calories. |
 | `update_nutrition_entry` | Update nutrition entry | `nutrition:write` |  |  | yes |  | Edit an existing nutrition entry (name, date, macros, dose, caffeineMg, alcoholDrinks, notes). |
 | `delete_nutrition_entry` | Delete nutrition entry | `nutrition:write` |  | yes | yes |  | Delete a logged meal, supplement, caffeine or alcohol entry. |
+| `list_partners` | List partners and what is shared | `partners:read` | yes |  | yes |  | The person's partners (other Lift accounts they linked with for a daily scoreboard): each partner's name, when they linked, the categories the person shares with them (`youShare`) and the ones they share back (`theyShare`), out of plan, recovery, sleep, workouts, habits, strain and tasks. Also invites waiting for an answer (`incoming`), invites the person sent (`outgoing`) and their big-screen displays. Money, notes, the journal, health records and photos are never shared with a partner. |
+| `get_partner_scoreboard` | Get the partner scoreboard | `partners:read` | yes |  | yes |  | The partner scoreboard, today and this week in one answer. `people` are ranked for today: each has `score` (0-100, null when nothing can be compared), `rank`, the habit `streak`, and `categories` (plan, recovery, sleep, workouts, habits, strain, tasks). A category the partner has not shared is `{ shared: false }`: it is hidden, not zero, so never report it as a number. A shared one has `score`, a short `value` and `detail`, and `counted` (whether it is in today's score). `counted` lists the categories in the score: only those everyone ranked shares both ways and has data for. For the week: `people[].week` has `average`, `wins` and `rank`; `days` has each day's `scores` and `winners`. Each person's day is their own local date. `at`: epoch ms of now (default: the server's clock). |
+| `invite_partner` | Invite a partner by email | `partners:write` |  |  | yes |  | Invite another Lift account, by its email address, to be the person's partner. Nothing is shared until each side switches categories on in Lift → Partners (only the person can choose `share`; agents must leave it out). The answer is the same whether or not that address has a Lift account, so it cannot be used to find out who uses Lift. |
 | `list_progress_photos` | List progress photos | `training:read` | yes |  | yes |  | Dated progress photos (front, side or back), newest date first, each with a short-lived signed image URL from private storage. Filter by pose and/or from/to (YYYY-MM-DD, inclusive). |
 | `get_progress_photo` | Get progress photo | `training:read` | yes |  | yes |  | One progress photo by id, with a fresh signed image URL from private storage. |
 | `add_progress_photo` | Upload progress photo | `training:write` |  |  |  |  | Upload a dated progress photo (pose: front \| side \| back, date: YYYY-MM-DD) to private storage. Supply image bytes via `dataBase64` (standard base64 or data URL) or `bytes`, plus `contentType` (image/jpeg, image/png, image/webp, image/heic, image/gif; max 10 MB). Returns the photo id and a signed image URL. |

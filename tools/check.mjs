@@ -166,6 +166,8 @@ const NOT_A_PERSON = {
     "opened by a secret screen link with no sign-in: the link's token is the caller, not a person",
   'convex/oauth.ts':
     "an app's OAuth authorize request is checked before anyone signs in; allowing it is a command (convex/core/connections.ts)",
+  'convex/partnersDisplay.ts':
+    "opened by a secret big-screen link with no sign-in: the link's token is the caller, read-only, scoped to its owner's partner view",
   'convex/beta.ts':
     'the beta waitlist: people join before they have an account, and only admins (LIFT_ADMINS) read it; agents never see it',
 };
@@ -185,6 +187,16 @@ rule(
     return true;
   },
   'give the command a `returns` validator, so its result is checked at run time, not just inferred',
+);
+
+// Partners: what a partner may never see (docs/partners.md) is not read by the code that answers them.
+const PRIVATE_FROM_PARTNERS =
+  /['"`](money[A-Z]\w*|notes|noteTerms|healthRecords|progressPhotos|nutrition[A-Z]\w*)['"`]|from '(\.\.?\/)+(core\/|convex\/)?(money|notes|medical|photos|nutrition)\b/;
+rule(
+  'partners-private',
+  backend.filter((f) => /^convex\/(partners\/.+|partners|partnersDisplay|core\/partners)\.ts$/.test(f)),
+  (l) => PRIVATE_FROM_PARTNERS.test(l),
+  'a partner never sees money, notes, the journal, health records, photos or nutrition: partner code does not read those tables or import those modules; there is no category for them (shared/partners.ts)',
 );
 
 // Types at the boundaries are told, not guessed.
@@ -376,6 +388,7 @@ const PREFIX = {
   'mobile/data/money-alerts.ts': ['money'],
   'mobile/data/inbox.ts': ['inbox'],
   'mobile/data/habits.ts': ['habits'],
+  'mobile/data/partners.ts': ['partners'],
   'mobile/data/notes.ts': ['notes'],
   'mobile/data/photos.ts': ['photos'],
   'mobile/data/nutrition.ts': ['nutrition'],

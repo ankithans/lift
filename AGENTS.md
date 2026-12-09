@@ -54,7 +54,9 @@ a screenshot of it, and with `console` empty.
 | `/notes`, `/notes/$id` | Notes and the nightly journal: search as you type, write markdown, link a day, an area or inbox items | `src/routes/_app/notes/`, `src/components/notes/` | `notes` |
 | `/activity` | What your AI did: agent changes as sentences, undo for 24 h | `src/routes/_app/activity.tsx`, `src/components/activity/` | `activity` |
 | `/pair`, `/pair/$code` | Approve the native app's sign-in | `src/routes/_app/pair.*.tsx`, `PairDevice.tsx` | `pairing` |
+| `/partners`, `/partners/join/$code` | The daily scoreboard with partners (Today, Week); invite, answer an invite, choose what each partner sees, big screens (`docs/partners.md`) | `src/routes/_app/partners/`, `src/components/partners/` | `partners` |
 | `/screen/$token` | The wall display (no sign-in) | `src/routes/screen.$token.tsx` | `screen` |
+| `/display/$token` | The partners scoreboard for a TV (no sign-in) | `src/routes/display.$token.tsx`, `src/components/partners/DisplayBoard.tsx` | `partnersDisplay` |
 
 The signed-in shell (tab bar, redirects to `/signin` and `/welcome`) is `src/routes/_app.tsx` and
 `src/components/AppShell.tsx`; the Convex client is `src/lib/convex.ts`.

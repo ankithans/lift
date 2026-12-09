@@ -68,6 +68,9 @@ export const OWNED = {
   moneyAlerts: (db, u) => db.query('moneyAlerts').withIndex('by_userId_and_createdAt', (q) => q.eq('userId', u)),
   moneyStatements: (db, u) =>
     db.query('moneyStatements').withIndex('by_userId_and_createdAt', (q) => q.eq('userId', u)),
+  partnerLinks: (db, u) => db.query('partnerLinks').withIndex('by_userId_and_partnerId', (q) => q.eq('userId', u)),
+  partnerInvites: (db, u) => db.query('partnerInvites').withIndex('by_userId', (q) => q.eq('userId', u)),
+  partnerDisplays: (db, u) => db.query('partnerDisplays').withIndex('by_userId', (q) => q.eq('userId', u)),
 } satisfies Partial<Record<TableNames, Finder>>;
 export type OwnedTable = keyof typeof OWNED;
 export const OWNED_TABLES = Object.keys(OWNED) as OwnedTable[];
@@ -99,6 +102,7 @@ export const REDACTED_FIELDS: ReadonlySet<string> = new Set([
   'accessToken',
   'refreshToken',
   'tokenHash',
+  'codeHash',
   'secretHash',
   'stateHash',
   'secret',

@@ -16,6 +16,7 @@ import * as medical from '../core/medical';
 import * as money from '../core/money';
 import * as music from '../core/music';
 import * as notes from '../core/notes';
+import * as partners from '../core/partners';
 import * as nutrition from '../core/nutrition';
 import * as photos from '../core/photos';
 import * as planner from '../core/planner';
@@ -43,6 +44,7 @@ export const CORE_MODULES = {
   music,
   notes,
   nutrition,
+  partners,
   photos,
   planner,
   profile,

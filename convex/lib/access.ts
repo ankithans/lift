@@ -14,6 +14,7 @@ export const MODULES = [
   'email',
   'notes',
   'sources',
+  'partners',
 ] as const;
 export type Module = (typeof MODULES)[number];
 

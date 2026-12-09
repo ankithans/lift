@@ -23,7 +23,7 @@ export const api = {
   },
   pairing: {
     start: makeFunctionReference<'action', { device: string; }, { code: string; secret: string; url: string; expiresAt: number; }>('pairing:start'),
-    status: makeFunctionReference<'query', { secret: string; }, "expired" | "pending" | "approved">('pairing:status'),
+    status: makeFunctionReference<'query', { secret: string; }, "pending" | "expired" | "approved">('pairing:status'),
     lookup: makeFunctionReference<'query', { code: string; }, { code: string; deviceName: string; createdAt: number; expiresAt: number; approved: boolean; } | null>('pairing:lookup'),
     approve: makeFunctionReference<'mutation', { code: string; }, { deviceName: string; }>('pairing:approve'),
   },
@@ -235,5 +235,19 @@ export const api = {
     remove: makeFunctionReference<'mutation', { id: Id<"notes">; }, null>('notes:remove'),
     writeJournal: makeFunctionReference<'mutation', { note?: string | undefined; energy?: number | undefined; win?: string | undefined; change?: string | undefined; date: string; }, { id: Id<"notes"> | null; }>('notes:writeJournal'),
     fromInboxItem: makeFunctionReference<'mutation', { itemId: Id<"items">; }, { id: Id<"notes">; }>('notes:fromInboxItem'),
+  },
+  partners: {
+    overview: makeFunctionReference<'query', {}, { partners: { name: string; id: Id<"users">; since: number; initial: string; youShare: ("habits" | "workouts" | "plan" | "recovery" | "sleep" | "strain" | "tasks")[]; theyShare: ("habits" | "workouts" | "plan" | "recovery" | "sleep" | "strain" | "tasks")[]; }[]; incoming: { createdAt: number; inviteId: Id<"partnerInvites">; fromName: string; fromEmail: string | null; }[]; outgoing: { kind: "link" | "email"; expiresAt: number; createdAt: number; to: string; shares: ("habits" | "workouts" | "plan" | "recovery" | "sleep" | "strain" | "tasks")[]; inviteId: Id<"partnerInvites">; }[]; displays: { name: string; createdAt: number; seenAt: number | null; partnerIds: Id<"users">[] | null; displayId: Id<"partnerDisplays">; }[]; limits: { partners: number; displays: number; invites: number; }; }>('partners:overview'),
+    scoreboard: makeFunctionReference<'query', { at?: number | undefined; }, { at: number; days: { date: string; state: "done" | "today" | "future"; letter: string; winners: Id<"users">[]; scores: { id: Id<"users">; score: number | null; }[]; }[]; today: string; weekStart: string; counted: ("habits" | "workouts" | "plan" | "recovery" | "sleep" | "strain" | "tasks")[]; hint: string | null; people: { categories: ({ key: "habits" | "workouts" | "plan" | "recovery" | "sleep" | "strain" | "tasks"; shared: false; } | { key: "habits" | "workouts" | "plan" | "recovery" | "sleep" | "strain" | "tasks"; value: string; counted: boolean; score: number | null; shared: true; detail: string; })[]; name: string; id: Id<"users">; date: string; week: { rank: number | null; average: number | null; wins: number; }; streak: number | null; initial: string; me: boolean; ranked: boolean; rank: number | null; score: number | null; }[]; }>('partners:scoreboard'),
+    invite: makeFunctionReference<'mutation', { share?: ("habits" | "workouts" | "plan" | "recovery" | "sleep" | "strain" | "tasks")[] | undefined; email: string; }, { message: string; }>('partners:invite'),
+    createLink: makeFunctionReference<'action', {}, { expiresAt: number; url: string; code: string; }>('partners:createLink'),
+    preview: makeFunctionReference<'query', { code: string; }, { already: boolean; initial: string; fromName: string; own: boolean; } | null>('partners:preview'),
+    acceptCode: makeFunctionReference<'mutation', { share?: ("habits" | "workouts" | "plan" | "recovery" | "sleep" | "strain" | "tasks")[] | undefined; code: string; }, { name: string; partnerId: Id<"users">; }>('partners:acceptCode'),
+    answer: makeFunctionReference<'mutation', { share?: ("habits" | "workouts" | "plan" | "recovery" | "sleep" | "strain" | "tasks")[] | undefined; inviteId: Id<"partnerInvites">; accept: boolean; }, { name: string; partnerId: Id<"users"> | null; }>('partners:answer'),
+    cancelInvite: makeFunctionReference<'mutation', { inviteId: Id<"partnerInvites">; }, null>('partners:cancelInvite'),
+    share: makeFunctionReference<'mutation', { share: ("habits" | "workouts" | "plan" | "recovery" | "sleep" | "strain" | "tasks")[]; partnerId: Id<"users">; }, { name: string; share: ("habits" | "workouts" | "plan" | "recovery" | "sleep" | "strain" | "tasks")[]; }>('partners:share'),
+    remove: makeFunctionReference<'mutation', { partnerId: Id<"users">; }, { name: string; }>('partners:remove'),
+    createDisplay: makeFunctionReference<'action', { name?: string | undefined; partnerIds?: Id<"users">[] | undefined; }, { url: string; token: string; displayId: Id<"partnerDisplays">; }>('partners:createDisplay'),
+    revokeDisplay: makeFunctionReference<'mutation', { displayId: Id<"partnerDisplays">; }, null>('partners:revokeDisplay'),
   },
 };

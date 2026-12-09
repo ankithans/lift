@@ -12,4 +12,5 @@ crons.interval(
   internal.moneyStore.dropExpiredRaw,
   {},
 );
+crons.interval('Partners: drop expired invites', { hours: 6 }, internal.partners.sweep, {});
 export default crons;

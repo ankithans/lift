@@ -29,6 +29,7 @@ use NutritionScreens from "./screens/nutrition.contract"
 use MedicalScreens from "./screens/medical.contract"
 use QuickAddScreen from "./screens/quickadd.contract"
 use HabitScreens from "./screens/habits.contract"
+use PartnerScreens from "./screens/partners.contract"
 use WorkoutActivity, LiveState, WorkoutLive, LiftReminders, ForgetReminders from "./screens/workout-live.contract"
 use WorkoutDone from "./screens/workout-parts.contract"
 use notificationclick, NotificationEvent from "@exact/notifications"
@@ -70,6 +71,7 @@ routes nav
     nutrition "/nutrition"
     medical "/medical"
     habits "/habits"
+    partners "/partners"
   tab plan "/plan"
     planDay "/plan/:date"
     planBlock "/plan/:date/:key"
@@ -454,6 +456,8 @@ component Mobile
                     MedicalScreens(entry=e.id, me=me, today=today, rev=live.rev, back=back)
                   if ready and e.name.startsWith("habits")
                     HabitScreens(entry=e.id, me=me, today=today, rev=live.rev, back=back)
+                  if ready and e.name.startsWith("partners")
+                    PartnerScreens(entry=e.id, me=me, now=now, rev=live.rev, back=back)
                   if (ready or closing) and e.name.startsWith("settings")
                     SettingsScreens(route=e.name, entry=e.id, me=me, now=now, rev=live.rev, appearance=appearance,
                       open=open, back=back, setAppearance=setAppearance, signOut=signOut, signOutError=signOutError,

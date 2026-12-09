@@ -1,0 +1,168 @@
+size 390x844
+time-zone "Asia/Kolkata"
+epoch 2209269600000
+
+test "the board ranks partners on what both share; a hidden category is a lock, and switching off hides it at once"
+  request POST "/test/clock" {"at": 2209269600000} as ann
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Read", "today": "2040-01-04"}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Walk", "today": "2040-01-04"}} as ann
+  request POST "/test/habits" {"Read": ["2040-01-04"]} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Stretch", "today": "2040-01-04"}} as bob
+  request POST "/test/habits" {"Stretch": ["2040-01-04"]} as bob
+  request POST "/test/partner" {"with": "bob", "share": ["habits"], "theirs": ["habits", "plan"]} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-partners"
+  clock settle
+  clock data
+  expect text "partner-name-0" == "Bob"
+  expect text "partner-score-0" == "100"
+  expect text "partner-name-1" == "Ann"
+  expect text "partner-score-1" == "50"
+  expect text "partner-cat-0-habits-value" == "1/1"
+  expect text "partner-cat-0-recovery-value" == "Not shared"
+  expect text "partner-cat-0-tasks-value" == "Not shared"
+  expect text "partner-cat-1-habits-value" == "1/2"
+  expect tree missing "partners-hint"
+  tap "partners-tab-week"
+  clock settle
+  expect tree has "partners-week-strip"
+  expect text "partner-week-avg-0" == "100"
+  tap "partners-tab-today"
+  clock settle
+  request POST "/test/partner" {"with": "bob", "share": ["habits"], "theirs": []} as ann
+  clock data
+  expect tree has "partners-hint"
+  expect text "partner-name-0" == "Ann"
+  expect text "partner-score-0" == "–"
+  expect text "partner-name-1" == "Bob"
+  expect text "partner-cat-1-habits-value" == "Not shared"
+  expect text "partner-cat-1-plan-value" == "Not shared"
+
+test "what I share is switched per category on a partner's card, and removing them ends it for both"
+  request POST "/test/clock" {"at": 2209269600000} as ann
+  request POST "/test/program" {} as ann
+  request POST "/test/partner" {"with": "bob", "share": ["habits"], "theirs": ["habits"]} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-partners"
+  clock settle
+  clock data
+  tap "partner-card-1"
+  clock settle
+  expect text "partner-they-share" == "Habits"
+  tap "partner-share-sleep"
+  clock data
+  request POST "/test/expect" {"path": "partners:overview", "args": {}, "has": {"partners": {"0": {"name": "Bob", "youShare": ["sleep", "habits"], "theyShare": ["habits"]}}}} as ann
+  tap "partner-share-habits"
+  clock data
+  request POST "/test/expect" {"path": "partners:overview", "args": {}, "has": {"partners": {"0": {"youShare": ["sleep"]}}}} as ann
+  tap "partner-remove"
+  tap "partner-remove-confirm"
+  clock data
+  clock settle
+  expect tree has "partners-empty-invite"
+  request POST "/test/expect" {"path": "partners:overview", "args": {}, "has": {"partners": []}} as bob
+
+test "an invite is answered on the screen, sharing only what was switched on; inviting says the same thing for any address"
+  request POST "/test/clock" {"at": 2209269600000} as ann
+  request POST "/test/program" {} as ann
+  request POST "/test/verified" {} as ann
+  request POST "/test/call" {"path": "partners:invite", "kind": "mutation", "args": {"email": "ann@example.com"}} as bob
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-partners"
+  clock settle
+  clock data
+  expect text "partners-from-0" == "Bob"
+  tap "partners-accept-0"
+  clock settle
+  tap "partner-share-basics"
+  tap "partner-accept-habits"
+  tap "partner-accept"
+  clock data
+  clock settle
+  request POST "/test/expect" {"path": "partners:overview", "args": {}, "has": {"incoming": [], "partners": {"0": {"name": "Bob", "youShare": ["plan", "workouts", "tasks"], "theyShare": []}}}} as ann
+  expect tree missing "partners-incoming"
+  expect text "partner-name-1" == "Bob"
+  tap "partners-invite"
+  clock settle
+  type "partner-email" "nobody@example.com"
+  tap "partner-send"
+  clock data
+  expect text "partner-sent" == "If they have a Lift account, they'll see your invite."
+  expect text "partners-sent-0" == "nobody@example.com"
+  tap "partner-make-link"
+  clock data
+  expect tree has "partner-code"
+
+test "a big screen is made with a link shown once, listed, and turned off"
+  request POST "/test/clock" {"at": 2209269600000} as ann
+  request POST "/test/program" {} as ann
+  request POST "/test/partner" {"with": "bob", "share": ["habits"], "theirs": ["habits"]} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-partners"
+  clock settle
+  clock data
+  tap "partners-displays"
+  clock settle
+  type "partners-display-name" "Living room TV"
+  tap "partners-display-create"
+  clock data
+  expect tree has "partners-display-url"
+  expect text "partners-display-name-0" == "Living room TV"
+  request POST "/test/expect" {"path": "partners:overview", "args": {}, "has": {"displays": {"0": {"name": "Living room TV", "seenAt": null, "partnerIds": null}}}} as ann
+  tap "partners-display-off-0"
+  clock data
+  expect tree missing "partners-display-list"
+  request POST "/test/expect" {"path": "partners:overview", "args": {}, "has": {"displays": []}} as ann

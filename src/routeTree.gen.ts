@@ -29,6 +29,7 @@ import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppTrainRouteImport } from './routes/_app/train'
 import { Route as AppWelcomeRouteImport } from './routes/_app/welcome'
 import { Route as AppWorkoutRouteImport } from './routes/_app/workout'
+import { Route as DisplayTokenRouteImport } from './routes/display.$token'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as OauthRegisterRouteImport } from './routes/oauth.register'
 import { Route as OauthRevokeRouteImport } from './routes/oauth.revoke'
@@ -48,8 +49,10 @@ import { Route as AppNotesIndexRouteImport } from './routes/_app/notes/index'
 import { Route as AppNotesIdRouteImport } from './routes/_app/notes/$id'
 import { Route as AppPairIndexRouteImport } from './routes/_app/pair.index'
 import { Route as AppPairCodeRouteImport } from './routes/_app/pair.$code'
+import { Route as AppPartnersIndexRouteImport } from './routes/_app/partners/index'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as AppMoneyCategoryKeyRouteImport } from './routes/_app/money/category.$key'
+import { Route as AppPartnersJoinCodeRouteImport } from './routes/_app/partners/join.$code'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -150,6 +153,11 @@ const AppWorkoutRoute = AppWorkoutRouteImport.update({
   path: '/workout',
   getParentRoute: () => AppRoute,
 } as any)
+const DisplayTokenRoute = DisplayTokenRouteImport.update({
+  id: '/display/$token',
+  path: '/display/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
   id: '/oauth/authorize',
   path: '/oauth/authorize',
@@ -245,6 +253,11 @@ const AppPairCodeRoute = AppPairCodeRouteImport.update({
   path: '/pair/$code',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPartnersIndexRoute = AppPartnersIndexRouteImport.update({
+  id: '/partners/',
+  path: '/partners/',
+  getParentRoute: () => AppRoute,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -253,6 +266,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 const AppMoneyCategoryKeyRoute = AppMoneyCategoryKeyRouteImport.update({
   id: '/money/category/$key',
   path: '/money/category/$key',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPartnersJoinCodeRoute = AppPartnersJoinCodeRouteImport.update({
+  id: '/partners/join/$code',
+  path: '/partners/join/$code',
   getParentRoute: () => AppRoute,
 } as any)
 
@@ -276,6 +294,7 @@ export interface FileRoutesByFullPath {
   '/train': typeof AppTrainRoute
   '/welcome': typeof AppWelcomeRoute
   '/workout': typeof AppWorkoutRoute
+  '/display/$token': typeof DisplayTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
   '/oauth/revoke': typeof OauthRevokeRoute
@@ -296,7 +315,9 @@ export interface FileRoutesByFullPath {
   '/money/': typeof AppMoneyIndexRoute
   '/notes/': typeof AppNotesIndexRoute
   '/pair/': typeof AppPairIndexRoute
+  '/partners/': typeof AppPartnersIndexRoute
   '/money/category/$key': typeof AppMoneyCategoryKeyRoute
+  '/partners/join/$code': typeof AppPartnersJoinCodeRoute
 }
 export interface FileRoutesByTo {
   '/beta': typeof BetaRoute
@@ -317,6 +338,7 @@ export interface FileRoutesByTo {
   '/train': typeof AppTrainRoute
   '/welcome': typeof AppWelcomeRoute
   '/workout': typeof AppWorkoutRoute
+  '/display/$token': typeof DisplayTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
   '/oauth/revoke': typeof OauthRevokeRoute
@@ -338,7 +360,9 @@ export interface FileRoutesByTo {
   '/money': typeof AppMoneyIndexRoute
   '/notes': typeof AppNotesIndexRoute
   '/pair': typeof AppPairIndexRoute
+  '/partners': typeof AppPartnersIndexRoute
   '/money/category/$key': typeof AppMoneyCategoryKeyRoute
+  '/partners/join/$code': typeof AppPartnersJoinCodeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -361,6 +385,7 @@ export interface FileRoutesById {
   '/_app/train': typeof AppTrainRoute
   '/_app/welcome': typeof AppWelcomeRoute
   '/_app/workout': typeof AppWorkoutRoute
+  '/display/$token': typeof DisplayTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
   '/oauth/revoke': typeof OauthRevokeRoute
@@ -382,7 +407,9 @@ export interface FileRoutesById {
   '/_app/money/': typeof AppMoneyIndexRoute
   '/_app/notes/': typeof AppNotesIndexRoute
   '/_app/pair/': typeof AppPairIndexRoute
+  '/_app/partners/': typeof AppPartnersIndexRoute
   '/_app/money/category/$key': typeof AppMoneyCategoryKeyRoute
+  '/_app/partners/join/$code': typeof AppPartnersJoinCodeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -406,6 +433,7 @@ export interface FileRouteTypes {
     | '/train'
     | '/welcome'
     | '/workout'
+    | '/display/$token'
     | '/oauth/authorize'
     | '/oauth/register'
     | '/oauth/revoke'
@@ -426,7 +454,9 @@ export interface FileRouteTypes {
     | '/money/'
     | '/notes/'
     | '/pair/'
+    | '/partners/'
     | '/money/category/$key'
+    | '/partners/join/$code'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/beta'
@@ -447,6 +477,7 @@ export interface FileRouteTypes {
     | '/train'
     | '/welcome'
     | '/workout'
+    | '/display/$token'
     | '/oauth/authorize'
     | '/oauth/register'
     | '/oauth/revoke'
@@ -468,7 +499,9 @@ export interface FileRouteTypes {
     | '/money'
     | '/notes'
     | '/pair'
+    | '/partners'
     | '/money/category/$key'
+    | '/partners/join/$code'
   id:
     | '__root__'
     | '/_app'
@@ -490,6 +523,7 @@ export interface FileRouteTypes {
     | '/_app/train'
     | '/_app/welcome'
     | '/_app/workout'
+    | '/display/$token'
     | '/oauth/authorize'
     | '/oauth/register'
     | '/oauth/revoke'
@@ -511,7 +545,9 @@ export interface FileRouteTypes {
     | '/_app/money/'
     | '/_app/notes/'
     | '/_app/pair/'
+    | '/_app/partners/'
     | '/_app/money/category/$key'
+    | '/_app/partners/join/$code'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -522,6 +558,7 @@ export interface RootRouteChildren {
   McpRoute: typeof McpRoute
   SigninRoute: typeof SigninRoute
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
+  DisplayTokenRoute: typeof DisplayTokenRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   OauthRegisterRoute: typeof OauthRegisterRoute
   OauthRevokeRoute: typeof OauthRevokeRoute
@@ -672,6 +709,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWorkoutRouteImport
       parentRoute: typeof AppRoute
     }
+    '/display/$token': {
+      id: '/display/$token'
+      path: '/display/$token'
+      fullPath: '/display/$token'
+      preLoaderRoute: typeof DisplayTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/oauth/authorize': {
       id: '/oauth/authorize'
       path: '/oauth/authorize'
@@ -805,6 +849,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPairCodeRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/partners/': {
+      id: '/_app/partners/'
+      path: '/partners'
+      fullPath: '/partners/'
+      preLoaderRoute: typeof AppPartnersIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -817,6 +868,13 @@ declare module '@tanstack/react-router' {
       path: '/money/category/$key'
       fullPath: '/money/category/$key'
       preLoaderRoute: typeof AppMoneyCategoryKeyRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/partners/join/$code': {
+      id: '/_app/partners/join/$code'
+      path: '/partners/join/$code'
+      fullPath: '/partners/join/$code'
+      preLoaderRoute: typeof AppPartnersJoinCodeRouteImport
       parentRoute: typeof AppRoute
     }
   }
@@ -850,7 +908,9 @@ interface AppRouteChildren {
   AppMoneyIndexRoute: typeof AppMoneyIndexRoute
   AppNotesIndexRoute: typeof AppNotesIndexRoute
   AppPairIndexRoute: typeof AppPairIndexRoute
+  AppPartnersIndexRoute: typeof AppPartnersIndexRoute
   AppMoneyCategoryKeyRoute: typeof AppMoneyCategoryKeyRoute
+  AppPartnersJoinCodeRoute: typeof AppPartnersJoinCodeRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -881,7 +941,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppMoneyIndexRoute: AppMoneyIndexRoute,
   AppNotesIndexRoute: AppNotesIndexRoute,
   AppPairIndexRoute: AppPairIndexRoute,
+  AppPartnersIndexRoute: AppPartnersIndexRoute,
   AppMoneyCategoryKeyRoute: AppMoneyCategoryKeyRoute,
+  AppPartnersJoinCodeRoute: AppPartnersJoinCodeRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
@@ -894,6 +956,7 @@ const rootRouteChildren: RootRouteChildren = {
   McpRoute: McpRoute,
   SigninRoute: SigninRoute,
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,
+  DisplayTokenRoute: DisplayTokenRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   OauthRegisterRoute: OauthRegisterRoute,
   OauthRevokeRoute: OauthRevokeRoute,
