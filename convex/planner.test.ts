@@ -5,9 +5,10 @@ import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import { pushRest, switchRest, nowAndNext, areaMinutes } from './planner/engine';
+import { pushRest, switchRest, nowAndNext, areaMinutes, weekdayOf } from './planner/engine';
 import type { Block } from './planner/model';
-import { localToEpoch, epochToLocal, paceFromHistory, trainingMinutes } from './calendar/render';
+import { addDays, localToEpoch, epochToLocal, paceFromHistory, trainingMinutes } from './calendar/render';
+import { localDate } from './lib/time';
 
 const modules = import.meta.glob('./**/*.ts');
 const A = 'area' as Id<'areas'>;
@@ -256,8 +257,10 @@ describe('planner commands', () => {
 
   test('minimum day swaps what is ahead but keeps fixed work', async () => {
     const { user } = await fixture();
-    await user.mutation(api.planner.setDayMode, { date: '2026-12-08', mode: 'minimum' });
-    const day = await user.query(api.planner.day, { date: '2026-12-08' });
+    const today = localDate(Date.now(), 'Asia/Kolkata');
+    const comingTuesday = addDays(today, ((2 - weekdayOf(today) + 7) % 7) + 7);
+    await user.mutation(api.planner.setDayMode, { date: comingTuesday, mode: 'minimum' });
+    const day = await user.query(api.planner.day, { date: comingTuesday });
     expect(day!.mode).toBe('minimum');
     expect(day!.blocks.map((b) => b.title)).toEqual(['DSA (20 min)', 'Tessell']);
   });
