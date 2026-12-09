@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
@@ -9,6 +9,7 @@ import type { QueryCtx } from './_generated/server';
 import * as screenView from './screenView';
 
 const modules = import.meta.glob('./**/*.ts');
+afterEach(() => vi.useRealTimers());
 
 test('the remote drives the screen; the screen checks in; bad tokens see nothing', async () => {
   const t = convexTest(schema, modules);
@@ -204,6 +205,9 @@ async function tablesRead(ctx: QueryCtx, fn: unknown, args: Record<string, unkno
 }
 
 test("a screen's check-ins write only screenPresence, which the wall's views never read", async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const noon = Date.parse('2026-11-30T06:30:00Z');
+  vi.setSystemTime(noon);
   const t = convexTest(schema, modules);
   rateLimiter.register(t);
   const userId = await t.run(async (ctx) => {
@@ -221,7 +225,7 @@ test("a screen's check-ins write only screenPresence, which the wall's views nev
   await t.mutation(internal.screen.store, { userId, token });
   const user = t.withIdentity({ subject: `${userId}|session` });
 
-  const at = Date.now();
+  const at = noon;
   const views = await t.run(async (ctx) => ({
     view: await tablesRead(ctx, screenView.view, {
       token,
@@ -253,9 +257,15 @@ test("a screen's check-ins write only screenPresence, which the wall's views nev
   const after = await dump();
   expect(changed(before, after)).toEqual(['screenPresence']);
 
+  vi.setSystemTime(noon + 45_000);
   await t.mutation(api.screenView.heartbeat, { token, mode: 'day', fullscreen: false });
   await t.mutation(api.screenView.hostReport, { token, brightness: 30 });
   expect(changed(after, await dump())).toEqual([]);
+  vi.setSystemTime(noon + 61_000);
+  await t.mutation(api.screenView.heartbeat, { token, mode: 'day', fullscreen: false });
+  const seen = await user.query(api.screen.myLink, {});
+  expect(Math.floor(((seen?.seenAt ?? 0) - noon) / 1000)).toBe(61);
+  expect(Math.floor(((seen?.hostSeenAt ?? 0) - noon) / 1000)).toBe(0);
   await t.mutation(api.screenView.heartbeat, { token, mode: 'week', fullscreen: false });
   expect((await user.query(api.screen.myLink, {}))?.seenMode).toBe('week');
 
@@ -265,28 +275,35 @@ test("a screen's check-ins write only screenPresence, which the wall's views nev
   expect((await dump()).screenPresence).toEqual([]);
 });
 
-test('clearRetiredCheckIns empties the check-in fields screenLinks used to hold', async () => {
+test('clearRetiredCheckIns empties the check-in fields screenLinks used to hold, past its first page', async () => {
+  vi.useFakeTimers();
   const t = convexTest(schema, modules);
-  const linkId = await t.run(async (ctx) => {
+  const ids = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', { name: 'Ankit' });
     await ctx.db.insert('screenLinks', { userId, token: 'screenTokenForTests_cleanNone0', createdAt: 1 });
-    return await ctx.db.insert('screenLinks', {
-      userId,
-      token: 'screenTokenForTests_cleanOld000',
-      createdAt: 1,
-      mode: 'day',
-      seenAt: 5,
-      seenMode: 'day',
-      seenFullscreen: true,
-      hostSeenAt: 6,
-      hostBrightness: 40,
-    });
+    const ids = [];
+    for (let i = 0; i < 450; i++)
+      ids.push(
+        await ctx.db.insert('screenLinks', {
+          userId,
+          token: `screenTokenForTests_cleanOld${String(i).padStart(3, '0')}`,
+          createdAt: 1,
+          mode: 'day',
+          seenAt: 5,
+          seenMode: 'day',
+          seenFullscreen: true,
+          hostSeenAt: 6,
+          hostBrightness: 40,
+        }),
+      );
+    return ids;
   });
-  expect(await t.mutation(internal.screen.clearRetiredCheckIns, {})).toBe(1);
-  const link = await t.run((ctx) => ctx.db.get(linkId));
-  expect(link).toMatchObject({ mode: 'day' });
-  expect(link?.seenAt ?? link?.seenMode ?? link?.seenFullscreen ?? link?.hostSeenAt ?? link?.hostBrightness).toBe(
-    undefined,
-  );
+  expect(await t.mutation(internal.screen.clearRetiredCheckIns, {})).toBe(199);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  const links = await t.run(async (ctx) => Promise.all(ids.map((id) => ctx.db.get(id))));
+  expect(links.every((l) => l?.mode === 'day')).toBe(true);
+  expect(
+    links.filter((l) => l?.seenAt ?? l?.seenMode ?? l?.seenFullscreen ?? l?.hostSeenAt ?? l?.hostBrightness),
+  ).toEqual([]);
   expect(await t.mutation(internal.screen.clearRetiredCheckIns, {})).toBe(0);
 });

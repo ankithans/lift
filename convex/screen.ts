@@ -1,4 +1,5 @@
 import { v } from 'convex/values';
+import { internal } from './_generated/api';
 import { internalMutation } from './_generated/server';
 import * as c from './core/screen';
 import { retiredScreenCheckIns } from './planner/model';
@@ -20,16 +21,19 @@ export const store = internalMutation({
 });
 
 export const clearRetiredCheckIns = internalMutation({
-  args: {},
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
   returns: v.number(),
-  handler: async (ctx) => {
+  handler: async (ctx, { cursor }) => {
     const fields = Object.keys(retiredScreenCheckIns) as (keyof typeof retiredScreenCheckIns)[];
+    const page = await ctx.db.query('screenLinks').paginate({ numItems: 200, cursor: cursor ?? null });
     let changed = 0;
-    for (const link of await ctx.db.query('screenLinks').take(1000)) {
+    for (const link of page.page) {
       if (fields.every((f) => link[f] === undefined)) continue;
       await ctx.db.patch(link._id, Object.fromEntries(fields.map((f) => [f, undefined])));
       changed++;
     }
+    if (!page.isDone)
+      await ctx.scheduler.runAfter(0, internal.screen.clearRetiredCheckIns, { cursor: page.continueCursor });
     return changed;
   },
 });

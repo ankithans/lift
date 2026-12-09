@@ -27,10 +27,10 @@ test('a calendar sync that finds the same busy times keeps the rows it has', asy
   });
   const row = (date: string, title: string, startAt: number) => ({ date, title, startAt, endAt: startAt + 1800_000 });
   const rows = [row('2026-12-09', 'Standup', 1), row('2026-12-09', 'Standup', 1), row('2026-12-10', '1:1', 2)];
-  const sync = (busyRows: typeof rows) =>
+  const sync = (busyRows: typeof rows, lease = 'sync-1') =>
     t.mutation(internal.calendarSync.record, {
       userId,
-      lease: 'sync-1',
+      lease,
       writes: [],
       busy: { from: '2026-12-08', to: '2026-12-16', rows: busyRows },
     });
@@ -48,13 +48,26 @@ test('a calendar sync that finds the same busy times keeps the rows it has', asy
   await sync(rows);
   expect(await stored()).toEqual(first);
 
-  await sync([row('2026-12-09', 'Standup', 1), row('2026-12-10', '1:1', 3)]);
-  const after = await stored();
-  expect(after.map((r) => [r.title, r.startAt])).toEqual([
-    ['Standup', 1],
-    ['1:1', 3],
+  await sync([row('2026-12-09', 'Standup', 1), row('2026-12-09', 'Standup', 1), row('2026-12-10', '1:1', 3)], 'old');
+  expect(await stored()).toEqual(first);
+
+  await sync([
+    row('2026-12-09', 'Standup', 1),
+    row('2026-12-09', 'Standup', 1),
+    row('2026-12-10', 'Early', 0),
+    row('2026-12-10', '1:1', 2),
   ]);
-  expect(after[0]._id).toBe(first[0]._id);
+  const after = await stored();
+  expect(after.map((r) => [r.date, r.title])).toEqual([
+    ['2026-12-09', 'Standup'],
+    ['2026-12-09', 'Standup'],
+    ['2026-12-10', 'Early'],
+    ['2026-12-10', '1:1'],
+  ]);
+  expect(after.slice(0, 2)).toEqual(first.slice(0, 2));
+
+  await sync([row('2026-12-10', 'Early', 0)]);
+  expect((await stored()).map((r) => r.title)).toEqual(['Early']);
 });
 
 test('the WHOOP sweep does not rewrite a record that has not changed', async () => {
@@ -82,7 +95,7 @@ test('the WHOOP sweep does not rewrite a record that has not changed', async () 
     scoreState: 'SCORED' as const,
     metrics: { recovery: 61, hrv: 48 },
   };
-  const writesOf = (records: (typeof recovery)[]) =>
+  const writesOf = (records: (typeof recovery)[], lease = 'sweep') =>
     t.run(async (ctx) => {
       await ctx.db.patch(connectionId, { status: 'syncing', lease: 'sweep' });
       let writes = 0;
@@ -99,10 +112,13 @@ test('the WHOOP sweep does not rewrite a record that has not changed', async () 
           };
         },
       });
-      await handlerOf(whoopStore.finishPage)({ ...ctx, db }, { connectionId, lease: 'sweep', records });
+      await handlerOf(whoopStore.finishPage)({ ...ctx, db }, { connectionId, lease, records });
       return writes;
     });
 
+  expect(await writesOf([recovery], 'superseded')).toBe(0);
+  expect(await t.run((ctx) => ctx.db.query('whoopRecords').collect())).toEqual([]);
+  expect((await t.run((ctx) => ctx.db.get(connectionId)))?.status).toBe('syncing');
   expect(await writesOf([recovery])).toBe(1);
   expect(await writesOf([recovery])).toBe(0);
   expect(await writesOf([{ ...recovery, metrics: { recovery: 61, hrv: 50 } }])).toBe(1);

@@ -291,15 +291,21 @@ export const record = internalMutation({
         .query('calendarBusy')
         .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).gte('date', busy.from).lte('date', busy.to))
         .take(400);
-      const keyOf = (r: Busy) => JSON.stringify([r.date, r.startAt, r.endAt, r.title]);
-      const stale = new Map<string, (typeof old)[number][]>();
-      for (const r of old) stale.set(keyOf(r), [...(stale.get(keyOf(r)) ?? []), r]);
-      for (const r of busy.rows) {
-        const same = stale.get(keyOf(r));
-        if (same?.length) same.shift();
-        else await ctx.db.insert('calendarBusy', { userId, ...r });
+      const keyOf = (r: Busy) => JSON.stringify([r.startAt, r.endAt, r.title]);
+      const byDate = <T extends Busy>(rows: T[]) => {
+        const out = new Map<string, T[]>();
+        for (const r of rows) out.set(r.date, [...(out.get(r.date) ?? []), r]);
+        return out;
+      };
+      const was = byDate(old);
+      const now = byDate(busy.rows);
+      for (const date of new Set([...was.keys(), ...now.keys()])) {
+        const before = was.get(date) ?? [];
+        const after = now.get(date) ?? [];
+        if (before.map(keyOf).join('\n') === after.map(keyOf).join('\n')) continue;
+        for (const r of before) await ctx.db.delete(r._id);
+        for (const r of after) await ctx.db.insert('calendarBusy', { userId, ...r });
       }
-      for (const rows of stale.values()) for (const r of rows) await ctx.db.delete(r._id);
       // Yesterday and before are history; keep the table small.
       for (const r of await ctx.db
         .query('calendarBusy')
