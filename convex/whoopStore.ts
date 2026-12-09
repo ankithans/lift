@@ -13,6 +13,21 @@ const limits = new RateLimiter(components.rateLimiter, {
   whoopDay: { kind: 'token bucket', rate: 8500, period: DAY, capacity: 100 },
 });
 const connId = { connectionId: v.id('whoopConnections') };
+
+function sameRecord(stored: Record<string, unknown>, next: Record<string, unknown>) {
+  const canon = (x: unknown): unknown =>
+    Array.isArray(x)
+      ? x.map(canon)
+      : x && typeof x === 'object'
+        ? Object.fromEntries(
+            Object.entries(x as Record<string, unknown>)
+              .filter(([k, val]) => val !== undefined && k !== '_id' && k !== '_creationTime')
+              .sort(([a], [b]) => (a < b ? -1 : 1))
+              .map(([k, val]) => [k, canon(val)]),
+          )
+        : x;
+  return JSON.stringify(canon(stored)) === JSON.stringify(canon(next));
+}
 const leased = { ...connId, lease: v.string() };
 
 export const saveState = internalMutation({
@@ -189,6 +204,7 @@ export const finishPage = internalMutation({
       }
       if (!old || data.updatedAt >= old.updatedAt) {
         const value = { ...data, startAt, userId: c.userId };
+        if (old && sameRecord(old, value)) continue;
         if (old) await ctx.db.replace(old._id, value);
         else await ctx.db.insert('whoopRecords', value);
         if (data.kind === 'cycle') {

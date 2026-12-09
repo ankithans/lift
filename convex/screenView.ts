@@ -4,8 +4,10 @@
  * capability, like a calendar's secret iCal address: regenerate it to revoke.
  */
 import { v } from 'convex/values';
-import { mutation, query, type QueryCtx } from './_generated/server';
+import type { Doc } from './_generated/dataModel';
+import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
 import { latestRecovery } from './core/calendar';
+import { presenceOf } from './core/screen';
 import { getDay, getWeek } from './core/planner';
 import { getProfile } from './core/profile';
 import { getProgramDay, getWeek as getProgramWeek } from './core/programs';
@@ -17,13 +19,48 @@ import { noteTone, screenMode, screenTheme } from './planner/model';
 
 const DAY_MS = 86_400_000;
 
-async function ownerOf(ctx: QueryCtx, token: string) {
-  if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) return null;
-  const link = await ctx.db
+const validToken = (token: string) => /^[A-Za-z0-9_-]{20,80}$/.test(token);
+
+async function linkOf(ctx: QueryCtx, token: string) {
+  if (!validToken(token)) return null;
+  return await ctx.db
     .query('screenLinks')
     .withIndex('by_token', (q) => q.eq('token', token))
     .unique();
-  return link?.userId ?? null;
+}
+
+async function ownerOf(ctx: QueryCtx, token: string) {
+  return (await linkOf(ctx, token))?.userId ?? null;
+}
+
+async function checkIn(
+  ctx: MutationCtx,
+  link: Doc<'screenLinks'>,
+  kind: 'screen' | 'host',
+  fields: Pick<Doc<'screenPresence'>, 'mode' | 'fullscreen' | 'brightness'>,
+  freshMs: number,
+) {
+  const row = await presenceOf(ctx, link._id, kind);
+  const now = Date.now();
+  if (
+    row &&
+    row.at > now - freshMs &&
+    row.mode === fields.mode &&
+    row.fullscreen === fields.fullscreen &&
+    row.brightness === fields.brightness
+  )
+    return;
+  const doc = {
+    userId: link.userId,
+    linkId: link._id,
+    kind,
+    at: now,
+    ...(fields.mode !== undefined ? { mode: fields.mode } : {}),
+    ...(fields.fullscreen !== undefined ? { fullscreen: fields.fullscreen } : {}),
+    ...(fields.brightness !== undefined ? { brightness: fields.brightness } : {}),
+  };
+  if (row) await ctx.db.replace(row._id, doc);
+  else await ctx.db.insert('screenPresence', doc);
 }
 
 /** An open screen checking in (at most about once a minute), so the remote can show it's live. */
@@ -31,19 +68,8 @@ export const heartbeat = mutation({
   args: { token: v.string(), mode: screenMode, fullscreen: v.optional(v.boolean()) },
   returns: v.null(),
   handler: async (ctx, { token, mode, fullscreen }) => {
-    if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) return null;
-    const link = await ctx.db
-      .query('screenLinks')
-      .withIndex('by_token', (q) => q.eq('token', token))
-      .unique();
-    if (!link) return null;
-    if (
-      link.seenMode === mode &&
-      Boolean(link.seenFullscreen) === Boolean(fullscreen) &&
-      (link.seenAt ?? 0) > Date.now() - 50_000
-    )
-      return null;
-    await ctx.db.patch(link._id, { seenAt: Date.now(), seenMode: mode, seenFullscreen: Boolean(fullscreen) });
+    const link = await linkOf(ctx, token);
+    if (link) await checkIn(ctx, link, 'screen', { mode, fullscreen: Boolean(fullscreen) }, 50_000);
     return null;
   },
 });
@@ -52,15 +78,9 @@ export const hostReport = mutation({
   args: { token: v.string(), brightness: v.union(v.number(), v.null()) },
   returns: v.null(),
   handler: async (ctx, { token, brightness }) => {
-    if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) return null;
-    const link = await ctx.db
-      .query('screenLinks')
-      .withIndex('by_token', (q) => q.eq('token', token))
-      .unique();
-    if (!link) return null;
+    const link = await linkOf(ctx, token);
     const level = brightness === null ? undefined : Math.max(0, Math.min(100, Math.round(brightness)));
-    if (link.hostBrightness === level && (link.hostSeenAt ?? 0) > Date.now() - 4 * 60_000) return null;
-    await ctx.db.patch(link._id, { hostSeenAt: Date.now(), hostBrightness: level });
+    if (link) await checkIn(ctx, link, 'host', { brightness: level }, 4 * 60_000);
     return null;
   },
 });
@@ -93,33 +113,31 @@ export const meta = query({
     }),
   ),
   handler: async (ctx, { token }) => {
-    const userId = await ownerOf(ctx, token);
-    if (!userId) return null;
+    const link = await linkOf(ctx, token);
+    if (!link) return null;
+    const { userId } = link;
     const profile = await getProfile(ctx, userId);
     const user = await ctx.db.get(userId);
-    const link = await ctx.db
-      .query('screenLinks')
-      .withIndex('by_token', (q) => q.eq('token', token))
-      .unique();
+    const host = await presenceOf(ctx, link._id, 'host');
     return {
       name: profile?.displayName ?? user?.name?.split(' ')[0] ?? null,
       timezone: profile?.timezone ?? 'UTC',
       weekStartsOn: profile?.weekStartsOn ?? 1,
       face: profile?.screenFace ?? 'classic',
       control: {
-        mode: link?.mode ?? null,
-        cycleSec: link?.cycleSec ?? null,
-        cycleModes: link?.cycleModes ?? ['clock', 'day', 'week'],
-        brightness: link?.brightness ?? null,
-        theme: link?.theme ?? 'dark',
-        hostSeenAt: link?.hostSeenAt ?? null,
-        note: link?.note ?? null,
-        noteTone: link?.noteTone ?? null,
-        noteSince: link?.noteSince ?? null,
-        noteUntil: link?.noteUntil ?? null,
-        fullscreen: link?.fullscreen ?? false,
-        reloadAt: link?.reloadAt ?? 0,
-        at: link?.controlAt ?? 0,
+        mode: link.mode ?? null,
+        cycleSec: link.cycleSec ?? null,
+        cycleModes: link.cycleModes ?? ['clock', 'day', 'week'],
+        brightness: link.brightness ?? null,
+        theme: link.theme ?? 'dark',
+        hostSeenAt: host?.at ?? null,
+        note: link.note ?? null,
+        noteTone: link.noteTone ?? null,
+        noteSince: link.noteSince ?? null,
+        noteUntil: link.noteUntil ?? null,
+        fullscreen: link.fullscreen ?? false,
+        reloadAt: link.reloadAt ?? 0,
+        at: link.controlAt ?? 0,
       },
     };
   },
