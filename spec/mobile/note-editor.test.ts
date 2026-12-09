@@ -121,4 +121,19 @@ describe('the app’s note editor (the page its web view shows)', () => {
     await page.evaluate("window.postMessage('set:1:## From Lift\\n\\n- [ ] one\\n- [x] two', '*')");
     await expect.poll(() => page.locator('.note-doc').getAttribute('contenteditable')).toBe('false');
   });
+  test('a newer copy from the app replaces a page with nothing unsent, and typing not yet sent is kept and sent', async () => {
+    await page.evaluate("window.postMessage('set:0:Written on the laptop', '*')");
+    await expect.poll(() => page.locator('.note-doc').innerText()).toBe('Written on the laptop');
+    await page.evaluate('window.__raf = window.requestAnimationFrame; window.requestAnimationFrame = () => 1');
+    await page.locator('.note-doc').click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.type(', then the phone');
+    const before = (await sent()).length;
+    await page.evaluate("window.postMessage('set:0:A later copy from the laptop', '*')");
+    await expect
+      .poll(async () => (await sent()).slice(before).filter((m) => m.startsWith('md:')))
+      .toEqual(['md:Written on the laptop, then the phone']);
+    expect(await page.locator('.note-doc').innerText()).toBe('Written on the laptop, then the phone');
+    await page.evaluate('window.requestAnimationFrame = window.__raf');
+  });
 });

@@ -2,7 +2,7 @@ export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error'
 
 type Options<T> = {
   initial: T
-  save: (value: T) => Promise<void>
+  save: (value: T) => Promise<number | void>
   equal: (a: T, b: T) => boolean
   delay?: number
   retry?: number[]
@@ -12,13 +12,16 @@ export class Autosaver<T> {
   current: T
   saved: T
   state: SaveState = 'idle'
+  adopted = 0
+  private at = 0
+  private offered: { value: T; at: number } | null = null
   private opts: Options<T>
   private readonly listeners = new Set<() => void>()
   private timer: ReturnType<typeof setTimeout> | null = null
   private running: Promise<void> | null = null
   private failures = 0
 
-  via(save: (value: T) => Promise<void>) {
+  via(save: (value: T) => Promise<number | void>) {
     this.opts = { ...this.opts, save }
   }
 
@@ -41,17 +44,30 @@ export class Autosaver<T> {
 
   patch(part: Partial<T>) {
     this.current = { ...this.current, ...part }
-    if (this.clean) return this.emit(this.state === 'dirty' ? 'idle' : this.state, true)
-    if (this.state !== 'saving') this.emit('dirty', true)
+    if (this.clean) {
+      this.emit(this.state === 'dirty' ? 'idle' : this.state, true)
+      return this.settle()
+    }
+    this.emit(this.state === 'saving' ? 'saving' : 'dirty', true)
     this.schedule(this.opts.delay ?? 600)
   }
 
-  adopt(value: T) {
-    if (!this.clean) return false
-    this.current = value
-    this.saved = value
+  offer(value: T, at: number) {
+    if (at <= this.at) return
+    this.offered = { value, at }
+    this.settle()
+  }
+
+  private settle() {
+    const newer = this.offered
+    if (!newer || !this.clean) return
+    this.offered = null
+    this.at = newer.at
+    if (this.opts.equal(newer.value, this.current)) return
+    this.current = newer.value
+    this.saved = newer.value
+    this.adopted++
     this.emit(this.state, true)
-    return true
   }
 
   flush(): Promise<void> {
@@ -61,6 +77,7 @@ export class Autosaver<T> {
     this.running = this.run().finally(() => {
       this.running = null
       this.emit(this.state, true)
+      this.settle()
     })
     return this.running
   }
@@ -75,7 +92,9 @@ export class Autosaver<T> {
       const sending = this.current
       this.emit('saving')
       try {
-        await this.opts.save(sending)
+        const at = (await this.opts.save(sending)) ?? null
+        if (at !== null) this.at = Math.max(this.at, at)
+        if (this.offered && (at === null || this.offered.at <= this.at)) this.offered = null
       } catch {
         this.failures++
         this.emit('error')
