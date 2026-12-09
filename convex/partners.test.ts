@@ -1,23 +1,12 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
-import type { FunctionReturnType, StorageActionWriter } from 'convex/server';
+import type { FunctionReturnType } from 'convex/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { api } from './_generated/api';
-import type { Id } from './_generated/dataModel';
-import type { MutationCtx } from './_generated/server';
 import { PARTNER_CATEGORIES } from '../shared/partners';
 import { sha256Hex } from './lib/crypto';
+import { ALL, cardOf, NAMED, NOON_IST, SECRET, sharedKeys, WED, world } from './partners.fixture';
 import { sharedDays } from './partners/gate';
 import type { Category } from './partners/model';
 import { TOOL_BY_NAME } from './tools/registry';
-
-const modules = import.meta.glob('./**/*.ts');
-const WED = '2026-12-09';
-const NOON_IST = Date.parse(`${WED}T08:30:00Z`);
-const ALL: Category[] = [...PARTNER_CATEGORIES];
-const SECRET = 'SECRET';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -26,229 +15,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-
-type T = ReturnType<typeof convexTest>;
-type Seed = MutationCtx & { storage: StorageActionWriter };
-
-async function person(t: T, tag: string, timezone = 'Asia/Kolkata') {
-  const name = tag.charAt(0).toUpperCase() + tag.slice(1);
-  return await t.run(async (ctx) => {
-    const userId = await ctx.db.insert('users', { email: `${tag}@example.com`, emailVerificationTime: 1, name });
-    await ctx.db.insert('profiles', {
-      userId,
-      displayName: name,
-      unit: 'kg',
-      weekStartsOn: 1,
-      timezone,
-      defaultRestSec: 90,
-      onboardedAt: 1,
-    });
-    return userId;
-  });
-}
-
-async function fillDay(
-  ctx: Seed,
-  userId: Id<'users'>,
-  tag: string,
-  o: { whoop?: boolean; date?: string; at?: number; habitsDone?: number; workout?: boolean } = {},
-) {
-  const date = o.date ?? WED;
-  const at = o.at ?? NOON_IST;
-  const areaId = await ctx.db.insert('areas', { userId, name: `${tag}-${SECRET}-area`, colorId: '2', order: 0 });
-  const block = (key: string, start: number, status: 'planned' | 'done' | 'skipped') => ({
-    key,
-    areaId,
-    title: `${tag}-${SECRET}-block-${key}`,
-    start,
-    end: start + 60,
-    kind: 'block' as const,
-    fixed: false,
-    status,
-  });
-  await ctx.db.insert('planDays', {
-    userId,
-    date,
-    mode: 'normal',
-    note: `${tag}-${SECRET}-day-note`,
-    blocks: [
-      block('a', 6 * 60, 'done'),
-      {
-        ...block('b', 9 * 60, 'planned'),
-        todos: [
-          { text: `${tag}-${SECRET}-todo`, done: true },
-          { text: `${tag}-${SECRET}-todo-2`, done: false },
-        ],
-      },
-      block('c', 11 * 60, 'skipped'),
-      block('d', 20 * 60, 'planned'),
-    ],
-  });
-  for (const [i, name] of ['read', 'walk'].entries()) {
-    const habitId = await ctx.db.insert('habits', {
-      userId,
-      name: `${tag}-${SECRET}-habit-${name}`,
-      icon: 'check',
-      colorId: '2',
-      order: i,
-      schedule: { days: [0, 1, 2, 3, 4, 5, 6] },
-      startDate: '2026-11-01',
-    });
-    if (i < (o.habitsDone ?? 1)) await ctx.db.insert('habitCheckins', { userId, habitId, date, at });
-  }
-  if (o.workout !== false)
-    await ctx.db.insert('workouts', {
-      userId,
-      title: `${tag} push day`,
-      status: 'completed',
-      startedAt: at - 3 * 3600_000,
-      finishedAt: at - 2 * 3600_000,
-      notes: `${tag}-${SECRET}-workout-notes`,
-      source: 'user',
-      stats: { durationSec: 3600, sets: 14, reps: 120, volumeKg: 5000, prs: 1 },
-    });
-  await ctx.db.insert('items', {
-    userId,
-    source: 'app',
-    sourceKey: `t:${tag}:1`,
-    kind: 'task',
-    title: `${tag}-${SECRET}-task`,
-    occurredAt: at - 5 * 3600_000,
-    status: 'done',
-    importance: 'normal',
-    links: [],
-    triagedAt: at - 3600_000,
-  });
-  if (o.whoop !== false) {
-    await ctx.db.insert('whoopConnections', {
-      userId,
-      whoopUserId: tag.length,
-      accessToken: `${tag}-${SECRET}-whoop-access`,
-      refreshToken: `${tag}-${SECRET}-whoop-refresh`,
-      expiresAt: 9e15,
-      scope: 'offline',
-      status: 'connected',
-      connectedAt: 1,
-    });
-    const woke = at - 6 * 3600_000;
-    const base = { userId, updatedAt: woke, scoreState: 'SCORED' as const, cycleId: `${tag}-cycle` };
-    await ctx.db.insert('whoopRecords', {
-      ...base,
-      kind: 'cycle',
-      externalId: `${tag}-cycle`,
-      startAt: woke - 8 * 3600_000,
-      metrics: { strain: 12.3, kilojoule: 9000, avgHr: 61.25 },
-    });
-    await ctx.db.insert('whoopRecords', {
-      ...base,
-      kind: 'sleep',
-      externalId: `${tag}-sleep`,
-      startAt: woke - 8 * 3600_000,
-      endAt: woke,
-      metrics: { sleepPerformance: 88, sleepMs: 7 * 3600_000 + 12 * 60_000, remMs: 5400_000 },
-    });
-    await ctx.db.insert('whoopRecords', {
-      ...base,
-      kind: 'recovery',
-      externalId: `${tag}-recovery`,
-      startAt: woke - 8 * 3600_000,
-      metrics: { recovery: 71, hrv: 55.55, rhr: 48.25, spo2: 97.75 },
-    });
-  }
-}
-
-async function fillPrivate(ctx: Seed, userId: Id<'users'>, tag: string) {
-  const accountId = await ctx.db.insert('moneyAccounts', {
-    userId,
-    name: `${tag}-${SECRET}-savings`,
-    institution: 'hdfc',
-    kind: 'bank',
-    last4: '9911',
-    createdAt: 1,
-  });
-  await ctx.db.insert('moneyCategories', {
-    userId,
-    key: 'food',
-    name: `${tag}-${SECRET}-category`,
-    kind: 'spend',
-    order: 0,
-    tint: '2',
-    builtIn: false,
-  });
-  await ctx.db.insert('notes', {
-    userId,
-    kind: 'journal',
-    title: `${tag}-${SECRET}-note-title`,
-    body: `${tag}-${SECRET}-journal-body`,
-    date: WED,
-    itemIds: [],
-    energy: 4,
-    words: 2,
-    source: 'user',
-    createdAt: 1,
-    updatedAt: 1,
-  });
-  await ctx.db.insert('healthRecords', {
-    userId,
-    kind: 'lab',
-    date: WED,
-    title: `${tag}-${SECRET}-blood-panel`,
-    createdAt: 1,
-    updatedAt: 1,
-    source: 'user',
-  });
-  await ctx.db.insert('nutritionEntries', {
-    userId,
-    date: WED,
-    kind: 'meal',
-    name: `${tag}-${SECRET}-lunch`,
-    loggedAt: 1,
-    calories: 600,
-    proteinG: 45,
-    source: 'user',
-  });
-  const storageId = await ctx.storage.store(new Blob([`${tag}-${SECRET}-photo`], { type: 'image/png' }));
-  await ctx.db.insert('progressPhotos', {
-    userId,
-    date: WED,
-    pose: 'front',
-    storageId,
-    contentType: 'image/png',
-    bytes: 12,
-    takenAt: 1,
-    source: 'user',
-  });
-  return { accountId, storageId };
-}
-
-async function world() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
-  const ann = await person(t, 'ann');
-  const bob = await person(t, 'bob', 'America/New_York');
-  const cat = await person(t, 'cat');
-  const privateIds = await t.run(async (ctx) => {
-    await fillDay(ctx, ann, 'ann');
-    await fillDay(ctx, bob, 'bob', { whoop: false, habitsDone: 2 });
-    await fillDay(ctx, cat, 'cat');
-    await fillPrivate(ctx, bob, 'bob');
-    return await fillPrivate(ctx, ann, 'ann');
-  });
-  const as = (userId: Id<'users'>) => t.withIdentity({ subject: `${userId}|session` });
-  const befriend = async (a: Id<'users'>, aShares: Category[], b: Id<'users'>, bShares: Category[]) => {
-    const email = (await t.run((ctx) => ctx.db.get(b)))?.email ?? '';
-    await as(a).mutation(api.partners.invite, { email, share: aShares });
-    const [invite] = (await as(b).query(api.partners.overview, {})).incoming;
-    await as(b).mutation(api.partners.answer, { inviteId: invite.inviteId, accept: true, share: bShares });
-  };
-  const board = (userId: Id<'users'>, at = NOON_IST) => as(userId).query(api.partners.scoreboard, { at });
-  return { t, ann, bob, cat, as, befriend, board, privateIds };
-}
-
-const cardOf = <P extends { id: Id<'users'> }>(b: { people: P[] }, id: Id<'users'>) =>
-  b.people.find((p) => p.id === id);
-const sharedKeys = (card: { categories: { key: string; shared: boolean }[] } | undefined) =>
-  (card?.categories ?? []).filter((c) => c.shared).map((c) => c.key);
 
 describe('who can see anything at all', () => {
   test('someone who is not a partner gets nothing: no card, no name, no data, through any door', async () => {
@@ -330,11 +96,12 @@ describe('a partner sees exactly the categories switched on for them', () => {
 });
 
 describe('what can never be shared', () => {
-  test('the categories are a closed set of seven: money, notes, journal, health records and photos are not among them', async () => {
+  test('the categories are a closed set of eight: money, notes, journal, health records and photos are not among them', async () => {
     const { ann, bob, as, befriend } = await world();
     await befriend(ann, [], bob, []);
     expect([...PARTNER_CATEGORIES].sort()).toEqual([
       'habits',
+      'nutrition',
       'plan',
       'recovery',
       'sleep',
@@ -342,7 +109,7 @@ describe('what can never be shared', () => {
       'tasks',
       'workouts',
     ]);
-    for (const banned of ['money', 'notes', 'journal', 'medical', 'healthRecords', 'photos', 'nutrition', 'all', '*']) {
+    for (const banned of ['money', 'notes', 'journal', 'medical', 'healthRecords', 'photos', 'meals', 'all', '*']) {
       const share = [banned] as unknown[] as Category[];
       await expect(as(ann).mutation(api.partners.share, { partnerId: bob, share })).rejects.toThrow();
       await expect(as(ann).mutation(api.partners.invite, { email: 'new@example.com', share })).rejects.toThrow();
@@ -350,7 +117,7 @@ describe('what can never be shared', () => {
     expect((await as(ann).query(api.partners.overview, {})).partners[0].youShare).toEqual([]);
   });
 
-  test('with every switch on, no payload holds money, notes, journal, health records, photos, or any title', async () => {
+  test('with every switch on, no payload holds money, notes, journal, health records, photos, a meal, or a note of any kind', async () => {
     const { t, ann, bob, as, befriend, board, privateIds } = await world();
     await befriend(ann, ALL, bob, ALL);
     const { url } = await as(bob).action(api.partners.createDisplay, { name: 'TV' });
@@ -366,6 +133,7 @@ describe('what can never be shared', () => {
     for (const [name, payload] of Object.entries(payloads)) {
       const json = JSON.stringify(payload);
       expect([name, json.includes(`ann-${SECRET}`)]).toEqual([name, false]);
+      expect([name, json.includes('enc1:')]).toEqual([name, false]);
       expect([name, json.includes(privateIds.accountId), json.includes(privateIds.storageId)]).toEqual([
         name,
         false,
@@ -380,6 +148,109 @@ describe('what can never be shared', () => {
       value: 'Done',
       detail: 'ann push day · 60 min · 14 sets · 1 PR',
     });
+  });
+
+  test('a shared category carries the real values of today, and exactly those', async () => {
+    const { ann, bob, befriend, board } = await world();
+    await befriend(ann, ALL, bob, ALL);
+    const card = cardOf(await board(bob), ann);
+    const of = (key: Category) => {
+      const c = card?.categories.find((x) => x.key === key);
+      return c?.shared ? c : undefined;
+    };
+    const texts = (key: Category) => Object.fromEntries((of(key)?.lines ?? []).map((l) => [l.id, l.text]));
+    expect(texts('recovery')).toEqual({
+      'recovery.percent': '71%',
+      'recovery.hrv': '56 ms',
+      'recovery.rhr': '48 bpm',
+    });
+    expect(texts('sleep')).toEqual({ 'sleep.hours': '7h 12m', 'sleep.performance': '88%' });
+    expect(texts('strain')).toEqual({ 'strain.day': '12.3' });
+    expect(texts('plan')).toEqual({ 'plan.blocks': '2/4', 'plan.focus': '2h' });
+    expect(of('plan')?.items).toEqual([
+      { text: `ann-${NAMED}-block-a`, at: '06:00–07:00', state: 'done' },
+      { text: `ann-${NAMED}-block-b`, at: '09:00–10:00', state: 'done' },
+      { text: `ann-${NAMED}-block-c`, at: '11:00–12:00', state: 'missed' },
+      { text: `ann-${NAMED}-block-d`, at: '20:00–21:00', state: 'next' },
+    ]);
+    expect(of('plan')?.now).toBe(`Next: ann-${NAMED}-block-d at 20:00`);
+    expect(texts('tasks')).toEqual({ 'tasks.done': '2', 'tasks.open': '2' });
+    expect(of('tasks')?.items).toEqual([
+      { text: `ann-${NAMED}-task`, at: '', state: 'done' },
+      { text: `ann-${NAMED}-todo`, at: '', state: 'done' },
+      { text: `ann-${NAMED}-todo-2`, at: '', state: 'open' },
+    ]);
+    expect(texts('workouts')).toEqual({
+      'workouts.session': 'ann push day',
+      'workouts.time': '60 min',
+      'workouts.volume': '14 · 5,000 kg',
+      'workouts.prs': '1',
+    });
+    expect(texts('habits')).toEqual({ 'habits.done': '1/2', 'habits.streak': '0 days' });
+    expect(of('habits')?.items).toEqual([
+      { text: `ann-${NAMED}-habit-read`, at: '', state: 'done' },
+      { text: `ann-${NAMED}-habit-walk`, at: '', state: 'open' },
+    ]);
+    expect(texts('nutrition')).toEqual({ 'nutrition.protein': '45 g', 'nutrition.calories': '600 kcal' });
+    expect(cardOf(await board(bob), bob)?.categories.find((c) => c.key === 'recovery')).toMatchObject({
+      lines: [
+        { id: 'recovery.percent', text: '–', rank: null },
+        { id: 'recovery.hrv', text: '–', rank: null },
+        { id: 'recovery.rhr', text: '–', rank: null },
+      ],
+    });
+  });
+
+  test('a name, a time or a reading travels only inside its own category, through every door', async () => {
+    const { t, ann, bob, as, befriend, board } = await world();
+    await befriend(ann, [], bob, ALL);
+    const { url } = await as(bob).action(api.partners.createDisplay, { name: 'TV' });
+    const token = url.split('/display/')[1];
+    const doors = async () => ({
+      scoreboard: JSON.stringify(cardOf(await board(bob), ann)),
+      display: JSON.stringify(
+        cardOf((await t.query(api.partnersDisplay.view, { token, at: NOON_IST }))?.board ?? { people: [] }, ann) ??
+          null,
+      ),
+      gate: JSON.stringify(
+        await t.run((ctx) =>
+          sharedDays(ctx, { ownerId: ann, viewerId: bob }, { at: NOON_IST, weekStart: '2026-12-07' }),
+        ),
+      ),
+    });
+    const marks: Record<Category, string[]> = {
+      plan: [`ann-${NAMED}-block-a`, '06:00–07:00', 'plan.focus'],
+      tasks: [`ann-${NAMED}-task`, `ann-${NAMED}-todo`],
+      habits: [`ann-${NAMED}-habit-read`, 'habits.streak'],
+      workouts: ['ann push day', '5,000 kg'],
+      recovery: ['56 ms', '48 bpm', '71%'],
+      sleep: ['7h 12m', '88%'],
+      strain: ['12.3'],
+      nutrition: ['45 g', '600 kcal'],
+    };
+    for (const [name, json] of Object.entries(await doors()))
+      for (const mark of Object.values(marks).flat())
+        expect([name, mark, json.includes(mark)]).toEqual([name, mark, false]);
+    for (const only of ALL) {
+      await as(ann).mutation(api.partners.share, { partnerId: bob, share: [only] });
+      for (const [name, json] of Object.entries(await doors()))
+        for (const [key, list] of Object.entries(marks))
+          for (const mark of list)
+            expect([only, name, mark, json.includes(mark)]).toEqual([only, name, mark, key === only]);
+    }
+  });
+
+  test("a big screen shows the owner's own names and readings only where shared with everyone on it", async () => {
+    const { t, ann, bob, cat, as, befriend } = await world();
+    await befriend(ann, ALL, bob, ALL);
+    await befriend(ann, ['habits'], cat, ALL);
+    const { url } = await as(ann).action(api.partners.createDisplay, { name: 'TV' });
+    const view = await t.query(api.partnersDisplay.view, { token: url.split('/display/')[1], at: NOON_IST });
+    const own = JSON.stringify(cardOf(view?.board ?? { people: [] }, ann));
+    expect(own).toContain(`ann-${NAMED}-habit-read`);
+    for (const hidden of [`ann-${NAMED}-block-a`, `ann-${NAMED}-task`, '56 ms', '45 g', 'ann push day'])
+      expect([hidden, own.includes(hidden)]).toEqual([hidden, false]);
+    expect(JSON.stringify(view)).not.toContain(`-${SECRET}-`);
   });
 });
 

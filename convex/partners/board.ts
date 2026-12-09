@@ -35,6 +35,17 @@ const categoryView = v.union(
     value: v.string(),
     detail: v.string(),
     counted: v.boolean(),
+    lines: v.array(
+      v.object({ id: v.string(), label: v.string(), text: v.string(), rank: v.union(v.null(), v.number()) }),
+    ),
+    items: v.array(
+      v.object({
+        text: v.string(),
+        at: v.string(),
+        state: v.union(v.literal('done'), v.literal('now'), v.literal('next'), v.literal('missed'), v.literal('open')),
+      }),
+    ),
+    now: v.union(v.null(), v.string()),
   }),
 );
 
@@ -163,7 +174,19 @@ export async function buildBoard(
     score: n === null ? null : now.scores[n],
     streak: seat.person.streak,
     categories: seat.person.now.categories.map((c) =>
-      c.shared ? { ...c, counted: n !== null && now.counted.includes(c.key) && c.score !== null } : c,
+      c.shared
+        ? {
+            key: c.key,
+            shared: true as const,
+            score: c.score,
+            value: c.value,
+            detail: c.detail,
+            counted: n !== null && now.counted.includes(c.key) && c.score !== null,
+            lines: c.facts?.lines ?? [],
+            items: c.facts?.items ?? [],
+            now: c.facts?.now ?? null,
+          }
+        : c,
     ),
     week: n === null ? { rank: null, average: null, wins: 0 } : { rank: weekRanks[n], ...weeks[n] },
   });

@@ -13,17 +13,30 @@ import {
 } from '../../shared/partners';
 import { addDays, localToEpoch } from '../calendar/render';
 import { getHabitWeek } from '../core/habits';
+import { getNutritionDay } from '../core/nutrition';
 import { resolveRange, trainingByDate, withTraining } from '../core/planner';
 import { getProfile } from '../core/profile';
 import { loadWhoopDays } from '../core/whoop';
 import { mondayOf } from '../habits/engine';
 import { localDate, tzOffsetMs } from '../lib/time';
+import { openField } from '../lib/vault';
 import type { Ctx } from '../lib/util';
 import type { Category } from './model';
 
+export type SharedLine = { id: string; label: string; text: string; rank: number | null };
+export type SharedItem = { text: string; at: string; state: 'done' | 'now' | 'next' | 'missed' | 'open' };
+export type SharedFacts = { lines: SharedLine[]; items: SharedItem[]; now: string | null };
+
 export type SharedCategory =
   | { key: Category; shared: false }
-  | { key: Category; shared: true; score: number | null; value: string; detail: string };
+  | {
+      key: Category;
+      shared: true;
+      score: number | null;
+      value: string;
+      detail: string;
+      facts: SharedFacts | null;
+    };
 
 export type SharedDay = { date: string; categories: SharedCategory[] };
 
@@ -38,11 +51,26 @@ export type SharedPerson = {
 
 type Window = { at: number; weekStart: string };
 type Filled = { score: number | null; value: string; detail: string };
-type Fill = (date: string) => Filled;
+type Fill = { day: (date: string) => Filled; facts: () => SharedFacts };
 
 const NO_DATA: Filled = { score: null, value: '–', detail: 'No data yet' };
 const DONE_ITEMS_READ = 300;
 const OPEN_ITEMS_READ = 200;
+const MAX_BLOCKS = 14;
+const MAX_TASKS_DONE = 6;
+const MAX_TASKS_OPEN = 4;
+const MAX_HABITS = 10;
+const MAX_TITLE = 60;
+
+const line = (id: string, label: string, text: string, rank: number | null): SharedLine => ({ id, label, text, rank });
+const blank = (id: string, label: string) => line(id, label, '–', null);
+const short = (text: string) => (text.length > MAX_TITLE ? `${text.slice(0, MAX_TITLE - 1).trimEnd()}…` : text);
+const clock = (min: number) => {
+  const m = Math.max(0, Math.min(1439, Math.round(min)));
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
+const left = (min: number) => (min < 60 ? `${Math.max(1, Math.round(min))} min left` : `${partnerHours(min)} left`);
+const grouped = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
 
 export async function linkBetween(ctx: Ctx, userId: Id<'users'>, partnerId: Id<'users'>) {
   return await ctx.db
@@ -118,13 +146,14 @@ async function daysOf(
     const whoop = await whoopFills(ctx, span);
     for (const key of ['recovery', 'sleep', 'strain'] as const) if (allowed.has(key)) fills.set(key, whoop[key]);
   }
+  if (allowed.has('nutrition')) fills.set('nutrition', await nutritionFill(ctx, span));
 
-  const dayOn = (date: string): SharedDay => ({
+  const dayOn = (date: string, full: boolean): SharedDay => ({
     date,
     categories: PARTNER_CATEGORIES.map((key): SharedCategory => {
       const fill = fills.get(key);
       if (!fill) return { key, shared: false };
-      return { key, shared: true, ...(date > today ? NO_DATA : fill(date)) };
+      return { key, shared: true, ...(date > today ? NO_DATA : fill.day(date)), facts: full ? fill.facts() : null };
     }),
   });
   return {
@@ -132,8 +161,8 @@ async function daysOf(
     name: await nameOf(ctx, ownerId),
     today,
     streak,
-    week: Array.from({ length: 7 }, (_, i) => dayOn(addDays(weekStart, i))),
-    now: dayOn(today),
+    week: Array.from({ length: 7 }, (_, i) => dayOn(addDays(weekStart, i), false)),
+    now: dayOn(today, true),
   };
 }
 
@@ -143,22 +172,70 @@ type Days = Awaited<ReturnType<typeof resolveRange>>;
 
 function planFill(days: Days, training: Training, span: Span): Fill {
   const byDate = new Map(days.map((d) => [d.date, d]));
-  return (date) => {
+  const blocksOn = (date: string) => {
     const day = byDate.get(date);
-    if (!day) return NO_DATA;
-    const blocks = day.blocks
-      .map((b) => withTraining(b, training.get(date), span.tz, date))
-      .filter((b) => !(b.block.kind === 'workout' && b.workout?.rest));
+    if (!day) return null;
     const over = (end: number) => date < span.today || end <= span.nowMin;
-    const done = blocks.filter(({ block, workout }) =>
-      block.kind === 'workout'
-        ? block.status === 'done' || workout?.status === 'completed'
-        : block.status === 'done' || (block.status === 'planned' && over(block.end)),
-    );
-    const score = partnerRatioScore(done.length, blocks.length);
-    if (score === null) return { ...NO_DATA, detail: 'Nothing planned' };
-    const minutes = done.reduce((sum, { block }) => sum + Math.max(0, block.end - block.start), 0);
-    return { score, value: `${done.length}/${blocks.length}`, detail: `${partnerHours(minutes)} done` };
+    return day.blocks
+      .map((b) => withTraining(b, training.get(date), span.tz, date))
+      .filter((b) => !(b.block.kind === 'workout' && b.workout?.rest))
+      .map(({ block, workout }) => {
+        const done =
+          block.kind === 'workout'
+            ? block.status === 'done' || workout?.status === 'completed'
+            : block.status === 'done' || (block.status === 'planned' && over(block.end));
+        const running = !done && block.status !== 'skipped' && date === span.today && block.start <= span.nowMin;
+        const state: SharedItem['state'] = done
+          ? 'done'
+          : block.status === 'skipped' || over(block.end)
+            ? 'missed'
+            : running
+              ? 'now'
+              : 'next';
+        return { block, done, state };
+      })
+      .sort((a, b) => a.block.start - b.block.start);
+  };
+  const minutes = (blocks: { block: { start: number; end: number } }[]) =>
+    blocks.reduce((sum, { block }) => sum + Math.max(0, block.end - block.start), 0);
+  return {
+    day: (date) => {
+      const blocks = blocksOn(date);
+      if (!blocks) return NO_DATA;
+      const done = blocks.filter((b) => b.done);
+      const score = partnerRatioScore(done.length, blocks.length);
+      if (score === null) return { ...NO_DATA, detail: 'Nothing planned' };
+      return { score, value: `${done.length}/${blocks.length}`, detail: `${partnerHours(minutes(done))} done` };
+    },
+    facts: () => {
+      const blocks = blocksOn(span.today) ?? [];
+      if (blocks.length === 0)
+        return {
+          lines: [blank('plan.blocks', 'Blocks done'), blank('plan.focus', 'Focus time')],
+          items: [],
+          now: null,
+        };
+      const done = blocks.filter((b) => b.done);
+      const focus = minutes(done.filter((b) => b.block.kind === 'block'));
+      const current = blocks.find((b) => b.state === 'now');
+      const next = blocks.find((b) => b.state === 'next');
+      return {
+        lines: [
+          line('plan.blocks', 'Blocks done', `${done.length}/${blocks.length}`, done.length),
+          line('plan.focus', 'Focus time', partnerHours(focus), focus),
+        ],
+        items: blocks.slice(0, MAX_BLOCKS).map(({ block, state }) => ({
+          text: short(block.title),
+          at: `${clock(block.start)}–${clock(block.end)}`,
+          state,
+        })),
+        now: current
+          ? `${short(current.block.title)} · ${left(current.block.end - span.nowMin)}`
+          : next
+            ? `Next: ${short(next.block.title)} at ${clock(next.block.start)}`
+            : 'Done for the day',
+      };
+    },
   };
 }
 
@@ -184,55 +261,155 @@ async function tasksFill(ctx: QueryCtx, days: Days, span: Span): Promise<Fill> {
       ).filter((i) => i.dueAt !== undefined && i.dueAt >= start && i.dueAt < end),
     );
   const byDate = new Map(days.map((d) => [d.date, d]));
-  return (date) => {
+  const on = (date: string) => {
     const todos = (byDate.get(date)?.blocks ?? []).flatMap((b) => b.todos ?? []);
-    const on = (at: number | undefined) => at !== undefined && localDate(at, span.tz) === date;
-    const done = finished.filter((i) => on(i.triagedAt)).length + todos.filter((t) => t.done).length;
-    const left = open.filter((i) => on(i.dueAt)).length + todos.filter((t) => !t.done).length;
-    const score = partnerTaskScore(done, left);
-    if (score === null) return { ...NO_DATA, detail: 'No tasks today' };
-    return { score, value: String(done), detail: left > 0 ? `${left} still open` : 'All clear' };
+    const at = (when: number | undefined) => when !== undefined && localDate(when, span.tz) === date;
+    return {
+      doneItems: finished.filter((i) => at(i.triagedAt)),
+      openItems: open.filter((i) => at(i.dueAt)),
+      doneTodos: todos.filter((t) => t.done),
+      openTodos: todos.filter((t) => !t.done),
+    };
+  };
+  const titles = async (items: Doc<'items'>[], most: number) =>
+    await Promise.all(
+      items
+        .filter((i) => i.kind === 'task' || i.kind === 'reminder')
+        .slice(0, most)
+        .map(async (i) => (await openField(ctx, span.ownerId, 'items', 'title', i.title)) ?? ''),
+    );
+  const now = on(span.today);
+  const doneTitles = await titles(now.doneItems, MAX_TASKS_DONE);
+  const openTitles = await titles(now.openItems, MAX_TASKS_OPEN);
+  return {
+    day: (date) => {
+      const t = on(date);
+      const done = t.doneItems.length + t.doneTodos.length;
+      const open = t.openItems.length + t.openTodos.length;
+      const score = partnerTaskScore(done, open);
+      if (score === null) return { ...NO_DATA, detail: 'No tasks today' };
+      return { score, value: String(done), detail: open > 0 ? `${open} still open` : 'All clear' };
+    },
+    facts: () => {
+      const t = now;
+      const done = t.doneItems.length + t.doneTodos.length;
+      const open = t.openItems.length + t.openTodos.length;
+      if (done + open === 0)
+        return { lines: [blank('tasks.done', 'Tasks done'), blank('tasks.open', 'Still open')], items: [], now: null };
+      const titled = (titles: string[], state: 'done' | 'open', most: number): SharedItem[] =>
+        titles.slice(0, most).map((text) => ({ text: short(text), at: '', state }));
+      return {
+        lines: [
+          line('tasks.done', 'Tasks done', String(done), done),
+          line('tasks.open', 'Still open', String(open), -open),
+        ],
+        items: [
+          ...titled([...doneTitles, ...t.doneTodos.map((x) => x.text)], 'done', MAX_TASKS_DONE),
+          ...titled([...openTitles, ...t.openTodos.map((x) => x.text)], 'open', MAX_TASKS_OPEN),
+        ],
+        now: null,
+      };
+    },
   };
 }
 
 function workoutsFill(training: Training, span: Span): Fill {
-  return (date) => {
+  const read = (date: string) => {
     const t = training.get(date);
     const done = (t?.workouts ?? []).filter((w) => w.status === 'completed');
     const planned = t?.day?.kind === 'workout';
     const rest = t?.day?.kind === 'rest';
-    const score = partnerWorkoutScore({ done: done.length, planned, rest });
-    if (done.length > 0) {
-      const w = done[0];
-      const bits = [w.title];
-      if (w.stats) {
-        bits.push(`${Math.max(1, Math.round(w.stats.durationSec / 60))} min`, `${w.stats.sets} sets`);
-        if (w.stats.prs > 0) bits.push(w.stats.prs === 1 ? '1 PR' : `${w.stats.prs} PRs`);
+    return { t, done, planned, rest, score: partnerWorkoutScore({ done: done.length, planned, rest }) };
+  };
+  const minutesOf = (w: Doc<'workouts'>) => (w.stats ? Math.max(1, Math.round(w.stats.durationSec / 60)) : null);
+  return {
+    day: (date) => {
+      const { t, done, planned, rest, score } = read(date);
+      if (done.length > 0) {
+        const w = done[0];
+        const bits = [w.title];
+        if (w.stats) {
+          bits.push(`${minutesOf(w)} min`, `${w.stats.sets} sets`);
+          if (w.stats.prs > 0) bits.push(w.stats.prs === 1 ? '1 PR' : `${w.stats.prs} PRs`);
+        }
+        return { score, value: 'Done', detail: bits.join(' · ') };
       }
-      return { score, value: 'Done', detail: bits.join(' · ') };
-    }
-    if (planned)
-      return { score, value: date < span.today ? 'Missed' : 'To do', detail: t?.day?.title ?? 'Planned session' };
-    if (rest) return { score, value: 'Rest', detail: 'Rest day, as planned' };
-    return { ...NO_DATA, detail: 'Nothing planned' };
+      if (planned)
+        return { score, value: date < span.today ? 'Missed' : 'To do', detail: t?.day?.title ?? 'Planned session' };
+      if (rest) return { score, value: 'Rest', detail: 'Rest day, as planned' };
+      return { ...NO_DATA, detail: 'Nothing planned' };
+    },
+    facts: () => {
+      const { t, done, planned, rest } = read(span.today);
+      const w = done[0];
+      const session = w
+        ? line('workouts.session', 'Session', short(w.title), 1)
+        : planned
+          ? line('workouts.session', 'Session', `${short(t?.day?.title ?? 'Session')} · to do`, 0)
+          : rest
+            ? line('workouts.session', 'Session', 'Rest day', null)
+            : blank('workouts.session', 'Session');
+      const mins = w ? minutesOf(w) : null;
+      return {
+        lines: [
+          session,
+          mins === null ? blank('workouts.time', 'Duration') : line('workouts.time', 'Duration', `${mins} min`, mins),
+          w?.stats
+            ? line(
+                'workouts.volume',
+                'Sets · volume',
+                `${w.stats.sets} · ${grouped(w.stats.volumeKg)} kg`,
+                Math.round(w.stats.volumeKg),
+              )
+            : blank('workouts.volume', 'Sets · volume'),
+          w?.stats ? line('workouts.prs', 'PRs', String(w.stats.prs), w.stats.prs) : blank('workouts.prs', 'PRs'),
+        ],
+        items: [],
+        now: null,
+      };
+    },
   };
 }
 
 async function habitsFill(ctx: QueryCtx, span: Span): Promise<{ fill: Fill; streak: number }> {
   const caller = { userId: span.ownerId, actor: 'user' as const };
-  const weeks = [await getHabitWeek.run(ctx, caller, { date: span.from, today: span.today })];
-  if (mondayOf(span.to) !== weeks[0].weekStart)
-    weeks.push(await getHabitWeek.run(ctx, caller, { date: span.to, today: span.today }));
+  const current = await getHabitWeek.run(ctx, caller, { date: span.today, today: span.today });
+  const weeks = [current];
+  for (const date of [span.from, span.to])
+    if (!weeks.some((w) => w.weekStart === mondayOf(date)))
+      weeks.push(await getHabitWeek.run(ctx, caller, { date, today: span.today }));
   const byDate = new Map(weeks.flatMap((w) => w.days).map((d) => [d.date, d]));
-  const streak = weeks[0].streak;
+  const streak = current.streak;
   return {
     streak,
-    fill: (date) => {
-      const d = byDate.get(date);
-      const score = d ? partnerRatioScore(d.done, d.due) : null;
-      if (!d || score === null) return { ...NO_DATA, detail: d?.status === 'rest' ? 'Rest day' : 'No habits due' };
-      const tail = date === span.today && streak > 0 ? ` · ${streak}-day streak` : '';
-      return { score, value: `${d.done}/${d.due}`, detail: `${d.done === d.due ? 'All done' : 'In progress'}${tail}` };
+    fill: {
+      day: (date) => {
+        const d = byDate.get(date);
+        const score = d ? partnerRatioScore(d.done, d.due) : null;
+        if (!d || score === null) return { ...NO_DATA, detail: d?.status === 'rest' ? 'Rest day' : 'No habits due' };
+        const tail = date === span.today && streak > 0 ? ` · ${streak}-day streak` : '';
+        return {
+          score,
+          value: `${d.done}/${d.due}`,
+          detail: `${d.done === d.due ? 'All done' : 'In progress'}${tail}`,
+        };
+      },
+      facts: () => {
+        const d = byDate.get(span.today);
+        const due = current.habits.filter((h) => h.due);
+        return {
+          lines: [
+            d && d.due > 0
+              ? line('habits.done', 'Habits', `${d.done}/${d.due}`, d.done)
+              : blank('habits.done', 'Habits'),
+            line('habits.streak', 'Streak', streak === 1 ? '1 day' : `${streak} days`, streak),
+          ],
+          items: due
+            .slice(0, MAX_HABITS)
+            .map((h): SharedItem => ({ text: short(h.name), at: '', state: h.done ? 'done' : 'open' })),
+          now: null,
+        };
+      },
     },
   };
 }
@@ -247,26 +424,122 @@ async function whoopFills(ctx: QueryCtx, span: Span): Promise<Record<'recovery' 
   const byDate = new Map(whoop.days.map((d) => [d.date, d]));
   if (whoop.today) byDate.set(whoop.today.date, whoop.today);
   const none = { ...NO_DATA, detail: whoop.status === 'disconnected' ? 'No WHOOP connected' : 'Not scored yet' };
+  const today = () => byDate.get(span.today)?.metrics;
+  const whole = (id: string, label: string, value: number | undefined, unit: string, sign: 1 | -1 = 1) =>
+    value === undefined || !Number.isFinite(value)
+      ? blank(id, label)
+      : line(id, label, `${Math.round(value)}${unit}`, sign * Math.round(value));
   return {
-    recovery: (date) => {
-      const value = byDate.get(date)?.metrics.recovery;
-      const score = partnerPercentScore(value);
-      if (score === null) return none;
-      return { score, value: `${score}%`, detail: score >= 67 ? 'Green' : score >= 34 ? 'Yellow' : 'Red' };
+    recovery: {
+      day: (date) => {
+        const score = partnerPercentScore(byDate.get(date)?.metrics.recovery);
+        if (score === null) return none;
+        return { score, value: `${score}%`, detail: score >= 67 ? 'Green' : score >= 34 ? 'Yellow' : 'Red' };
+      },
+      facts: () => ({
+        lines: [
+          whole('recovery.percent', 'Recovery', today()?.recovery, '%'),
+          whole('recovery.hrv', 'HRV', today()?.hrv, ' ms'),
+          whole('recovery.rhr', 'Resting HR', today()?.rhr, ' bpm', -1),
+        ],
+        items: [],
+        now: null,
+      }),
     },
-    sleep: (date) => {
-      const m = byDate.get(date)?.metrics;
-      const score = partnerPercentScore(m?.sleepPerformance);
-      if (score === null) return none;
-      const asleep = m?.sleepMs !== undefined ? `${partnerHours(m.sleepMs / 60_000)} asleep` : 'Sleep scored';
-      return { score, value: `${score}%`, detail: asleep };
+    sleep: {
+      day: (date) => {
+        const m = byDate.get(date)?.metrics;
+        const score = partnerPercentScore(m?.sleepPerformance);
+        if (score === null) return none;
+        const asleep = m?.sleepMs !== undefined ? `${partnerHours(m.sleepMs / 60_000)} asleep` : 'Sleep scored';
+        return { score, value: `${score}%`, detail: asleep };
+      },
+      facts: () => {
+        const asleep = today()?.sleepMs;
+        return {
+          lines: [
+            asleep === undefined
+              ? blank('sleep.hours', 'Asleep')
+              : line('sleep.hours', 'Asleep', partnerHours(asleep / 60_000), Math.round(asleep / 60_000)),
+            whole('sleep.performance', 'Sleep performance', today()?.sleepPerformance, '%'),
+          ],
+          items: [],
+          now: null,
+        };
+      },
     },
-    strain: (date) => {
-      const strain = byDate.get(date)?.metrics.strain;
-      const score = partnerStrainScore(strain);
-      if (score === null || strain === undefined) return none;
-      const band = strain < PARTNER_STRAIN_LOW ? 'Building' : strain <= PARTNER_STRAIN_HIGH ? 'In the band' : 'All out';
-      return { score, value: strain.toFixed(1), detail: band };
+    strain: {
+      day: (date) => {
+        const strain = byDate.get(date)?.metrics.strain;
+        const score = partnerStrainScore(strain);
+        if (score === null || strain === undefined) return none;
+        const band =
+          strain < PARTNER_STRAIN_LOW ? 'Building' : strain <= PARTNER_STRAIN_HIGH ? 'In the band' : 'All out';
+        return { score, value: strain.toFixed(1), detail: band };
+      },
+      facts: () => {
+        const strain = today()?.strain;
+        return {
+          lines: [
+            strain === undefined
+              ? blank('strain.day', 'Strain')
+              : line('strain.day', 'Strain', strain.toFixed(1), Math.round(strain * 10)),
+          ],
+          items: [],
+          now: null,
+        };
+      },
     },
+  };
+}
+
+async function nutritionFill(ctx: QueryCtx, span: Span): Promise<Fill> {
+  const day = await getNutritionDay.run(ctx, { userId: span.ownerId, actor: 'user' }, { date: span.today });
+  const logged = day.entries.length > 0;
+  const protein = Math.round(day.totals.proteinG);
+  const calories = Math.round(day.totals.calories);
+  const against = (
+    id: string,
+    label: string,
+    got: number,
+    target: number | null | undefined,
+    unit: string,
+    tail: string,
+    rank: number,
+  ) =>
+    !logged
+      ? line(id, label, 'No data', null)
+      : line(id, label, target ? `${grouped(got)}/${grouped(target)}${tail}` : `${grouped(got)} ${unit}`, rank);
+  const proteinTarget = day.targets?.proteinG;
+  const calorieTarget = day.targets?.calories;
+  return {
+    day: (date) =>
+      date === span.today && logged
+        ? { score: null, value: `${protein} g`, detail: `${grouped(calories)} kcal` }
+        : { ...NO_DATA, detail: 'Nothing logged' },
+    facts: () => ({
+      lines: [
+        against(
+          'nutrition.protein',
+          'Protein',
+          protein,
+          proteinTarget,
+          'g',
+          ' g',
+          proteinTarget ? Math.round(Math.min(1, protein / proteinTarget) * 100) : protein,
+        ),
+        against(
+          'nutrition.calories',
+          'Calories',
+          calories,
+          calorieTarget,
+          'kcal',
+          '',
+          calorieTarget ? Math.round(100 - Math.min(1, Math.abs(calories - calorieTarget) / calorieTarget) * 100) : 0,
+        ),
+      ],
+      items: [],
+      now: null,
+    }),
   };
 }

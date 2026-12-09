@@ -191,12 +191,12 @@ rule(
 
 // Partners: what a partner may never see (docs/partners.md) is not read by the code that answers them.
 const PRIVATE_FROM_PARTNERS =
-  /['"`](money[A-Z]\w*|notes|noteTerms|healthRecords|progressPhotos|nutrition[A-Z]\w*)['"`]|from '(\.\.?\/)+(core\/|convex\/)?(money|notes|medical|photos|nutrition)\b/;
+  /['"`](money[A-Z]\w*|notes|noteTerms|healthRecords|progressPhotos|nutrition[A-Z]\w*)['"`]|from '(\.\.?\/)+(core\/|convex\/)?(money|notes|medical|photos)\b/;
 rule(
   'partners-private',
   backend.filter((f) => /^convex\/(partners\/.+|partners|partnersDisplay|core\/partners)\.ts$/.test(f)),
   (l) => PRIVATE_FROM_PARTNERS.test(l),
-  'a partner never sees money, notes, the journal, health records, photos or nutrition: partner code does not read those tables or import those modules; there is no category for them (shared/partners.ts)',
+  'a partner never sees money, notes, the journal, health records or photos: partner code does not read those tables or import those modules, and reads nutrition only as the day totals of get_nutrition_day (convex/partners/gate.ts); there is no category for the rest (shared/partners.ts)',
 );
 
 // Types at the boundaries are told, not guessed.

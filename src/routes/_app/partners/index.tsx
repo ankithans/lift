@@ -1,18 +1,20 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import { Info, Tv, UserPlus, Users } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import { partnerInitial } from '../../../../shared/partners'
 import { Empty } from '#/components/Empty'
 import { PageHeader } from '#/components/PageHeader'
 import { DisplaysSheet } from '#/components/partners/DisplaysSheet'
+import { HeadToHead } from '#/components/partners/HeadToHead'
 import { InviteSheet, ScoringSheet } from '#/components/partners/InviteSheet'
+import { pairOf } from '#/components/partners/pair'
 import {
   BOARD_EVERY_MS,
   Initial,
-  PersonCard,
+  Medal,
   WeekRows,
   WeekStrip,
   errorText,
@@ -46,6 +48,8 @@ function PartnersPage() {
   const [sheet, setSheet] = useState<null | 'invite' | 'scoring' | 'displays'>(null)
   const [accepting, setAccepting] = useState<Incoming | null>(null)
   const [openId, setOpenId] = useState<Id<'users'> | null>(null)
+  const [turn, setTurn] = useState(0)
+  const touch = useRef<{ x: number; y: number } | null>(null)
 
   const respond = async (invite: Incoming, accept: boolean, share: Parameters<typeof answer>[0]['share'] = []) => {
     await answer({ inviteId: invite.inviteId, accept, share })
@@ -61,6 +65,12 @@ function PartnersPage() {
     )
 
   const partners = overview?.partners ?? []
+  const pair = board ? pairOf(board.people, turn) : null
+  const swipe = (dx: number, dy: number) => {
+    const count = pair?.others.length ?? 0
+    if (count < 2 || Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 2) return
+    setTurn((t) => (((t + (dx < 0 ? 1 : -1)) % count) + count) % count)
+  }
   const nothing =
     overview !== undefined && partners.length === 0 && overview.incoming.length === 0 && overview.outgoing.length === 0
 
@@ -179,17 +189,55 @@ function PartnersPage() {
                 </p>
               )}
               {tab === 'today' ? (
-                <ul className="space-y-3" data-testid="partners-board">
-                  {board.people.map((person, i) => (
-                    <li key={person.id}>
-                      <PersonCard
-                        person={person}
-                        index={i}
-                        onOpen={person.me ? undefined : () => setOpenId(person.id)}
-                      />
-                    </li>
-                  ))}
-                </ul>
+                pair?.them && (
+                  <div
+                    data-testid="partners-board"
+                    onTouchStart={(e) => {
+                      touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+                    }}
+                    onTouchEnd={(e) => {
+                      const from = touch.current
+                      touch.current = null
+                      if (from) swipe(e.changedTouches[0].clientX - from.x, e.changedTouches[0].clientY - from.y)
+                    }}
+                  >
+                    {pair.others.length > 1 && (
+                      <div
+                        role="tablist"
+                        aria-label="Partner"
+                        className="-mx-5 mb-1 flex gap-2 overflow-x-auto px-5 pb-1 lg:mx-0 lg:px-0"
+                        data-testid="partners-pager"
+                      >
+                        {pair.others.map((p, i) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={p.id === pair.them?.id}
+                            data-testid={`partners-chip-${i}`}
+                            onClick={() => setTurn(i)}
+                            className={`press flex h-10 shrink-0 items-center gap-2 rounded-full pl-1.5 pr-3 text-caption font-[650] ${
+                              p.id === pair.them?.id ? 'bg-raised text-ink' : 'bg-surface text-muted'
+                            }`}
+                          >
+                            <Medal rank={p.rank} />
+                            {p.name}
+                            <span className="num text-subtle">{p.score ?? '–'}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <HeadToHead
+                      me={pair.me}
+                      them={pair.them}
+                      onOpenThem={() => setOpenId(pair.them?.id ?? null)}
+                      onScore={() => setSheet('scoring')}
+                    />
+                    {pair.others.length > 1 && (
+                      <p className="mt-3 text-center text-caption text-subtle">Swipe to compare with someone else.</p>
+                    )}
+                  </div>
+                )
               ) : (
                 <div className="space-y-3">
                   <WeekStrip board={board} />

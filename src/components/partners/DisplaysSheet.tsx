@@ -212,7 +212,8 @@ export function DisplaysSheet({
                 <p className="mt-1.5 text-caption text-subtle">
                   {picked.length
                     ? `You and ${picked.length} on this screen.`
-                    : 'Nobody picked: every partner, three at most.'}
+                    : 'Nobody picked: every partner, three at most.'}{' '}
+                  Pick one to pin a head-to-head; with more, the screen shows you against each in turn.
                 </p>
               </div>
             )}

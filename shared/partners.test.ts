@@ -6,6 +6,7 @@ import {
   partnerCleanShares,
   partnerCounted,
   partnerHours,
+  partnerLead,
   partnerNormalizeCode,
   partnerRanks,
   partnerRatioScore,
@@ -17,10 +18,19 @@ import {
 } from './partners';
 
 describe('what can be shared', () => {
-  test('seven categories, each with a weight, and the weights add to 100', () => {
+  test('eight categories; seven carry a weight, the weights add to 100, and nutrition is shown but not scored', () => {
     expect(PARTNER_CATEGORY_INFO.map((c) => c.key)).toEqual([...PARTNER_CATEGORIES]);
     expect(PARTNER_CATEGORY_INFO.reduce((sum, c) => sum + c.weight, 0)).toBe(100);
-    expect(PARTNER_NEVER_SHARED).toEqual(['Money', 'Notes and journal', 'Health records', 'Photos', 'Nutrition']);
+    expect(PARTNER_CATEGORY_INFO.filter((c) => c.weight === 0).map((c) => c.key)).toEqual(['nutrition']);
+    expect(PARTNER_NEVER_SHARED).toEqual(['Money', 'Notes and journal', 'Health records', 'Photos']);
+  });
+
+  test('a row is led by the higher number, and by nobody when one side has none or they tie', () => {
+    expect(partnerLead(71, 36)).toBe('left');
+    expect(partnerLead(-58, -48)).toBe('right');
+    expect(partnerLead(3, 3)).toBeNull();
+    expect(partnerLead(null, 3)).toBeNull();
+    expect(partnerLead(3, undefined)).toBeNull();
   });
 
   test('anything that is not a category is dropped, and the order is fixed', () => {

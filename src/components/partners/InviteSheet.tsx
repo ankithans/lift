@@ -168,7 +168,9 @@ export function ScoringSheet({ open, onClose }: { open: boolean; onClose: () => 
                 <span className="block text-callout font-[600] text-ink">{c.label}</span>
                 <span className="block text-caption text-muted">{c.rule}</span>
               </span>
-              <span className="num shrink-0 text-callout font-[650] text-ink">{c.weight}%</span>
+              <span className="num shrink-0 text-callout font-[650] text-ink">
+                {c.weight > 0 ? `${c.weight}%` : 'Not scored'}
+              </span>
             </li>
           ))}
         </ul>

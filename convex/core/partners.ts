@@ -82,7 +82,7 @@ async function roomFor(ctx: Ctx, userId: Id<'users'>, partnerId: Id<'users'>) {
 export const listPartners = defineQuery(access('partners', 'read'), {
   name: 'list_partners',
   description:
-    "The person's partners (other Lift accounts they linked with for a daily scoreboard): each partner's name, when they linked, the categories the person shares with them (`youShare`) and the ones they share back (`theyShare`), out of plan, recovery, sleep, workouts, habits, strain and tasks. Also invites waiting for an answer (`incoming`), invites the person sent (`outgoing`) and their big-screen displays. Money, notes, the journal, health records and photos are never shared with a partner.",
+    "The person's partners (other Lift accounts they linked with for a daily scoreboard): each partner's name, when they linked, the categories the person shares with them (`youShare`) and the ones they share back (`theyShare`), out of plan, recovery, sleep, workouts, habits, strain, tasks and nutrition. Also invites waiting for an answer (`incoming`), invites the person sent (`outgoing`) and their big-screen displays. Money, notes, the journal, health records and photos are never shared with a partner.",
   args: {},
   returns: v.object({
     partners: v.array(
@@ -181,7 +181,7 @@ export const listPartners = defineQuery(access('partners', 'read'), {
 export const getScoreboard = defineQuery(access('partners', 'read'), {
   name: 'get_partner_scoreboard',
   description:
-    "The partner scoreboard, today and this week in one answer. `people` are ranked for today: each has `score` (0-100, null when nothing can be compared), `rank`, the habit `streak`, and `categories` (plan, recovery, sleep, workouts, habits, strain, tasks). A category the partner has not shared is `{ shared: false }`: it is hidden, not zero, so never report it as a number. A shared one has `score`, a short `value` and `detail`, and `counted` (whether it is in today's score). `counted` lists the categories in the score: only those everyone ranked shares both ways and has data for. For the week: `people[].week` has `average`, `wins` and `rank`; `days` has each day's `scores` and `winners`. Each person's day is their own local date. `at`: epoch ms of now (default: the server's clock).",
+    "The partner scoreboard, today and this week in one answer. `people` are ranked for today: each has `score` (0-100, null when nothing can be compared), `rank`, the habit `streak`, and `categories` (plan, recovery, sleep, workouts, habits, strain, tasks, nutrition). A category the partner has not shared is `{ shared: false }`: it is hidden, not zero, so never report it as a number. A shared one has `score`, a short `value` and `detail`, `counted` (whether it is in today's score), and today's real values: `lines` (rows such as Recovery, HRV, Resting HR, Asleep, Blocks done, Focus time, Tasks done, Session, Habits, Protein; `rank` is a comparable number, higher leads), `items` (today's blocks with times, task titles, habits ticked or not; `state` done|now|next|missed|open) and, for plan, `now` (the block they are in). Nutrition is shown but never scored. `counted` lists the categories in the score: only those everyone ranked shares both ways and has data for. For the week: `people[].week` has `average`, `wins` and `rank`; `days` has each day's `scores` and `winners`. Each person's day is their own local date. `at`: epoch ms of now (default: the server's clock).",
   args: { at: v.optional(v.number()) },
   returns: boardView,
   run: async (ctx, { userId }, { at }) => await buildBoard(ctx, userId, checkedClock(at ?? Date.now())),
@@ -356,7 +356,7 @@ export const cancelPartnerInvite = defineMutation(access('partners', 'none'), {
 export const setPartnerSharing = defineMutation(access('partners', 'none'), {
   name: 'set_partner_sharing',
   description:
-    'Choose exactly which categories the person shares with one partner (plan, recovery, sleep, workouts, habits, strain, tasks). An empty list shares nothing. It takes effect at once on their screens.',
+    'Choose exactly which categories the person shares with one partner (plan, recovery, sleep, workouts, habits, strain, tasks, nutrition). An empty list shares nothing. It takes effect at once on their screens.',
   args: { partnerId: v.id('users'), share: v.array(partnerCategory) },
   returns: v.object({ share: v.array(partnerCategory), name: v.string() }),
   run: async (ctx, { userId }, { partnerId, share }) => {

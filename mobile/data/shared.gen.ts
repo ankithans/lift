@@ -1,4 +1,13 @@
-export const PARTNER_CATEGORIES = ['plan', 'recovery', 'sleep', 'workouts', 'habits', 'strain', 'tasks'] as const;
+export const PARTNER_CATEGORIES = [
+  'plan',
+  'recovery',
+  'sleep',
+  'workouts',
+  'habits',
+  'strain',
+  'tasks',
+  'nutrition',
+] as const;
 export type PartnerCategory = (typeof PARTNER_CATEGORIES)[number];
 
 export const PARTNER_BASICS: PartnerCategory[] = ['plan', 'workouts', 'habits', 'tasks'];
@@ -21,40 +30,40 @@ export const PARTNER_CATEGORY_INFO: PartnerCategoryInfo[] = [
     key: 'plan',
     label: 'Plan',
     weight: 20,
-    shares: 'Blocks done of blocks planned, and hours done',
-    never: 'never titles, times or notes',
+    shares: "Today's blocks: their names, times and whether each is done, and what you are in now",
+    never: "never a block's notes, intent or steps",
     rule: 'Blocks done ÷ blocks planned',
   },
   {
     key: 'recovery',
     label: 'Recovery',
     weight: 15,
-    shares: "Today's WHOOP recovery %",
-    never: 'never HRV or heart rate',
+    shares: "Today's WHOOP recovery %, HRV and resting heart rate",
+    never: 'never SpO2, skin temperature or breathing',
     rule: 'Your WHOOP recovery %',
   },
   {
     key: 'sleep',
     label: 'Sleep',
     weight: 15,
-    shares: 'Sleep performance % and hours asleep',
-    never: 'never bedtime or stages',
+    shares: 'Hours asleep and sleep performance %',
+    never: 'never bedtime, wake time or stages',
     rule: 'Your WHOOP sleep performance %',
   },
   {
     key: 'workouts',
     label: 'Workout',
     weight: 15,
-    shares: "Whether today's session is done, its name, minutes, sets and PRs",
-    never: 'never exercises or weights',
+    shares: "Today's session: its name, minutes, sets, total volume and PRs, or a rest day",
+    never: 'never the exercises, the weights or your notes',
     rule: '100 once a workout is finished, or on a planned rest day',
   },
   {
     key: 'habits',
     label: 'Habits',
     weight: 15,
-    shares: 'Habits done of habits due, and your streak',
-    never: 'never what the habits are',
+    shares: "Today's habits by name, each ticked or not, and your streak",
+    never: 'never habits that are not due today',
     rule: 'Habits done ÷ habits due',
   },
   {
@@ -69,13 +78,21 @@ export const PARTNER_CATEGORY_INFO: PartnerCategoryInfo[] = [
     key: 'tasks',
     label: 'Tasks',
     weight: 10,
-    shares: 'Tasks done and still open today',
-    never: 'never what the tasks are',
+    shares: "Today's tasks by title: the ones done and the ones still open",
+    never: 'never notes, links or anything not due today',
     rule: `${PARTNER_TASK_TARGET} finished tasks is a full day`,
+  },
+  {
+    key: 'nutrition',
+    label: 'Nutrition',
+    weight: 0,
+    shares: "Today's protein and calories against your targets",
+    never: 'never meals, supplements, caffeine or alcohol',
+    rule: 'Shown side by side; not part of the score',
   },
 ];
 
-export const PARTNER_NEVER_SHARED = ['Money', 'Notes and journal', 'Health records', 'Photos', 'Nutrition'];
+export const PARTNER_NEVER_SHARED = ['Money', 'Notes and journal', 'Health records', 'Photos'];
 
 export function isPartnerCategory(value: string): value is PartnerCategory {
   return (PARTNER_CATEGORIES as readonly string[]).includes(value);
@@ -153,6 +170,13 @@ export function partnerWinners<T>(entries: readonly { id: T; score: number | nul
   if (scored.length < 2) return [];
   const top = Math.max(...scored.map((e) => e.score));
   return top > 0 ? scored.filter((e) => e.score === top).map((e) => e.id) : [];
+}
+
+export type PartnerLead = 'left' | 'right' | null;
+
+export function partnerLead(left: number | null | undefined, right: number | null | undefined): PartnerLead {
+  if (typeof left !== 'number' || typeof right !== 'number' || left === right) return null;
+  return left > right ? 'left' : 'right';
 }
 
 export function partnerHours(minutes: number): string {

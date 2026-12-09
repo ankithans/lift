@@ -9,6 +9,7 @@ export const partnerCategory = v.union(
   v.literal('habits'),
   v.literal('strain'),
   v.literal('tasks'),
+  v.literal('nutrition'),
 );
 export type Category = Infer<typeof partnerCategory>;
 

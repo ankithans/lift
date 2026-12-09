@@ -1,6 +1,6 @@
 import type { FunctionReturnType } from 'convex/server'
 import { ConvexError } from 'convex/values'
-import { Flame, Lock, Trophy } from 'lucide-react'
+import { Flame, Trophy } from 'lucide-react'
 import type { api } from '../../../convex/_generated/api'
 import { PARTNER_CATEGORY_INFO, partnerCategoryInfo, type PartnerCategory } from '../../../shared/partners'
 
@@ -76,84 +76,6 @@ export function Wins({ count }: { count: number }) {
       <Trophy aria-hidden className="size-3.5" />
       {count}
     </span>
-  )
-}
-
-export function CategoryRow({ category }: { category: Category }) {
-  const label = categoryLabel(category.key)
-  if (!category.shared)
-    return (
-      <li className="flex h-7 items-center gap-3" data-testid={`partner-cat-${category.key}`}>
-        <span className="w-[72px] shrink-0 text-caption text-subtle">{label}</span>
-        <span className="flex flex-1 items-center gap-1.5 text-caption text-subtle">
-          <Lock aria-hidden className="size-3" />
-          Not shared
-        </span>
-      </li>
-    )
-  const width = category.score === null ? 0 : Math.max(3, category.score)
-  return (
-    <li className="flex h-7 items-center gap-3" data-testid={`partner-cat-${category.key}`} title={category.detail}>
-      <span className="w-[72px] shrink-0 text-caption text-muted">{label}</span>
-      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
-        <span
-          className={`block h-full rounded-full ${category.counted ? 'bg-accent' : 'bg-edge'}`}
-          style={{ width: `${width}%` }}
-        />
-      </span>
-      <span className="num w-16 shrink-0 text-right text-caption font-[600] text-ink">{category.value}</span>
-    </li>
-  )
-}
-
-export function PersonCard({ person, onOpen, index }: { person: Person; onOpen?: () => void; index: number }) {
-  const first = person.rank === 1 && person.score !== null
-  const body = (
-    <>
-      <div className="flex items-center gap-3">
-        <Medal rank={person.rank} />
-        <Initial person={person} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="truncate text-callout font-[650] text-ink" data-testid={`partner-name-${index}`}>
-              {person.name}
-            </span>
-            {person.me && <span className="rounded-full bg-raised px-2 text-caption text-muted">You</span>}
-            <Streak days={person.streak} />
-          </div>
-          <div className="text-caption text-muted">
-            {person.score === null
-              ? person.ranked
-                ? 'No score yet today'
-                : 'Nothing shared both ways'
-              : `${person.categories.filter((c) => c.shared && c.counted).length} categories counted`}
-          </div>
-        </div>
-        <div className="text-right">
-          <div
-            className={`num text-4xl font-[700] leading-none tracking-[-0.04em] ${first ? 'text-pr' : 'text-ink'}`}
-            data-testid={`partner-score-${index}`}
-          >
-            {person.score ?? '–'}
-          </div>
-        </div>
-      </div>
-      <ul className="mt-4 space-y-0.5">
-        {person.categories.map((c) => (
-          <CategoryRow key={c.key} category={c} />
-        ))}
-      </ul>
-    </>
-  )
-  const frame = `block w-full rounded-[20px] bg-surface p-4 text-left ${first ? 'ring-1 ring-pr-dim' : ''}`
-  return onOpen ? (
-    <button type="button" className={`press ${frame}`} onClick={onOpen} data-testid={`partner-card-${index}`}>
-      {body}
-    </button>
-  ) : (
-    <div className={frame} data-testid={`partner-card-${index}`}>
-      {body}
-    </div>
   )
 }
 
