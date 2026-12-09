@@ -113,7 +113,7 @@ export const trainingSummary = defineQuery(access('training', 'read'), {
       weeks: buckets,
       streakWeeks: streak,
       totalWorkouts: total.length,
-      firstWorkoutAt: total.reduce((min, w) => Math.min(min, w.startedAt), Number.POSITIVE_INFINITY) || null,
+      firstWorkoutAt: total.length ? total.reduce((min, w) => Math.min(min, w.startedAt), total[0].startedAt) : null,
     };
   },
 });

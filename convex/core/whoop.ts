@@ -17,7 +17,7 @@ import {
   type WhoopWeek,
   scoreState,
 } from '../whoop/model';
-import { getProfile } from './profile';
+import { timezoneOf } from './planner';
 
 function localHourOf(at: number, timezone: string): number {
   const raw = Number(
@@ -344,8 +344,7 @@ export const getWhoop = defineQuery(access('health', 'read'), {
     ),
   }),
   run: async (ctx, { userId }, args) => {
-    const profile = await getProfile(ctx, userId);
-    const timezone = profile?.timezone ?? 'Asia/Kolkata';
+    const timezone = await timezoneOf(ctx, userId);
     const to = args.to ?? localDate(Date.now(), timezone);
     const from = args.from ?? new Date(Date.parse(`${to}T00:00:00Z`) - 6 * DAY_MS).toISOString().slice(0, 10);
     if (!isDate(from) || !isDate(to)) fail('from and to must be YYYY-MM-DD');
@@ -405,8 +404,8 @@ export const getWhoopForWorkout = defineQuery(access('health', 'read'), {
     }),
   ),
   run: async (ctx, { userId }, { workoutId }) => {
-    const profile = await getProfile(ctx, userId);
-    return (await whoopForWorkout(ctx, userId, workoutId)).map((a) => activityView(a, profile?.timezone ?? 'UTC'));
+    const timezone = await timezoneOf(ctx, userId);
+    return (await whoopForWorkout(ctx, userId, workoutId)).map((a) => activityView(a, timezone));
   },
 });
 
