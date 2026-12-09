@@ -103,6 +103,33 @@ try {
   must((await doc.locator('h1').innerText()) === 'Title', 'the note reopens formatted');
   must((await frame.locator('li[data-checked="true"]').count()) === 1, 'with its box still checked');
   await shot('notes-25-app-reopened');
+  await lift('/test/call', {
+    path: 'notes:update',
+    kind: 'mutation',
+    args: { id: note._id, title: 'Trip to Nara', body: '# Changed on the laptop\n\n- [ ] new task' },
+  });
+  await page.waitForTimeout(2000);
+  must(
+    (await doc.locator('h1').innerText()) === 'Changed on the laptop',
+    'an untouched note follows a change made on another device, in the live editor',
+  );
+  must((await page.getByTestId('note-title').inputValue()) === 'Trip to Nara', 'and so does its title');
+  await shot('notes-26-app-remote-change');
+  await doc.click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type(' typed here');
+  await lift('/test/call', {
+    path: 'notes:update',
+    kind: 'mutation',
+    args: { id: note._id, title: 'Trip to Nara', body: 'A copy that must not replace unsaved typing' },
+  });
+  await page.waitForTimeout(2500);
+  must((await doc.innerText()).includes('typed here'), 'unsaved typing is never replaced by a server copy');
+  const kept = (await lift('/test/call', { path: 'notes:get', kind: 'query', args: { id: note._id } })).value;
+  must(
+    kept.body.startsWith('# Changed on the laptop') && kept.body.endsWith('typed here'),
+    'and it is what Lift ends up with',
+  );
 } finally {
   await browser?.close();
   for (const p of started) p.kill();

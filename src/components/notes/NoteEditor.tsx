@@ -106,6 +106,7 @@ export function NoteEditor({
     saver,
     state,
     value: snap,
+    adopted,
   } = useAutosave<Snap>({
     initial,
     equal: same,
@@ -122,15 +123,16 @@ export function NoteEditor({
         id.current = made.id
         session.current.touched = true
         onCreated(made.id)
-        return
+        return made.updatedAt
       }
-      await update({
+      const done = await update({
         id: id.current,
         title: v.title,
         body: v.body,
         ...(journal ? { energy: v.energy, win: v.win, change: v.change } : { date: v.date, areaId: v.areaId }),
       })
       session.current.touched = true
+      return done.updatedAt
     },
     onLeave: (s) => {
       const s0 = session.current
@@ -157,10 +159,11 @@ export function NoteEditor({
   })
 
   useOnChange(note?.updatedAt, () => {
-    if (!note || !editor) return
-    const server = snapOf(note, null)
-    if (same(server, saver.current) || !saver.adopt(server)) return
-    editor.commands.setContent(server.body, { contentType: 'markdown', emitUpdate: false })
+    if (note) saver.offer(snapOf(note, null), note.updatedAt)
+  })
+  useOnChange(`${adopted}:${Boolean(editor)}`, () => {
+    if (editor && adopted)
+      editor.commands.setContent(saver.current.body, { contentType: 'markdown', emitUpdate: false })
   })
   useOnChange(deleted, () => editor?.setEditable(!deleted))
 

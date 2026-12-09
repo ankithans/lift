@@ -285,3 +285,47 @@ test "an inbox item becomes a linked note in one tap, and the item is done"
   clock settle
   clock data
   expect tree has "inbox-zero"
+
+test "a journal open here follows a change made on another device, and what was saved here is not sent again over it"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "notes:writeJournal", "kind": "mutation", "args": {"date": "2026-12-02", "energy": 3, "win": "Morning walk"}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-journal"
+  clock settle
+  clock data
+  expect text "note-win-input" == "Morning walk"
+  type "note-win-input" "Walked at dawn"
+  clock +700
+  clock data
+  clock data
+  expect text "note-status" == "Saved"
+  request POST "/test/expect" {"path": "notes:forDay", "args": {"date": "2026-12-02"}, "has": {"journal": {"win": "Walked at dawn"}}} as ann
+  request POST "/test/call" {"path": "notes:writeJournal", "kind": "mutation", "args": {"date": "2026-12-02", "energy": 5, "win": "Slept eight hours", "change": "Lights out by ten"}} as ann
+  clock data
+  clock +100
+  clock data
+  clock +700
+  clock data
+  clock data
+  expect text "note-win-input" == "Slept eight hours"
+  expect text "note-change-input" == "Lights out by ten"
+  expect text "note-energy" == "Great"
+  request POST "/test/expect" {"path": "notes:forDay", "args": {"date": "2026-12-02"}, "has": {"journal": {"energy": 5, "win": "Slept eight hours", "change": "Lights out by ten"}}} as ann
+  type "note-change-input" "Lights out by nine"
+  request POST "/test/call" {"path": "notes:writeJournal", "kind": "mutation", "args": {"date": "2026-12-02", "energy": 2, "win": "Typed elsewhere", "change": "Typed elsewhere"}} as ann
+  clock data
+  expect text "note-change-input" == "Lights out by nine"
+  clock +700
+  clock data
+  clock data
+  request POST "/test/expect" {"path": "notes:forDay", "args": {"date": "2026-12-02"}, "has": {"journal": {"change": "Lights out by nine"}}} as ann

@@ -70,8 +70,9 @@ component NoteScreen
   state energyD = -1
   state winD = none
   state changeD = none
-  state sentKey = ""
-  state ackKey = ""
+  state edits = 0
+  state sentEdits = 0
+  state ackEdits = 0
   state ackAt = 0
   state saves = 0
   state fails = 0
@@ -107,8 +108,7 @@ component NoteScreen
   derive change = match changeD { case some(v) => v, case none => n.change }
   derive blank = title.trim() == "" and body.trim() == ""
   derive touched = titleD != none or bodyD != none or dateD != none or areaD != none or energyD >= 0 or winD != none or changeD != none
-  derive snapKey = `${title}\u0001${body}\u0001${date}\u0001${areaId}\u0001${energy}\u0001${win}\u0001${change}`
-  derive dirty = touched and snapKey != ackKey and not (isNew and blank) and not gone and not n.deleted
+  derive dirty = edits != ackEdits and not (isNew and blank) and not gone and not n.deleted
   derive failedSave = (not pending(saved)) and (match saved { case some(r) => not r.ok, case none => false })
   derive saveError = failedSave ? (match saved { case some(r) => r.error, case none => "" }) : ""
   derive status = n.deleted ? "In Recently deleted" : (pending(saved) or (dirty and not failedSave) ? "Saving…" : (failedSave and dirty ? "Not saved yet · retrying" : (saves > 0 ? "Saved" : (isNew ? "New note" : ""))))
@@ -117,7 +117,7 @@ component NoteScreen
   derive blocksId = `note-blocks-${entry}`
   derive edId = `note-editor-${entry}`
 
-  task autosave when dirty and not pending(saved) and not failedSave key=snapKey
+  task autosave when dirty and not pending(saved) and not failedSave key=edits
     after(600, save)
   task retrySave when dirty and not pending(saved) and failedSave key=fails
     after(3000, save)
@@ -125,15 +125,17 @@ component NoteScreen
     after(1, save)
   task prime when live and ready and not primed
     after(1, pushBody)
-  task leaveSave when leaving and dirty and not pending(saved) and not failedSave key=snapKey
+  task leaveSave when leaving and dirty and not pending(saved) and not failedSave key=edits
     after(1, save)
-  task adopt when touched and not dirty and not pending(saved) and n.found and n.updatedAt > ackAt key=n.updatedAt
+  task adopt when not dirty and not pending(saved) and n.found and n.updatedAt > ackAt key=n.updatedAt
     after(1, adoptServer)
 
   action typeTitle(v: string)
     titleD = some(v)
+    edits = edits + 1
   action typeBody(v: string, e: InputEvent)
     bodyD = some(v)
+    edits = edits + 1
     caretStart = e.selectionStart
     caretEnd = e.selectionEnd
     if (match e.data { case some(d) => d == "/", case none => false }) and (e.selectionStart <= 1 or v.slice(e.selectionStart - 2, e.selectionStart - 1) == "\n")
@@ -148,29 +150,33 @@ component NoteScreen
       primed = false
     else if text.slice(0, 3) == "md:"
       bodyD = some(text.slice(3))
+      edits = edits + 1
   action pushBody
     primed = true
     postMessage(`set:0:${body}`, edId)
   action typeWin(v: string)
     winD = some(v)
+    edits = edits + 1
   action typeChange(v: string)
     changeD = some(v)
+    edits = edits + 1
   action pickEnergy(e: number)
     haptic("selection")
     energyD = energy == e ? 0 : e
+    edits = edits + 1
   action save
     if dirty and not pending(saved)
-      sentKey = snapKey
+      sentEdits = edits
       send saved = notesSave(cur, title, body, date, areaId, journal ? energy : -1, win, change)
   action afterSave
     if match saved { case some(r) => r.ok, case none => false }
-      ackKey = sentKey
+      ackEdits = sentEdits
       saves = saves + 1
       fails = 0
       ackAt = match saved { case some(r) => r.updatedAt, case none => ackAt }
       if cur == ""
         madeId = match saved { case some(r) => r.id, case none => "" }
-      if leaving and snapKey == sentKey
+      if leaving and edits == sentEdits
         finish()
     else
       fails = fails + 1
@@ -183,7 +189,7 @@ component NoteScreen
     energyD = -1
     winD = none
     changeD = none
-    ackKey = ""
+    ackEdits = edits
     ackAt = n.updatedAt
     primed = false
   action leave
@@ -194,7 +200,7 @@ component NoteScreen
     else if dirty
       leaving = true
       if not pending(saved)
-        sentKey = snapKey
+        sentEdits = edits
         send saved = notesSave(cur, title, body, date, areaId, journal ? energy : -1, win, change)
     else
       finish()
@@ -218,9 +224,11 @@ component NoteScreen
     close(menuId)
     haptic("selection")
     dateD = some(date == "" ? today : "")
+    edits = edits + 1
   action pickArea(a: string)
     haptic("selection")
     areaD = some(areaId == a ? "" : a)
+    edits = edits + 1
   action toggleSource
     close(menuId)
     sourceD = some(not source)
@@ -252,6 +260,7 @@ component NoteScreen
     slashAt = -1
   action afterFormat
     bodyD = match formatted { case some(r) => some(r.text), case none => bodyD }
+    edits = edits + 1
     caretStart = match formatted { case some(r) => r.start, case none => caretStart }
     caretEnd = match formatted { case some(r) => r.end, case none => caretEnd }
     setSelectionRange(edId, caretStart, caretEnd)

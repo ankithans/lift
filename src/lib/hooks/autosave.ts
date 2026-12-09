@@ -3,7 +3,7 @@ import { Autosaver } from '#/lib/autosave'
 
 export function useAutosave<T>(opts: {
   initial: T
-  save: (value: T) => Promise<void>
+  save: (value: T) => Promise<number | void>
   equal: (a: T, b: T) => boolean
   onLeave?: (saver: Autosaver<T>) => void
 }) {
@@ -26,7 +26,7 @@ export function useAutosave<T>(opts: {
       void saver.flush().then(() => leave(saver))
     }
   }, [saver])
-  return { saver, state: saver.state, value: saver.current, version }
+  return { saver, state: saver.state, value: saver.current, adopted: saver.adopted, version }
 }
 
 export function useOnChange(key: unknown, run: () => void) {

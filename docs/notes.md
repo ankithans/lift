@@ -56,7 +56,10 @@ Saved beside the body, worked out on every save (`derive` in `convex/core/notes.
 the last keystroke, and at once on blur, when the page hides and on leaving. A save that fails is
 retried; the status line says "Saving…", "Saved · Edited just now" or "Not saved yet · retrying".
 What is on screen always wins while it has unsaved changes: the server's copy is taken up only when
-the page is clean and the server's `updatedAt` is newer. A new note is created by its first
+the page is clean and the server's `updatedAt` is newer. Clean means no edit made here since the last
+acknowledged save: a server update is never counted as an edit. A copy that arrives over unsaved text
+is held, and taken up if the text goes back to clean (an undo) or if it is still the newer one when
+the save lands; the app also sends it to its live editor. A new note is created by its first
 character; a note left empty is removed.
 
 ## Deleting

@@ -159,8 +159,9 @@ place()
 window.addEventListener('message', (e) => {
   if (typeof e.data !== 'string' || !e.data.startsWith('set:')) return
   const md = e.data.slice(6)
-  editor.setEditable(e.data[4] !== '1')
-  if (normalBody(md) !== sent) {
+  editor.setEditable(e.data[4] !== '1', false)
+  if (frame) flush()
+  else if (normalBody(md) !== sent) {
     editor.commands.setContent(md, { contentType: 'markdown', emitUpdate: false })
     sent = normalBody(editor.getMarkdown())
   }
