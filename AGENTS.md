@@ -24,6 +24,8 @@ node tools/verify-web.mjs signin               # through /signin, as tester@exam
 node tools/verify-web.mjs open /train          # waits until every query and request is answered
 node tools/verify-web.mjs tap "Start Push"     # a data-testid, else a button, link or text by name
 node tools/verify-web.mjs type Email a@b.c     # a field by label or placeholder
+node tools/verify-web.mjs keys note-body "# Plan"   # real keystrokes (an editor that formats as you type); see <text> waits for it
+node tools/verify-web.mjs shown tabbar          # fails unless it is on screen; hidden <text|testid> is the opposite
 node tools/verify-web.mjs text                 # the screen's text; shot <name>: .verify/<name>.png
 node tools/verify-web.mjs console              # errors and warnings since the session started
 node tools/verify-web.mjs stop                 # stops only the processes the session started
@@ -50,7 +52,7 @@ a screenshot of it, and with `console` empty.
 | `/library`, `/library/$slug` | Browse exercises, one exercise's history | `src/routes/_app/library/`, `ExerciseDetail.tsx` | `library` |
 | `/settings` | Profile, unit, rest, clock face, display screen, Money, calendar, WHOOP, music, API tokens | `src/routes/_app/settings.tsx`, `src/components/{calendar,whoop,music}/` | `profile`, `tokens` |
 | `/habits` | Daily habits: add, edit, delete (the card on Today checks them off) | `src/routes/_app/habits.tsx`, `src/components/habits/` | `habits` |
-| `/notes`, `/notes/$id` | Notes and the nightly journal: search as you type, write markdown, link a day, an area or inbox items | `src/routes/_app/notes/`, `src/components/notes/` | `notes` |
+| `/notes`, `/notes/$id` | Notes and the nightly journal: a list beside the page (grouped, pinned, searched as you type, Recently deleted) and an editor that formats Markdown as you write and saves itself (`docs/notes.md`) | `src/routes/_app/notes/`, `src/components/notes/`, `src/lib/autosave.ts` | `notes` |
 | `/activity` | What your AI did: agent changes as sentences, undo for 24 h | `src/routes/_app/activity.tsx`, `src/components/activity/` | `activity` |
 | `/pair`, `/pair/$code` | Approve the native app's sign-in | `src/routes/_app/pair.*.tsx`, `PairDevice.tsx` | `pairing` |
 | `/partners`, `/partners/join/$code` | Partners head to head: you and one partner side by side with today's real values (Today), the week's winners (Week); invite, answer an invite, choose what each partner sees, big screens (`docs/partners.md`) | `src/routes/_app/partners/`, `src/components/partners/` | `partners` |

@@ -10,5 +10,7 @@ export const append = userMutation(c.appendToNote);
 export const appendJournal = userMutation(c.appendToJournal);
 export const update = userMutation(c.updateNote);
 export const remove = userMutation(c.deleteNote);
+export const restore = userMutation(c.restoreNote);
+export const pin = userMutation(c.pinNote);
 export const writeJournal = userMutation(c.writeJournal);
 export const fromInboxItem = userMutation(c.noteFromInboxItem);

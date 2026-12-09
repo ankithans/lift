@@ -105,6 +105,7 @@ import type * as musicStore from "../musicStore.js";
 import type * as notes from "../notes.js";
 import type * as notes_model from "../notes/model.js";
 import type * as notes_text from "../notes/text.js";
+import type * as notesStore from "../notesStore.js";
 import type * as nutrition from "../nutrition.js";
 import type * as nutrition_model from "../nutrition/model.js";
 import type * as oauth from "../oauth.js";
@@ -250,6 +251,7 @@ declare const fullApi: ApiFromModules<{
   notes: typeof notes;
   "notes/model": typeof notes_model;
   "notes/text": typeof notes_text;
+  notesStore: typeof notesStore;
   nutrition: typeof nutrition;
   "nutrition/model": typeof nutrition_model;
   oauth: typeof oauth;

@@ -1,7 +1,8 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { api, areaTint, explain, isBake, MONTHS, mutate, read, shortDay, write, ymd } from './core.ts';
+import { api, areaTint, dayKeyOf, explain, isBake, MONTHS, mutate, read, shortDay, write, ymd } from './core.ts';
+import { formatSource } from './notes-format.ts';
 
 type Summary = FunctionReturnType<typeof api.notes.list>[number];
 type Full = FunctionReturnType<typeof api.notes.get>;
@@ -19,7 +20,9 @@ function dateText(date: string | null): string {
   return `${shortDay(date)} ${MONTHS[ymd(date).m - 1]}`;
 }
 
-function rowOf(n: Summary, snippet: string): Result<'notesList'>[number] {
+type Row = Result<'notesDay'>['notes'][number];
+
+function rowOf(n: Summary, snippet: string): Row {
   return {
     id: n._id,
     kind: n.kind,
@@ -31,9 +34,35 @@ function rowOf(n: Summary, snippet: string): Result<'notesList'>[number] {
     tint: n.area ? areaTint(n.area.colorId) : '',
     energy: n.energy ?? 0,
     agent: n.source === 'agent',
-    updatedAt: n.updatedAt,
+    updatedAt: n.deletedAt ?? n.updatedAt,
     words: n.words,
+    pinned: n.pinned,
+    deleted: n.deletedAt !== null,
+    tasks: n.tasksTotal > 0 ? `${n.tasksDone}/${n.tasksTotal}` : '',
   };
+}
+
+const dayNumber = (date: string) => {
+  const d = ymd(date);
+  return Math.round(Date.UTC(d.y, d.m - 1, d.d) / 86_400_000);
+};
+
+function groupName(n: Summary, today: string) {
+  if (n.pinned) return 'Pinned';
+  const on = n.kind === 'journal' && n.date ? n.date : dayKeyOf(n.updatedAt);
+  const days = today ? dayNumber(today) - dayNumber(on) : 0;
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return days < 7 ? 'This week' : 'Earlier';
+}
+
+function groupsOf(rows: Summary[], today: string): Result<'notesList'> {
+  const out: Result<'notesList'> = [];
+  for (const name of ['Pinned', 'Today', 'Yesterday', 'This week', 'Earlier']) {
+    const mine = rows.filter((n) => groupName(n, today) === name).map((n) => rowOf(n, ''));
+    if (mine.length) out.push({ name, rows: mine });
+  }
+  return out;
 }
 
 function blocksOf(body: string): Result<'notesGet'>['blocks'] {
@@ -70,6 +99,8 @@ const missing: Result<'notesGet'> = {
   agent: false,
   words: 0,
   updatedAt: 0,
+  pinned: false,
+  deleted: false,
   blocks: [],
   items: [],
 };
@@ -94,6 +125,8 @@ function fullOf(n: Full): Result<'notesGet'> {
     agent: n.source === 'agent',
     words: n.words,
     updatedAt: n.updatedAt,
+    pinned: n.pinned,
+    deleted: n.deletedAt !== null,
     blocks: blocksOf(n.body),
     items: n.items.map((i) => ({ id: i._id, title: i.title, status: i.status })),
   };
@@ -102,12 +135,20 @@ function fullOf(n: Full): Result<'notesGet'> {
 type Saved = Result<'notesSave'>;
 const savedFail = (e: unknown): Saved => {
   if (isBake(e)) throw e;
-  return { ok: false, error: explain(e).message, id: '' };
+  return { ok: false, error: explain(e).message, id: '', updatedAt: 0 };
 };
 
 export const sources: Pick<
   Sources,
-  'notesDay' | 'notesList' | 'notesGet' | 'notesSave' | 'notesRemove' | 'notesFromItem'
+  | 'notesDay'
+  | 'notesList'
+  | 'notesGet'
+  | 'notesSave'
+  | 'notesRemove'
+  | 'notesRestore'
+  | 'notesPin'
+  | 'notesFormat'
+  | 'notesFromItem'
 > = {
   notesDay: ([date, rev]) =>
     read(rev, api.notes.forDay, { date }, (d) => {
@@ -129,12 +170,18 @@ export const sources: Pick<
       };
     }),
 
-  notesList: ([kind, query, rev]) => {
+  notesList: ([kind, query, deleted, today, rev]) => {
     const q = query.trimStart();
     const k = isKind(kind) ? { kind } : {};
+    if (deleted)
+      return read(rev, api.notes.list, { deleted: true, limit: 100 }, (rows) =>
+        rows.length ? [{ name: 'Recently deleted', rows: rows.map((n) => rowOf(n, '')) }] : [],
+      );
     return q.trim() !== ''
-      ? read(rev, api.notes.search, { query: q, limit: 50, ...k }, (hits) => hits.map((h) => rowOf(h, h.snippet)))
-      : read(rev, api.notes.list, { limit: 100, ...k }, (rows) => rows.map((n) => rowOf(n, '')));
+      ? read(rev, api.notes.search, { query: q, limit: 50, ...k }, (hits) =>
+          hits.length ? [{ name: `${hits.length} found`, rows: hits.map((h) => rowOf(h, h.snippet)) }] : [],
+        )
+      : read(rev, api.notes.list, { limit: 200, ...k }, (rows) => groupsOf(rows, today));
   },
 
   notesGet: ([id, rev]) => (isNoteId(id) ? read(rev, api.notes.get, { id }, fullOf) : missing),
@@ -142,40 +189,51 @@ export const sources: Pick<
   notesSave: async ([id, title, body, date, areaId, energy, win, change]) => {
     try {
       if (!isNoteId(id)) {
+        if (!title.trim() && !body.trim()) return { ok: true, error: '', id: '', updatedAt: 0 };
         const r = await mutate(api.notes.create, {
           ...(title.trim() ? { title: title.trim() } : {}),
           ...(body.trim() ? { body } : {}),
           ...(date ? { date } : {}),
           ...(isAreaId(areaId) ? { areaId } : {}),
         });
-        return { ok: true, error: '', id: r.id };
+        return { ok: true, error: '', id: r.id, updatedAt: r.updatedAt };
       }
-      await mutate(api.notes.update, {
+      const r = await mutate(api.notes.update, {
         id,
         title: title.trim(),
         body,
-        date: date || null,
-        areaId: isAreaId(areaId) ? areaId : null,
         ...(energy >= 0
           ? { energy: energy > 0 ? energy : null, win: win.trim() || null, change: change.trim() || null }
-          : {}),
+          : { date: date || null, areaId: isAreaId(areaId) ? areaId : null }),
       });
-      return { ok: true, error: '', id };
+      return { ok: true, error: '', id, updatedAt: r.updatedAt };
     } catch (e) {
       return savedFail(e);
     }
   },
 
-  notesRemove: ([id]) => {
+  notesRemove: ([id, forever]) => {
     if (!isNoteId(id)) return Promise.resolve({ ok: false, error: 'That note is gone.' });
-    return write(api.notes.remove, { id });
+    return write(api.notes.remove, { id, ...(forever ? { forever: true } : {}) });
   },
 
+  notesRestore: ([id]) => {
+    if (!isNoteId(id)) return Promise.resolve({ ok: false, error: 'That note is gone.' });
+    return write(api.notes.restore, { id });
+  },
+
+  notesPin: ([id, pinned]) => {
+    if (!isNoteId(id)) return Promise.resolve({ ok: false, error: 'That note is gone.' });
+    return write(api.notes.pin, { id, pinned });
+  },
+
+  notesFormat: ([body, start, end, command, drop]) => Promise.resolve(formatSource(body, start, end, command, drop)),
+
   notesFromItem: async ([itemId]) => {
-    if (!isItemId(itemId)) return { ok: false, error: 'Pick an item first.', id: '' };
+    if (!isItemId(itemId)) return { ok: false, error: 'Pick an item first.', id: '', updatedAt: 0 };
     try {
       const r = await mutate(api.notes.fromInboxItem, { itemId });
-      return { ok: true, error: '', id: r.id };
+      return { ok: true, error: '', id: r.id, updatedAt: 0 };
     } catch (e) {
       return savedFail(e);
     }

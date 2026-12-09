@@ -67,3 +67,15 @@ export function snippet(text: string, query: QueryWord[], length = 140) {
 }
 
 export const countWords = (text: string) => plain(text).split(' ').filter(Boolean).length;
+
+const unfenced = (markdown: string) => markdown.replace(/^\s*(```|~~~)[\s\S]*?^\s*\1.*$/gm, '');
+
+export function tasksOf(markdown: string) {
+  const boxes = unfenced(markdown).match(/^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\](?=\s|$)/gm) ?? [];
+  return { done: boxes.filter((b) => /\[[xX]\]$/.test(b)).length, total: boxes.length };
+}
+
+export function firstImage(markdown: string) {
+  const m = /!\[[^\]]*\]\(\s*<?(https:\/\/[^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/.exec(unfenced(markdown));
+  return m ? m[1].slice(0, 2000) : '';
+}

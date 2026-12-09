@@ -50,12 +50,13 @@ jobs:
           git clone --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/exact"
           git -C "$RUNNER_TEMP/exact" checkout "$EXACT_REF"
           mkdir -p mobile/.exact && ln -s "$RUNNER_TEMP/exact" mobile/.exact/checkout
-      - name: Exact's patches (mobile/patches, by app.json's before_build helper)
+      - run: bun install --frozen-lockfile
+      - name: Exact's patches and the note editor's page (by app.json's before_build helper)
         working-directory: mobile
         run: node tools/patches.mjs
-      - run: bun install --frozen-lockfile
       - working-directory: mobile
         run: bun install && bun .exact/checkout/scripts/exact.mjs setup --platform web
+      - run: npx playwright install --with-deps chromium
       - working-directory: mobile
         run: bun exact.mjs contract build app.contract --errors-only
       - run: npx vitest run -c spec/mobile/vitest.config.ts

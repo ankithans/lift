@@ -21,6 +21,7 @@ import { Route as AppActivityRouteImport } from './routes/_app/activity'
 import { Route as AppHabitsRouteImport } from './routes/_app/habits'
 import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppMedicalRouteImport } from './routes/_app/medical'
+import { Route as AppNotesRouteRouteImport } from './routes/_app/notes/route'
 import { Route as AppNutritionRouteImport } from './routes/_app/nutrition'
 import { Route as AppPlanRouteImport } from './routes/_app/plan'
 import { Route as AppProgramRouteImport } from './routes/_app/program'
@@ -111,6 +112,11 @@ const AppInboxRoute = AppInboxRouteImport.update({
 const AppMedicalRoute = AppMedicalRouteImport.update({
   id: '/medical',
   path: '/medical',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppNotesRouteRoute = AppNotesRouteRouteImport.update({
+  id: '/notes',
+  path: '/notes',
   getParentRoute: () => AppRoute,
 } as any)
 const AppNutritionRoute = AppNutritionRouteImport.update({
@@ -234,14 +240,14 @@ const AppMoneyImportRoute = AppMoneyImportRouteImport.update({
   getParentRoute: () => AppRoute,
 } as any)
 const AppNotesIndexRoute = AppNotesIndexRouteImport.update({
-  id: '/notes/',
-  path: '/notes/',
-  getParentRoute: () => AppRoute,
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppNotesRouteRoute,
 } as any)
 const AppNotesIdRoute = AppNotesIdRouteImport.update({
-  id: '/notes/$id',
-  path: '/notes/$id',
-  getParentRoute: () => AppRoute,
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => AppNotesRouteRoute,
 } as any)
 const AppPairIndexRoute = AppPairIndexRouteImport.update({
   id: '/pair/',
@@ -281,6 +287,7 @@ export interface FileRoutesByFullPath {
   '/goodbye': typeof GoodbyeRoute
   '/mcp': typeof McpRoute
   '/signin': typeof SigninRoute
+  '/notes': typeof AppNotesRouteRouteWithChildren
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/activity': typeof AppActivityRoute
   '/habits': typeof AppHabitsRoute
@@ -372,6 +379,7 @@ export interface FileRoutesById {
   '/goodbye': typeof GoodbyeRoute
   '/mcp': typeof McpRoute
   '/signin': typeof SigninRoute
+  '/_app/notes': typeof AppNotesRouteRouteWithChildren
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_app/activity': typeof AppActivityRoute
   '/_app/habits': typeof AppHabitsRoute
@@ -420,6 +428,7 @@ export interface FileRouteTypes {
     | '/goodbye'
     | '/mcp'
     | '/signin'
+    | '/notes'
     | '/.well-known/$'
     | '/activity'
     | '/habits'
@@ -510,6 +519,7 @@ export interface FileRouteTypes {
     | '/goodbye'
     | '/mcp'
     | '/signin'
+    | '/_app/notes'
     | '/.well-known/$'
     | '/_app/activity'
     | '/_app/habits'
@@ -651,6 +661,13 @@ declare module '@tanstack/react-router' {
       path: '/medical'
       fullPath: '/medical'
       preLoaderRoute: typeof AppMedicalRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/notes': {
+      id: '/_app/notes'
+      path: '/notes'
+      fullPath: '/notes'
+      preLoaderRoute: typeof AppNotesRouteRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/nutrition': {
@@ -823,17 +840,17 @@ declare module '@tanstack/react-router' {
     }
     '/_app/notes/': {
       id: '/_app/notes/'
-      path: '/notes'
+      path: '/'
       fullPath: '/notes/'
       preLoaderRoute: typeof AppNotesIndexRouteImport
-      parentRoute: typeof AppRoute
+      parentRoute: typeof AppNotesRouteRoute
     }
     '/_app/notes/$id': {
       id: '/_app/notes/$id'
-      path: '/notes/$id'
+      path: '/$id'
       fullPath: '/notes/$id'
       preLoaderRoute: typeof AppNotesIdRouteImport
-      parentRoute: typeof AppRoute
+      parentRoute: typeof AppNotesRouteRoute
     }
     '/_app/pair/': {
       id: '/_app/pair/'
@@ -880,7 +897,22 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppNotesRouteRouteChildren {
+  AppNotesIdRoute: typeof AppNotesIdRoute
+  AppNotesIndexRoute: typeof AppNotesIndexRoute
+}
+
+const AppNotesRouteRouteChildren: AppNotesRouteRouteChildren = {
+  AppNotesIdRoute: AppNotesIdRoute,
+  AppNotesIndexRoute: AppNotesIndexRoute,
+}
+
+const AppNotesRouteRouteWithChildren = AppNotesRouteRoute._addFileChildren(
+  AppNotesRouteRouteChildren,
+)
+
 interface AppRouteChildren {
+  AppNotesRouteRoute: typeof AppNotesRouteRouteWithChildren
   AppActivityRoute: typeof AppActivityRoute
   AppHabitsRoute: typeof AppHabitsRoute
   AppInboxRoute: typeof AppInboxRoute
@@ -901,12 +933,10 @@ interface AppRouteChildren {
   AppMoneyIdRoute: typeof AppMoneyIdRoute
   AppMoneyAlertsRoute: typeof AppMoneyAlertsRoute
   AppMoneyImportRoute: typeof AppMoneyImportRoute
-  AppNotesIdRoute: typeof AppNotesIdRoute
   AppPairCodeRoute: typeof AppPairCodeRoute
   AppHistoryIndexRoute: typeof AppHistoryIndexRoute
   AppLibraryIndexRoute: typeof AppLibraryIndexRoute
   AppMoneyIndexRoute: typeof AppMoneyIndexRoute
-  AppNotesIndexRoute: typeof AppNotesIndexRoute
   AppPairIndexRoute: typeof AppPairIndexRoute
   AppPartnersIndexRoute: typeof AppPartnersIndexRoute
   AppMoneyCategoryKeyRoute: typeof AppMoneyCategoryKeyRoute
@@ -914,6 +944,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppNotesRouteRoute: AppNotesRouteRouteWithChildren,
   AppActivityRoute: AppActivityRoute,
   AppHabitsRoute: AppHabitsRoute,
   AppInboxRoute: AppInboxRoute,
@@ -934,12 +965,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppMoneyIdRoute: AppMoneyIdRoute,
   AppMoneyAlertsRoute: AppMoneyAlertsRoute,
   AppMoneyImportRoute: AppMoneyImportRoute,
-  AppNotesIdRoute: AppNotesIdRoute,
   AppPairCodeRoute: AppPairCodeRoute,
   AppHistoryIndexRoute: AppHistoryIndexRoute,
   AppLibraryIndexRoute: AppLibraryIndexRoute,
   AppMoneyIndexRoute: AppMoneyIndexRoute,
-  AppNotesIndexRoute: AppNotesIndexRoute,
   AppPairIndexRoute: AppPairIndexRoute,
   AppPartnersIndexRoute: AppPartnersIndexRoute,
   AppMoneyCategoryKeyRoute: AppMoneyCategoryKeyRoute,

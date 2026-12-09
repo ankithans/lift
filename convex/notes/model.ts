@@ -21,11 +21,20 @@ export const notesTables = {
     win: v.optional(v.string()),
     change: v.optional(v.string()),
     words: v.number(),
+    snippet: v.optional(v.string()),
+    image: v.optional(v.string()),
+    tasksDone: v.optional(v.number()),
+    tasksTotal: v.optional(v.number()),
+    pinned: v.optional(v.boolean()),
+    deletedAt: v.optional(v.number()),
     source: noteSource,
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index('by_userId_and_updatedAt', ['userId', 'updatedAt'])
+    .index('by_userId_and_pinned_and_updatedAt', ['userId', 'pinned', 'updatedAt'])
+    .index('by_userId_and_deletedAt', ['userId', 'deletedAt'])
+    .index('by_deletedAt', ['deletedAt'])
     .index('by_userId_and_kind_and_date', ['userId', 'kind', 'date'])
     .index('by_userId_and_date', ['userId', 'date'])
     .index('by_userId_and_areaId_and_updatedAt', ['userId', 'areaId', 'updatedAt']),

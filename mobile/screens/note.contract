@@ -1,7 +1,7 @@
 use Account, Reply, AgentMark from "../shapes.contract"
-use TopBar, Loading, Empty, AgentChip, agentBy, plural from "../parts.contract"
-use HistorySheet from "./history.contract"
-use PlanRhythm, PlanChip from "./planner.contract"
+use Loading, Empty, AgentChip, agentBy from "../parts.contract"
+use HistorySheet, HistorySheetAction from "./history.contract"
+use PlanRhythm from "./planner.contract"
 
 shape NoteBlock
   id: number
@@ -31,6 +31,8 @@ shape NoteFull
   agent: bool
   words: number
   updatedAt: number
+  pinned: bool
+  deleted: bool
   blocks: NoteBlock[]
   items: NoteItem[]
 
@@ -38,6 +40,16 @@ shape NoteSaved
   ok: bool
   error: string
   id: string
+  updatedAt: number
+
+shape NoteFormatted
+  text: string
+  start: number
+  end: number
+
+shape NotePage
+  platform: string
+  visibilityState: string
 
 fn energyWord(n: number): string = n == 1 ? "Drained" : (n == 2 ? "Low" : (n == 3 ? "Okay" : (n == 4 ? "Good" : (n == 5 ? "Great" : ""))))
 
@@ -50,7 +62,7 @@ component NoteScreen
     rev: number
     linkToday: bool
     back: action
-  state editing = false
+  state madeId = ""
   state titleD = none
   state bodyD = none
   state dateD = none
@@ -58,183 +70,321 @@ component NoteScreen
   state energyD = -1
   state winD = none
   state changeD = none
-  state saveTried = false
-  state deleteTried = false
-  resource n = notesGet(id, rev) when id != "" as shape NoteFull else empty(found=false, kind="note", blocks=[], items=[])
+  state sentKey = ""
+  state ackKey = ""
+  state ackAt = 0
+  state saves = 0
+  state fails = 0
+  state leaving = false
+  state gone = false
+  state writing = false
+  state sourceD = none
+  state ready = false
+  state primed = false
+  state caretStart = 0
+  state caretEnd = 0
+  state slashAt = -1
+  resource page = exactPage() as shape NotePage else empty(platform="", visibilityState="visible")
+  resource n = notesGet(cur, rev) when cur != "" as shape NoteFull else empty(found=false, kind="note", blocks=[], items=[], pinned=false, deleted=false, updatedAt=0)
   resource rhythm = planRhythm(rev) as shape PlanRhythm else empty()
   resource marks = accountMarks(rev) as shape AgentMark[] else empty()
   mutation saved as shape NoteSaved then afterSave
   mutation deleted as shape Reply then afterDelete
-  derive isNew = id == ""
-  derive form = isNew or editing
+  mutation flagged as shape Reply
+  mutation formatted as shape NoteFormatted then afterFormat
+  derive cur = id != "" ? id : madeId
+  derive isNew = cur == ""
   derive journal = n.kind == "journal"
+  derive source = match sourceD { case some(v) => v, case none => false }
+  derive live = not source and not n.deleted and (id == "" or n.found)
+  derive reading = source and not isNew and not writing and not n.deleted
   derive title = match titleD { case some(v) => v, case none => n.title }
   derive body = match bodyD { case some(v) => v, case none => n.body }
-  derive date = match dateD { case some(v) => v, case none => (isNew ? (linkToday ? today : "") : n.dateKey) }
+  derive date = match dateD { case some(v) => v, case none => (isNew or not n.found ? (linkToday ? today : "") : n.dateKey) }
   derive areaId = match areaD { case some(v) => v, case none => n.areaId }
   derive energy = energyD >= 0 ? energyD : n.energy
   derive win = match winD { case some(v) => v, case none => n.win }
   derive change = match changeD { case some(v) => v, case none => n.change }
+  derive blank = title.trim() == "" and body.trim() == ""
+  derive touched = titleD != none or bodyD != none or dateD != none or areaD != none or energyD >= 0 or winD != none or changeD != none
+  derive snapKey = `${title}\u0001${body}\u0001${date}\u0001${areaId}\u0001${energy}\u0001${win}\u0001${change}`
+  derive dirty = touched and snapKey != ackKey and not (isNew and blank) and not gone and not n.deleted
+  derive failedSave = (not pending(saved)) and (match saved { case some(r) => not r.ok, case none => false })
+  derive saveError = failedSave ? (match saved { case some(r) => r.error, case none => "" }) : ""
+  derive status = n.deleted ? "In Recently deleted" : (pending(saved) or (dirty and not failedSave) ? "Saving…" : (failedSave and dirty ? "Not saved yet · retrying" : (saves > 0 ? "Saved" : (isNew ? "New note" : ""))))
   derive by = agentBy(marks, n.id) != "" ? agentBy(marks, n.id) : (n.agent ? "AI" : "")
-  derive delId = `note-delete-${entry}`
-  derive saveError = (saveTried and not pending(saved)) ? (match saved { case some(r) => r.error, case none => "" }) : ""
-  derive deleteError = (deleteTried and not pending(deleted)) ? (match deleted { case some(r) => r.error, case none => "" }) : ""
-  derive canSave = not pending(saved) and (not isNew or title.trim() != "" or body.trim() != "")
+  derive menuId = `note-menu-${entry}`
+  derive blocksId = `note-blocks-${entry}`
+  derive edId = `note-editor-${entry}`
 
-  action edit
-    editing = true
+  task autosave when dirty and not pending(saved) and not failedSave key=snapKey
+    after(600, save)
+  task retrySave when dirty and not pending(saved) and failedSave key=fails
+    after(3000, save)
+  task saveHidden when dirty and not pending(saved) and page.visibilityState == "hidden"
+    after(1, save)
+  task prime when live and ready and not primed
+    after(1, pushBody)
+  task adopt when touched and not dirty and not pending(saved) and n.found and n.updatedAt > ackAt key=n.updatedAt
+    after(1, adoptServer)
+
   action typeTitle(v: string)
     titleD = some(v)
-  action typeBody(v: string)
+  action typeBody(v: string, e: InputEvent)
     bodyD = some(v)
+    caretStart = e.selectionStart
+    caretEnd = e.selectionEnd
+    if (match e.data { case some(d) => d == "/", case none => false }) and (e.selectionStart <= 1 or v.slice(e.selectionStart - 2, e.selectionStart - 1) == "\n")
+      slashAt = e.selectionStart - 1
+      showModal(blocksId)
+  action caret(e: InputEvent)
+    caretStart = e.selectionStart
+    caretEnd = e.selectionEnd
+  action heard(text: string)
+    if text == "ready"
+      ready = true
+      primed = false
+    else if text.slice(0, 3) == "md:"
+      bodyD = some(text.slice(3))
+  action pushBody
+    primed = true
+    postMessage(`set:0:${body}`, edId)
   action typeWin(v: string)
     winD = some(v)
   action typeChange(v: string)
     changeD = some(v)
-  action pickDate(d: string)
-    haptic("selection")
-    dateD = some(d)
-  action pickArea(a: string)
-    haptic("selection")
-    areaD = some(a)
   action pickEnergy(e: number)
     haptic("selection")
     energyD = energy == e ? 0 : e
   action save
-    if canSave
-      saveTried = true
-      send saved = notesSave(id, title, body, date, areaId, journal ? energy : -1, win, change)
+    if dirty and not pending(saved)
+      sentKey = snapKey
+      send saved = notesSave(cur, title, body, date, areaId, journal ? energy : -1, win, change)
   action afterSave
     if match saved { case some(r) => r.ok, case none => false }
-      haptic("success")
+      ackKey = sentKey
+      saves = saves + 1
+      fails = 0
+      ackAt = match saved { case some(r) => r.updatedAt, case none => ackAt }
+      if cur == ""
+        madeId = match saved { case some(r) => r.id, case none => "" }
+      if leaving
+        finish()
+    else
+      fails = fails + 1
+      leaving = false
+  action adoptServer
+    titleD = none
+    bodyD = none
+    dateD = none
+    areaD = none
+    energyD = -1
+    winD = none
+    changeD = none
+    ackKey = ""
+    ackAt = n.updatedAt
+    primed = false
+  action leave
+    if leaving or n.deleted or gone
       back()
-  action askDelete
-    deleteTried = false
-    showModal(delId)
-  action closeDelete
-    close(delId)
-  action confirmDelete
-    if not pending(deleted)
-      deleteTried = true
-      send deleted = notesRemove(id)
+    else if dirty
+      leaving = true
+      if not pending(saved)
+        sentKey = snapKey
+        send saved = notesSave(cur, title, body, date, areaId, journal ? energy : -1, win, change)
+    else
+      finish()
+  action finish
+    if cur != "" and blank and touched and not journal and not n.deleted
+      gone = true
+      send deleted = notesRemove(cur, true)
+    else
+      back()
   action afterDelete
-    if match deleted { case some(r) => r.ok, case none => false }
-      close(delId)
-      back()
+    close(menuId)
+    back()
+  action openMenu
+    showModal(menuId)
+  action closeMenu
+    close(menuId)
+  action togglePin
+    close(menuId)
+    send flagged = notesPin(cur, not n.pinned)
+  action toggleDay
+    close(menuId)
+    haptic("selection")
+    dateD = some(date == "" ? today : "")
+  action pickArea(a: string)
+    haptic("selection")
+    areaD = some(areaId == a ? "" : a)
+  action toggleSource
+    close(menuId)
+    sourceD = some(not source)
+    writing = false
+    ready = false
+    primed = false
+  action trash
+    gone = true
+    send deleted = notesRemove(cur, false)
+  action purge
+    gone = true
+    send deleted = notesRemove(cur, true)
+  action restore
+    send flagged = notesRestore(cur)
+  action write
+    writing = true
+    focus(edId)
+  action tool(name: string)
+    send formatted = notesFormat(body, caretStart, caretEnd, name, -1)
+  action openBlocks
+    slashAt = -1
+    showModal(blocksId)
+  action closeBlocks
+    close(blocksId)
+    slashAt = -1
+  action block(name: string)
+    close(blocksId)
+    send formatted = notesFormat(body, caretStart, caretEnd, name, slashAt)
+    slashAt = -1
+  action afterFormat
+    bodyD = match formatted { case some(r) => some(r.text), case none => bodyD }
+    caretStart = match formatted { case some(r) => r.start, case none => caretStart }
+    caretEnd = match formatted { case some(r) => r.end, case none => caretEnd }
+    setSelectionRange(edId, caretStart, caretEnd)
 
   view
     column flex=1 min-height=0 testId="note-screen"
-      TopBar(title=(isNew ? "New note" : (journal ? "Journal" : "Note")), back=back)
-        if not isNew and n.found
-          button appearance="none" press=askDelete aria-label="Delete note" testId="note-delete" width=44 height=44 border-radius=22
+      row align-items="center" gap=8 height=56 padding="0 12px" testId="topbar"
+        button id="back" appearance="none" press=leave aria-label="Back" width=44 height=44 border-radius=22
+          display="flex" align-items="center" justify-content="center" testId="back"
+          image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
+        text status flex=1 min-width=0 role="status" aria-live="polite" font="-exact-caption1" color=(failedSave and dirty ? "warning" : "subtle")
+          white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId="note-status"
+        AgentChip(by=by, tid="note-chip")
+        if (not isNew or not blank) and not n.deleted
+          button appearance="none" press=openMenu aria-label="Note options" testId="note-menu" width=44 height=44 border-radius=22
             display="flex" align-items="center" justify-content="center"
-            image "symbol:icon.trash-2" color="muted" font-size="1.125rem"
-        if not form and n.found
-          button appearance="none" press=edit testId="note-edit" height=36 padding="0 14px" border-radius=18 align-self="center"
-            background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
-            image "symbol:icon.pencil" font-size="0.875rem" color="ink"
-            text "Edit" font="-exact-footnote" font-weight=650 color="ink"
-      if not isNew and not current(n) and not n.found
+            image "symbol:icon.ellipsis" color="ink" font-size="1.25rem"
+      if id != "" and not current(n) and not n.found
         Loading()
-      else if not isNew and not n.found
+      else if not isNew and not n.found and (id != "" or current(n))
         Empty(icon="symbol:icon.notes", title="This note is gone", message="It was deleted, here or on another device.")
-      else if not form
-        scroll flex=1 min-height=0 testId="note-read"
-          column padding="4px 20px 48px 20px" gap=14
-            column gap=6
-              text n.heading role="heading" aria-level=1 font="-exact-title2" font-weight=700 letter-spacing="-0.02em" color="ink" testId="note-heading"
-              row gap=6 align-items="center" flex-wrap="wrap"
-                if n.date != ""
-                  text n.date font="-exact-footnote" color="muted"
-                if n.area != ""
-                  row padding="2px 8px" border-radius=999 background-color="raised" align-items="center" gap=6
-                    view width=8 height=8 border-radius=4 background-color=n.tint
-                    text n.area font="-exact-caption1" color="muted"
-                text plural(n.words, "word", "words") font="-exact-footnote" color="subtle" font-variant-numeric="tabular-nums"
-                AgentChip(by=by, tid="note-chip")
-            if journal and (n.energy > 0 or n.win != "" or n.change != "")
-              column padding=16 border-radius=18 background-color="surface" gap=8 testId="note-journal"
-                if n.energy > 0
-                  row gap=8 align-items="center"
-                    text "Energy" font="-exact-footnote" font-weight=600 color="muted" width="4.5rem"
-                    text `${n.energy}/5 · ${n.energyLabel}` font="-exact-subheadline" font-weight=600 color="ink" testId="note-energy"
-                if n.win != ""
-                  row gap=8 align-items="flex-start"
-                    text "Win" font="-exact-footnote" font-weight=600 color="muted" width="4.5rem"
-                    text n.win flex=1 min-width=0 font="-exact-subheadline" color="ink" testId="note-win"
-                if n.change != ""
-                  row gap=8 align-items="flex-start"
-                    text "Change" font="-exact-footnote" font-weight=600 color="muted" width="4.5rem"
-                    text n.change flex=1 min-width=0 font="-exact-subheadline" color="ink" testId="note-change"
-            if n.blocks.length == 0
-              text (journal ? "No notes for this day yet." : "Nothing written yet. Tap Edit to start.") font="-exact-subheadline" color="muted"
-            for b in n.blocks key=b.id
-              text b.text markup="markdown" font="-exact-body" color="ink" line-height=1.5 testId=`note-block-${b.id}`
-            if n.items.length > 0
-              column gap=8 padding-top=4
-                text "FROM YOUR INBOX" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
-                for it, i in n.items key=it.id
-                  row padding="10px 12px" border-radius=14 background-color="surface" align-items="center" gap=10 testId=`note-item-${i}`
-                    image (it.status == "done" ? "symbol:icon.check" : "symbol:icon.inbox") font-size="0.875rem" color="muted"
-                    text it.title flex=1 min-width=0 font="-exact-subheadline" color="ink"
       else
-        scroll flex=1 min-height=0 keyboardDismissMode="interactive" testId="note-form"
-          column padding="4px 16px 32px 16px" gap=14
-            input appearance="none" value=title input=typeTitle placeholder=(journal ? "Title (optional)" : "Title") aria-label="Title" testId="note-title"
-              autofocus=isNew height=52 padding="0 16px" border-radius=16 background-color="surface" border-width=1 border-style="solid" border-color="line"
-              font="-exact-title3" font-weight=650 color="ink"
+        scroll flex-grow=(live ? 0 : 1) flex-shrink=(live ? 0 : 1) flex-basis=(live ? "auto" : "0%") max-height=(live ? "45%" : "none") min-height=0
+          keyboardDismissMode="interactive" testId="note-scroll"
+          column padding=(live ? "4px 20px 6px 20px" : "4px 20px 96px 20px") gap=10
+            if n.deleted
+              column padding=14 border-radius=16 background-color="surface" gap=10 testId="note-deleted"
+                text "This note is in Recently deleted. It is removed for good after 30 days." font="-exact-footnote" color="muted" line-height=1.45
+                row gap=10
+                  button appearance="none" press=restore testId="note-restore" flex=1 height=44 border-radius=22 background-color="raised"
+                    display="flex" align-items="center" justify-content="center"
+                    text "Restore" font="-exact-subheadline" font-weight=650 color="ink"
+                  button appearance="none" press=purge testId="note-purge" flex=1 height=44 border-radius=22 background-color="danger.dim"
+                    display="flex" align-items="center" justify-content="center"
+                    text "Delete forever" font="-exact-subheadline" font-weight=650 color="danger"
+            if journal and n.date != ""
+              text n.heading role="heading" aria-level=1 font="-exact-title1" font-weight=750 letter-spacing="-0.03em" color="ink" testId="note-heading"
+            else
+              input appearance="none" value=title input=typeTitle placeholder="Untitled" aria-label="Title" testId="note-title" autofocus=isNew readonly=n.deleted
+                enterkeyhint="next" outline="none" border="none" padding=0 height=44 background-color="transparent"
+                font="-exact-title1" font-weight=750 letter-spacing="-0.03em" color="ink"
+            if not journal and (date != "" or areaId != "")
+              row gap=12 align-items="center" flex-wrap="wrap" testId="note-meta"
+                if date != ""
+                  row align-items="center" gap=5
+                    image "symbol:icon.calendar" font-size="0.75rem" color="subtle"
+                    text (date == today ? "Today" : formatDate(date, me.offset, "medium")) font="-exact-caption1" color="subtle" testId="note-day"
+                for a in rhythm.areas.filter(a => a.id == areaId) key=a.id
+                  row align-items="center" gap=5
+                    view width=6 height=6 border-radius=3 background-color=a.tint
+                    text a.name font="-exact-caption1" color="subtle" testId="note-area"
             if journal
-              column gap=8
-                text "ENERGY" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
-                row gap=6
+              column padding="12px 0" gap=10 border-top-width=1 border-top-style="solid" border-top-color="line" border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line" testId="note-journal"
+                row gap=8 align-items="center"
+                  text "Energy" font="-exact-footnote" color="subtle" width="4.5rem"
                   for e in [1, 2, 3, 4, 5] key=e
-                    button appearance="none" press=pickEnergy(e) testId=`note-energy-${e}` aria-pressed=(energy == e) flex=1 height=48 border-radius=14
-                      background-color=(energy == e ? "accent.dim" : "raised") display="flex" flex-direction="column" align-items="center" justify-content="center"
-                      text `${e}` font="-exact-headline" font-weight=700 color=(energy == e ? "accent" : "ink")
-                      text energyWord(e) font="-exact-caption2" color=(energy == e ? "accent" : "muted")
-              input appearance="none" value=win input=typeWin placeholder="One win" aria-label="One win" testId="note-win-input"
-                height=48 padding="0 14px" border-radius=14 background-color="surface" border-width=1 border-style="solid" border-color="line"
-                font="-exact-subheadline" color="ink"
-              input appearance="none" value=change input=typeChange placeholder="One thing to change" aria-label="One thing to change" testId="note-change-input"
-                height=48 padding="0 14px" border-radius=14 background-color="surface" border-width=1 border-style="solid" border-color="line"
-                font="-exact-subheadline" color="ink"
-            textarea appearance="none" value=body input=typeBody rows=10 placeholder="Write in Markdown: # a heading, - a list, **bold**" aria-label="Note"
-              testId="note-body" min-height=200 padding=16 border-radius=16 background-color="surface" border-width=1 border-style="solid" border-color="line.strong"
-              font="-exact-body" color="ink" line-height=1.5
-            if not journal
-              column gap=8
-                text "DAY" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
-                row gap=8 flex-wrap="wrap"
-                  PlanChip(label="No day", on=(date == ""), press=pickDate(""), tid="note-day-none")
-                  PlanChip(label="Today", on=(date == today), press=pickDate(today), tid="note-day-today")
-                  if date != "" and date != today
-                    PlanChip(label=formatDate(date, me.offset, "medium"), on=true, press=pickDate(date), tid="note-day-other")
-            if rhythm.areas.length > 0
-              column gap=8
-                text "AREA" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
-                row gap=8 flex-wrap="wrap"
-                  PlanChip(label="None", on=(areaId == ""), press=pickArea(""), tid="note-area-none")
-                  for a in rhythm.areas key=a.id
-                    PlanChip(label=a.name, on=(areaId == a.id), press=pickArea(a.id), tid=`note-area-${a.id}`)
+                    button appearance="none" press=pickEnergy(e) testId=`note-energy-${e}` aria-pressed=(energy == e) aria-label=`Energy ${e}, ${energyWord(e)}` width=34 height=34 border-radius=17
+                      background-color=(energy == e ? "accent.fill" : "raised") display="flex" align-items="center" justify-content="center"
+                      text `${e}` font="-exact-subheadline" font-weight=650 color=(energy == e ? "accent.ink" : "muted")
+                  text energyWord(energy) font="-exact-caption1" color="muted" testId="note-energy"
+                row gap=8 align-items="center"
+                  text "Win" font="-exact-footnote" color="subtle" width="4.5rem"
+                  input appearance="none" value=win input=typeWin placeholder="What went well" aria-label="One win" testId="note-win-input" readonly=n.deleted
+                    flex=1 min-width=0 height=32 outline="none" border="none" padding=0 background-color="transparent" font="-exact-subheadline" color="ink"
+                row gap=8 align-items="center"
+                  text "Change" font="-exact-footnote" color="subtle" width="4.5rem"
+                  input appearance="none" value=change input=typeChange placeholder="What you’ll do differently" aria-label="One thing to change" testId="note-change-input" readonly=n.deleted
+                    flex=1 min-width=0 height=32 outline="none" border="none" padding=0 background-color="transparent" font="-exact-subheadline" color="ink"
+            if reading or n.deleted
+              button appearance="none" press=write disabled=n.deleted aria-label="Edit note" testId="note-read" min-height=240
+                display="flex" flex-direction="column" align-items="stretch" justify-content="flex-start" gap=12 text-align="left"
+                if n.blocks.length == 0
+                  text "Tap to write." font="-exact-body" color="subtle"
+                for b in n.blocks key=b.id
+                  text b.text markup="markdown" font="-exact-body" color="ink" line-height=1.55 testId=`note-block-${b.id}`
+            else if source
+              textarea id=edId appearance="none" value=body input=typeBody selectionchange=caret rows=12 readonly=n.deleted
+                placeholder="Write here. Markdown works: # heading, - list, [] checklist" aria-label="Note" testId="note-body"
+                min-height=320 outline="none" border="none" padding=0 background-color="transparent" font="-exact-body" color="ink" line-height=1.55
+            if saveError != "" and dirty
+              text saveError font="-exact-footnote" color="danger" role="alert" testId="note-save-error"
             if n.items.length > 0
-              column gap=8
+              column gap=6 padding-top=12 border-top-width=1 border-top-style="solid" border-top-color="line"
                 text "FROM YOUR INBOX" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"
                 for it, i in n.items key=it.id
-                  text it.title font="-exact-subheadline" color="ink" testId=`note-item-${i}`
-            if saveError != ""
-              text saveError font="-exact-footnote" color="danger" role="alert" testId="note-save-error"
-            button appearance="none" press=save disabled=(not canSave) testId="note-save" height=54 border-radius=27 background-color="accent.fill"
-              opacity=(canSave ? 1 : 0.45) display="flex" align-items="center" justify-content="center"
-              text (pending(saved) ? "Saving…" : "Save") font="-exact-body" font-weight=650 color="accent.ink"
-      HistorySheet(sid=delId, title=(journal ? "Delete this journal entry?" : "Delete this note?"), close=closeDelete)
-        column gap=12 padding-bottom=8
-          text "It’s gone from search and from every device. This can’t be undone." font="-exact-subheadline" color="muted" line-height=1.45
-          if deleteError != ""
-            text deleteError font-size="0.875rem" color="danger" role="alert" testId="note-delete-error"
-          row gap=10
-            button appearance="none" press=closeDelete testId="note-delete-cancel" flex=1 height=52 border-radius=26 background-color="raised"
-              display="flex" align-items="center" justify-content="center"
-              text "Cancel" font="-exact-callout" font-weight=600 color="ink"
-            button appearance="none" press=confirmDelete disabled=pending(deleted) testId="note-delete-confirm" flex=1 height=52 border-radius=26
-              background-color="danger.dim" opacity=(pending(deleted) ? 0.6 : 1) display="flex" align-items="center" justify-content="center"
-              text (pending(deleted) ? "Deleting…" : "Delete") font="-exact-callout" font-weight=650 color="danger"
+                  row align-items="center" gap=10 min-height=36 testId=`note-item-${i}`
+                    image (it.status == "done" ? "symbol:icon.check" : "symbol:icon.inbox") font-size="0.875rem" color="muted"
+                    text it.title flex=1 min-width=0 font="-exact-subheadline" color="muted"
+        if live
+          iframe id=edId src="assets/note-editor/index.html" sandbox="allow-scripts" message=heard title="Note" testId="note-body"
+            flex=1 min-height=0 width="100%" border="none" background-color="canvas"
+        if source and not reading and not n.deleted
+          row role="toolbar" toolbarPlacement="keyboard" aria-label="Formatting" testId="note-toolbar" align-items="center" gap=4 padding="6px 10px"
+            background-color="surface" border-top-width=1 border-top-style="solid" border-top-color="line"
+            NoteTool(label="Block type", glyph="Aa", icon="", on=false, press=openBlocks, tid="note-tool-blocks")
+            NoteTool(label="Bold", glyph="B", icon="", on=false, press=tool("bold"), tid="note-tool-bold")
+            NoteTool(label="Italic", glyph="I", icon="", on=false, press=tool("italic"), tid="note-tool-italic")
+            NoteTool(label="Checklist", glyph="", icon="symbol:icon.list-checks", on=false, press=tool("task"), tid="note-tool-task")
+            NoteTool(label="Bulleted list", glyph="", icon="symbol:icon.list", on=false, press=tool("bullet"), tid="note-tool-bullet")
+            NoteTool(label="Quote", glyph="", icon="symbol:icon.text-quote", on=false, press=tool("quote"), tid="note-tool-quote")
+            NoteTool(label="Heading", glyph="H", icon="", on=false, press=block("heading2"), tid="note-tool-heading")
+      HistorySheet(sid=blocksId, title="Blocks", close=closeBlocks)
+        column padding-bottom=8
+          HistorySheetAction(icon="symbol:icon.pencil", label="Text", danger=false, press=block("text"), tid="note-block-text")
+          HistorySheetAction(icon="symbol:icon.layout-list", label="Heading 1", danger=false, press=block("heading1"), tid="note-block-heading1")
+          HistorySheetAction(icon="symbol:icon.layout-list", label="Heading 2", danger=false, press=block("heading2"), tid="note-block-heading2")
+          HistorySheetAction(icon="symbol:icon.layout-list", label="Heading 3", danger=false, press=block("heading3"), tid="note-block-heading3")
+          HistorySheetAction(icon="symbol:icon.list", label="Bulleted list", danger=false, press=block("bullet"), tid="note-block-bullet")
+          HistorySheetAction(icon="symbol:icon.rows-3", label="Numbered list", danger=false, press=block("ordered"), tid="note-block-ordered")
+          HistorySheetAction(icon="symbol:icon.list-checks", label="Checklist", danger=false, press=block("task"), tid="note-block-task")
+          HistorySheetAction(icon="symbol:icon.text-quote", label="Quote", danger=false, press=block("quote"), tid="note-block-quote")
+          HistorySheetAction(icon="symbol:icon.minus", label="Divider", danger=false, press=block("divider"), tid="note-block-divider")
+          HistorySheetAction(icon="symbol:icon.copy", label="Code block", danger=false, press=block("codeblock"), tid="note-block-codeblock")
+      HistorySheet(sid=menuId, title=(journal ? "Journal entry" : "Note"), close=closeMenu)
+        column padding-bottom=8
+          if not journal and not isNew
+            HistorySheetAction(icon="symbol:icon.pin", label=(n.pinned ? "Unpin" : "Pin to top"), danger=false, press=togglePin, tid="note-menu-pin")
+          if not journal
+            HistorySheetAction(icon="symbol:icon.calendar", label=(date == "" ? "Link to today" : "Unlink from its day"), danger=false, press=toggleDay, tid="note-menu-day")
+            for a in rhythm.areas key=a.id
+              HistorySheetAction(icon="symbol:icon.layout-list", label=(areaId == a.id ? `Remove from ${a.name}` : `Area: ${a.name}`), danger=false, press=pickArea(a.id), tid=`note-menu-area-${a.id}`)
+          HistorySheetAction(icon="symbol:icon.pencil", label=(source ? "Edit with live formatting" : "Edit the Markdown source"), danger=false, press=toggleSource, tid="note-menu-source")
+          if not isNew
+            HistorySheetAction(icon="symbol:icon.trash-2", label="Delete", danger=true, press=trash, tid="note-delete")
+
+component NoteTool
+  props
+    label: string
+    glyph: string
+    icon: string
+    on: bool
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press retainFocus=true aria-label=label aria-pressed=on testId=tid width=44 height=40 border-radius=12
+      background-color=(on ? "accent.dim" : "transparent") display="flex" align-items="center" justify-content="center"
+      if icon != ""
+        image icon font-size="1.125rem" color=(on ? "accent" : "ink")
+      else
+        text glyph font="-exact-callout" font-weight=(glyph == "I" ? 500 : 700) font-style=(glyph == "I" ? "italic" : "normal") color=(on ? "accent" : "ink")
