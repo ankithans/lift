@@ -81,6 +81,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const vars = {
     '--dock': dock ? '72px' : '0px',
     '--tabbar-h': tabs ? '64px' : '0px',
+    '--fab-clear': showFab ? '48px' : '0px',
   } as CSSProperties
 
   return (

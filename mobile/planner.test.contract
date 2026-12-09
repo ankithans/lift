@@ -463,9 +463,9 @@ test "quick add without a time is an Inbox task, and a misread word goes back in
   expect text "capture-toast-text" == "Added to Inbox · due Fri 9:00"
   tap "fab"
   clock settle
-  type "quick-text" "Sun salutation 7am"
+  type "quick-text" "Wed crossword 7am"
   clock data
-  expect text "quick-chip-date-label" == "Sun"
+  expect text "quick-chip-date-label" == "Wed"
   tap "quick-chip-date"
   tap "quick-keep-text"
   clock data
@@ -481,7 +481,7 @@ test "quick add without a time is an Inbox task, and a misread word goes back in
   tap "capture-toast-open"
   clock data
   clock settle
-  expect text "inbox-title-0" == "Sun salutation"
+  expect text "inbox-title-0" == "Wed crossword"
   expect text "inbox-title-1" == "Pay rent"
 
 test "Home is today only: no Money or Nutrition card, no sideways row; a row opens its block, and Money opens from Settings"

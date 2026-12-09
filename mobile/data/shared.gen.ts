@@ -403,6 +403,7 @@ export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
   let areaId: string | null = null;
   let impliedStart: number | null = null;
   let impliedHalf: 'am' | 'pm' | null = null;
+  let impliedLate = false;
   const pendingClocks: { clock: Clock; endClock?: Clock }[] = [];
 
   if (!ignore.has('area')) {
@@ -478,6 +479,7 @@ export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
         () => {
           impliedStart = PART_OF_DAY.tonight;
           impliedHalf = HALF_OF_DAY.tonight;
+          impliedLate = true;
           return ctx.today;
         },
       ],
@@ -487,6 +489,13 @@ export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
         (m) => {
           const want = weekdayIndex(m[3].toLowerCase());
           if (want < 0) return null;
+          const alsoAWord = /^(sun|sat)$/i.test(m[3]);
+          const after = m.input
+            .slice(m.index + m[0].length)
+            .split('\u0000')
+            .join('');
+          const lastWord = !/[^\s,.;!?]/.test(after);
+          if (alsoAWord && !m[2] && !lastWord) return null;
           const ahead = (want - quickWeekday(ctx.today) + 7) % 7;
           const days = ahead === 0 && m[2]?.toLowerCase() !== 'this' ? 7 : ahead;
           return quickAddDays(ctx.today, days);
@@ -524,6 +533,7 @@ export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
     take(work, hits, 'time', /(^|\s)(?:in the\s+|this\s+)?(morning|afternoon|evening)(?=$|[\s,.;!?])/gi, (m) => {
       impliedStart = PART_OF_DAY[m[2].toLowerCase()];
       impliedHalf = HALF_OF_DAY[m[2].toLowerCase()];
+      impliedLate = m[2].toLowerCase() === 'evening';
       return true;
     });
   }
@@ -542,7 +552,9 @@ export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
       if (e > start) end = e;
     }
   } else if (impliedStart !== null && !ignore.has('time')) {
-    start = impliedStart;
+    const alreadyUnderWay = impliedLate && sameDay && impliedStart < ctx.nowMin;
+    start = alreadyUnderWay ? quickNextSlot(ctx.nowMin) : impliedStart;
+    if (alreadyUnderWay) date = ctx.today;
   }
   if (end !== null) minutes = end - start!;
   if (start !== null && date === null && start < ctx.nowMin) date = quickAddDays(ctx.today, 1);

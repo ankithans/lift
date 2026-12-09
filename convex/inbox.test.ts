@@ -302,6 +302,18 @@ describe('scheduling into the plan', () => {
     expect((await inbox('done')).map((i) => i.title)).toEqual(['Pay rent']);
   });
 
+  test('dismissing or keeping a scheduled item takes its block out of the plan', async () => {
+    for (const [to, view] of [
+      ['dismissed', 'done'],
+      ['kept', 'kept'],
+    ] as const) {
+      const { user, inbox, day, item } = await scheduled('Pay rent', THU, 14 * 60);
+      await user.mutation(api.inbox.triage, { id: item.id, to });
+      expect((await day()).blocks.some((b) => b.title === 'Pay rent')).toBe(false);
+      expect((await inbox(view)).map((i) => [i.title, i.status, i.block])).toEqual([['Pay rent', to, null]]);
+    }
+  });
+
   test('the first free time ignores a gym slot hidden on a program rest day', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(`${THU}T06:00:00Z`));
