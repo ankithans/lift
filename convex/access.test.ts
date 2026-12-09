@@ -36,6 +36,8 @@ test('agents keep exactly the tools they had before access was declared', () => 
     'keep_statement_original',
     'mark_self_transfer',
     'note_from_inbox_item',
+    'pin_note',
+    'restore_note',
     'schedule_inbox_item',
     'set_alert_capture',
     'set_budget',

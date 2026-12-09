@@ -71,7 +71,9 @@ export const audit = internalQuery({
     let notePlain = 0;
     for await (const row of ctx.db.query('notes')) {
       noteRows++;
-      notePlain += [row.title, row.body, row.win, row.change].filter((x) => x !== undefined && !isSealed(x)).length;
+      notePlain += [row.title, row.body, row.win, row.change, row.snippet, row.image].filter(
+        (x) => x !== undefined && !isSealed(x),
+      ).length;
     }
     out.push({ table: 'notes', rows: noteRows, plaintextFields: notePlain });
     return out;
