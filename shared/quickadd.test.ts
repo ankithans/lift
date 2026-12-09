@@ -123,6 +123,30 @@ describe('parseQuickAdd', () => {
     expect(p.title).toBe('pay rent');
   });
 
+  it('puts tonight or this evening, typed once the evening is under way, at the next slot today', () => {
+    expect(parseQuickAdd('dinner tonight', ctx(20 * 60 + 5))).toMatchObject({
+      title: 'dinner',
+      date: '2026-12-01',
+      start: 20 * 60 + 15,
+    });
+    expect(parseQuickAdd('call mum this evening', ctx(19 * 60))).toMatchObject({
+      title: 'call mum',
+      date: '2026-12-01',
+      start: 19 * 60,
+    });
+    expect(parseQuickAdd('dinner tonight', ctx(15 * 60))).toMatchObject({ date: '2026-12-01', start: 18 * 60 });
+    expect(parseQuickAdd('walk this morning', ctx(20 * 60))).toMatchObject({ date: '2026-12-02', start: 9 * 60 });
+  });
+
+  it('reads sun and sat as days only at the end or after next, this or on', () => {
+    expect(parseQuickAdd('buy sun cream', ctx())).toMatchObject({ title: 'buy sun cream', date: null });
+    expect(parseQuickAdd('sat nav update', ctx())).toMatchObject({ title: 'sat nav update', date: null });
+    expect(parseQuickAdd('buy sun cream sat', ctx())).toMatchObject({ title: 'buy sun cream', date: '2026-12-05' });
+    expect(parseQuickAdd('long run sun 7am', ctx())).toMatchObject({ title: 'long run', date: '2026-12-06' });
+    expect(parseQuickAdd('on sun call dad', ctx())).toMatchObject({ title: 'call dad', date: '2026-12-06' });
+    expect(parseQuickAdd('brunch sunday with Asha', ctx())).toMatchObject({ date: '2026-12-06' });
+  });
+
   it('reads tonight and parts of the day', () => {
     expect(parseQuickAdd('movie tonight', ctx())).toMatchObject({ title: 'movie', date: '2026-12-01', start: 18 * 60 });
     expect(parseQuickAdd('movie tonight at 9', ctx(8 * 60))).toMatchObject({ start: 21 * 60 });
