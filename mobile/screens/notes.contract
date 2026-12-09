@@ -1,6 +1,7 @@
-use Account, AgentMark from "../shapes.contract"
-use TopBar, PageTitle, PrimaryButton, Loading, ErrorLine, AgentChip, agentBy from "../parts.contract"
+use Account, Reply, AgentMark from "../shapes.contract"
+use Loading, ErrorLine, AgentChip, agentBy from "../parts.contract"
 use SettingsSeg from "./settings.contract"
+use HistorySheet, HistorySheetAction from "./history.contract"
 use NoteScreen from "./note.contract"
 
 shape NoteRow
@@ -16,6 +17,13 @@ shape NoteRow
   agent: bool
   updatedAt: number
   words: number
+  pinned: bool
+  deleted: bool
+  tasks: string
+
+shape NoteGroup
+  name: string
+  rows: NoteRow[]
 
 shape NotesDay
   date: string
@@ -123,7 +131,7 @@ component NotesScreens
   view
     column flex=1 min-height=0 testId=`route-${route}`
       if route == "notes"
-        NotesHome(me=me, now=now, rev=rev, search=search, go=go, back=back)
+        NotesHome(me=me, now=now, today=today, rev=rev, search=search, go=go, back=back)
       else
         NoteScreen(entry=entry, id=(route == "notesNote" ? id : ""), me=me, today=today, rev=rev, linkToday=linkToday, back=back)
 
@@ -131,16 +139,25 @@ component NotesHome
   props
     me: Account
     now: number
+    today: string
     rev: number
     search: bool
     go: action
     back: action
   state query = ""
-  state kind = ""
-  resource rows = notesList(kind, query, rev) as shape NoteRow[] else empty()
+  state kind = "note"
+  state trash = false
+  state pickId = ""
+  state pickTitle = ""
+  state pickPinned = false
+  state pickDeleted = false
+  state pickNote = false
+  resource groups = notesList(kind, query, trash, today, rev) as shape NoteGroup[] else empty()
   resource marks = accountMarks(rev) as shape AgentMark[] else empty()
-  derive failMessage = match failure(rows) { case some(f) => f.message, case none => "" }
+  mutation done as shape Reply
+  derive failMessage = match failure(groups) { case some(f) => f.message, case none => "" }
   derive q = query.trim()
+  derive doneError = pending(done) ? "" : (match done { case some(r) => r.error, case none => "" })
   action typeQuery(v: string)
     query = v
   action clearQuery
@@ -151,20 +168,93 @@ component NotesHome
   action newNote
     go("/notes/new")
   action retry
-    refresh rows
+    refresh groups
+  action showTrash
+    query = ""
+    trash = true
+  action goBack
+    if trash
+      trash = false
+    else
+      back()
+  action hold(id: string, title: string, pinned: bool, deleted: bool, note: bool)
+    haptic("selection")
+    pickId = id
+    pickTitle = title
+    pickPinned = pinned
+    pickDeleted = deleted
+    pickNote = note
+    showModal("notes-menu")
+  action closeMenu
+    close("notes-menu")
+  action togglePin
+    close("notes-menu")
+    send done = notesPin(pickId, not pickPinned)
+  action remove
+    close("notes-menu")
+    send done = notesRemove(pickId, false)
+  action purge
+    close("notes-menu")
+    send done = notesRemove(pickId, true)
+  action restore
+    close("notes-menu")
+    send done = notesRestore(pickId)
   view
-    column flex=1 min-height=0 testId="notes-screen"
-      TopBar(title="Notes", back=back)
-        button appearance="none" press=newNote aria-label="New note" testId="notes-new" width=44 height=44 border-radius=22
-          background-color="accent.fill" display="flex" align-items="center" justify-content="center"
-          image "symbol:icon.plus" color="accent.ink" font-size="1.25rem"
+    column flex=1 min-height=0 position="relative" testId="notes-screen"
+      row align-items="center" gap=8 height=56 padding="0 12px" testId="topbar"
+        button id="back" appearance="none" press=goBack aria-label="Back" width=44 height=44 border-radius=22
+          display="flex" align-items="center" justify-content="center" testId="back"
+          image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
+        view flex=1
+        if not trash
+          button appearance="none" press=showTrash aria-label="Recently deleted" testId="notes-trash" width=44 height=44 border-radius=22
+            display="flex" align-items="center" justify-content="center"
+            image "symbol:icon.trash-2" color="muted" font-size="1.125rem"
       scroll flex=1 min-height=0 keyboardDismissMode="interactive" testId="notes-scroll"
-        column padding-bottom=48
-          PageTitle(eyebrow="Private · sealed at rest", title="Notes")
-          row margin="0 16px 12px 16px" height=46 padding="0 12px" border-radius=14 background-color="surface"
-            border-width=1 border-style="solid" border-color="line" align-items="center" gap=8
+        column padding-bottom=96
+          text (trash ? "Recently deleted" : "Notes") role="heading" aria-level=1 padding="0 20px 12px 20px" font="-exact-large-title" font-weight=750 letter-spacing="-0.03em" color="ink" testId="notes-title"
+          if trash
+            text "Deleted notes wait here for 30 days, then they are gone for good. Press and hold one to restore it." padding="0 20px 8px 20px" font="-exact-footnote" color="muted" line-height=1.45
+          else
+            row role="radiogroup" aria-label="Show" appearance="none" margin="0 16px 4px 16px" padding=3 border-radius=12 background-color="raised" gap=2
+              SettingsSeg(label="Notes", on=(kind == "note"), press=setKind("note"), tid="notes-filter-note", grow=true)
+              SettingsSeg(label="Journal", on=(kind == "journal"), press=setKind("journal"), tid="notes-filter-journal", grow=true)
+          if doneError != ""
+            text doneError padding="8px 20px 0 20px" font="-exact-footnote" color="danger" role="alert" testId="notes-error"
+          if failMessage != "" and groups.length == 0
+            ErrorLine(message=failMessage, retry=retry)
+          else if not current(groups) and groups.length == 0
+            Loading()
+          else if groups.length == 0 and q != ""
+            column align-items="center" gap=8 padding="48px 32px" testId="notes-no-results"
+              image "symbol:icon.search" font-size="2rem" color="muted"
+              text `No note has “${q}”` font="-exact-body" font-weight=600 color="ink" text-align="center" testId="notes-no-results-title"
+              text "Try another word, or fewer words." font="-exact-subheadline" color="muted" text-align="center"
+          else if groups.length == 0
+            column align-items="center" gap=10 padding="64px 36px" testId="notes-empty"
+              image (trash ? "symbol:icon.trash-2" : "symbol:icon.notes") font-size="2rem" color="subtle"
+              text (trash ? "Nothing here" : (kind == "journal" ? "No journal yet" : "A blank page")) role="heading" aria-level=2
+                font="-exact-title3" font-weight=700 color="ink" text-align="center"
+              text (trash ? "Notes you delete can be restored from here." : (kind == "journal" ? "Close the day from Today in 60 seconds: energy, one win, one thing to change." : "Write anything down. It saves as you type, and search finds any word."))
+                font="-exact-subheadline" color="muted" text-align="center" line-height=1.45 max-width="20rem"
+          else
+            column testId="notes-list"
+              for g, gi in groups key=g.name
+                text g.name.toUpperCase() padding="20px 20px 6px 20px" font="-exact-caption1" font-weight=650 letter-spacing="0.08em" color="subtle" testId=`notes-group-${gi}`
+                for n, i in g.rows key=n.id
+                  NotesRow(n=n, tid=`${gi}-${i}`, first=(i == 0), q=q, by=noteBy(marks, n.id, n.agent), ago=formatDay(n.updatedAt, now, me.offset, "list"),
+                    press=go(`/notes/${n.id}`), hold=hold(n.id, n.heading, n.pinned, n.deleted, n.kind == "note"))
+      if not trash
+        button appearance="none" press=newNote aria-label="New note" testId="notes-new" position="absolute" right=16 bottom="calc(76px + var(--exact-safe-area-inset-bottom))"
+          height=46 padding="0 18px" border-radius=23 background-color="accent.fill" box-shadow="0 10px 28px var(--shadow)"
+          display="flex" flex-direction="row" align-items="center" gap=6
+          image "symbol:icon.plus" color="accent.ink" font-size="1rem"
+          text "New note" font="-exact-subheadline" font-weight=650 color="accent.ink"
+        row margin="0 16px" padding-bottom="calc(12px + var(--exact-safe-area-inset-bottom))" padding-top=8
+          row flex=1 height=48 padding="0 16px" border-radius=24 background-color="surface" border-width=1 border-style="solid" border-color="line.strong"
+            align-items="center" gap=10 box-shadow="0 10px 28px var(--shadow)"
             image "symbol:icon.search" font-size="1rem" color="muted"
-            input appearance="none" type="search" value=query input=typeQuery autofocus=search placeholder="Search notes and journal"
+            input appearance="none" type="search" value=query input=typeQuery autofocus=search placeholder=(kind == "journal" ? "Search journal" : "Search notes")
               enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck=false outline="none"
               aria-label="Search notes" testId="notes-search" flex=1 min-width=0 height=44 border="none" padding=0 background-color="transparent"
               font-size="1rem" color="ink"
@@ -172,63 +262,47 @@ component NotesHome
               button appearance="none" press=clearQuery aria-label="Clear search" testId="notes-search-clear" width=32 height=32 border-radius=16
                 display="flex" align-items="center" justify-content="center"
                 image "symbol:icon.x" font-size="0.875rem" color="muted"
-          row role="radiogroup" aria-label="Show" appearance="none" margin="0 16px 16px 16px" padding=3 border-radius=12 background-color="raised" gap=2
-            SettingsSeg(label="All", on=(kind == ""), press=setKind(""), tid="notes-filter-all", grow=true)
-            SettingsSeg(label="Notes", on=(kind == "note"), press=setKind("note"), tid="notes-filter-note", grow=true)
-            SettingsSeg(label="Journal", on=(kind == "journal"), press=setKind("journal"), tid="notes-filter-journal", grow=true)
-          if failMessage != "" and rows.length == 0
-            ErrorLine(message=failMessage, retry=retry)
-          else if not current(rows) and rows.length == 0
-            Loading()
-          else if rows.length == 0 and q != ""
-            column align-items="center" gap=8 padding="40px 32px" testId="notes-no-results"
-              image "symbol:icon.search" font-size="2rem" color="muted"
-              text `No note has “${q}”` font="-exact-body" font-weight=600 color="ink" text-align="center" testId="notes-no-results-title"
-              text "Try another word, or fewer words." font="-exact-subheadline" color="muted" text-align="center"
-          else if rows.length == 0
-            column margin="8px 16px 0 16px" padding="36px 24px" border-radius=24 background-color="surface"
-              border-width=1 border-style="solid" border-color="line" align-items="center" gap=12 testId="notes-empty"
-              column width=64 height=64 border-radius=32 background-color="accent.dim" align-items="center" justify-content="center"
-                image "symbol:icon.notes" font-size="1.75rem" color="accent"
-              text (kind == "journal" ? "No journal yet" : "Your notes and nightly journal live here") role="heading" aria-level=2
-                font="-exact-title3" font-weight=700 color="ink" text-align="center"
-              text (kind == "journal" ? "Close the day from Today in 60 seconds: energy, one win, one thing to change." : "Write anything down. Close each day with a 60-second journal from Today.")
-                font="-exact-subheadline" color="muted" text-align="center" line-height=1.45 max-width="20rem"
-              column padding-top=8 align-self="stretch"
-                PrimaryButton(label="Write a note", icon="symbol:icon.plus", press=newNote, disabled=false, tid="notes-empty-new")
+      HistorySheet(sid="notes-menu", title=pickTitle, close=closeMenu)
+        column padding-bottom=8
+          if pickDeleted
+            HistorySheetAction(icon="symbol:icon.rotate-ccw", label="Restore", danger=false, press=restore, tid="notes-menu-restore")
+            HistorySheetAction(icon="symbol:icon.trash-2", label="Delete forever", danger=true, press=purge, tid="notes-menu-purge")
           else
-            column padding="0 16px" gap=10 testId="notes-list"
-              for n, i in rows key=n.id
-                NotesRow(n=n, i=i, by=noteBy(marks, n.id, n.agent), ago=formatDay(n.updatedAt, now, me.offset, "list"), press=go(`/notes/${n.id}`))
+            if pickNote
+              HistorySheetAction(icon="symbol:icon.pin", label=(pickPinned ? "Unpin" : "Pin to top"), danger=false, press=togglePin, tid="notes-menu-pin")
+            HistorySheetAction(icon="symbol:icon.trash-2", label="Delete", danger=true, press=remove, tid="notes-menu-delete")
 
 component NotesRow
   props
     n: NoteRow
-    i: number
+    tid: string
+    first: bool
+    q: string
     by: string
     ago: string
     press: action
+    hold: action
   view
-    button appearance="none" press=press testId=`notes-row-${i}` padding=16 border-radius=20 background-color="surface"
-      border-width=1 border-style="solid" border-color="line" display="flex" flex-direction="column" align-items="stretch" gap=6 text-align="left"
-      row gap=8 align-items="center"
-        if n.kind == "journal"
-          image "symbol:icon.moon" font-size="0.875rem" color="accent"
-        text n.heading flex=1 min-width=0 font="-exact-callout" font-weight=600 color="ink" line-height=1.35 testId=`notes-heading-${i}`
+    button appearance="none" press=press contextmenu=hold testId=`notes-row-${tid}` margin="0 20px" padding="13px 0"
+      border-top-width=(first ? 0 : 1) border-top-style="solid" border-top-color="line"
+      display="flex" flex-direction="column" align-items="stretch" gap=3 text-align="left"
+      row gap=8 align-items="baseline"
+        if n.pinned
+          image "symbol:icon.pin" font-size="0.75rem" color="accent" aria-label="Pinned" testId=`notes-pinned-${tid}`
+        text n.heading flex=1 min-width=0 font="-exact-callout" font-weight=650 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId=`notes-heading-${tid}`
         text ago font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums" white-space="nowrap"
       if n.text != ""
-        text n.text font="-exact-footnote" color="muted" line-height=1.4 testId=`notes-text-${i}`
-      if n.date != "" or n.area != "" or by != "" or n.energy > 0
-        row gap=6 align-items="center" flex-wrap="wrap"
-          if n.date != ""
-            row padding="2px 8px" border-radius=999 background-color="raised" align-items="center" gap=4
-              image "symbol:icon.calendar" font-size="0.75rem" color="muted"
-              text n.date font="-exact-caption1" color="muted"
-          if n.area != ""
-            row padding="2px 8px" border-radius=999 background-color="raised" align-items="center" gap=6
-              view width=8 height=8 border-radius=4 background-color=n.tint
-              text n.area font="-exact-caption1" color="muted"
+        text n.text font="-exact-subheadline" color="muted" line-height=1.4 max-height="2.8em" overflow="hidden" testId=`notes-text-${tid}`
+      if n.tasks != "" or n.area != "" or by != "" or n.energy > 0
+        row gap=10 align-items="center" flex-wrap="wrap" padding-top=2
+          if n.tasks != ""
+            row align-items="center" gap=4 testId=`notes-tasks-${tid}`
+              image "symbol:icon.check" font-size="0.75rem" color="subtle"
+              text n.tasks font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums"
           if n.energy > 0
-            row padding="2px 8px" border-radius=999 background-color="accent.dim"
-              text `Energy ${n.energy}/5` font="-exact-caption1" font-weight=600 color="accent" font-variant-numeric="tabular-nums"
-          AgentChip(by=by, tid=`notes-chip-${i}`)
+            text `Energy ${n.energy}/5` font="-exact-caption1" font-weight=600 color="accent" font-variant-numeric="tabular-nums"
+          if n.area != ""
+            row align-items="center" gap=5
+              view width=6 height=6 border-radius=3 background-color=n.tint
+              text n.area font="-exact-caption1" color="subtle"
+          AgentChip(by=by, tid=`notes-chip-${tid}`)

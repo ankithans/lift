@@ -68,7 +68,7 @@ test "an agent's line in tonight's journal shows on Today, and Undo in What your
   expect text "today-journal-win" == "Win: Morning walk"
   expect tree missing "today-journal-note"
 
-test "a note written from Today is linked to the day and found by search as you type"
+test "a note saves itself as you write, is linked to the day and found by search as you type"
   request POST "/test/program" {} as ann
   clock data
   tap "sign-in"
@@ -85,30 +85,140 @@ test "a note written from Today is linked to the day and found by search as you 
   tap "today-notes-new"
   clock settle
   clock data
+  expect text "note-status" == "New note"
+  expect tree missing "note-save"
+  expect tree has "note-body"
   type "note-title" "Deadlift cues"
+  tap "note-menu"
+  clock settle
+  tap "note-menu-source"
+  clock settle
   type "note-body" "Brace hard, then push the floor away."
-  tap "note-save"
+  expect text "note-status" == "Saving…"
+  clock +700
+  clock data
+  clock data
+  expect text "note-status" == "Saved"
+  expect text "note-day" == "Today"
+  tap "back"
   clock data
   clock settle
+  clock data
   expect tree missing "note-screen"
   expect text "today-note-0" == "Deadlift cues"
   tap "today-notes-search"
   clock settle
   clock data
-  expect text "notes-heading-0" == "Deadlift cues"
+  expect text "notes-heading-0-0" == "Deadlift cues"
+  expect text "notes-text-0-0" == "Brace hard, then push the floor away."
   type "notes-search" "push flo"
   clock data
-  expect text "notes-heading-0" == "Deadlift cues"
+  expect text "notes-heading-0-0" == "Deadlift cues"
   type "notes-search" "zebra"
   clock data
   expect text "notes-no-results-title" == "No note has “zebra”"
   tap "notes-search-clear"
   clock data
-  tap "notes-row-0"
+  tap "notes-row-0-0"
   clock settle
   clock data
-  expect text "note-heading" == "Deadlift cues"
-  expect tree has "note-block-0"
+  expect tree has "note-body"
+  expect text "note-day" == "Today"
+
+test "leaving a note mid-sentence saves it, and a note emptied again is thrown away"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-notes-new"
+  clock settle
+  clock data
+  type "note-title" "Half a thought"
+  tap "back"
+  clock data
+  clock settle
+  clock data
+  expect text "today-note-0" == "Half a thought"
+  tap "today-note-0"
+  clock settle
+  clock data
+  type "note-title" ""
+  clock +700
+  clock data
+  clock data
+  tap "back"
+  clock data
+  clock settle
+  clock data
+  expect tree has "today-notes-empty"
+
+test "the list shows what an agent wrote in Markdown; a long press pins, deletes and restores"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "notes:create", "kind": "mutation", "args": {"title": "Books to read", "body": "1. Endure"}} as ann
+  request POST "/test/agent" {"tool": "create_note", "args": {"title": "Groceries", "body": "## Shop\n\n- [x] Rice\n- [ ] Oats\n- [ ] Eggs"}, "agent": "Claude"} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-notes-search"
+  clock settle
+  clock data
+  expect text "notes-heading-0-0" == "Groceries"
+  expect text "notes-text-0-0" == "Shop Rice Oats Eggs"
+  expect text "notes-tasks-0-0" == "1/3"
+  expect text "notes-heading-0-1" == "Books to read"
+  tap "notes-row-0-1" contextmenu
+  clock settle
+  tap "notes-menu-pin"
+  clock data
+  clock settle
+  clock data
+  expect text "notes-group-0" == "PINNED"
+  expect text "notes-heading-0-0" == "Books to read"
+  expect tree has "notes-pinned-0-0"
+  expect text "notes-heading-1-0" == "Groceries"
+  tap "notes-row-1-0" contextmenu
+  clock settle
+  tap "notes-menu-delete"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "notes-heading-1-0"
+  request POST "/test/agent" {"tool": "search_notes", "args": {"query": "oats"}, "agent": "Claude"} as ann
+  tap "notes-trash"
+  clock data
+  expect text "notes-title" == "Recently deleted"
+  expect text "notes-heading-0-0" == "Groceries"
+  tap "notes-row-0-0" contextmenu
+  clock settle
+  tap "notes-menu-restore"
+  clock data
+  clock settle
+  clock data
+  expect tree has "notes-empty"
+  tap "back"
+  clock data
+  expect text "notes-heading-1-0" == "Groceries"
+  tap "notes-row-1-0"
+  clock settle
+  clock data
+  expect tree has "note-body"
+  expect tree has "note-chip"
 
 test "an inbox item becomes a linked note in one tap, and the item is done"
   request POST "/test/program" {} as ann
@@ -131,7 +241,7 @@ test "an inbox item becomes a linked note in one tap, and the item is done"
   clock data
   clock settle
   clock data
-  expect text "note-heading" == "Read sleep paper"
+  expect tree has "note-title"
   expect text "note-item-0" == "Read sleep paper"
   tap "back"
   clock settle

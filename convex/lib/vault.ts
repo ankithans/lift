@@ -15,7 +15,7 @@ export type SecretTable = keyof typeof SECRET_FIELDS;
 export const SEALED_FIELDS = {
   items: ['title', 'summary', 'url'],
   healthRecords: ['title', 'notes', 'provider', 'bodyPart', 'marker', 'value', 'unit', 'refRange'],
-  notes: ['title', 'body', 'win', 'change'],
+  notes: ['title', 'body', 'win', 'change', 'snippet', 'image'],
 } as const satisfies Partial<Record<TableNames, readonly string[]>>;
 export type SealedTable = keyof typeof SEALED_FIELDS;
 

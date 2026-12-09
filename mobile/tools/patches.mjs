@@ -1,9 +1,9 @@
-// Applies patches/ to the Exact checkout (EXACT=, else .exact/checkout): app.json's before_build runs it before
-// every build verb, and CI once Exact is cloned. An applied patch is skipped; one that applies neither way stops it.
+// Applies patches/ to the Exact checkout (EXACT=, else .exact/checkout) and builds the note editor's page (editor.mjs):
+// app.json's before_build runs it before every build verb, and CI once Exact is cloned. A patch already on is skipped.
 import { execFileSync } from 'node:child_process';
-import { readdirSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export function applyPatches(app, checkout) {
   const git = (...args) => execFileSync('git', ['-C', checkout, ...args], { stdio: 'pipe' });
@@ -34,6 +34,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   const app = join(dirname(fileURLToPath(import.meta.url)), '..');
   try {
     applyPatches(app, realpathSync(process.env.EXACT || join(app, '.exact/checkout')));
+    const editor = join(app, 'tools/editor.mjs');
+    if (existsSync(editor)) (await import(pathToFileURL(editor).href)).buildEditor(app);
   } catch (e) {
     console.error(e instanceof Error ? e.message : String(e));
     process.exit(1);

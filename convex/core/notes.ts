@@ -9,7 +9,17 @@ import { isDate, localDate } from '../lib/time';
 import { fail, own, type Ctx } from '../lib/util';
 import { fingerprinter, openField, seal } from '../lib/vault';
 import { noteKind, noteSource, type NoteKind } from '../notes/model';
-import { countWords, matchesAll, parseQuery, preview, snippet, termsOf, type QueryWord } from '../notes/text';
+import {
+  countWords,
+  firstImage,
+  matchesAll,
+  parseQuery,
+  preview,
+  snippet,
+  tasksOf,
+  termsOf,
+  type QueryWord,
+} from '../notes/text';
 import { loadAreas, timezoneOf } from './planner';
 
 const TITLE_MAX = 200;
@@ -21,11 +31,14 @@ const ITEMS_MAX = 20;
 const CANDIDATES = 1000;
 const VERIFY_MAX = 300;
 const TERM = 'note-term';
+const SNIPPET_MAX = 160;
+const SCAN_MAX = 600;
+export const DELETED_DAYS = 30;
 
 const NOTES_WRITE_OPT_IN =
   'Notes are your own writing. Opting in lets an agent start a note, add to the end of one, or add to your journal; it can never rewrite or delete what is already there. Each write is a sentence in What your AI did and can be undone for 24 hours.';
 
-type Sealed = 'title' | 'body' | 'win' | 'change';
+type Sealed = 'title' | 'body' | 'win' | 'change' | 'snippet' | 'image';
 
 const oneLine = (s: string | undefined | null, max: number) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const cleanBody = (s: string | undefined | null) =>
@@ -75,11 +88,50 @@ async function openNote(ctx: Ctx, n: Doc<'notes'>): Promise<Opened> {
 const searchable = (o: { title: string; body: string; win: string | null; change: string | null }) =>
   [o.title, o.win ?? '', o.change ?? '', o.body].join('\n');
 
-function headingOf(kind: NoteKind, date: string | undefined, o: Opened) {
-  if (o.title) return o.title;
-  if (kind === 'journal' && date) return `Journal · ${dayLabel(date)}`;
-  return preview(o.body, 60) || 'Untitled note';
+type Head = { title: string; preview: string; image: string | null };
+
+const previewOf = (kind: NoteKind, o: Pick<Opened, 'body' | 'win'>) =>
+  preview(kind === 'journal' ? [o.win ?? '', o.body].filter(Boolean).join(' · ') : o.body, SNIPPET_MAX);
+
+const headOf = (kind: NoteKind, o: Opened): Head => ({
+  title: o.title,
+  preview: previewOf(kind, o),
+  image: firstImage(o.body) || null,
+});
+
+async function openHead(ctx: Ctx, n: Doc<'notes'>): Promise<Head> {
+  if (n.snippet === undefined) return headOf(n.kind, await openNote(ctx, n));
+  return {
+    title: (await openField(ctx, n.userId, 'notes', 'title', n.title)) ?? '',
+    preview: (await openField(ctx, n.userId, 'notes', 'snippet', n.snippet)) ?? '',
+    image: (await openField(ctx, n.userId, 'notes', 'image', n.image)) || null,
+  };
 }
+
+async function derive(ctx: MutationCtx, userId: Id<'users'>, kind: NoteKind, o: Pick<Opened, 'body' | 'win'>) {
+  const tasks = tasksOf(o.body);
+  return {
+    words: countWords(o.body),
+    snippet: await seal(ctx, userId, 'notes', 'snippet', previewOf(kind, o)),
+    image: await sealOpt(ctx, userId, 'image', firstImage(o.body) || undefined),
+    tasksDone: tasks.done,
+    tasksTotal: tasks.total,
+  };
+}
+
+export async function backfillPreview(ctx: MutationCtx, n: Doc<'notes'>) {
+  if (n.snippet !== undefined) return false;
+  await ctx.db.patch(n._id, await derive(ctx, n.userId, n.kind, await openNote(ctx, n)));
+  return true;
+}
+
+function headingOf(kind: NoteKind, date: string | undefined, h: Head) {
+  if (h.title) return h.title;
+  if (kind === 'journal' && date) return `Journal · ${dayLabel(date)}`;
+  return preview(h.preview, 60) || 'Untitled note';
+}
+
+const live = (n: Doc<'notes'>) => n.deletedAt === undefined;
 
 export async function reindex(ctx: MutationCtx, note: Doc<'notes'>, text: string) {
   const hash = await fingerprinter(note.userId, TERM);
@@ -109,6 +161,11 @@ const summaryFields = {
   area: areaView,
   energy: v.union(v.number(), v.null()),
   words: v.number(),
+  tasksDone: v.number(),
+  tasksTotal: v.number(),
+  image: v.union(v.string(), v.null()),
+  pinned: v.boolean(),
+  deletedAt: v.union(v.number(), v.null()),
   source: noteSource,
   createdAt: v.number(),
   updatedAt: v.number(),
@@ -127,18 +184,23 @@ type Areas = Map<string, Doc<'areas'>>;
 const areasOf = async (ctx: Ctx, userId: Id<'users'>): Promise<Areas> =>
   new Map((await loadAreas(ctx, userId)).map((a) => [a._id as string, a]));
 
-function summaryOf(n: Doc<'notes'>, o: Opened, areas: Areas) {
+function summaryOf(n: Doc<'notes'>, h: Head, areas: Areas) {
   const area = n.areaId ? areas.get(n.areaId) : undefined;
   return {
     _id: n._id,
     kind: n.kind,
-    heading: headingOf(n.kind, n.date, o),
-    title: o.title,
-    preview: preview(n.kind === 'journal' ? [o.win ?? '', o.body].filter(Boolean).join(' · ') : o.body),
+    heading: headingOf(n.kind, n.date, h),
+    title: h.title,
+    preview: h.preview,
     date: n.date ?? null,
     area: area ? { _id: area._id, name: area.name, colorId: area.colorId } : null,
     energy: n.energy ?? null,
     words: n.words,
+    tasksDone: n.tasksDone ?? 0,
+    tasksTotal: n.tasksTotal ?? 0,
+    image: h.image,
+    pinned: n.pinned === true,
+    deletedAt: n.deletedAt ?? null,
     source: n.source,
     createdAt: n.createdAt,
     updatedAt: n.updatedAt,
@@ -157,7 +219,16 @@ async function viewOf(ctx: Ctx, n: Doc<'notes'>, areas: Areas) {
       status: item.status,
     });
   }
-  return { ...summaryOf(n, o, areas), body: o.body, win: o.win, change: o.change, items };
+  const tasks = tasksOf(o.body);
+  return {
+    ...summaryOf(n, headOf(n.kind, o), areas),
+    tasksDone: tasks.done,
+    tasksTotal: tasks.total,
+    body: o.body,
+    win: o.win,
+    change: o.change,
+    items,
+  };
 }
 
 type Draft = {
@@ -189,7 +260,7 @@ async function insertNote(ctx: MutationCtx, userId: Id<'users'>, actor: Actor, d
     ...(d.energy !== undefined ? { energy: d.energy } : {}),
     ...(win ? { win: await sealOpt(ctx, userId, 'win', win) } : {}),
     ...(change ? { change: await sealOpt(ctx, userId, 'change', change) } : {}),
-    words: countWords(body),
+    ...(await derive(ctx, userId, d.kind, { body, win: win ?? null })),
     source: actor === 'agent' ? 'agent' : 'user',
     createdAt: now,
     updatedAt: now,
@@ -198,6 +269,8 @@ async function insertNote(ctx: MutationCtx, userId: Id<'users'>, actor: Actor, d
   await reindex(ctx, note, searchable({ title, body, win: win ?? null, change: change ?? null }));
   return note;
 }
+
+const DERIVED: ReadonlySet<string> = new Set(['words', 'snippet', 'image', 'tasksDone', 'tasksTotal']);
 
 type Change = {
   title?: string;
@@ -221,27 +294,43 @@ async function changeNote(ctx: MutationCtx, note: Doc<'notes'>, c: Change) {
   const patch: Partial<Doc<'notes'>> = {};
   const u = note.userId;
   if (next.title !== was.title) patch.title = await seal(ctx, u, 'notes', 'title', next.title);
-  if (next.body !== was.body) {
-    patch.body = await seal(ctx, u, 'notes', 'body', next.body);
-    patch.words = countWords(next.body);
-  }
+  if (next.body !== was.body) patch.body = await seal(ctx, u, 'notes', 'body', next.body);
+  if (next.body !== was.body || next.win !== was.win || note.snippet === undefined)
+    Object.assign(patch, await derive(ctx, u, note.kind, next));
   if (next.win !== was.win) patch.win = await sealOpt(ctx, u, 'win', next.win ?? undefined);
   if (next.change !== was.change) patch.change = await sealOpt(ctx, u, 'change', next.change ?? undefined);
   if (c.energy !== undefined && (c.energy ?? undefined) !== note.energy) patch.energy = c.energy ?? undefined;
   if (c.date !== undefined && (c.date ?? undefined) !== note.date) patch.date = c.date ?? undefined;
   if (c.areaId !== undefined && (c.areaId ?? undefined) !== note.areaId) patch.areaId = c.areaId ?? undefined;
   if (c.itemIds !== undefined && c.itemIds.join() !== note.itemIds.join()) patch.itemIds = c.itemIds;
+  const real = next.body !== was.body || next.win !== was.win || Object.keys(patch).some((k) => !DERIVED.has(k));
   if (Object.keys(patch).length === 0) return false;
-  await ctx.db.patch(note._id, { ...patch, updatedAt: Date.now() });
+  await ctx.db.patch(note._id, real ? { ...patch, updatedAt: Date.now() } : patch);
+  if (!real) return false;
   if (searchable(next) !== searchable(was)) await reindex(ctx, note, searchable(next));
   return true;
 }
 
-const journalOn = (ctx: Ctx, userId: Id<'users'>, date: string) =>
-  ctx.db
+async function journalOn(ctx: Ctx, userId: Id<'users'>, date: string) {
+  const rows = await ctx.db
     .query('notes')
     .withIndex('by_userId_and_kind_and_date', (q) => q.eq('userId', userId).eq('kind', 'journal').eq('date', date))
-    .first();
+    .take(20);
+  return rows.find(live) ?? null;
+}
+
+function mustBeLive(note: Doc<'notes'>, actor: Actor) {
+  if (live(note)) return note;
+  return fail(actor === 'agent' ? 'notes not found' : 'That note is in Recently deleted. Restore it first.');
+}
+
+async function dropTerms(ctx: MutationCtx, id: Id<'notes'>) {
+  const terms = await ctx.db
+    .query('noteTerms')
+    .withIndex('by_noteId', (q) => q.eq('noteId', id))
+    .collect();
+  for (const t of terms) await ctx.db.delete(t._id);
+}
 
 async function todayOf(ctx: Ctx, userId: Id<'users'>) {
   return localDate(Date.now(), await timezoneOf(ctx, userId));
@@ -256,52 +345,74 @@ function appended(body: string, text: string) {
 export const listNotes = defineQuery(access('notes', 'read'), {
   name: 'list_notes',
   description:
-    "The person's notes, most recently changed first: each with its heading, a short preview, the day it is about (`date`), its area, word count and who wrote it. `kind` note | journal narrows it (a journal is one per day: the nightly 60-second close, energy 1–5, one win, one thing to change, and any notes); `date` (YYYY-MM-DD) or `areaId` narrows it to one day or area. Read one in full with get_note.",
+    "The person's notes, pinned ones first and then most recently changed first: each with its heading, a short preview, the day it is about (`date`), its area, word count, checklist progress (`tasksDone` of `tasksTotal`) and who wrote it. `kind` note | journal narrows it (a journal is one per day: the nightly 60-second close, energy 1–5, one win, one thing to change, and any notes); `date` (YYYY-MM-DD) or `areaId` narrows it to one day or area. Read one in full with get_note.",
   args: {
     kind: v.optional(noteKind),
     date: v.optional(v.string()),
     areaId: v.optional(v.id('areas')),
     limit: v.optional(v.number()),
+    deleted: v.optional(v.boolean()),
   },
   returns: v.array(noteSummary),
-  run: async (ctx, { userId }, a) => {
+  run: async (ctx, { userId, actor }, a) => {
     const take = Math.max(1, Math.min(Math.round(a.limit ?? 50), LIST_MAX));
     const date = checkDate(a.date);
+    const keep = (n: Doc<'notes'>) => live(n) && (!a.kind || n.kind === a.kind);
     let rows: Doc<'notes'>[];
-    if (date)
+    if (a.deleted && actor !== 'agent')
+      rows = await ctx.db
+        .query('notes')
+        .withIndex('by_userId_and_deletedAt', (q) => q.eq('userId', userId).gt('deletedAt', 0))
+        .order('desc')
+        .take(take);
+    else if (date)
       rows = (
         await ctx.db
           .query('notes')
           .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).eq('date', date))
           .take(LIST_MAX)
-      ).sort((x, y) => y.updatedAt - x.updatedAt);
+      )
+        .filter(keep)
+        .sort((x, y) => y.updatedAt - x.updatedAt);
     else if (a.areaId) {
       const areaId = a.areaId;
-      rows = await ctx.db
-        .query('notes')
-        .withIndex('by_userId_and_areaId_and_updatedAt', (q) => q.eq('userId', userId).eq('areaId', areaId))
-        .order('desc')
-        .take(LIST_MAX);
+      rows = (
+        await ctx.db
+          .query('notes')
+          .withIndex('by_userId_and_areaId_and_updatedAt', (q) => q.eq('userId', userId).eq('areaId', areaId))
+          .order('desc')
+          .take(LIST_MAX)
+      ).filter(keep);
     } else if (a.kind === 'journal')
-      rows = await ctx.db
-        .query('notes')
-        .withIndex('by_userId_and_kind_and_date', (q) => q.eq('userId', userId).eq('kind', 'journal'))
-        .order('desc')
-        .take(take);
-    else
-      rows = await ctx.db
-        .query('notes')
-        .withIndex('by_userId_and_updatedAt', (q) => q.eq('userId', userId))
-        .order('desc')
-        .take(a.kind ? LIST_MAX : take);
-    const areas = await areasOf(ctx, userId);
-    const out = [];
-    for (const n of rows) {
-      if (a.kind && n.kind !== a.kind) continue;
-      out.push(summaryOf(n, await openNote(ctx, n), areas));
-      if (out.length >= take) break;
+      rows = (
+        await ctx.db
+          .query('notes')
+          .withIndex('by_userId_and_kind_and_date', (q) => q.eq('userId', userId).eq('kind', 'journal'))
+          .order('desc')
+          .take(take + 20)
+      ).filter(keep);
+    else {
+      const pinned = (
+        await ctx.db
+          .query('notes')
+          .withIndex('by_userId_and_pinned_and_updatedAt', (q) => q.eq('userId', userId).eq('pinned', true))
+          .order('desc')
+          .take(50)
+      ).filter(keep);
+      const recent = (n: number) =>
+        ctx.db
+          .query('notes')
+          .withIndex('by_userId_and_updatedAt', (q) => q.eq('userId', userId))
+          .order('desc')
+          .take(n);
+      const unpinned = (found: Doc<'notes'>[]) => found.filter((n) => keep(n) && n.pinned !== true);
+      const first = await recent(take + 50);
+      const rest = unpinned(first);
+      const more = rest.length < take && first.length === take + 50 ? unpinned(await recent(SCAN_MAX)) : rest;
+      rows = [...pinned, ...more];
     }
-    return out;
+    const areas = await areasOf(ctx, userId);
+    return await Promise.all(rows.slice(0, take).map(async (n) => summaryOf(n, await openHead(ctx, n), areas)));
   },
   summarize: (a, r) =>
     `looked at your ${a.kind === 'journal' ? 'journal' : 'notes'}${a.date ? ` for ${dayLabel(a.date)}` : ''} (${r.length} ${r.length === 1 ? 'entry' : 'entries'})`,
@@ -350,14 +461,14 @@ export async function searchNotes(
     const notes = await Promise.all(pool.slice(at, at + take).map((id) => ctx.db.get(id)));
     const opened = await Promise.all(
       notes.map(async (n) =>
-        n && n.userId === userId && (!a.kind || n.kind === a.kind) ? { n, o: await openNote(ctx, n) } : null,
+        n && n.userId === userId && live(n) && (!a.kind || n.kind === a.kind) ? { n, o: await openNote(ctx, n) } : null,
       ),
     );
     for (const hit of opened) {
       if (!hit) continue;
       const text = searchable(hit.o);
       if (!matchesAll(text, query)) continue;
-      out.push({ ...summaryOf(hit.n, hit.o, areas), snippet: snippet(text, query) });
+      out.push({ ...summaryOf(hit.n, headOf(hit.n.kind, hit.o), areas), snippet: snippet(text, query) });
       if (out.length >= take) break;
     }
   }
@@ -380,8 +491,11 @@ export const getNote = defineQuery(access('notes', 'read'), {
     'One note in full: its markdown `body`, the day and area it is linked to, the inbox items it is linked to (title, status), and for a journal entry its energy (1–5), win and change.',
   args: { id: v.id('notes') },
   returns: noteView,
-  run: async (ctx, { userId }, { id }) =>
-    await viewOf(ctx, await own(ctx, userId, 'notes', id), await areasOf(ctx, userId)),
+  run: async (ctx, { userId, actor }, { id }) => {
+    const note = await own(ctx, userId, 'notes', id);
+    if (actor === 'agent') mustBeLive(note, actor);
+    return await viewOf(ctx, note, await areasOf(ctx, userId));
+  },
   summarize: (_a, r) => (r.kind === 'journal' && r.date ? `read your journal for ${dayLabel(r.date)}` : 'read a note'),
 });
 
@@ -408,8 +522,8 @@ export const notesForDay = defineQuery(access('notes', 'read'), {
       .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).eq('date', date))
       .take(50);
     const notes = [];
-    for (const n of linked.filter((x) => x.kind === 'note').sort((x, y) => y.updatedAt - x.updatedAt))
-      notes.push(summaryOf(n, await openNote(ctx, n), areas));
+    for (const n of linked.filter((x) => x.kind === 'note' && live(x)).sort((x, y) => y.updatedAt - x.updatedAt))
+      notes.push(summaryOf(n, await openHead(ctx, n), areas));
     const before = await journalOn(ctx, userId, addDays(date, -1));
     const opened = before ? await openNote(ctx, before) : null;
     const lastNight =
@@ -434,7 +548,7 @@ export const createNote = defineMutation(access('notes', 'write', NOTES_WRITE_OP
   description:
     'Start a new note. `body` is markdown; `title` is optional (the first words stand in for it). Link it to a day with `date` (YYYY-MM-DD), to an area of the plan with `areaId` (from get_rhythm), or to inbox items with `itemIds` (from list_inbox). Returns its id, for append_to_note.',
   args: noteArgs,
-  returns: v.object({ id: v.id('notes') }),
+  returns: v.object({ id: v.id('notes'), updatedAt: v.number() }),
   run: async (ctx, { userId, actor }, a) => {
     if (!oneLine(a.title, TITLE_MAX) && !cleanBody(a.body)) fail('Write something in the note first.');
     const note = await insertNote(ctx, userId, actor, {
@@ -445,7 +559,7 @@ export const createNote = defineMutation(access('notes', 'write', NOTES_WRITE_OP
       areaId: await checkArea(ctx, userId, a.areaId),
       itemIds: await checkItems(ctx, userId, a.itemIds),
     });
-    return { id: note._id };
+    return { id: note._id, updatedAt: note.updatedAt };
   },
   summarize: (a) => `started a new note${a.date ? ` for ${dayLabel(a.date)}` : ''}`,
   touches: (_a, r) => [r.id],
@@ -457,8 +571,8 @@ export const appendToNote = defineMutation(access('notes', 'write', NOTES_WRITE_
     "Add markdown `text` to the end of one of the person's notes (a new paragraph). What is already there is never changed.",
   args: { id: v.id('notes'), text: v.string() },
   returns: v.object({ id: v.id('notes'), words: v.number() }),
-  run: async (ctx, { userId }, { id, text }) => {
-    const note = await own(ctx, userId, 'notes', id);
+  run: async (ctx, { userId, actor }, { id, text }) => {
+    const note = mustBeLive(await own(ctx, userId, 'notes', id), actor);
     const o = await openNote(ctx, note);
     await changeNote(ctx, note, { body: appended(o.body, text) });
     const after = (await ctx.db.get(note._id)) ?? note;
@@ -509,9 +623,9 @@ export const updateNote = defineMutation(access('notes', 'none'), {
     win: v.optional(v.union(v.string(), v.null())),
     change: v.optional(v.union(v.string(), v.null())),
   },
-  returns: v.object({ changed: v.boolean() }),
-  run: async (ctx, { userId }, a) => {
-    const note = await own(ctx, userId, 'notes', a.id);
+  returns: v.object({ changed: v.boolean(), updatedAt: v.number() }),
+  run: async (ctx, { userId, actor }, a) => {
+    const note = mustBeLive(await own(ctx, userId, 'notes', a.id), actor);
     if (note.kind === 'journal' && a.date !== undefined && a.date !== note.date)
       fail("A journal entry belongs to its day: write in that day's journal instead.");
     const changed = await changeNote(ctx, note, {
@@ -524,26 +638,64 @@ export const updateNote = defineMutation(access('notes', 'none'), {
       areaId: a.areaId === undefined ? undefined : ((await checkArea(ctx, userId, a.areaId)) ?? null),
       itemIds: a.itemIds === undefined ? undefined : await checkItems(ctx, userId, a.itemIds),
     });
-    return { changed };
+    return { changed, updatedAt: ((await ctx.db.get(note._id)) ?? note).updatedAt };
   },
 });
 
 export const deleteNote = defineMutation(access('notes', 'none'), {
   name: 'delete_note',
-  description: 'Delete a note or journal entry, and its place in search.',
+  description: `Move a note or journal entry to Recently deleted: it leaves the lists and search, and can be restored for ${DELETED_DAYS} days. \`forever\` deletes it now, for good.`,
+  args: { id: v.id('notes'), forever: v.optional(v.boolean()) },
+  returns: v.null(),
+  run: async (ctx, { userId }, { id, forever }) => {
+    const note = await own(ctx, userId, 'notes', id);
+    await dropTerms(ctx, note._id);
+    if (forever) await ctx.db.delete(note._id);
+    else if (live(note)) await ctx.db.patch(note._id, { deletedAt: Date.now(), pinned: undefined });
+    return null;
+  },
+});
+
+export const restoreNote = defineMutation(access('notes', 'none'), {
+  name: 'restore_note',
+  description:
+    'Bring a note back from Recently deleted, into the lists and search. A journal entry comes back only while its day has no other journal.',
   args: { id: v.id('notes') },
   returns: v.null(),
   run: async (ctx, { userId }, { id }) => {
     const note = await own(ctx, userId, 'notes', id);
-    const terms = await ctx.db
-      .query('noteTerms')
-      .withIndex('by_noteId', (q) => q.eq('noteId', note._id))
-      .collect();
-    for (const t of terms) await ctx.db.delete(t._id);
-    await ctx.db.delete(note._id);
+    if (live(note)) return null;
+    if (note.kind === 'journal' && note.date && (await journalOn(ctx, userId, note.date)))
+      fail('That day has a newer journal. Copy what you need from this one instead.');
+    await ctx.db.patch(note._id, { deletedAt: undefined });
+    await reindex(ctx, note, searchable(await openNote(ctx, note)));
     return null;
   },
 });
+
+export const pinNote = defineMutation(access('notes', 'none'), {
+  name: 'pin_note',
+  description: 'Pin a note to the top of the list, or unpin it.',
+  args: { id: v.id('notes'), pinned: v.boolean() },
+  returns: v.null(),
+  run: async (ctx, { userId, actor }, { id, pinned }) => {
+    const note = mustBeLive(await own(ctx, userId, 'notes', id), actor);
+    if ((note.pinned === true) !== pinned) await ctx.db.patch(note._id, { pinned: pinned ? true : undefined });
+    return null;
+  },
+});
+
+export async function purgeDeletedNotes(ctx: MutationCtx, before: number, max: number) {
+  const rows = await ctx.db
+    .query('notes')
+    .withIndex('by_deletedAt', (q) => q.gt('deletedAt', 0).lt('deletedAt', before))
+    .take(max);
+  for (const n of rows) {
+    await dropTerms(ctx, n._id);
+    await ctx.db.delete(n._id);
+  }
+  return rows.length;
+}
 
 export const writeJournal = defineMutation(access('notes', 'none'), {
   name: 'write_journal',

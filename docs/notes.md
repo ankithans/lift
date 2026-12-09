@@ -1,0 +1,76 @@
+# Notes
+
+A page, not a form: a big title, then the body. It formats Markdown as you write and saves itself.
+The nightly journal is the same page with three extra fields, and stays its own segment of the list.
+
+## What is stored
+
+A note's `body` is **Markdown**, as it always was. Nothing else is stored about its formatting, so:
+
+- every note written before this change opens as it is, with no conversion;
+- the MCP tools (`create_note`, `append_to_note`, `append_to_journal`, `get_note`, `list_notes`,
+  `search_notes`, `get_notes_for_day`) keep their names, arguments and results, Markdown in and out;
+- the web and the app can use different editors and still read each other's notes.
+
+The dialect is CommonMark with task lists (`- [ ]`, `- [x]`), strikethrough (`~~`) and images by
+`https` address (`![alt](https://…)`). There is no upload yet.
+
+Saved beside the body, worked out on every save (`derive` in `convex/core/notes.ts`):
+
+| Field | What | Sealed |
+|---|---|---|
+| `snippet` | the first 200 characters as plain text, for the list | yes |
+| `image` | the first `https` image address, for the list's thumbnail | yes |
+| `tasksDone`, `tasksTotal` | the checklist count ("3/5") | no (two numbers) |
+| `pinned` | pinned to the top | no |
+| `deletedAt` | when it went to Recently deleted | no |
+
+`title`, `body`, `win`, `change`, `snippet` and `image` are sealed at rest (`SEALED_FIELDS` in
+`convex/lib/vault.ts`); search still runs on the keyed word index, never on plaintext.
+
+## Editors
+
+- **Web: TipTap 3** (ProseMirror) with `@tiptap/markdown`. It reads and writes Markdown directly,
+  input rules give the as-you-type formatting, and the slash menu, selection bubble and phone toolbar are
+  ours (`src/components/notes/`). A note round-trips through the editor unchanged unless edited.
+- **The app: the same TipTap editor, in a web view.** The app is Exact, not React Native, so 10tap (a
+  TipTap bridge for React Native web views) cannot run in it. Exact's own Markdown field
+  (`textarea markup="markdown"`) hides the syntax only on its web host; on iOS it dims the markers and on
+  Android it edits the plain source, so it cannot give "type `# ` and get a heading" on a phone. Exact does
+  host web views (`iframe`) with a message bridge on iOS, Android and the web, so the note's body is one:
+  `mobile/tools/editor.mjs` bundles `src/components/notes/embed.ts` (the web's extensions from
+  `editorKit.ts`, the web's `.note-doc` rules from `src/styles.css`) into one local file,
+  `mobile/assets/note-editor/index.html`: no network, no CDN. `tools/patches.mjs` builds it before every
+  app build. The page holds the document, the toolbar above the keyboard and the blocks sheet (`/` or Aa);
+  checkboxes are tapped. It talks to the screen in two messages: the screen sends `set:<0|1>:<markdown>`
+  (1 is read-only), the page sends `ready` and `md:<markdown>` after every change. The title, the day and
+  area, the journal's fields and saving stay native. "Edit the Markdown source" in the note's menu
+  switches to a plain field with a native toolbar (`mobile/data/notes-format.ts`).
+  Proof: `spec/mobile/note-editor.test.ts` (the page, in Chromium, in the gate) and
+  `node mobile/tools/note-drive.mjs` (the built app end to end against the stand-in backend).
+  Not yet run on a phone: how the toolbar sits above the on-screen keyboard on iOS and Android.
+
+## Saving
+
+`src/lib/autosave.ts` (web) and the `autosave` task in `mobile/screens/note.contract` (app): 600 ms after
+the last keystroke, and at once on blur, when the page hides and on leaving. A save that fails is
+retried; the status line says "Saving…", "Saved · Edited just now" or "Not saved yet · retrying".
+What is on screen always wins while it has unsaved changes: the server's copy is taken up only when
+the page is clean and the server's `updatedAt` is newer. A new note is created by its first
+character; a note left empty is removed.
+
+## Deleting
+
+Delete moves a note to Recently deleted (`deletedAt`); it leaves the lists, search and every MCP tool,
+and can be restored for 30 days. A cron (`convex/crons.ts`, every 6 hours) removes it for good after
+that, with its search words. "Delete forever" does it at once.
+
+## Migration
+
+The new fields are optional, so the schema deploys over existing data with nothing to run first, and
+a note without a `snippet` shows one worked out from its body when read. To fill the stored previews
+for old notes (idempotent, in pages, safe to run twice):
+
+```sh
+npx convex run notesStore:backfillPreviews '{}' --prod
+```

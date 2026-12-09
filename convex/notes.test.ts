@@ -3,10 +3,10 @@ import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
-import { api } from './_generated/api';
+import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { sha256Hex } from './lib/crypto';
-import { parseQuery, plain, snippet, termsOf, wordsOf } from './notes/text';
+import { firstImage, parseQuery, plain, snippet, tasksOf, termsOf, wordsOf } from './notes/text';
 import { TOOL_BY_NAME } from './tools/registry';
 
 const modules = import.meta.glob('./**/*.ts');
@@ -123,8 +123,8 @@ describe('notes', () => {
   test('editing a note moves it in search; deleting it takes it out with every word it had', async () => {
     const { user, search, terms } = await fixture();
     const { id } = await user.mutation(api.notes.create, { title: 'Groceries', body: 'oats, eggs' });
-    expect(await user.mutation(api.notes.update, { id, body: 'oats, rice' })).toEqual({ changed: true });
-    expect(await user.mutation(api.notes.update, { id, body: 'oats, rice' })).toEqual({ changed: false });
+    expect(await user.mutation(api.notes.update, { id, body: 'oats, rice' })).toMatchObject({ changed: true });
+    expect(await user.mutation(api.notes.update, { id, body: 'oats, rice' })).toMatchObject({ changed: false });
     expect(await search('eggs ')).toEqual([]);
     expect((await search('rice ')).map((n) => n._id)).toEqual([id]);
     expect((await terms(id)).length).toBeGreaterThan(0);
@@ -272,4 +272,174 @@ test('a snippet starts at a whole word', () => {
   expect(s.startsWith('…')).toBe(true);
   expect(text).toContain(` ${s.slice(1, 15)}`);
   expect(s).toContain('physio');
+});
+
+describe('the notes space', () => {
+  const DOC = [
+    '# Trip plan',
+    '',
+    'Pack **light** and *early*.',
+    '',
+    '- [x] Passport',
+    '- [ ] Charger',
+    '- [ ] Shoes',
+    '',
+    '![map](https://example.com/map.png)',
+    '',
+    '```',
+    '- [ ] not a task',
+    '```',
+    '',
+    '> Leave by 6',
+  ].join('\n');
+
+  test('checklist progress and the first image are read from the markdown, outside code', () => {
+    expect(tasksOf(DOC)).toEqual({ done: 1, total: 3 });
+    expect(firstImage(DOC)).toBe('https://example.com/map.png');
+    expect(firstImage('![x](javascript:alert(1)) ![y](http://plain.example/a.png)')).toBe('');
+    expect(tasksOf('1. [X] one\n2. [ ] two\n- [link](x)')).toEqual({ done: 1, total: 2 });
+  });
+
+  test('the list reads a sealed preview kept at save time: snippet, checklist progress, first image', async () => {
+    const { user, raw } = await fixture();
+    const { id } = await user.mutation(api.notes.create, { title: 'Trip', body: DOC });
+    const stored = await raw(id);
+    expect(stored?.snippet?.startsWith('enc1:')).toBe(true);
+    expect(stored?.image?.startsWith('enc1:')).toBe(true);
+    expect(JSON.stringify(stored)).not.toMatch(/Passport|example\.com|Trip/);
+    expect(stored).toMatchObject({ tasksDone: 1, tasksTotal: 3 });
+    const [row] = await user.query(api.notes.list, {});
+    expect(row).toMatchObject({
+      _id: id,
+      heading: 'Trip',
+      tasksDone: 1,
+      tasksTotal: 3,
+      image: 'https://example.com/map.png',
+      pinned: false,
+      deletedAt: null,
+    });
+    expect(row.preview).toMatch(/^Trip plan Pack light and early\. Passport Charger/);
+    const after = await user.mutation(api.notes.update, { id, body: DOC.replace('[ ] Charger', '[x] Charger') });
+    expect(after.changed).toBe(true);
+    expect(after.updatedAt).toBe((await raw(id))?.updatedAt);
+    expect((await user.query(api.notes.list, {}))[0]).toMatchObject({ tasksDone: 2, tasksTotal: 3 });
+    await user.mutation(api.notes.update, { id, body: 'No picture now' });
+    expect((await raw(id))?.image).toBeUndefined();
+    expect((await user.query(api.notes.get, { id })).image).toBeNull();
+  });
+
+  test('markdown goes in and comes out unchanged, through the app and through an agent', async () => {
+    const { user, mcp } = await fixture();
+    const { id } = await mcp('create_note', { title: 'Trip', body: DOC });
+    expect((await user.query(api.notes.get, { id })).body).toBe(DOC);
+    expect((await mcp('get_note', { id })).body).toBe(DOC);
+    await mcp('append_to_note', { id, text: '## Later\n\n1. Book the cab' });
+    const read = await mcp('get_note', { id });
+    expect(read.body).toBe(`${DOC}\n\n## Later\n\n1. Book the cab`);
+    expect(read).toMatchObject({ tasksDone: 1, tasksTotal: 3, kind: 'note', title: 'Trip' });
+    const listed = await mcp('list_notes', {});
+    expect(listed[0]).toMatchObject({ _id: id, heading: 'Trip', tasksTotal: 3 });
+    expect(Object.keys(listed[0])).toEqual(
+      expect.arrayContaining([
+        '_id',
+        'kind',
+        'heading',
+        'title',
+        'preview',
+        'date',
+        'area',
+        'energy',
+        'words',
+        'source',
+      ]),
+    );
+    expect((await mcp('get_notes_for_day', { date: TUE })).notes).toEqual([]);
+    const hit = (await mcp('search_notes', { query: 'passport' }))[0];
+    expect(hit).toMatchObject({ _id: id });
+    expect(hit.snippet).toMatch(/Passport/);
+  });
+
+  test('pinned notes lead the list, whatever was edited last', async () => {
+    const { user } = await fixture();
+    const a = await user.mutation(api.notes.create, { title: 'Old but pinned' });
+    vi.setSystemTime(new Date(`${TUE}T16:00:00Z`));
+    const b = await user.mutation(api.notes.create, { title: 'Newer' });
+    await user.mutation(api.notes.pin, { id: a.id, pinned: true });
+    const rows = await user.query(api.notes.list, {});
+    expect(rows.map((n) => [n._id, n.pinned])).toEqual([
+      [a.id, true],
+      [b.id, false],
+    ]);
+    await user.mutation(api.notes.pin, { id: a.id, pinned: false });
+    expect((await user.query(api.notes.list, {})).map((n) => n._id)).toEqual([b.id, a.id]);
+  });
+
+  test('deleting moves a note to Recently deleted: out of lists, search and agents, and back whole on restore', async () => {
+    const { user, mcp, search, terms, raw } = await fixture();
+    const { id } = await user.mutation(api.notes.create, { title: 'Lease', body: 'Renewal is in March', date: TUE });
+    await user.mutation(api.notes.pin, { id, pinned: true });
+    await user.mutation(api.notes.remove, { id });
+    expect(await user.query(api.notes.list, {})).toEqual([]);
+    expect(await user.query(api.notes.list, { date: TUE })).toEqual([]);
+    expect((await user.query(api.notes.forDay, { date: TUE })).notes).toEqual([]);
+    expect(await search('renewal')).toEqual([]);
+    expect(await terms(id)).toEqual([]);
+    expect(await mcp('list_notes', { deleted: true })).toEqual([]);
+    await expect(mcp('get_note', { id })).rejects.toThrow(/not found/);
+    await expect(mcp('append_to_note', { id, text: 'x' })).rejects.toThrow(/not found/);
+    await expect(user.mutation(api.notes.update, { id, body: 'x' })).rejects.toThrow(/Recently deleted/);
+    const [gone] = await user.query(api.notes.list, { deleted: true });
+    expect(gone).toMatchObject({ _id: id, heading: 'Lease', pinned: false });
+    expect(gone.deletedAt).toBeGreaterThan(0);
+    expect((await user.query(api.notes.get, { id })).body).toBe('Renewal is in March');
+    await user.mutation(api.notes.restore, { id });
+    expect((await user.query(api.notes.list, {})).map((n) => n._id)).toEqual([id]);
+    expect((await search('renewal')).map((n) => n._id)).toEqual([id]);
+    await user.mutation(api.notes.remove, { id, forever: true });
+    expect(await raw(id)).toBeNull();
+    expect(await user.query(api.notes.list, { deleted: true })).toEqual([]);
+  });
+
+  test('Recently deleted empties itself after 30 days, and a deleted journal leaves its day free', async () => {
+    const { t, user, raw } = await fixture();
+    const kept = await user.mutation(api.notes.create, { title: 'Keep' });
+    const gone = await user.mutation(api.notes.create, { title: 'Gone' });
+    const j = await user.mutation(api.notes.writeJournal, { date: TUE, energy: 2, win: 'Old' });
+    await user.mutation(api.notes.remove, { id: gone.id });
+    await user.mutation(api.notes.remove, { id: j.id! });
+    expect((await user.query(api.notes.forDay, { date: TUE })).journal).toBeNull();
+    const again = await user.mutation(api.notes.writeJournal, { date: TUE, energy: 5 });
+    expect(again.id).not.toBe(j.id);
+    await expect(user.mutation(api.notes.restore, { id: j.id! })).rejects.toThrow(/newer journal/);
+    vi.setSystemTime(new Date('2026-12-30T15:00:00Z'));
+    expect(await t.mutation(internal.notesStore.purgeDeleted, {})).toBe(0);
+    vi.setSystemTime(new Date('2027-01-02T15:00:00Z'));
+    expect(await t.mutation(internal.notesStore.purgeDeleted, {})).toBe(2);
+    expect(await raw(gone.id)).toBeNull();
+    expect(await raw(kept.id)).not.toBeNull();
+  });
+
+  test('migration: a note saved before previews renders as it was, and the backfill is idempotent', async () => {
+    const { t, user, raw } = await fixture();
+    const { id } = await user.mutation(api.notes.create, {
+      title: 'Before',
+      body: 'plain old text\n- [x] done\n- [ ] todo',
+    });
+    const before = await raw(id);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(id, { snippet: undefined, image: undefined, tasksDone: undefined, tasksTotal: undefined });
+    });
+    const [old] = await user.query(api.notes.list, {});
+    expect(old).toMatchObject({ heading: 'Before', preview: 'plain old text done todo', tasksDone: 0, tasksTotal: 0 });
+    expect((await user.query(api.notes.get, { id })).body).toBe('plain old text\n- [x] done\n- [ ] todo');
+    expect(await t.mutation(internal.notesStore.backfillPreviews, {})).toEqual({ filled: 1, done: true });
+    const after = await raw(id);
+    expect(after?.snippet?.startsWith('enc1:')).toBe(true);
+    expect(after).toMatchObject({ tasksDone: 1, tasksTotal: 2, updatedAt: before?.updatedAt, body: before?.body });
+    expect(await t.mutation(internal.notesStore.backfillPreviews, {})).toEqual({ filled: 0, done: true });
+    expect((await user.query(api.notes.list, {}))[0]).toMatchObject({
+      preview: 'plain old text done todo',
+      tasksDone: 1,
+    });
+  });
 });
