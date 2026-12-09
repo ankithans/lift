@@ -99,7 +99,7 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 | What your AI did, the by-Claude chip | `activity` (from Settings) | `screens/activity.contract`, `AgentChip` in `parts.contract` | `data/settings.ts` (feed, undo), `data/account.ts` (`accountMarks`) | `activity` | `activity.test.contract` |
 | Music | (sheet, workout header) | `screens/music*.contract` | `data/music.ts` | `native` (Spotify, YouTube) | `settings.test.contract` |
 | Habits (Today's card) | `habits` | `screens/habits.contract` | `data/habits.ts` | `habits` | `habits.test.contract`, `habits-week.test.contract` |
-| Money (from Today's card), bank alerts | `money*` | `screens/money*.contract` | `data/money*.ts`, `modules/android/Module.kt` (bank SMS on Android) | `money` (`docs/finance-track.md`) | `money.test.contract` |
+| Money (from Settings), bank alerts | `money*` | `screens/money*.contract` | `data/money*.ts`, `modules/android/Module.kt` (bank SMS on Android) | `money` (`docs/finance-track.md`) | `money.test.contract` |
 | Partners (from Settings): the daily scoreboard, invites, what each side shares, big screens | `partners` | `screens/partners.contract` | `data/partners.ts`, `data/shared.gen.ts` (scoring, from `../shared/partners.ts`) | `partners` (`docs/partners.md`) | `partners.test.contract`, `../convex/partners.test.ts` |
 | Notes, the 60-second journal (from Today's card, Close the day, Settings) | `notes*` | `screens/notes.contract`, `screens/note.contract`, `screens/close-day.contract` | `data/notes.ts`, `data/plan.ts` (`planClose`) | `notes` | `notes.test.contract` |
 

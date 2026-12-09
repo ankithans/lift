@@ -134,6 +134,33 @@ describe('parseQuickAdd', () => {
     expect(parseQuickAdd('review in the evening', ctx())).toMatchObject({ title: 'review', start: 18 * 60 });
   });
 
+  it('lets the part of the day decide which half a bare hour is in', () => {
+    expect(parseQuickAdd('dinner tomorrow evening at 7', ctx())).toMatchObject({
+      title: 'dinner',
+      date: '2026-12-02',
+      start: 19 * 60,
+    });
+    expect(parseQuickAdd('run tomorrow morning at 6', ctx())).toMatchObject({
+      title: 'run',
+      date: '2026-12-02',
+      start: 6 * 60,
+    });
+    expect(parseQuickAdd('walk this afternoon at 4:30', ctx())).toMatchObject({ title: 'walk', start: 16 * 60 + 30 });
+    expect(parseQuickAdd('call tomorrow evening at 7am', ctx())).toMatchObject({ title: 'call', start: 7 * 60 });
+  });
+
+  it('ends a range at midnight when it runs to midnight or past it', () => {
+    const block = (text: string) => {
+      const plan = planQuickAdd(parseQuickAdd(text, ctx()), ctx());
+      return [plan.start, plan.end];
+    };
+    expect(block('party 10pm to 12am')).toEqual([22 * 60, 24 * 60]);
+    expect(block('party 22:00-00:00')).toEqual([22 * 60, 24 * 60]);
+    expect(block('party 10-12am')).toEqual([22 * 60, 24 * 60]);
+    expect(block('party 11pm-1am')).toEqual([23 * 60, 24 * 60]);
+    expect(block('standup 9am-8am')).toEqual([9 * 60, 9 * 60 + 30]);
+  });
+
   it('matches a tag to an area by name, prefix or word, never an archived one', () => {
     expect(parseQuickAdd('x #deep', ctx()).areaId).toBe('deep');
     expect(parseQuickAdd('x #deepwork', ctx()).areaId).toBe('deep');

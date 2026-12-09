@@ -345,6 +345,10 @@ component SettingsHome
               SettingsRow(label="Nutrition", value="", sub="Meals, macros, targets, supplements, caffeine", press=go("/nutrition"), tid="settings-nutrition", last=false)
               SettingsRow(label="Health records", value="Private", sub="Bloodwork, injuries and medical notes", press=go("/medical"), tid="settings-medical", last=true)
 
+            SettingsLabel(label="Money")
+            SettingsGroup()
+              SettingsRow(label="Money", value="", sub="Spending, budgets, statements and bank alerts", press=go("/money"), tid="settings-money", last=true)
+
             SettingsLabel(label="Training")
             SettingsGroup()
               SettingsRow(label="Program", value=(not current(program) ? "…" : (program.name != "" ? program.name : "None")), sub="", press=go("/program"), tid="settings-program", last=false)

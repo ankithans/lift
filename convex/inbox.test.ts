@@ -6,11 +6,13 @@ import schema from './schema';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { sha256Hex } from './lib/crypto';
+import { localToEpoch } from './calendar/render';
 import { firstFree, guessKind } from './core/inbox';
 import { TOOL_BY_NAME } from './tools/registry';
 
 const modules = import.meta.glob('./**/*.ts');
 const THU = '2026-12-03';
+const FRI = '2026-12-04';
 const TOKENS = { all: 'lift_inbox-all-token', read: 'lift_inbox-read-token', plan: 'lift_inbox-plan-token' };
 
 afterEach(() => {
@@ -209,6 +211,153 @@ describe('scheduling into the plan', () => {
     const second = await user.mutation(api.inbox.schedule, { id: a.id, date: '2026-12-04', start: 11 * 60 });
     expect((await day()).blocks.some((x) => x.key === first.key)).toBe(false);
     expect((await day('2026-12-04')).blocks.some((x) => x.key === second.key)).toBe(true);
+  });
+
+  async function scheduled(text: string, date: string, start: number) {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${THU}T06:00:00Z`));
+    const f = await fixture();
+    await f.user.mutation(api.planner.setup, {});
+    const item = await f.user.mutation(api.inbox.capture, { text });
+    const placed = await f.user.mutation(api.inbox.schedule, { id: item.id, date, start });
+    return { ...f, item, placed };
+  }
+
+  test('closing the day marks the scheduled block done, and its item with it', async () => {
+    const { user, inbox, day, placed } = await scheduled('Pay rent', THU, 14 * 60);
+    await user.mutation(api.planner.closeout, { date: THU, skipped: [] });
+    expect((await day()).blocks.find((b) => b.key === placed.key)?.status).toBe('done');
+    expect((await inbox('done')).map((i) => i.title)).toEqual(['Pay rent']);
+  });
+
+  test('closing the day with the block skipped leaves its item scheduled', async () => {
+    const { user, inbox, item, placed } = await scheduled('Pay rent', THU, 14 * 60);
+    await user.mutation(api.planner.closeout, { date: THU, skipped: [placed.key] });
+    expect(await inbox('kept')).toMatchObject([{ _id: item.id, status: 'scheduled' }]);
+  });
+
+  test('resetting the day, taking it off, or putting the usual week back sends its item back to the inbox', async () => {
+    const reset = await scheduled('Call mum', FRI, 12 * 60);
+    await reset.user.mutation(api.planner.resetDay, { date: FRI });
+    expect(await reset.inbox()).toMatchObject([{ _id: reset.item.id, status: 'inbox', block: null }]);
+
+    const off = await scheduled('Book flights', FRI, 12 * 60);
+    await off.user.mutation(api.planner.setDayMode, { date: FRI, mode: 'off' });
+    expect((await off.day(FRI)).blocks.some((b) => b.key === off.placed.key)).toBe(false);
+    expect(await off.inbox()).toMatchObject([{ _id: off.item.id, status: 'inbox', block: null }]);
+
+    const usual = await scheduled('Renew licence', FRI, 12 * 60);
+    await usual.user.mutation(api.planner.applyRhythmToDay, { date: FRI });
+    expect((await usual.day(FRI)).blocks.some((b) => b.key === usual.placed.key)).toBe(false);
+    expect(await usual.inbox()).toMatchObject([{ _id: usual.item.id, status: 'inbox', block: null }]);
+  });
+
+  test('undoing a removed block (restore_day) schedules its item again, linked to the block', async () => {
+    const { user, inbox, day, item, placed } = await scheduled('Renew passport', THU, 12 * 60);
+    const before = await day();
+    await user.mutation(api.planner.removeBlock, { date: THU, key: placed.key });
+    await user.mutation(api.planner.restoreDay, { date: THU, snapshot: before.snapshot });
+    expect((await day()).blocks.find((b) => b.key === placed.key)?.itemId).toBe(item.id);
+    expect(await inbox()).toEqual([]);
+    expect(await inbox('kept')).toMatchObject([
+      { _id: item.id, status: 'scheduled', block: { date: THU, key: placed.key } },
+    ]);
+    await user.mutation(api.planner.updateBlock, { date: THU, key: placed.key, status: 'done' });
+    expect((await inbox('done')).map((i) => i.title)).toEqual(['Renew passport']);
+  });
+
+  test('undoing a block marked done (restore_day) makes its item scheduled again', async () => {
+    const { user, inbox, day, item, placed } = await scheduled('Pay rent', THU, 14 * 60);
+    const before = await day();
+    await user.mutation(api.planner.updateBlock, { date: THU, key: placed.key, status: 'done' });
+    await user.mutation(api.planner.restoreDay, { date: THU, snapshot: before.snapshot });
+    expect(await inbox('done')).toEqual([]);
+    expect(await inbox('kept')).toMatchObject([{ _id: item.id, status: 'scheduled' }]);
+  });
+
+  test('a restored snapshot cannot attach a block to an item that has since been scheduled elsewhere', async () => {
+    const { user, inbox, day, item, placed } = await scheduled('Haircut', THU, 10 * 60);
+    const before = await day();
+    const moved = await user.mutation(api.inbox.schedule, { id: item.id, date: FRI, start: 11 * 60 });
+    await user.mutation(api.planner.restoreDay, { date: THU, snapshot: before.snapshot });
+    expect((await day()).blocks.find((b) => b.key === placed.key)?.itemId).toBeUndefined();
+    expect(await inbox('kept')).toMatchObject([{ _id: item.id, block: { date: FRI, key: moved.key } }]);
+  });
+
+  test('swapping a scheduled block with another trades their times, so the item stays with its own block', async () => {
+    const { user, inbox, day, item, placed } = await scheduled('Pay rent', THU, 14 * 60);
+    const areaId = (await user.query(api.planner.rhythm, {})).areas[0]._id;
+    const standup = await user.mutation(api.planner.addBlock, {
+      date: THU,
+      areaId,
+      title: 'Standup',
+      start: 9 * 60,
+      end: 10 * 60,
+    });
+    await user.mutation(api.planner.swapBlocks, { date: THU, a: placed.key, b: standup });
+    const blocks = (await day()).blocks;
+    expect(blocks.find((b) => b.title === 'Pay rent')).toMatchObject({ start: 9 * 60, end: 10 * 60, itemId: item.id });
+    expect(blocks.find((b) => b.title === 'Standup')).toMatchObject({ start: 14 * 60, end: 14 * 60 + 30 });
+    await user.mutation(api.planner.updateBlock, { date: THU, key: placed.key, status: 'done' });
+    expect((await inbox('done')).map((i) => i.title)).toEqual(['Pay rent']);
+  });
+
+  test('the first free time ignores a gym slot hidden on a program rest day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${THU}T06:00:00Z`));
+    const { t, user, userId, day } = await fixture();
+    await user.mutation(api.planner.setup, {});
+    const areaId = (await user.query(api.planner.rhythm, {})).areas[0]._id;
+    await t.run(async (ctx) => {
+      const programId = await ctx.db.insert('programs', { userId, name: 'P' });
+      await ctx.db.insert('programDays', { userId, programId, order: 0, weekday: 5, title: 'Rest', kind: 'rest' });
+      const profile = (await ctx.db
+        .query('profiles')
+        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .unique())!;
+      await ctx.db.patch(profile._id, { activeProgramId: programId });
+      await ctx.db.insert('rhythmBlocks', {
+        userId,
+        variant: 'standard',
+        weekdays: [5],
+        start: 9 * 60,
+        end: 10 * 60 + 30,
+        areaId,
+        title: 'Morning gym',
+        kind: 'workout',
+        fixed: false,
+      });
+    });
+    expect((await day(FRI)).blocks).toEqual([]);
+    const item = await user.mutation(api.inbox.capture, { text: 'Haircut' });
+    const placed = await user.mutation(api.inbox.schedule, { id: item.id, date: FRI });
+    expect(placed.start).toBe(9 * 60);
+  });
+
+  test('on the day the clocks change, the first free time steps around a calendar event at its wall-clock time', async () => {
+    const zone = 'America/New_York';
+    const clocksForward = '2026-03-08';
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-03-07T15:00:00Z'));
+    const { t, user, userId } = await fixture();
+    await user.mutation(api.planner.setup, {});
+    await t.run(async (ctx) => {
+      const profile = (await ctx.db
+        .query('profiles')
+        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .unique())!;
+      await ctx.db.patch(profile._id, { timezone: zone });
+      await ctx.db.insert('calendarBusy', {
+        userId,
+        date: clocksForward,
+        title: 'Brunch',
+        startAt: localToEpoch(clocksForward, '09:00', zone),
+        endAt: localToEpoch(clocksForward, '10:00', zone),
+      });
+    });
+    const item = await user.mutation(api.inbox.capture, { text: 'Call the bank' });
+    const placed = await user.mutation(api.inbox.schedule, { id: item.id, date: clocksForward });
+    expect(placed.start).toBe(10 * 60);
   });
 
   test('the first free slot steps around blocks and stops at midnight', () => {

@@ -134,6 +134,9 @@ function Settings() {
       <h2 className="mb-1 mt-7 text-xs font-medium text-muted">People</h2>
       <Row label="Partners" value="Daily scoreboard" to="/partners" />
 
+      <h2 className="mb-1 mt-7 text-xs font-medium text-muted">Money</h2>
+      <Row label="Spending and budgets" to="/money" />
+
       <h2 className="mb-1 mt-7 text-[13px] font-[500] text-muted">Connections</h2>
       <CalendarSettingsRow />
       <WhoopSettings />

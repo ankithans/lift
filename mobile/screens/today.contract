@@ -11,11 +11,9 @@ use PlanRhythm, PlanSync, PlanConnect, PlanToast, PlanBlockScreen, PlanAdjustScr
 use PlanCloseScreen from "./close-day.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 use SettingsScreenRemote from "./settings.contract"
-use TodayMoney from "./money.contract"
 use TodayInbox from "./inbox.contract"
 use TodayHabits from "./habits.contract"
 use TodayNotes from "./notes.contract"
-use TodayNutrition from "./nutrition.contract"
 
 shape TodayDay
   date: string
@@ -187,19 +185,6 @@ component TodayHome
   action backOn(b: TodayBlock)
     hideError = false
     send acted = planStatus(today, b.key, "planned", b.title)
-  action flipDone(b: TodayBlock)
-    if b.status == "done"
-      backOn(b)
-    else
-      markDone(b)
-  action skipBlock(b: TodayBlock)
-    haptic("selection")
-    hideError = false
-    send acted = planStatus(today, b.key, "skipped", b.title)
-  action removeBlock(b: TodayBlock)
-    haptic("impact-light")
-    hideError = false
-    send acted = planRemove(today, b.key, b.title)
   action toggleStep(key: string, i: number)
     haptic("selection")
     hideError = false
@@ -283,15 +268,12 @@ component TodayHome
               TodayHabits(today=today, rev=rev, open=open)
               TodayInbox(rev=rev, open=open)
               TodayNotes(me=me, now=now, today=today, rev=rev, open=open)
-              TodayNutrition(today=today, rev=rev, open=open)
             column margin="0 16px" padding=24 border-radius=24 background-color="surface" gap=8 testId="today-setup"
               text "Plan your days in time blocks" role="heading" aria-level=2 font="-exact-title2" font-weight=650 letter-spacing="-0.02em" color="ink"
               text "Design your usual week once. Today becomes a live clock of it, and it all mirrors to Google Calendar."
                 font-size="0.9375rem" line-height=1.5 color="muted"
               column padding-top=16
                 PrimaryButton(label="Set up my week", icon="symbol:icon.calendar-range", press=open("/plan"), disabled=false, tid="today-setup-go")
-            column padding="0 16px"
-              TodayMoney(today=today, rev=rev, open=open)
           else
             column padding="0 16px"
               TodayHabits(today=today, rev=rev, open=open)
@@ -341,8 +323,7 @@ component TodayHome
                   image "symbol:icon.calendar-days" font-size="1.5rem" color="subtle"
                   text (day.mode == "off" ? "Nothing planned. Enjoy it." : "An open day") font="-exact-subheadline" font-weight=560 color="ink"
               TodaySectionHead(title="Today", meta=(dayOver ? `${dur(doneMin)} done` : `${left.length} to go · ${dur(doneMin)} done`), link=false, press=retry)
-              TodayAgenda(items=day.items, marks=marks, n=n, fold=true, showPast=showPast, togglePast=togglePast, tappable=true, openBlock=openBlock, add=add,
-                done=flipDone, skip=skipBlock, remove=removeBlock)
+              TodayAgenda(items=day.items, marks=marks, n=n, fold=true, showPast=showPast, togglePast=togglePast, tappable=true, openBlock=openBlock, add=add)
               button appearance="none" press=addNow testId="today-add" height=40 margin-top=4 padding-left=61
                 display="flex" flex-direction="row" align-items="center" gap=8
                 image "symbol:icon.plus" font-size="1rem" color="subtle"
@@ -359,11 +340,7 @@ component TodayHome
               if dayOver and tomorrowLive.length > 0
                 column margin-top=32 testId="today-tomorrow"
                   TodaySectionHead(title=`Tomorrow · ${next.weekday}`, meta="Open in Plan", link=true, press=planTomorrow)
-                  TodayAgenda(items=next.items, marks=marks, n=-1, fold=false, showPast=true, togglePast=togglePast, tappable=false, openBlock=openBlock, add=add,
-                    done=flipDone, skip=skipBlock, remove=removeBlock)
-            column padding="8px 16px 0 16px"
-              TodayNutrition(today=today, rev=rev, open=open)
-              TodayMoney(today=today, rev=rev, open=open)
+                  TodayAgenda(items=next.items, marks=marks, n=-1, fold=false, showPast=true, togglePast=togglePast, tappable=false, openBlock=openBlock, add=add)
             if week.length > 0
               TodayWeekPulse(rows=week)
       PlanToast(rev=rev, shown=shown, error=writeError, dismissError=dismissError)
@@ -507,9 +484,6 @@ component TodayAgenda
     tappable: bool
     openBlock: action
     add: action
-    done: action
-    skip: action
-    remove: action
   derive live = items.filter(i => i.busy or i.status != "skipped")
   derive past = n < 0 ? [] : live.filter(i => not i.busy and i.end <= n)
   derive hidePast = fold and not showPast and past.length > 0
@@ -530,44 +504,12 @@ component TodayAgenda
         if b.busy or not tappable
           TodayRow(b=b, n=n, by=agentBy(marks, b.key))
         else
-          TodaySwipeRow(b=b, n=n, by=agentBy(marks, b.key), open=openBlock(b.key), done=done(b),
-            skip=skip(b), remove=remove(b))
+          button appearance="none" press=openBlock(b.key) testId=`agenda-${b.key}` border-radius=14
+            aria-label=`${b.title}, ${tspan(b.start, b.end)}${b.status == "done" ? ", done" : ""}`
+            display="flex" flex-direction="column" text-align="left" background-color="canvas"
+            TodayRow(b=b, n=n, by=agentBy(marks, b.key))
       if live.length == 0
         text "Nothing planned." padding="16px 0" text-align="center" font="-exact-footnote" color="subtle"
-
-component TodaySwipeRow
-  props
-    b: TodayBlock
-    n: number
-    by: string
-    open: action
-    done: action
-    skip: action
-    remove: action
-  view
-    scroll swipeContent=`agenda-row-${b.key}` swipeLeading=`agenda-done-${b.key}` swipeTrailing=`agenda-skip-${b.key} agenda-delete-${b.key}`
-      display="flex" overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory" scrollLeft=76
-      border-radius=14 testId=`agenda-swipe-${b.key}`
-      button id=`agenda-done-${b.key}` appearance="none" press=done aria-label=(b.status == "done" ? `Mark ${b.title} not done` : `Mark ${b.title} done`)
-        testId=`agenda-done-${b.key}` width=76 flex-shrink=0 scroll-snap-align="start" background-color="accent.fill"
-        display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3
-        image (b.status == "done" ? "symbol:icon.undo-2" : "symbol:icon.check") color="accent.ink" font-size="1.0625rem"
-        text (b.status == "done" ? "Undo" : "Done") font="-exact-caption1" font-weight=650 color="accent.ink"
-      button id=`agenda-row-${b.key}` appearance="none" press=open testId=`agenda-${b.key}` width="100%" flex-shrink=0
-        aria-label=`${b.title}, ${tspan(b.start, b.end)}${b.status == "done" ? ", done" : ""}`
-        scroll-snap-align="start" display="flex" flex-direction="column" text-align="left" background-color="canvas"
-        TodayRow(b=b, n=n, by=by)
-      row width=152 flex-shrink=0 scroll-snap-align="start"
-        button id=`agenda-skip-${b.key}` appearance="none" press=skip aria-label=`Skip ${b.title} today` testId=`agenda-skip-${b.key}`
-          width=76 flex-shrink=0 background-color="raised"
-          display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3
-          image "symbol:icon.skip-forward" color="ink" font-size="1.0625rem"
-          text "Skip" font="-exact-caption1" font-weight=650 color="ink"
-        button id=`agenda-delete-${b.key}` appearance="none" press=remove aria-label=`Delete ${b.title} from today` testId=`agenda-delete-${b.key}`
-          width=76 flex-shrink=0 background-color="danger"
-          display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3
-          image "symbol:icon.trash-2" color="photo.ink" font-size="1.0625rem"
-          text "Delete" font="-exact-caption1" font-weight=650 color="photo.ink"
 
 component TodayGap
   props

@@ -484,7 +484,7 @@ test "quick add without a time is an Inbox task, and a misread word goes back in
   expect text "inbox-title-0" == "Sun salutation"
   expect text "inbox-title-1" == "Pay rent"
 
-test "a Today row swipes to Skip, Delete and Done, and each Undo puts it back"
+test "Home is today only: no Money or Nutrition card, no sideways row; a row opens its block, and Money opens from Settings"
   clock data
   tap "sign-in"
   clock data
@@ -496,6 +496,7 @@ test "a Today row swipes to Skip, Delete and Done, and each Undo puts it back"
   clock data
   request POST "/test/program" {} as ann
   request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-01-04", "amountPaise": 9900, "direction": "debit", "merchant": "Chai Point"}} as ann
   clock data
   tap "today-add"
   clock data
@@ -503,30 +504,27 @@ test "a Today row swipes to Skip, Delete and Done, and each Undo puts it back"
   tap "block-save"
   clock data
   tap "plan-toast-close"
-  tap "Deep focus, 9:00–10:00" drag -170 0
   clock settle
-  tap "Skip Deep focus today"
-  clock data
-  expect text "plan-toast-text" == "Skipped Deep focus"
-  expect tree has "today-skipped"
-  tap "plan-undo"
-  clock data
-  expect text "plan-toast-text" == "Undone"
-  expect tree missing "today-skipped"
-  tap "plan-toast-close"
-  tap "Deep focus, 9:00–10:00" drag -170 0
-  clock settle
-  tap "Delete Deep focus from today"
-  clock data
-  expect text "plan-toast-text" == "Removed Deep focus"
-  expect tree missing "today-now"
-  tap "plan-undo"
-  clock data
+  expect tree has "today-inbox"
   expect tree has "today-now"
-  tap "plan-toast-close"
-  tap "Deep focus, 9:00–10:00" drag 100 0
-  clock settle
-  tap "Mark Deep focus done"
+  expect tree has "agenda"
+  expect tree missing "today-money"
+  expect tree missing "today-money-start"
+  expect tree missing "today-nutrition"
+  expect tree missing "Skip Deep focus today"
+  expect tree missing "Delete Deep focus from today"
+  expect tree missing "Mark Deep focus done"
+  tap "Deep focus, 9:00–10:00"
   clock data
-  expect text "plan-toast-text" == "Deep focus done"
-  expect disabled "today-now-done"
+  expect tree has "block-editor"
+  expect tree has "block-delete"
+  tap "back"
+  clock data
+  tap "avatar"
+  clock data
+  clock settle
+  tap "settings-money"
+  clock data
+  clock settle
+  expect tree has "route-money"
+  expect text "money-spent" == "₹99"

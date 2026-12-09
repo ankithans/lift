@@ -349,6 +349,93 @@ describe('undo, for each command group', () => {
     expect(names).not.toContain('Landmine Press');
   });
 
+  test('training: an older change can still be undone after a later delete of the same thing was undone', async () => {
+    const { t, user, call, feed, pushA, pressSlot } = await fixture();
+    const firstSlot = async () =>
+      (
+        await t.run((ctx) =>
+          ctx.db
+            .query('programExercises')
+            .withIndex('by_programDayId_and_order', (q) => q.eq('programDayId', pushA))
+            .collect(),
+        )
+      )[0];
+    await call('update_program_exercise', { slotId: pressSlot, sets: 5 });
+    await call('remove_program_exercise', { slotId: pressSlot });
+    const [removed, updated] = await feed();
+    await user.mutation(api.activity.undo, { id: removed._id });
+    const back = await firstSlot();
+    expect(back._id).not.toBe(pressSlot);
+    expect(back.sets).toBe(5);
+    await user.mutation(api.activity.undo, { id: updated._id });
+    expect((await firstSlot()).sets).toBe(3);
+    expect((await feed()).filter((i) => i.undo === 'done')).toHaveLength(2);
+  });
+
+  test('training: undo is refused, and not marked done, when what it changed is gone', async () => {
+    const { t, user, call, latest, pressSlot } = await fixture();
+    await call('update_program_exercise', { slotId: pressSlot, sets: 5 });
+    const updated = await latest();
+    await t.run((ctx) => ctx.db.delete(pressSlot));
+    await expect(user.mutation(api.activity.undo, { id: updated._id })).rejects.toThrow(
+      'What this changed is no longer there, so there is nothing to put back.',
+    );
+    expect((await latest()).undo).toBe('ready');
+  });
+
+  test('plan: a block an agent added to a day nobody had opened goes away, and what the person added since stays', async () => {
+    const { t, user, call, latest, userId } = await fixture();
+    await user.mutation(api.planner.setup, {});
+    const [area] = await t.run((ctx) =>
+      ctx.db
+        .query('areas')
+        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .collect(),
+    );
+    const usual = (await user.query(api.planner.day, { date: THU })).blocks.map((b) => b.key);
+    expect(usual.length).toBeGreaterThan(0);
+    const key: string = await call('add_block', {
+      date: THU,
+      areaId: area._id,
+      title: 'Deep work',
+      start: 21 * 60,
+      end: 22 * 60,
+    });
+    const added = await latest();
+    const mine = await user.mutation(api.planner.addBlock, {
+      date: THU,
+      areaId: area._id,
+      title: 'Reading',
+      start: 22 * 60,
+      end: 23 * 60,
+    });
+    await user.mutation(api.activity.undo, { id: added._id });
+    const keys = (await user.query(api.planner.day, { date: THU })).blocks.map((b) => b.key);
+    expect(keys).not.toContain(key);
+    expect([...keys].sort()).toEqual([...usual, mine].sort());
+  });
+
+  test('plan: undo of an agent’s block on a day its call opened is refused once the person changed that block', async () => {
+    const { t, user, call, latest, userId } = await fixture();
+    await user.mutation(api.planner.setup, {});
+    const [area] = await t.run((ctx) =>
+      ctx.db
+        .query('areas')
+        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .collect(),
+    );
+    const key: string = await call('add_block', {
+      date: THU,
+      areaId: area._id,
+      title: 'Deep work',
+      start: 21 * 60,
+      end: 22 * 60,
+    });
+    const added = await latest();
+    await user.mutation(api.planner.updateBlock, { date: THU, key, title: 'Deep work on the post' });
+    await expect(user.mutation(api.activity.undo, { id: added._id })).rejects.toThrow(/changed again since/);
+  });
+
   test('account: profile settings go back', async () => {
     const { user, call, latest, undoLatest } = await fixture();
     await call('update_profile', { unit: 'lb', defaultRestSec: 90 });

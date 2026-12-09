@@ -233,6 +233,9 @@ const NUMBER_WORDS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, thre
 const MERIDIEM = '(a\\.?m\\.?|p\\.?m\\.?)';
 const CLOCK = `(\\d{1,2})(?:[:.](\\d{2}))?\\s*${MERIDIEM}?`;
 const PART_OF_DAY: Record<string, number> = { morning: 9 * 60, afternoon: 14 * 60, evening: 18 * 60, tonight: 18 * 60 };
+const HALF_OF_DAY: Record<string, 'am' | 'pm'> = { morning: 'am', afternoon: 'pm', evening: 'pm', tonight: 'pm' };
+const NOON = 12 * 60;
+const MIDNIGHT = 24 * 60;
 const CONNECTORS = /^(at|on|for|from|by|in|this|next|the|@)$/i;
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -375,6 +378,7 @@ export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
   let tag: string | null = null;
   let areaId: string | null = null;
   let impliedStart: number | null = null;
+  let impliedHalf: 'am' | 'pm' | null = null;
   const pendingClocks: { clock: Clock; endClock?: Clock }[] = [];
 
   if (!ignore.has('area')) {
@@ -397,7 +401,8 @@ export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
       const marked = !!(m[4] || m[7] || m[3] || m[6] || /^\s*(from|at)\b/i.test(m[0]));
       if (!marked) return false;
       if (!a.meridiem && b.meridiem && a.h <= 12) {
-        a.meridiem = b.meridiem === 'pm' && a.h % 12 < b.h % 12 ? 'pm' : 'am';
+        const endsAfterMidnight = b.meridiem === 'am' && a.h % 12 > b.h % 12;
+        a.meridiem = endsAfterMidnight || (b.meridiem === 'pm' && a.h % 12 < b.h % 12) ? 'pm' : 'am';
       }
       pendingClocks.push({ clock: a, endClock: b });
       return true;
@@ -448,6 +453,7 @@ export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
         /(^|\s)tonight(?=$|[\s,.;!?])/gi,
         () => {
           impliedStart = PART_OF_DAY.tonight;
+          impliedHalf = HALF_OF_DAY.tonight;
           return ctx.today;
         },
       ],
@@ -490,9 +496,10 @@ export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
     }
   }
 
-  if (!ignore.has('time') && !pendingClocks.length && impliedStart === null) {
+  if (!ignore.has('time') && impliedStart === null) {
     take(work, hits, 'time', /(^|\s)(?:in the\s+|this\s+)?(morning|afternoon|evening)(?=$|[\s,.;!?])/gi, (m) => {
       impliedStart = PART_OF_DAY[m[2].toLowerCase()];
+      impliedHalf = HALF_OF_DAY[m[2].toLowerCase()];
       return true;
     });
   }
@@ -501,12 +508,13 @@ export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
   const first = pendingClocks[0];
   if (first) {
     start =
-      impliedStart !== null && !first.clock.meridiem && first.clock.h < 12
-        ? to24({ ...first.clock, meridiem: 'pm' })
+      impliedHalf !== null && !first.clock.meridiem && first.clock.h < 12
+        ? to24({ ...first.clock, meridiem: impliedHalf })
         : guessHalf(first.clock, ctx.nowMin, sameDay);
     if (first.endClock) {
       let e = first.endClock.meridiem ? to24(first.endClock) : guessHalf(first.endClock, -1, false);
       if (e <= start && !first.endClock.meridiem && e + 720 > start && e + 720 <= 1440) e += 720;
+      if (e <= start && start >= NOON && e < NOON) e = MIDNIGHT;
       if (e > start) end = e;
     }
   } else if (impliedStart !== null && !ignore.has('time')) {

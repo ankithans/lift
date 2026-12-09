@@ -10,9 +10,10 @@ import { blockTitle, dayLabel, quoted, timeLabel } from '../lib/sentence';
 import { defineMutation, defineQuery } from '../lib/commands';
 import { isDate, localDate, tzOffsetMs } from '../lib/time';
 import { fail, own, type Ctx } from '../lib/util';
-import { addDays, localToEpoch } from '../calendar/render';
+import { addDays, epochToLocal, localToEpoch } from '../calendar/render';
 import { COLOR_IDS } from '../planner/colors';
 import {
+  DAY_END,
   areaMinutes,
   byStart,
   clampMin,
@@ -70,6 +71,13 @@ async function dayRows(ctx: Ctx, userId: Id<'users'>, from: string, to: string) 
 
 export async function timezoneOf(ctx: Ctx, userId: Id<'users'>) {
   return (await getProfile(ctx, userId))?.timezone ?? 'UTC';
+}
+
+export function minuteOfDay(at: number, date: string, tz: string) {
+  const local = epochToLocal(Math.round(at / 60_000) * 60_000, tz);
+  if (local.date < date) return 0;
+  if (local.date > date) return DAY_END;
+  return Number(local.time.slice(0, 2)) * 60 + Number(local.time.slice(3, 5));
 }
 
 /** Minutes since local midnight now. */
@@ -133,11 +141,8 @@ export function withTraining(
   const title = w ? w.title : planned ? planned.title : null;
   let out: Block = { ...b, title: title ? `${b.title.split(' · ')[0]} · ${title}` : b.title };
   if (w) {
-    const base = localToEpoch(date, '00:00', tz);
-    const start = clampMin(Math.round((w.startedAt - base) / 60_000));
-    const end = w.finishedAt
-      ? clampMin(Math.round((w.finishedAt - base) / 60_000))
-      : Math.max(start + (b.end - b.start), start + 15);
+    const start = minuteOfDay(w.startedAt, date, tz);
+    const end = w.finishedAt ? minuteOfDay(w.finishedAt, date, tz) : Math.max(start + (b.end - b.start), start + 15);
     out = { ...out, start, end: Math.max(end, start + 10), status: w.status === 'completed' ? 'done' : out.status };
   }
   return {
@@ -163,13 +168,86 @@ async function ensureDay(ctx: MutationCtx, userId: Id<'users'>, date: string) {
   return (await ctx.db.get(id))!;
 }
 
-async function saveBlocks(
+async function writeBlocks(
   ctx: MutationCtx,
   row: Doc<'planDays'>,
   blocks: Block[],
   extra: Partial<Doc<'planDays'>> = {},
 ) {
   await ctx.db.patch(row._id, { blocks: [...blocks].sort(byStart), ...extra });
+}
+
+const linksToBlock = (item: Doc<'items'>, date: string, key: string) =>
+  item.links.some((l) => l.kind === 'block' && l.date === date && l.key === key);
+
+async function ownedItem(ctx: MutationCtx, userId: Id<'users'>, itemId: Id<'items'>) {
+  const item = await ctx.db.get(itemId);
+  return item && item.userId === userId ? item : null;
+}
+
+function withoutItem(b: Block): Block {
+  const copy = { ...b };
+  delete copy.itemId;
+  return copy;
+}
+
+async function releaseOrFollowItem(
+  ctx: MutationCtx,
+  row: Doc<'planDays'>,
+  was: Block,
+  itemId: Id<'items'>,
+  now: Block | undefined,
+) {
+  const item = await ownedItem(ctx, row.userId, itemId);
+  if (!item) return;
+  if (!now || now.itemId !== itemId) {
+    if (item.status === 'scheduled')
+      await ctx.db.patch(item._id, {
+        status: 'inbox',
+        links: item.links.filter((l) => !(l.kind === 'block' && l.date === row.date && l.key === was.key)),
+      });
+    return;
+  }
+  const becameDone = now.status === 'done' && was.status !== 'done';
+  const becameUndone = was.status === 'done' && now.status !== 'done';
+  if (becameDone && item.status === 'scheduled')
+    await ctx.db.patch(item._id, { status: 'done', triagedAt: Date.now() });
+  if (becameUndone && item.status === 'done' && linksToBlock(item, row.date, was.key))
+    await ctx.db.patch(item._id, { status: 'scheduled', triagedAt: Date.now() });
+}
+
+async function relinkItem(ctx: MutationCtx, row: Doc<'planDays'>, b: Block, itemId: Id<'items'>) {
+  const item = await ownedItem(ctx, row.userId, itemId);
+  if (!item) return withoutItem(b);
+  if (linksToBlock(item, row.date, b.key)) return b;
+  const waiting = item.status === 'inbox' || item.status === 'kept';
+  if (!waiting || item.links.some((l) => l.kind === 'block')) return withoutItem(b);
+  await ctx.db.patch(item._id, {
+    status: 'scheduled',
+    triagedAt: Date.now(),
+    links: [...item.links, { kind: 'block', date: row.date, key: b.key }],
+  });
+  return b;
+}
+
+async function reconcileLinkedItems(ctx: MutationCtx, row: Doc<'planDays'>, after: Block[]) {
+  const afterByKey = new Map(after.map((b) => [b.key, b]));
+  const itemBefore = new Map(row.blocks.map((b) => [b.key, b.itemId]));
+  for (const was of row.blocks)
+    if (was.itemId) await releaseOrFollowItem(ctx, row, was, was.itemId, afterByKey.get(was.key));
+  const out: Block[] = [];
+  for (const b of after)
+    out.push(b.itemId && itemBefore.get(b.key) !== b.itemId ? await relinkItem(ctx, row, b, b.itemId) : b);
+  return out;
+}
+
+async function saveBlocks(
+  ctx: MutationCtx,
+  row: Doc<'planDays'>,
+  blocks: Block[],
+  extra: Partial<Doc<'planDays'>> = {},
+) {
+  await writeBlocks(ctx, row, await reconcileLinkedItems(ctx, row, blocks), extra);
 }
 
 function findBlock(row: Doc<'planDays'>, key: string) {
@@ -278,7 +356,6 @@ export const getDay = defineQuery(access('plan', 'read'), {
       .query('calendarBusy')
       .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).eq('date', date))
       .take(50);
-    const base = localToEpoch(date, '00:00', tz);
     // The app passes nowMin (and works out now/next itself); agents get it from the clock.
     const m = nowMin ?? (actor !== 'user' && date === localDate(Date.now(), tz) ? minutesNow(tz) : -1);
     const { now, next } = nowAndNext(out.blocks as Block[], m);
@@ -287,8 +364,8 @@ export const getDay = defineQuery(access('plan', 'read'), {
       busy: dedupeBusy(
         busy.map((b) => ({
           title: b.title,
-          start: clampMin(Math.round((b.startAt - base) / 60_000)),
-          end: clampMin(Math.round((b.endAt - base) / 60_000)),
+          start: minuteOfDay(b.startAt, date, tz),
+          end: minuteOfDay(b.endAt, date, tz),
         })),
         out.blocks,
       ),
@@ -363,22 +440,19 @@ export const getWeek = defineQuery(access('plan', 'read'), {
     );
     return {
       start,
-      days: views.map((d) => {
-        const base = localToEpoch(d.date, '00:00', tz);
-        return {
-          ...d,
-          busy: dedupeBusy(
-            busyRows
-              .filter((b) => b.date === d.date)
-              .map((b) => ({
-                title: b.title,
-                start: clampMin(Math.round((b.startAt - base) / 60_000)),
-                end: clampMin(Math.round((b.endAt - base) / 60_000)),
-              })),
-            d.blocks,
-          ),
-        };
-      }),
+      days: views.map((d) => ({
+        ...d,
+        busy: dedupeBusy(
+          busyRows
+            .filter((b) => b.date === d.date)
+            .map((b) => ({
+              title: b.title,
+              start: minuteOfDay(b.startAt, d.date, tz),
+              end: minuteOfDay(b.endAt, d.date, tz),
+            })),
+          d.blocks,
+        ),
+      })),
       scoreboard: areaList
         .filter((a) => !a.archived)
         .map((a) => ({
@@ -449,20 +523,8 @@ export async function placeBlock(
   };
   const todos = cleanTodos(a.todos ?? []);
   if (todos.length) b.todos = todos;
-  await saveBlocks(ctx, row, [...row.blocks, b]);
+  await writeBlocks(ctx, row, [...row.blocks, b]);
   return key;
-}
-
-async function followItem(ctx: MutationCtx, userId: Id<'users'>, b: Block, to: 'done' | 'removed') {
-  if (!b.itemId) return;
-  const item = await ctx.db.get(b.itemId);
-  if (!item || item.userId !== userId || item.status !== 'scheduled') return;
-  if (to === 'done') await ctx.db.patch(item._id, { status: 'done', triagedAt: Date.now() });
-  else
-    await ctx.db.patch(item._id, {
-      status: 'inbox',
-      links: item.links.filter((l) => !(l.kind === 'block' && l.key === b.key)),
-    });
 }
 
 export const addBlock = defineMutation(access('plan', 'write'), {
@@ -535,7 +597,6 @@ export const updateBlock = defineMutation(access('plan', 'write'), {
       row,
       row.blocks.map((x) => (x.key === a.key ? next : x)),
     );
-    if (a.status === 'done' && b.status !== 'done') await followItem(ctx, userId, next, 'done');
     if (a.alsoRhythm) {
       const id = ctx.db.normalizeId('rhythmBlocks', a.key);
       const r = id ? await ctx.db.get(id) : null;
@@ -575,17 +636,22 @@ export const removeBlock = defineMutation(access('plan', 'write'), {
   returns: v.null(),
   run: async (ctx, { userId }, { date, key }) => {
     const row = await ensureDay(ctx, userId, date);
-    const gone = findBlock(row, key);
+    findBlock(row, key);
     await saveBlocks(
       ctx,
       row,
       row.blocks.filter((b) => b.key !== key),
     );
-    await followItem(ctx, userId, gone, 'removed');
     return null;
   },
   summarize: async (a, _r, look) => `removed ${await blockTitle(look, a.date, a.key)} from ${dayLabel(a.date)}`,
 });
+
+export async function splitOffPlan(ctx: Ctx, userId: Id<'users'>, date: string, tz: string, blocks: Block[]) {
+  const training = (await trainingByDate(ctx, userId, date, date, tz)).get(date);
+  const restDayGym = (b: Block) => withTraining(b, training, tz, date).workout?.rest === true;
+  return { onPlan: blocks.filter((b) => !restDayGym(b)), offPlan: blocks.filter(restDayGym) };
+}
 
 export const shiftDay = defineMutation(access('plan', 'write'), {
   name: 'shift_day',
@@ -599,8 +665,9 @@ export const shiftDay = defineMutation(access('plan', 'write'), {
     const row = await ensureDay(ctx, userId, date);
     const tz = await timezoneOf(ctx, userId);
     const from = fromMin ?? (date === localDate(Date.now(), tz) ? minutesNow(tz) : 0);
-    const { blocks, overflow } = pushRest(row.blocks, snap(from), snap(minutes));
-    await saveBlocks(ctx, row, [...blocks, ...overflow.map((b) => ({ ...b, status: 'skipped' as const }))]);
+    const { onPlan, offPlan } = await splitOffPlan(ctx, userId, date, tz, row.blocks);
+    const { blocks, overflow } = pushRest(onPlan, snap(from), snap(minutes));
+    await saveBlocks(ctx, row, [...blocks, ...offPlan, ...overflow.map((b) => ({ ...b, status: 'skipped' as const }))]);
     return { skipped: overflow.map((b) => b.title) };
   },
   summarize: (a) => `pushed the rest of ${dayLabel(a.date)} back ${Math.round(a.minutes)} min`,
@@ -619,10 +686,12 @@ export const extendBlock = defineMutation(access('plan', 'write'), {
     const b = findBlock(row, key);
     const delta = snap(minutes);
     const longer = { ...b, end: clampMin(b.end + delta) };
+    const tz = await timezoneOf(ctx, userId);
     const others = row.blocks.filter((x) => x.key !== key);
-    const { blocks, overflow } = pushRest([...others, { ...longer, fixed: true }], b.end, delta);
+    const { onPlan, offPlan } = await splitOffPlan(ctx, userId, date, tz, others);
+    const { blocks, overflow } = pushRest([...onPlan, { ...longer, fixed: true }], b.end, delta);
     const result = blocks.map((x) => (x.key === key ? longer : x));
-    await saveBlocks(ctx, row, [...result, ...overflow.map((o) => ({ ...o, status: 'skipped' as const }))]);
+    await saveBlocks(ctx, row, [...result, ...offPlan, ...overflow.map((o) => ({ ...o, status: 'skipped' as const }))]);
     return { skipped: overflow.map((o) => o.title) };
   },
   summarize: async (a, _r, look) =>
@@ -653,7 +722,18 @@ export const setDayMode = defineMutation(access('plan', 'write'), {
             (b) => b.fixed && !replacement.some((r) => r.start < b.end && r.end > b.start),
           )
         : [];
-    await saveBlocks(ctx, row, switchRest(row.blocks, [...replacement, ...fixed], at), { mode });
+    const rhythmKeys = new Set<string>(rhythm.map((r) => r._id));
+    const ownCommitments =
+      mode === 'off'
+        ? []
+        : row.blocks.filter((b) => b.fixed && b.status !== 'skipped' && b.start >= at && !rhythmKeys.has(b.key));
+    const clearOfCommitments = (b: Block) => !ownCommitments.some((c) => c.start < b.end && c.end > b.start);
+    const rest = switchRest(
+      row.blocks.filter((b) => !ownCommitments.includes(b)),
+      [...replacement, ...fixed].filter(clearOfCommitments),
+      at,
+    );
+    await saveBlocks(ctx, row, [...rest, ...ownCommitments], { mode });
     return null;
   },
   summarize: (a) =>
@@ -674,7 +754,9 @@ export const resetDay = defineMutation(access('plan', 'write'), {
   returns: v.null(),
   run: async (ctx, { userId }, { date }) => {
     const row = await dayRow(ctx, userId, date);
-    if (row) await ctx.db.delete(row._id);
+    if (!row) return null;
+    await reconcileLinkedItems(ctx, row, []);
+    await ctx.db.delete(row._id);
     return null;
   },
   summarize: (a) => `reset ${dayLabel(a.date)} to the usual week`,
@@ -691,8 +773,8 @@ export const swapBlocks = defineMutation(access('plan', 'write'), {
     const row = await ensureDay(ctx, userId, date);
     const x = findBlock(row, a),
       y = findBlock(row, b);
-    if (x.kind === 'workout' || y.kind === 'workout') {
-      // Workouts move with their time: trade slots instead.
+    const movesWithItsTime = (k: Block) => k.kind === 'workout' || k.itemId !== undefined;
+    if (movesWithItsTime(x) || movesWithItsTime(y)) {
       await saveBlocks(
         ctx,
         row,
@@ -780,9 +862,9 @@ export const closeout = defineMutation(access('plan', 'write'), {
     const intent = cleanIntent(tomorrowIntent);
     if (intent) {
       const tomorrow = await ensureDay(ctx, userId, addDays(date, 1));
-      const first = [...tomorrow.blocks]
-        .sort(byStart)
-        .find((b) => b.status === 'planned' && b.kind !== 'ritual' && !b.fixed);
+      const tz = await timezoneOf(ctx, userId);
+      const { onPlan } = await splitOffPlan(ctx, userId, tomorrow.date, tz, tomorrow.blocks);
+      const first = [...onPlan].sort(byStart).find((b) => b.status === 'planned' && b.kind !== 'ritual' && !b.fixed);
       if (first)
         await saveBlocks(
           ctx,

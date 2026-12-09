@@ -8,7 +8,7 @@ import { isDate, localDate } from '../lib/time';
 import { fail, own, round1, type Ctx } from '../lib/util';
 import { mealSlot, nutritionKind } from '../nutrition/model';
 import schema from '../schema';
-import { getProfile } from './profile';
+import { timezoneOf } from './planner';
 
 const DAY_MS = 86_400_000;
 
@@ -101,8 +101,7 @@ function diffOrNull(target: number | null | undefined, actual: number, whole: bo
 }
 
 async function todayOf(ctx: Ctx, userId: Id<'users'>) {
-  const profile = await getProfile(ctx, userId);
-  return localDate(Date.now(), profile?.timezone ?? 'Asia/Kolkata');
+  return localDate(Date.now(), await timezoneOf(ctx, userId));
 }
 
 function nonNeg(value: number | undefined, max: number, label: string, whole = false): number | undefined {
