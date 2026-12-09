@@ -19,7 +19,7 @@ import { isDate, localDate, tzOffsetMs } from '../lib/time';
 import { fail, own, type Ctx } from '../lib/util';
 import { fingerprint, openField, seal } from '../lib/vault';
 import { DAY_END } from '../planner/engine';
-import { loadAreas, placeBlock, resolveRange, timezoneOf } from './planner';
+import { loadAreas, minuteOfDay, placeBlock, resolveRange, splitOffPlan, timezoneOf } from './planner';
 
 const TITLE_MAX = 200;
 const SUMMARY_MAX = 4000;
@@ -350,10 +350,10 @@ export const scheduleInboxItem = defineMutation(access('inbox', 'none'), {
         .query('calendarBusy')
         .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).eq('date', a.date))
         .take(50);
-      const base = localToEpoch(a.date, '00:00', tz);
+      const { onPlan } = await splitOffPlan(ctx, userId, a.date, tz, day.blocks);
       const taken = [
-        ...day.blocks.filter((b) => b.status !== 'skipped'),
-        ...busy.map((b) => ({ start: (b.startAt - base) / 60_000, end: (b.endAt - base) / 60_000 })),
+        ...onPlan.filter((b) => b.status !== 'skipped'),
+        ...busy.map((b) => ({ start: minuteOfDay(b.startAt, a.date, tz), end: minuteOfDay(b.endAt, a.date, tz) })),
       ];
       start = firstFree(taken, from, minutes) ?? fail(`${dayLabel(a.date)} has no free ${minutes} minutes left.`);
     }
