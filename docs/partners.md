@@ -252,3 +252,5 @@ Taken with `tools/verify-web.mjs` against the in-memory backend, with made-up pe
 | Inviting | ![Invite](partners/screenshots/15-invite.png) |
 | An invite link, opened | ![Join](partners/screenshots/16-invite-link-page.png) |
 | A new big-screen link | ![Link](partners/screenshots/17-big-screen-link.png) |
+| The native app (Exact, web build): the same split | ![Native](partners/screenshots/18-native-split.png) |
+| The native app, scrolled, with the sticky header | ![Native](partners/screenshots/19-native-split-scrolled.png) |

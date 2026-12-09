@@ -2,36 +2,72 @@ use Account, Reply from "../shapes.contract"
 use TopBar, PrimaryButton, SecondaryButton, IconButton, Empty, ErrorLine from "../parts.contract"
 use HistorySheet from "./history.contract"
 
-shape PartnerCat
-  key: string
-  label: string
-  shared: bool
-  counted: bool
-  frac: number
-  value: string
-  detail: string
-
 shape PartnerBar
   date: string
   frac: number
   tone: string
 
-shape PartnerCard
+shape PartnerWeek
   id: string
   me: bool
   name: string
-  initial: string
-  ranked: bool
-  rank: number
-  score: string
-  leads: bool
-  streak: number
-  note: string
-  cats: PartnerCat[]
   weekRank: number
   weekAvg: string
   wins: number
   bars: PartnerBar[]
+
+shape PartnerSide
+  id: string
+  me: bool
+  name: string
+  initial: string
+  rank: number
+  score: string
+  leads: bool
+  streak: number
+  sub: string
+
+shape PartnerRow
+  id: string
+  label: string
+  left: string
+  right: string
+  leftShared: bool
+  rightShared: bool
+  leftDim: bool
+  rightDim: bool
+  lead: string
+
+shape PartnerItem
+  id: string
+  text: string
+  at: string
+  state: string
+
+shape PartnerList
+  shared: bool
+  items: PartnerItem[]
+
+shape PartnerNow
+  shared: bool
+  text: string
+
+shape PartnerSection
+  id: string
+  title: string
+  rows: PartnerRow[]
+  hasNow: bool
+  nowLeft: PartnerNow
+  nowRight: PartnerNow
+  list: string
+  listLeft: PartnerList
+  listRight: PartnerList
+
+shape PartnerPair
+  id: string
+  left: PartnerSide
+  right: PartnerSide
+  sections: PartnerSection[]
 
 shape PartnerDay
   date: string
@@ -43,8 +79,8 @@ shape PartnerDay
 
 shape PartnerBoard
   hint: string
-  people: PartnerCard[]
-  weekly: PartnerCard[]
+  pairs: PartnerPair[]
+  weekly: PartnerWeek[]
   days: PartnerDay[]
 
 shape PartnerLink
@@ -106,6 +142,8 @@ fn partnerHas(csv: string, key: string): bool = csv.split(",").includes(key)
 fn partnerFlip(csv: string, key: string): string = partnerHas(csv, key) ? csv.split(",").filter(k => k != key).join(",") : (csv == "" ? key : `${csv},${key}`)
 fn partnerCount(csv: string): number = csv == "" ? 0 : csv.split(",").length
 fn partnerPercent(frac: number): string = `${round(frac * 100)}%`
+fn partnerPick(pairs: PartnerPair[], id: string): PartnerPair[] = pairs.filter(p => p.id == id).length > 0 ? pairs.filter(p => p.id == id) : pairs.slice(0, 1)
+fn partnerTurn(pairs: PartnerPair[], id: string, step: number): string = match pairs.at((max(0, pairs.map(p => p.id).indexOf(id)) + step + pairs.length) % pairs.length) { case some(p) => p.id, case none => id }
 
 component PartnerMedal
   props
@@ -121,54 +159,153 @@ component PartnerInitial
     initial: string
     me: bool
   view
-    column width="2.5rem" height="2.5rem" border-radius=999 align-items="center" justify-content="center" flex-shrink=0
-      background-color=(me ? "accent.dim" : "raised")
+    column width="2rem" height="2rem" border-radius=999 align-items="center" justify-content="center" flex-shrink=0 background-color=(me ? "accent.dim" : "raised") aria-hidden=true
       text initial font="-exact-callout" font-weight=650 color=(me ? "accent" : "ink")
 
-component PartnerCatRow
+component PartnerLock
   props
-    cat: PartnerCat
     tid: string
   view
-    row align-items="center" gap=12 height=28 testId=tid aria-label=(cat.shared ? `${cat.label}: ${cat.value}. ${cat.detail}` : `${cat.label}: not shared`)
-      text cat.label width="4.5rem" flex-shrink=0 font="-exact-footnote" color=(cat.shared ? "muted" : "subtle")
-      if cat.shared
-        row flex=1 min-width=0 height=6 border-radius=3 background-color="raised" overflow="hidden"
-          row width=partnerPercent(cat.frac) height=6 border-radius=3 background-color=(cat.counted ? "accent" : "edge")
-        text cat.value width="4rem" flex-shrink=0 text-align="right" font="-exact-footnote" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
-          white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId=`${tid}-value`
-      else
-        row flex=1 min-width=0 align-items="center" gap=6
-          image "symbol:icon.lock" font-size="0.75rem" color="subtle"
-          text "Not shared" font="-exact-footnote" color="subtle" testId=`${tid}-value`
+    row align-items="center" gap=4 min-width=0
+      image "symbol:icon.lock" font-size="0.75rem" color="subtle"
+      text "Not shared" font="-exact-caption1" color="subtle" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId=tid
 
-component PartnerPerson
+component PartnerValue
   props
-    card: PartnerCard
-    i: number
-    press: action
+    value: string
+    shared: bool
+    dim: bool
+    leads: bool
+    right: bool
+    tid: string
   view
-    button appearance="none" press=press disabled=card.me testId=`partner-card-${i}`
-      display="flex" flex-direction="column" gap=14 padding=16 border-radius=20 background-color="surface" text-align="left"
-      border-width=1 border-style="solid" border-color=(card.leads ? "pr.dim" : "surface")
-      row align-items="center" gap=12
-        PartnerMedal(rank=card.rank)
-        PartnerInitial(initial=card.initial, me=card.me)
-        column flex=1 min-width=0 gap=1
-          row align-items="center" gap=8
-            text card.name font="-exact-callout" font-weight=650 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId=`partner-name-${i}`
-            if card.me
-              text "You" font="-exact-caption1" color="muted" padding="1px 8px" border-radius=999 background-color="raised"
-            if card.streak > 0
-              row align-items="center" gap=2 aria-label=`${card.streak}-day habit streak`
-                image "symbol:icon.flame" font-size="0.8125rem" color="pr"
-                text `${card.streak}` font="-exact-footnote" font-weight=600 color="pr" font-variant-numeric="tabular-nums"
-          text card.note font="-exact-footnote" color="muted"
-        text card.score font="-exact-large-title" font-weight=700 letter-spacing="-0.04em" color=(card.leads ? "pr" : "ink")
-          font-variant-numeric="tabular-nums" testId=`partner-score-${i}`
-      column gap=2
-        for c in card.cats key=c.key
-          PartnerCatRow(cat=c, tid=`partner-cat-${i}-${c.key}`)
+    row flex=1 min-width=0 align-items="center" justify-content=(right ? "flex-start" : "flex-end")
+      if shared
+        text value max-width="100%" padding="2px 8px" border-radius=8 font="-exact-callout" font-weight=650 font-variant-numeric="tabular-nums"
+          text-align=(right ? "left" : "right") overflow-wrap="anywhere" testId=tid background-color=(leads ? "accent.dim" : "transparent") color=(leads ? "accent" : (dim ? "subtle" : "ink"))
+      else
+        PartnerLock(tid=tid)
+
+component PartnerMark
+  props
+    state: string
+  view
+    column width="0.875rem" height="1.125rem" align-items="center" justify-content="center" flex-shrink=0 role="img" aria-label=state
+      if state == "done"
+        image "symbol:icon.check" font-size="0.875rem" color="accent"
+      else if state == "missed"
+        image "symbol:icon.x" font-size="0.875rem" color="danger"
+      else
+        column width=8 height=8 border-radius=4 box-sizing="border-box" border-width=(state == "now" ? 0 : 1.5) border-style="solid" border-color="subtle" background-color=(state == "now" ? "pr" : "transparent")
+
+component PartnerItems
+  props
+    list: PartnerList
+    tid: string
+  view
+    column flex=1 min-width=0 gap=6 testId=tid
+      if not list.shared
+        PartnerLock(tid=`${tid}-none`)
+      else if list.items.length == 0
+        text "Nothing today" font="-exact-caption1" color="subtle" testId=`${tid}-none`
+      else
+        for it, i in list.items key=it.id
+          row align-items="flex-start" gap=6 min-width=0
+            PartnerMark(state=it.state)
+            column flex=1 min-width=0
+              text it.text font="-exact-caption1" font-weight=550 white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId=`${tid}-${i}`
+                color=(it.state == "missed" ? "subtle" : (it.state == "now" ? "pr" : "ink")) text-decoration=(it.state == "missed" ? "line-through" : "none")
+              if it.at != ""
+                text it.at font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums"
+
+component PartnerNowBox
+  props
+    now: PartnerNow
+    tid: string
+  view
+    column flex=1 min-width=0 gap=2 padding="8px 12px" border-radius=16 background-color="raised"
+      text "Now" font="-exact-caption1" color="muted"
+      if now.shared
+        text now.text font="-exact-subheadline" font-weight=650 color="ink" testId=tid
+      else
+        PartnerLock(tid=tid)
+
+component PartnerWho
+  props
+    side: PartnerSide
+    right: bool
+    tid: string
+  view
+    row flex=1 min-width=0 align-items="center" gap=6 flex-direction=(right ? "row-reverse" : "row")
+      PartnerInitial(initial=side.initial, me=side.me)
+      column flex=1 min-width=0 gap=1 align-items=(right ? "flex-end" : "flex-start")
+        text side.name max-width="100%" font="-exact-callout" font-weight=650 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId=`h2h-name-${tid}`
+        row max-width="100%" align-items="center" gap=4
+          if side.streak > 0
+            row align-items="center" gap=2 flex-shrink=0 aria-label=`${side.streak}-day habit streak` testId=`h2h-streak-${tid}`
+              image "symbol:icon.flame" font-size="0.8125rem" color="pr"
+              text `${side.streak}` font="-exact-caption1" font-weight=600 color="pr" font-variant-numeric="tabular-nums"
+          text side.sub min-width=0 font="-exact-caption1" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+
+component PartnerHead
+  props
+    side: PartnerSide
+    right: bool
+    tid: string
+    press: action
+    how: action
+  view
+    row flex=1 min-width=0 align-items="center" gap=6 flex-direction=(right ? "row-reverse" : "row")
+      if side.me
+        PartnerWho(side=side, right=right, tid=tid)
+      else
+        button appearance="none" press=press testId=`h2h-open-${tid}` flex=1 min-width=0 min-height=44 display="flex" align-items="center" aria-label=`${side.name}: what you share`
+          PartnerWho(side=side, right=right, tid=tid)
+      button appearance="none" press=how testId=`h2h-score-${tid}` min-width=44 min-height=44 padding="0 6px" border-radius=12 flex-shrink=0
+        display="flex" align-items="center" justify-content="center" background-color=(side.leads ? "pr.dim" : "raised")
+        aria-label=`Day score ${side.score == "–" ? "none" : side.score}: how scoring works`
+        text side.score font="-exact-title2" font-weight=700 letter-spacing="-0.03em" color=(side.leads ? "pr" : "ink") font-variant-numeric="tabular-nums"
+
+component PartnerSplit
+  props
+    pair: PartnerPair
+    press: action
+    how: action
+  view
+    column testId="h2h"
+      row position="sticky" top=0 z-index=2 align-items="center" gap=6 padding="6px 0" background-color="canvas" testId="h2h-head" border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
+        PartnerHead(side=pair.left, right=false, tid="left", press=press, how=how)
+        text "vs" flex-shrink=0 font="-exact-caption1" color="subtle"
+        PartnerHead(side=pair.right, right=true, tid="right", press=press, how=how)
+      for s in pair.sections key=s.id
+        column margin-top=12 padding=12 border-radius=20 background-color="surface" testId=`h2h-${s.id}`
+          text s.title margin-bottom=4 text-align="center" font="-exact-caption1" font-weight=600 color="muted" role="heading" aria-level=3
+          if s.hasNow
+            row gap=8 margin-bottom=8
+              PartnerNowBox(now=s.nowLeft, tid="h2h-now-left")
+              PartnerNowBox(now=s.nowRight, tid="h2h-now-right")
+          for r in s.rows key=r.id
+            row min-height=36 align-items="center" gap=4
+              PartnerValue(value=r.left, shared=r.leftShared, dim=r.leftDim, leads=(r.lead == "left"), right=false, tid=`h2h-${r.id}-left`)
+              text r.label width="5.5rem" flex-shrink=0 text-align="center" font="-exact-caption1" color="muted"
+              PartnerValue(value=r.right, shared=r.rightShared, dim=r.rightDim, leads=(r.lead == "right"), right=true, tid=`h2h-${r.id}-right`)
+          if s.list != ""
+            row gap=12 margin-top=8 padding-top=10 border-top-width=1 border-top-style="solid" border-top-color="line"
+              PartnerItems(list=s.listLeft, tid=`h2h-${s.list}-list-left`)
+              PartnerItems(list=s.listRight, tid=`h2h-${s.list}-list-right`)
+
+component PartnerChip
+  props
+    side: PartnerSide
+    on: bool
+    press: action
+    tid: string
+  view
+    button appearance="none" role="tab" aria-selected=on press=press testId=tid height=40 padding="0 12px 0 6px" border-radius=20
+      display="flex" flex-direction="row" align-items="center" gap=8 background-color=(on ? "raised" : "surface") -exact-press-haptic="selection"
+      PartnerMedal(rank=side.rank)
+      text side.name font="-exact-footnote" font-weight=650 color=(on ? "ink" : "muted") white-space="nowrap"
+      text side.score font="-exact-footnote" font-weight=650 color="subtle" font-variant-numeric="tabular-nums"
 
 component PartnerDayCell
   props
@@ -184,7 +321,7 @@ component PartnerDayCell
 
 component PartnerWeekRow
   props
-    card: PartnerCard
+    card: PartnerWeek
     i: number
   view
     row align-items="center" gap=12 padding="12px 4px" testId=`partner-week-${i}`
@@ -255,6 +392,7 @@ component PartnerScreens
   mutation screen as shape PartnerMade then afterScreen
   mutation revoked as shape Reply
   state tab = "today"
+  state themId = ""
   state email = ""
   state code = ""
   state askId = ""
@@ -288,6 +426,12 @@ component PartnerScreens
   action pickTab(t: string)
     haptic("selection")
     tab = t
+  action pickPartner(id: string)
+    themId = id
+  action turnBy(step: number)
+    if current(board) and board.pairs.length > 1
+      haptic("selection")
+      themId = partnerTurn(board.pairs, themId, step)
   action openInvite
     showModal(inviteSheet)
   action closeInvite
@@ -373,6 +517,7 @@ component PartnerScreens
   action afterRemove
     if match removed { case some(r) => r.ok, case none => false }
       confirm = false
+      themId = ""
       close(partnerSheet)
   action openScoring
     showModal(scoringSheet)
@@ -445,8 +590,17 @@ component PartnerScreens
                   text board.hint font="-exact-footnote" color="muted" padding="12px 16px" border-radius=16 background-color="surface" testId="partners-hint"
                 if tab == "today"
                   column gap=12 testId="partners-board"
-                    for p, i in board.people key=p.id
-                      PartnerPerson(card=p, i=i, press=openPartner(p.id))
+                    if board.pairs.length > 1
+                      row role="tablist" aria-label="Partner" flex-wrap="wrap" gap=8 testId="partners-pager"
+                        for p, i in board.pairs key=p.id
+                          PartnerChip(side=p.right, on=(themId == "" ? i == 0 : p.id == themId), press=pickPartner(p.id), tid=`partners-chip-${i}`)
+                      column swipe=turnBy(1) swipe-flick="left"
+                        column swipe=turnBy(-1) swipe-flick="right"
+                          for p in partnerPick(board.pairs, themId) key=p.id
+                            PartnerSplit(pair=p, press=openPartner(p.id), how=openScoring)
+                    else
+                      for p in board.pairs key=p.id
+                        PartnerSplit(pair=p, press=openPartner(p.id), how=openScoring)
                 else
                   column gap=12
                     row gap=6 testId="partners-week-strip"
@@ -590,10 +744,10 @@ component PartnerScreens
                   column flex=1 min-width=0 gap=1
                     text c.label font="-exact-callout" font-weight=600 color="ink"
                     text c.rule font="-exact-caption1" color="muted"
-                  text c.weight font="-exact-callout" font-weight=650 color="ink" font-variant-numeric="tabular-nums"
+                  text c.weight font="-exact-callout" font-weight=650 color="ink" font-variant-numeric="tabular-nums" testId=`partner-weight-${c.key}`
           text "A category is in today’s score only when everyone on the board shares it both ways and has data for it. The weights of the rest are scaled up to 100%."
             font="-exact-subheadline" color="muted"
-          text "So it stays fair: no WHOOP is never a zero, and hiding a category takes it out for both of you. A dim bar is shared but not counted."
+          text "So it stays fair: no WHOOP is never a zero, and hiding a category takes it out for both of you. A highlighted value leads its row; it does not change the score."
             font="-exact-subheadline" color="muted"
           text "Each person’s day is their own local date. The week runs Monday to Sunday: your average is over the days so far, and the top score of a finished day wins it."
             font="-exact-subheadline" color="muted"

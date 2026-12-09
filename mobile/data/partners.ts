@@ -5,16 +5,40 @@ import { act, api, explain, isBake, mutate, read, refusal, whenLabel, write } fr
 import {
   PARTNER_CATEGORY_INFO,
   PARTNER_NEVER_SHARED,
+  type PartnerCategory,
   partnerCategoryInfo,
   partnerCleanShares,
   partnerInitial,
+  partnerLead,
   partnerNormalizeCode,
 } from './shared.gen.ts';
 
 type Board = FunctionReturnType<typeof api.partners.scoreboard>;
 type Person = Board['people'][number];
+type Shared = Extract<Person['categories'][number], { shared: true }>;
 type Overview = FunctionReturnType<typeof api.partners.overview>;
-type Card = Result<'partnersBoard'>['people'][number];
+type Pair = Result<'partnersBoard'>['pairs'][number];
+type Side = Pair['left'];
+type Section = Pair['sections'][number];
+type Row = Section['rows'][number];
+type Week = Result<'partnersBoard'>['weekly'][number];
+
+type RowSpec = { key: PartnerCategory; only?: string[]; extra?: boolean };
+type SectionSpec = { id: string; title: string; rows: RowSpec[]; list?: PartnerCategory; now?: boolean };
+
+const SECTIONS: SectionSpec[] = [
+  { id: 'schedule', title: 'Schedule', rows: [{ key: 'plan', only: ['plan.blocks'] }], list: 'plan', now: true },
+  { id: 'body', title: 'Body', rows: [{ key: 'recovery' }, { key: 'sleep' }, { key: 'strain' }] },
+  {
+    id: 'work',
+    title: 'Work done',
+    rows: [{ key: 'tasks' }, { key: 'plan', only: ['plan.focus'], extra: true }],
+    list: 'tasks',
+  },
+  { id: 'workout', title: 'Workout', rows: [{ key: 'workouts' }] },
+  { id: 'habits', title: 'Habits', rows: [{ key: 'habits' }], list: 'habits' },
+  { id: 'nutrition', title: 'Nutrition', rows: [{ key: 'nutrition' }] },
+];
 
 const LIVE_MS = 11 * 60_000;
 const DAY_MS = 24 * 3600_000;
@@ -29,33 +53,114 @@ const labelsOf = (keys: readonly string[]) =>
     .map((c) => c.label)
     .join(', ');
 
-function cardOf(board: Board, p: Person): Card {
-  const counted = p.categories.filter((c) => c.shared && c.counted).length;
+function sharedOf(person: Person, key: PartnerCategory): Shared | null {
+  const found = person.categories.find((c) => c.key === key);
+  return found?.shared ? found : null;
+}
+
+function rowsOf(left: Person, right: Person, spec: RowSpec): Row[] {
+  const l = sharedOf(left, spec.key);
+  const r = sharedOf(right, spec.key);
+  const lines = (l ?? r)?.lines.filter((line) => !spec.only || spec.only.includes(line.id));
+  if (!lines)
+    return spec.extra
+      ? []
+      : [
+          {
+            id: spec.key,
+            label: partnerCategoryInfo(spec.key).label,
+            left: '',
+            right: '',
+            leftShared: false,
+            rightShared: false,
+            leftDim: false,
+            rightDim: false,
+            lead: 'none',
+          },
+        ];
+  return lines.map((line) => {
+    const a = l ? (l.lines.find((x) => x.id === line.id) ?? null) : null;
+    const b = r ? (r.lines.find((x) => x.id === line.id) ?? null) : null;
+    const aRank = a?.rank ?? null;
+    const bRank = b?.rank ?? null;
+    return {
+      id: line.id,
+      label: line.label,
+      left: l ? (a?.text ?? '–') : '',
+      right: r ? (b?.text ?? '–') : '',
+      leftShared: l !== null,
+      rightShared: r !== null,
+      leftDim: aRank === null,
+      rightDim: bRank === null,
+      lead: (l && r ? partnerLead(aRank, bRank) : null) ?? 'none',
+    };
+  });
+}
+
+function sectionOf(left: Person, right: Person, spec: SectionSpec): Section {
+  const nowOf = (p: Person) => {
+    const plan = spec.now ? sharedOf(p, 'plan') : null;
+    return { shared: plan !== null, text: plan ? (plan.now ?? 'Nothing planned') : '' };
+  };
+  const listOf = (p: Person) => {
+    const list = spec.list ? sharedOf(p, spec.list) : null;
+    const seen = new Map<string, number>();
+    return {
+      shared: list !== null,
+      items: (list ? list.items : []).map((item) => {
+        const name = `${item.at} ${item.text}`;
+        const nth = seen.get(name) ?? 0;
+        seen.set(name, nth + 1);
+        return { id: `${name} ${nth}`, text: item.text, at: item.at, state: item.state };
+      }),
+    };
+  };
+  return {
+    id: spec.id,
+    title: spec.title,
+    rows: spec.rows.flatMap((row) => rowsOf(left, right, row)),
+    hasNow: spec.now === true,
+    nowLeft: nowOf(left),
+    nowRight: nowOf(right),
+    list: spec.list ?? '',
+    listLeft: listOf(left),
+    listRight: listOf(right),
+  };
+}
+
+function sideOf(p: Person): Side {
+  const won = p.week.wins;
   return {
     id: p.id,
     me: p.me,
-    name: p.name,
+    name: p.me ? 'You' : p.name,
     initial: p.initial,
-    ranked: p.ranked,
     rank: p.rank ?? 0,
     score: p.score === null ? '–' : `${p.score}`,
     leads: p.rank === 1 && p.score !== null,
     streak: p.streak ?? 0,
-    note:
-      p.score === null
-        ? p.ranked
-          ? 'No score yet today'
-          : 'Nothing shared both ways'
-        : `${counted} ${counted === 1 ? 'category' : 'categories'} counted`,
-    cats: p.categories.map((c) => ({
-      key: c.key,
-      label: partnerCategoryInfo(c.key).label,
-      shared: c.shared,
-      counted: c.shared && c.counted,
-      frac: c.shared && c.score !== null ? Math.max(0.03, c.score / 100) : 0,
-      value: c.shared ? c.value : 'Not shared',
-      detail: c.shared ? c.detail : '',
-    })),
+    sub: won > 0 ? (won === 1 ? '1 day won' : `${won} days won`) : p.me ? p.name : 'Partner',
+  };
+}
+
+function pairsOf(board: Board): Pair[] {
+  const me = board.people.find((p) => p.me);
+  if (!me) return [];
+  return board.people
+    .filter((p) => !p.me)
+    .map((them) => ({
+      id: them.id,
+      left: sideOf(me),
+      right: sideOf(them),
+      sections: SECTIONS.map((spec) => sectionOf(me, them, spec)),
+    }));
+}
+
+function weekOf(board: Board, p: Person): Week {
+  return {
+    id: p.id,
+    me: p.me,
+    name: p.name,
     weekRank: p.week.rank ?? 0,
     weekAvg: p.week.average === null ? '–' : `${p.week.average}`,
     wins: p.week.wins,
@@ -71,11 +176,13 @@ function cardOf(board: Board, p: Person): Card {
 }
 
 function boardOf(board: Board): Result<'partnersBoard'> {
-  const people = board.people.map((p) => cardOf(board, p));
   return {
     hint: board.hint ?? '',
-    people,
-    weekly: people.filter((p) => p.ranked).sort((a, b) => (a.weekRank || 99) - (b.weekRank || 99)),
+    pairs: pairsOf(board),
+    weekly: board.people
+      .filter((p) => p.ranked)
+      .map((p) => weekOf(board, p))
+      .sort((a, b) => (a.weekRank || 99) - (b.weekRank || 99)),
     days: board.days.map((d) => {
       const winner = d.winners.length === 1 ? board.people.find((p) => p.id === d.winners[0]) : undefined;
       return {
@@ -168,7 +275,7 @@ export const sources: Pick<
     categories: PARTNER_CATEGORY_INFO.map((c) => ({
       key: c.key,
       label: c.label,
-      weight: `${c.weight}%`,
+      weight: c.weight > 0 ? `${c.weight}%` : 'Not scored',
       rule: c.rule,
       caption: `${c.shares}; ${c.never}.`,
     })),
