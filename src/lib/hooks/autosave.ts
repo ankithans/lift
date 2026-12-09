@@ -48,3 +48,8 @@ export function useModKey(key: string, run: () => void) {
     return () => window.removeEventListener('keydown', onKey)
   }, [key])
 }
+
+export function useOnUnmount(run: () => void) {
+  const fire = useEffectEvent(run)
+  useEffect(() => () => fire(), [])
+}

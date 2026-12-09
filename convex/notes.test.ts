@@ -395,6 +395,7 @@ describe('the notes space', () => {
     await user.mutation(api.notes.restore, { id });
     expect((await user.query(api.notes.list, {})).map((n) => n._id)).toEqual([id]);
     expect((await search('renewal')).map((n) => n._id)).toEqual([id]);
+    await user.mutation(api.notes.remove, { id });
     await user.mutation(api.notes.remove, { id, forever: true });
     expect(await raw(id)).toBeNull();
     expect(await user.query(api.notes.list, { deleted: true })).toEqual([]);
@@ -441,5 +442,31 @@ describe('the notes space', () => {
       preview: 'plain old text done todo',
       tasksDone: 1,
     });
+  });
+  test('Delete forever from a stale Recently deleted list leaves a note that was restored elsewhere; an empty note still goes', async () => {
+    const { user } = await fixture();
+    const { id } = await user.mutation(api.notes.create, { title: 'Keep me', body: 'Restored on the laptop.' });
+    await user.mutation(api.notes.remove, { id });
+    await user.mutation(api.notes.restore, { id });
+    await expect(user.mutation(api.notes.remove, { id, forever: true })).rejects.toThrow(/was restored/);
+    expect((await user.query(api.notes.get, { id }))?.body).toBe('Restored on the laptop.');
+    expect((await user.query(api.notes.search, { query: 'laptop' })).map((n) => n._id)).toEqual([id]);
+    await user.mutation(api.notes.update, { id, title: '', body: '' });
+    await user.mutation(api.notes.remove, { id, forever: true });
+    expect(await user.query(api.notes.list, {})).toEqual([]);
+  });
+
+  test('after 25 journals written and deleted on one date, the next write and the day both find the live one', async () => {
+    const { user } = await fixture();
+    for (let i = 0; i < 25; i++) {
+      const made = await user.mutation(api.notes.writeJournal, { date: TUE, energy: 3, win: `Round ${i}` });
+      await user.mutation(api.notes.remove, { id: made.id! });
+    }
+    const kept = await user.mutation(api.notes.writeJournal, { date: TUE, energy: 4, win: 'The one' });
+    const again = await user.mutation(api.notes.writeJournal, { date: TUE, energy: 5, win: 'The one' });
+    expect(again.id).toBe(kept.id);
+    const day = await user.query(api.notes.forDay, { date: TUE });
+    expect(day.journal).toMatchObject({ _id: kept.id, energy: 5, win: 'The one' });
+    expect((await user.query(api.notes.list, { kind: 'journal' })).length).toBe(1);
   });
 });

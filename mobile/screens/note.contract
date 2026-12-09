@@ -125,6 +125,8 @@ component NoteScreen
     after(1, save)
   task prime when live and ready and not primed
     after(1, pushBody)
+  task leaveSave when leaving and dirty and not pending(saved) and not failedSave key=snapKey
+    after(1, save)
   task adopt when touched and not dirty and not pending(saved) and n.found and n.updatedAt > ackAt key=n.updatedAt
     after(1, adoptServer)
 
@@ -168,7 +170,7 @@ component NoteScreen
       ackAt = match saved { case some(r) => r.updatedAt, case none => ackAt }
       if cur == ""
         madeId = match saved { case some(r) => r.id, case none => "" }
-      if leaving
+      if leaving and snapKey == sentKey
         finish()
     else
       fails = fails + 1
@@ -185,7 +187,9 @@ component NoteScreen
     ackAt = n.updatedAt
     primed = false
   action leave
-    if leaving or n.deleted or gone
+    if leaving
+      haptic("selection")
+    else if n.deleted or gone
       back()
     else if dirty
       leaving = true

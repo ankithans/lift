@@ -15,22 +15,37 @@ export const Route = createFileRoute('/_app/notes/$id')({
 
 const isNoteId = (id: string): id is Id<'notes'> => id !== 'new' && id.length > 0
 
-const drafts = { seq: 0, adopted: new Map<string, string>() }
+const drafts = { seq: 0, open: new Map<string, string>() }
 const draftKey = () => `draft-${drafts.seq}`
+const closed = (key: string) => {
+  for (const [id, k] of drafts.open) if (k === key) drafts.open.delete(id)
+}
 
 function NotePage() {
   const { id } = Route.useParams()
   const { date } = Route.useSearch()
   const navigate = useNavigate()
   const note = useQuery(api.notes.get, isNoteId(id) ? { id } : 'skip')
-  const adopted = drafts.adopted.get(id)
+  const stillOpen = drafts.open.get(id)
   const onCreated = (made: Id<'notes'>) => {
-    drafts.adopted.set(made, draftKey())
+    drafts.open.set(made, draftKey())
     drafts.seq++
     void navigate({ to: '/notes/$id', params: { id: made }, replace: true })
   }
-  if (!isNoteId(id)) return <NoteEditor key={draftKey()} note={null} draftDate={date ?? null} onCreated={onCreated} />
-  if (note === undefined && !adopted)
+  if (!isNoteId(id)) {
+    const key = draftKey()
+    return (
+      <NoteEditor
+        key={key}
+        note={null}
+        routeId={null}
+        draftDate={date ?? null}
+        onCreated={onCreated}
+        onClosed={() => closed(key)}
+      />
+    )
+  }
+  if (note === undefined && !stillOpen)
     return (
       <div className="mx-auto max-w-[720px] px-5 pt-20 lg:px-10">
         <BlockSkeleton h={48} />
@@ -39,5 +54,15 @@ function NotePage() {
         </div>
       </div>
     )
-  return <NoteEditor key={adopted ?? id} note={note} draftDate={null} onCreated={onCreated} />
+  const key = stillOpen ?? id
+  return (
+    <NoteEditor
+      key={key}
+      note={note}
+      routeId={id}
+      draftDate={null}
+      onCreated={onCreated}
+      onClosed={() => closed(key)}
+    />
+  )
 }

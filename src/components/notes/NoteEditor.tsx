@@ -21,7 +21,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { AgentChip } from '#/components/activity/AgentChip'
 import { areaColor } from '#/components/plan/colors'
 import { fmtDate } from '#/lib/format'
-import { useAutosave, useOnChange } from '#/lib/hooks/autosave'
+import { useAutosave, useOnChange, useOnUnmount } from '#/lib/hooks/autosave'
 import { dateKey, fromDateKey } from '#/lib/time'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
@@ -73,12 +73,16 @@ const STATUS = {
 
 export function NoteEditor({
   note,
+  routeId,
   draftDate,
   onCreated,
+  onClosed,
 }: {
   note: Note | null | undefined
+  routeId: Id<'notes'> | null
   draftDate: string | null
   onCreated: (id: Id<'notes'>) => void
+  onClosed: () => void
 }) {
   const navigate = useNavigate()
   const now = useNow(30_000)
@@ -88,8 +92,9 @@ export function NoteEditor({
   const remove = useMutation(api.notes.remove)
   const restore = useMutation(api.notes.restore)
   const pin = useMutation(api.notes.pin)
-  const [fresh] = useState(!note)
-  const id = useRef<Id<'notes'> | null>(note?._id ?? null)
+  const [fresh] = useState(!note && !routeId)
+  const id = useRef<Id<'notes'> | null>(routeId ?? note?._id ?? null)
+  useOnUnmount(onClosed)
   const session = useRef({ touched: false, gone: false })
   const journal = note?.kind === 'journal'
   const deleted = Boolean(note?.deletedAt)
