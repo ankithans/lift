@@ -59,7 +59,7 @@ one line, an Add button, and under it chips for what Lift read.
   A time already past today means tomorrow. Times are the person's own zone (India Standard Time
   unless they chose another).
 - Chips that came from the line are tinted; each opens a small picker (days, ±15 minutes, lengths,
-  areas). "Keep those words in the title" undoes a misread ("Sun salutation 7am" is not on Sunday).
+  areas). "Keep those words in the title" undoes a misread ("Wed crossword 7am" is not on Wednesday).
 - A `#tag` that matches no area is shown in amber and asks for one, rather than guessing.
 - Enter adds. The toast says what was added and where ("Added Gym · Tomorrow 7:15") and links to it.
 - The longer capture form (note, link, reminder) is one link away and keeps what was typed.

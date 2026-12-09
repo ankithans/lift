@@ -14,6 +14,7 @@ import { addDays, epochToLocal, localToEpoch } from '../calendar/render';
 import { COLOR_IDS } from '../planner/colors';
 import {
   DAY_END,
+  SNAP,
   areaMinutes,
   byStart,
   clampMin,
@@ -685,6 +686,8 @@ export const extendBlock = defineMutation(access('plan', 'write'), {
     const row = await ensureDay(ctx, userId, date);
     const b = findBlock(row, key);
     const delta = snap(minutes);
+    if (delta < SNAP)
+      fail(`minutes must be ${SNAP} or more; to make a block shorter, change its end with update_block`);
     const longer = { ...b, end: clampMin(b.end + delta) };
     const tz = await timezoneOf(ctx, userId);
     const others = row.blocks.filter((x) => x.key !== key);

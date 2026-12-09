@@ -256,6 +256,17 @@ describe('planner commands', () => {
     expect(at).toEqual({ dsa: [930, 1080], 'system design': [1095, 1215] });
   });
 
+  test('extend_block refuses minutes that would shorten the block, and leaves the day as it was', async () => {
+    const { user, dsa } = await fixture();
+    const before = await user.query(api.planner.day, { date: MON });
+    for (const minutes of [-600, -30, 0])
+      await expect(user.mutation(api.planner.extendBlock, { date: MON, key: dsa, minutes })).rejects.toThrow(
+        /minutes must be 5 or more/,
+      );
+    const after = await user.query(api.planner.day, { date: MON });
+    expect(after!.blocks.map((b) => [b.start, b.end])).toEqual(before!.blocks.map((b) => [b.start, b.end]));
+  });
+
   test.fails('shift_day never moves a block before midnight, whatever fromMin (spec/README.md)', async () => {
     const { user } = await fixture();
     const refused = await user.mutation(api.planner.shiftDay, { date: MON, minutes: -600, fromMin: -600 }).then(
