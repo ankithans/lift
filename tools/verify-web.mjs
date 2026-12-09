@@ -30,6 +30,8 @@ const HELP = {
     'Type into the field with that label key by key, at its end; a line break in <text> presses Enter. For editors that format as you type.',
   ],
   see: ['see <text>', 'Wait until the page shows that text (up to 10 s), e.g. see Saved.'],
+  shown: ['shown <text|testid>', 'Fail unless that element is on screen.'],
+  hidden: ['hidden <text|testid>', 'Fail if that element is on screen.'],
   text: ['text', "The page's visible text, to read a screen without a screenshot."],
   shot: ['shot <name> [full]', 'Save what the screen shows to .verify/<name>.png; full: the whole page.'],
   console: ['console', 'Console errors and warnings (and uncaught page errors) since the session started.'],
@@ -460,6 +462,26 @@ async function serve(opts) {
       if (!text) throw new Error('see <text>');
       await page.getByText(text).first().waitFor({ state: 'visible', timeout: 10_000 });
       await settle();
+      return {};
+    },
+    async shown(what) {
+      if (!what) throw new Error('shown <text|testid>');
+      await settle();
+      const el = page
+        .getByTestId(what)
+        .or(page.getByText(what, { exact: true }))
+        .first();
+      if (!(await el.isVisible())) throw new Error(`"${what}" is not on screen.`);
+      return {};
+    },
+    async hidden(what) {
+      if (!what) throw new Error('hidden <text|testid>');
+      await settle();
+      const el = page
+        .getByTestId(what)
+        .or(page.getByText(what, { exact: true }))
+        .first();
+      if (await el.isVisible()) throw new Error(`"${what}" is on screen.`);
       return {};
     },
     async text() {

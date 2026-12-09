@@ -23,3 +23,4 @@ public/
 worker-configuration.d.ts
 mobile/.vscode/
 spec/lean/lake-manifest.json
+mobile/assets/note-editor/

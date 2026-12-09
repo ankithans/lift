@@ -87,7 +87,12 @@ test "a note saves itself as you write, is linked to the day and found by search
   clock data
   expect text "note-status" == "New note"
   expect tree missing "note-save"
+  expect tree has "note-body"
   type "note-title" "Deadlift cues"
+  tap "note-menu"
+  clock settle
+  tap "note-menu-source"
+  clock settle
   type "note-body" "Brace hard, then push the floor away."
   expect text "note-status" == "Saving…"
   clock +700

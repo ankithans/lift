@@ -1,0 +1,147 @@
+:root {
+  color-scheme: light dark;
+  --color-canvas: light-dark(#f6f6f3, #000000);
+  --color-surface: light-dark(#ffffff, #101010);
+  --color-raised: light-dark(#efefec, #1a1a1a);
+  --color-pressed: light-dark(#e4e4e0, #242424);
+  --color-line: light-dark(#e4e4e0, #262626);
+  --color-line-strong: light-dark(#cfcfca, #383838);
+  --color-ink: light-dark(#111111, #f5f5f5);
+  --color-muted: light-dark(#5c5c60, #a3a3a3);
+  --color-subtle: light-dark(#6e6e73, #8a8a90);
+  --color-faint: light-dark(#c9c5bc, #4a4a4e);
+  --color-edge: light-dark(#a8a49c, #616166);
+  --color-accent: light-dark(#0f7a45, #b8f4d0);
+  --keyboard: 0px;
+}
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--color-canvas);
+  font-family: -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+html {
+  scroll-padding-bottom: calc(var(--keyboard) + 72px);
+}
+p,
+h1,
+h2,
+h3,
+ul,
+ol,
+blockquote,
+pre {
+  margin: 0;
+}
+#doc {
+  padding: 4px 20px calc(var(--keyboard) + 120px);
+}
+.note-doc {
+  min-height: 60vh;
+  caret-color: var(--color-accent);
+  overflow-wrap: anywhere;
+}
+#bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--keyboard);
+  z-index: 3;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  height: 48px;
+  padding: 0 8px;
+  border-top: 1px solid var(--color-line);
+  background: var(--color-surface);
+}
+body.writing #bar {
+  display: flex;
+}
+#bar button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--color-muted);
+  font: 650 17px/1 inherit;
+}
+#bar button svg {
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+#bar button.on {
+  background: var(--color-pressed);
+  color: var(--color-accent);
+}
+#bar .gap {
+  flex: 1;
+}
+#sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--keyboard) + 48px);
+  z-index: 4;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding: 8px;
+  border-top: 1px solid var(--color-line-strong);
+  border-radius: 20px 20px 0 0;
+  background: var(--color-raised);
+}
+body:not(.writing) #sheet {
+  bottom: 0;
+}
+#sheet[hidden] {
+  display: none;
+}
+#sheet button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 46px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--color-ink);
+  font: 560 15px/1 inherit;
+  text-align: left;
+}
+#sheet button:active {
+  background: var(--color-pressed);
+}
+#sheet .glyph {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+  background: var(--color-surface);
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: none;
+}
+#sheet .label {
+  flex: 1;
+  pointer-events: none;
+}
+#sheet .hint {
+  color: var(--color-subtle);
+  font-size: 12px;
+  font-weight: 450;
+  pointer-events: none;
+}

@@ -25,6 +25,7 @@ node tools/verify-web.mjs open /train          # waits until every query and req
 node tools/verify-web.mjs tap "Start Push"     # a data-testid, else a button, link or text by name
 node tools/verify-web.mjs type Email a@b.c     # a field by label or placeholder
 node tools/verify-web.mjs keys note-body "# Plan"   # real keystrokes (an editor that formats as you type); see <text> waits for it
+node tools/verify-web.mjs shown tabbar          # fails unless it is on screen; hidden <text|testid> is the opposite
 node tools/verify-web.mjs text                 # the screen's text; shot <name>: .verify/<name>.png
 node tools/verify-web.mjs console              # errors and warnings since the session started
 node tools/verify-web.mjs stop                 # stops only the processes the session started

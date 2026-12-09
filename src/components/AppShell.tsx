@@ -20,6 +20,7 @@ import { useHotkey } from '#/lib/hooks/keyboard'
 import { overlayCount } from '#/lib/overlays'
 import { CaptureSheet } from './inbox/CaptureSheet'
 import { QuickAddSheet } from './plan/QuickAdd'
+import { chromeFor } from '#/lib/chrome'
 import { Logo } from './Logo'
 import { Avatar } from './Avatar'
 import { WorkoutBar } from './WorkoutBar'
@@ -42,20 +43,6 @@ const TABS: Tab[] = [
   { to: '/money', label: 'Money', icon: Wallet, desktopOnly: true },
 ]
 
-const FULLSCREEN = ['/workout', '/welcome']
-const PUSHED = [
-  /^\/day\//,
-  /^\/history\/.+/,
-  /^\/library\/.+/,
-  /^\/money\/.+/,
-  /^\/notes\/.+/,
-  /^\/program/,
-  /^\/settings/,
-  /^\/activity/,
-  /^\/nutrition/,
-  /^\/medical/,
-]
-
 function isActive(pathname: string, to: string) {
   if (to === '/') return pathname === '/'
   if (to === '/train') return pathname.startsWith('/train') || pathname.startsWith('/day')
@@ -69,11 +56,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [adding, setAdding] = useState<null | 'quick' | { text: string }>(null)
   const inboxSummary = useQuery(api.inbox.summary, {})
   const waiting = inboxSummary?.waiting ?? 0
-  const fullscreen = FULLSCREEN.some((p) => pathname.startsWith(p))
-  const pushed = PUSHED.some((r) => r.test(pathname))
+  const { fullscreen, tabs, fab: showFab } = chromeFor(pathname)
   const dock = Boolean(me.activeWorkout) && !fullscreen && pathname !== '/train' && !pathname.startsWith('/day/')
-  const tabs = !fullscreen && !pushed
-  const showFab = !fullscreen && !pathname.startsWith('/inbox') && !pathname.startsWith('/notes')
   useHotkey('q', !fullscreen && adding === null, () => overlayCount() === 0 && setAdding('quick'))
 
   const vars = {
@@ -166,7 +150,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           )}
           {tabs && (
-            <nav aria-label="Main" className="border-t border-line bg-black pb-[var(--safe-bottom)]">
+            <nav
+              aria-label="Main"
+              data-testid="tabbar"
+              className="border-t border-line bg-black pb-[var(--safe-bottom)]"
+            >
               <div className="mx-auto flex h-16 max-w-[640px] items-stretch">
                 {TABS.filter((t) => !t.desktopOnly).map(({ to, label, icon: Icon }) => {
                   const on = isActive(pathname, to)

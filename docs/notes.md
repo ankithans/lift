@@ -33,13 +33,22 @@ Saved beside the body, worked out on every save (`derive` in `convex/core/notes.
 - **Web: TipTap 3** (ProseMirror) with `@tiptap/markdown`. It reads and writes Markdown directly,
   input rules give the as-you-type formatting, and the slash menu, selection bubble and phone toolbar are
   ours (`src/components/notes/`). A note round-trips through the editor unchanged unless edited.
-- **The app: Exact's own Markdown editor** (`textarea markup="markdown"`). The app is not React Native,
-  so 10tap (a TipTap WebView bridge for React Native) cannot run in it. Exact's editor is native, its
-  value is Markdown, and `format(id, command)` drives the keyboard toolbar and the blocks sheet.
-  **On Android, Exact's editor edits the Markdown source** (it does not yet format live there and refuses
-  `format`): the note reads formatted, a tap opens the source, and the toolbar edits the source
-  through `mobile/data/notes-format.ts`. iOS and the web host format live. "Edit the Markdown source"
-  in the note's menu switches either way.
+- **The app: the same TipTap editor, in a web view.** The app is Exact, not React Native, so 10tap (a
+  TipTap bridge for React Native web views) cannot run in it. Exact's own Markdown field
+  (`textarea markup="markdown"`) hides the syntax only on its web host; on iOS it dims the markers and on
+  Android it edits the plain source, so it cannot give "type `# ` and get a heading" on a phone. Exact does
+  host web views (`iframe`) with a message bridge on iOS, Android and the web, so the note's body is one:
+  `mobile/tools/editor.mjs` bundles `src/components/notes/embed.ts` (the web's extensions from
+  `editorKit.ts`, the web's `.note-doc` rules from `src/styles.css`) into one local file,
+  `mobile/assets/note-editor/index.html`: no network, no CDN. `tools/patches.mjs` builds it before every
+  app build. The page holds the document, the toolbar above the keyboard and the blocks sheet (`/` or Aa);
+  checkboxes are tapped. It talks to the screen in two messages: the screen sends `set:<0|1>:<markdown>`
+  (1 is read-only), the page sends `ready` and `md:<markdown>` after every change. The title, the day and
+  area, the journal's fields and saving stay native. "Edit the Markdown source" in the note's menu
+  switches to a plain field with a native toolbar (`mobile/data/notes-format.ts`).
+  Proof: `spec/mobile/note-editor.test.ts` (the page, in Chromium, in the gate) and
+  `node mobile/tools/note-drive.mjs` (the built app end to end against the stand-in backend).
+  Not yet run on a phone: how the toolbar sits above the on-screen keyboard on iOS and Android.
 
 ## Saving
 

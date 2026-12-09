@@ -52,7 +52,6 @@ shape NotePage
   visibilityState: string
 
 fn energyWord(n: number): string = n == 1 ? "Drained" : (n == 2 ? "Low" : (n == 3 ? "Okay" : (n == 4 ? "Good" : (n == 5 ? "Great" : ""))))
-fn has(formats: string, name: string): bool = ` ${formats} `.includes(` ${name} `)
 
 component NoteScreen
   props
@@ -80,7 +79,8 @@ component NoteScreen
   state gone = false
   state writing = false
   state sourceD = none
-  state formats = ""
+  state ready = false
+  state primed = false
   state caretStart = 0
   state caretEnd = 0
   state slashAt = -1
@@ -95,11 +95,12 @@ component NoteScreen
   derive cur = id != "" ? id : madeId
   derive isNew = cur == ""
   derive journal = n.kind == "journal"
-  derive source = match sourceD { case some(v) => v, case none => page.platform == "android" }
+  derive source = match sourceD { case some(v) => v, case none => false }
+  derive live = not source and not n.deleted and (id == "" or n.found)
   derive reading = source and not isNew and not writing and not n.deleted
   derive title = match titleD { case some(v) => v, case none => n.title }
   derive body = match bodyD { case some(v) => v, case none => n.body }
-  derive date = match dateD { case some(v) => v, case none => (isNew ? (linkToday ? today : "") : n.dateKey) }
+  derive date = match dateD { case some(v) => v, case none => (isNew or not n.found ? (linkToday ? today : "") : n.dateKey) }
   derive areaId = match areaD { case some(v) => v, case none => n.areaId }
   derive energy = energyD >= 0 ? energyD : n.energy
   derive win = match winD { case some(v) => v, case none => n.win }
@@ -122,6 +123,8 @@ component NoteScreen
     after(3000, save)
   task saveHidden when dirty and not pending(saved) and page.visibilityState == "hidden"
     after(1, save)
+  task prime when live and ready and not primed
+    after(1, pushBody)
   task adopt when touched and not dirty and not pending(saved) and n.found and n.updatedAt > ackAt key=n.updatedAt
     after(1, adoptServer)
 
@@ -137,8 +140,15 @@ component NoteScreen
   action caret(e: InputEvent)
     caretStart = e.selectionStart
     caretEnd = e.selectionEnd
-  action selected(s: MarkdownSelection)
-    formats = s.formats
+  action heard(text: string)
+    if text == "ready"
+      ready = true
+      primed = false
+    else if text.slice(0, 3) == "md:"
+      bodyD = some(text.slice(3))
+  action pushBody
+    primed = true
+    postMessage(`set:0:${body}`, edId)
   action typeWin(v: string)
     winD = some(v)
   action typeChange(v: string)
@@ -173,6 +183,7 @@ component NoteScreen
     changeD = none
     ackKey = ""
     ackAt = n.updatedAt
+    primed = false
   action leave
     if leaving or n.deleted or gone
       back()
@@ -210,6 +221,8 @@ component NoteScreen
     close(menuId)
     sourceD = some(not source)
     writing = false
+    ready = false
+    primed = false
   action trash
     gone = true
     send deleted = notesRemove(cur, false)
@@ -222,10 +235,7 @@ component NoteScreen
     writing = true
     focus(edId)
   action tool(name: string)
-    if source
-      send formatted = notesFormat(body, caretStart, caretEnd, name, -1)
-    else
-      format(edId, name)
+    send formatted = notesFormat(body, caretStart, caretEnd, name, -1)
   action openBlocks
     slashAt = -1
     showModal(blocksId)
@@ -234,21 +244,7 @@ component NoteScreen
     slashAt = -1
   action block(name: string)
     close(blocksId)
-    if source
-      send formatted = notesFormat(body, caretStart, caretEnd, name, slashAt)
-    else
-      if slashAt >= 0
-        setRangeText(edId, "", slashAt, slashAt + 1)
-      if name == "heading1"
-        format(edId, "heading", "1")
-      else if name == "heading2"
-        format(edId, "heading", "2")
-      else if name == "heading3"
-        format(edId, "heading", "3")
-      else if name == "divider"
-        setRangeText(edId, "\n---\n")
-      else if name != "text"
-        format(edId, name)
+    send formatted = notesFormat(body, caretStart, caretEnd, name, slashAt)
     slashAt = -1
   action afterFormat
     bodyD = match formatted { case some(r) => some(r.text), case none => bodyD }
@@ -269,13 +265,14 @@ component NoteScreen
           button appearance="none" press=openMenu aria-label="Note options" testId="note-menu" width=44 height=44 border-radius=22
             display="flex" align-items="center" justify-content="center"
             image "symbol:icon.ellipsis" color="ink" font-size="1.25rem"
-      if not isNew and not current(n) and not n.found
+      if id != "" and not current(n) and not n.found
         Loading()
-      else if not isNew and not n.found
+      else if not isNew and not n.found and (id != "" or current(n))
         Empty(icon="symbol:icon.notes", title="This note is gone", message="It was deleted, here or on another device.")
       else
-        scroll flex=1 min-height=0 keyboardDismissMode="interactive" testId="note-scroll"
-          column padding="4px 20px 96px 20px" gap=10
+        scroll flex-grow=(live ? 0 : 1) flex-shrink=(live ? 0 : 1) flex-basis=(live ? "auto" : "0%") max-height=(live ? "45%" : "none") min-height=0
+          keyboardDismissMode="interactive" testId="note-scroll"
+          column padding=(live ? "4px 20px 6px 20px" : "4px 20px 96px 20px") gap=10
             if n.deleted
               column padding=14 border-radius=16 background-color="surface" gap=10 testId="note-deleted"
                 text "This note is in Recently deleted. It is removed for good after 30 days." font="-exact-footnote" color="muted" line-height=1.45
@@ -330,10 +327,6 @@ component NoteScreen
               textarea id=edId appearance="none" value=body input=typeBody selectionchange=caret rows=12 readonly=n.deleted
                 placeholder="Write here. Markdown works: # heading, - list, [] checklist" aria-label="Note" testId="note-body"
                 min-height=320 outline="none" border="none" padding=0 background-color="transparent" font="-exact-body" color="ink" line-height=1.55
-            else
-              textarea id=edId appearance="none" markup="markdown" value=body input=typeBody select=selected rows=12 readonly=n.deleted
-                placeholder="Write, or type / for blocks" aria-label="Note" testId="note-body"
-                min-height=320 outline="none" border="none" padding=0 background-color="transparent" font="-exact-body" color="ink" line-height=1.55
             if saveError != "" and dirty
               text saveError font="-exact-footnote" color="danger" role="alert" testId="note-save-error"
             if n.items.length > 0
@@ -343,16 +336,19 @@ component NoteScreen
                   row align-items="center" gap=10 min-height=36 testId=`note-item-${i}`
                     image (it.status == "done" ? "symbol:icon.check" : "symbol:icon.inbox") font-size="0.875rem" color="muted"
                     text it.title flex=1 min-width=0 font="-exact-subheadline" color="muted"
-        if not reading and not n.deleted
+        if live
+          iframe id=edId src="assets/note-editor/index.html" sandbox="allow-scripts" message=heard title="Note" testId="note-body"
+            flex=1 min-height=0 width="100%" border="none" background-color="canvas"
+        if source and not reading and not n.deleted
           row role="toolbar" toolbarPlacement="keyboard" aria-label="Formatting" testId="note-toolbar" align-items="center" gap=4 padding="6px 10px"
             background-color="surface" border-top-width=1 border-top-style="solid" border-top-color="line"
             NoteTool(label="Block type", glyph="Aa", icon="", on=false, press=openBlocks, tid="note-tool-blocks")
-            NoteTool(label="Bold", glyph="B", icon="", on=has(formats, "bold"), press=tool("bold"), tid="note-tool-bold")
-            NoteTool(label="Italic", glyph="I", icon="", on=has(formats, "italic"), press=tool("italic"), tid="note-tool-italic")
-            NoteTool(label="Checklist", glyph="", icon="symbol:icon.list-checks", on=has(formats, "task"), press=tool("task"), tid="note-tool-task")
-            NoteTool(label="Bulleted list", glyph="", icon="symbol:icon.list", on=has(formats, "bullet"), press=tool("bullet"), tid="note-tool-bullet")
-            NoteTool(label="Quote", glyph="", icon="symbol:icon.text-quote", on=has(formats, "quote"), press=tool("quote"), tid="note-tool-quote")
-            NoteTool(label="Heading", glyph="H", icon="", on=has(formats, "heading2"), press=block("heading2"), tid="note-tool-heading")
+            NoteTool(label="Bold", glyph="B", icon="", on=false, press=tool("bold"), tid="note-tool-bold")
+            NoteTool(label="Italic", glyph="I", icon="", on=false, press=tool("italic"), tid="note-tool-italic")
+            NoteTool(label="Checklist", glyph="", icon="symbol:icon.list-checks", on=false, press=tool("task"), tid="note-tool-task")
+            NoteTool(label="Bulleted list", glyph="", icon="symbol:icon.list", on=false, press=tool("bullet"), tid="note-tool-bullet")
+            NoteTool(label="Quote", glyph="", icon="symbol:icon.text-quote", on=false, press=tool("quote"), tid="note-tool-quote")
+            NoteTool(label="Heading", glyph="H", icon="", on=false, press=block("heading2"), tid="note-tool-heading")
       HistorySheet(sid=blocksId, title="Blocks", close=closeBlocks)
         column padding-bottom=8
           HistorySheetAction(icon="symbol:icon.pencil", label="Text", danger=false, press=block("text"), tid="note-block-text")
