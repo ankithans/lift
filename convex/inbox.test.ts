@@ -149,6 +149,45 @@ describe('triage', () => {
 });
 
 describe('scheduling into the plan', () => {
+  test('a meeting synced onto a full day is still in the way', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${THU}T06:00:00Z`));
+    const { t, user, userId } = await fixture();
+    await user.mutation(api.planner.setup, {});
+    await t.run((ctx) =>
+      ctx.db.insert('calendarConnections', {
+        userId,
+        accessToken: 'a',
+        refreshToken: 'r',
+        expiresAt: 9e15,
+        scope: 's',
+        status: 'connected',
+        connectedAt: 1,
+        lease: 'sync',
+      }),
+    );
+    const at = (hhmm: string, plus = 0) => Date.parse(`${FRI}T${hhmm}:00Z`) + plus * 60_000;
+    const afternoon = Array.from({ length: 50 }, (_, i) => ({
+      date: FRI,
+      title: `Call ${i}`,
+      startAt: at('14:00', 5 * i),
+      endAt: at('14:00', 5 * i + 5),
+    }));
+    const sync = (rows: typeof afternoon) =>
+      t.mutation(internal.calendarSync.record, {
+        userId,
+        lease: 'sync',
+        writes: [],
+        busy: { from: THU, to: '2026-12-10', rows },
+      });
+    await sync(afternoon);
+    await sync([{ date: FRI, title: 'Early', startAt: at('09:00'), endAt: at('09:30') }, ...afternoon]);
+
+    const item = await user.mutation(api.inbox.capture, { text: 'Renew passport' });
+    const placed = await user.mutation(api.inbox.schedule, { id: item.id, date: FRI });
+    expect(placed.start >= 9 * 60 + 30 || placed.end <= 9 * 60).toBe(true);
+  });
+
   test('creates a planner block and links the two both ways', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(`${THU}T08:50:00Z`));
