@@ -270,8 +270,9 @@ async function blockDone(ctx: MutationCtx, userId: Id<'users'>, links: ItemLink[
 
 export const triageInboxItem = defineMutation(access('inbox', 'none'), {
   name: 'triage_inbox_item',
+  syncsCalendar: true,
   description:
-    'Move one inbox item: done, kept (for later), dismissed, or back to the inbox (what Undo does after a swipe). Done also marks the planner block it was scheduled into done.',
+    'Move one inbox item: done, kept (for later), dismissed, or back to the inbox (what Undo does after a swipe). Done also marks the planner block it was scheduled into done; any other move takes that block out of the plan.',
   args: { id: v.id('items'), to: triageTo },
   returns: v.object({ status: itemStatus, was: itemStatus }),
   run: async (ctx, { userId }, { id, to }) => {
@@ -282,6 +283,10 @@ export const triageInboxItem = defineMutation(access('inbox', 'none'), {
       ...(to === 'inbox' ? { triagedAt: undefined } : { triagedAt: Date.now() }),
     });
     if (to === 'done') await blockDone(ctx, userId, item.links);
+    else if (item.links.some((l) => l.kind === 'block')) {
+      await removeLinkedBlocks(ctx, userId, item.links);
+      await ctx.db.patch(item._id, { links: item.links.filter((l) => l.kind !== 'block') });
+    }
     return { status: to, was: item.status };
   },
 });

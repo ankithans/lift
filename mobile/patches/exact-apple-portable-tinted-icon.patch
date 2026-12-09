@@ -1,0 +1,13 @@
+diff --git i/host/apple/car.mjs w/host/apple/car.mjs
+index d607e758e..7e632a1e2 100644
+--- i/host/apple/car.mjs
++++ w/host/apple/car.mjs
+@@ -93,6 +93,8 @@ export function catalogRecords(catalogs, fallbacks = {}) {
+       for (const entry of declaration.colors ?? declaration.images ?? []) {
+         if (suffix !== '.colorset' && !entry.filename) continue;
+         const appearances = entry.appearances ?? [];
++        // The portable compiler writes no tinted icon: iOS tints the default icon itself (Lift, Linux builds).
++        if (suffix === '.appiconset' && appearances.length === 1 && appearances[0].appearance === 'luminosity' && appearances[0].value === 'tinted') continue;
+         if (appearances.some(a => a.appearance !== 'luminosity' || !['light', 'dark'].includes(a.value))) throw new Error(`host/apple: unsupported asset appearance in ${contents}`);
+         const dark = appearances.some(a => a.value === 'dark'), idiom = { universal: 0, iphone: 1, ipad: 2 }[entry.idiom ?? 'universal'];
+         if (idiom == null) throw new Error(`host/apple: unsupported asset idiom in ${contents}`);

@@ -540,7 +540,7 @@
     max-width: 640px;
     margin: 0 auto;
     /* Top spacing comes from PageHeader's sticky bar (which includes the safe area). */
-    padding: 0 20px calc(var(--tabbar-h) + var(--safe-bottom) + 40px + var(--dock, 0px));
+    padding: 0 20px calc(var(--tabbar-h) + var(--safe-bottom) + 40px + var(--dock, 0px) + var(--fab-clear, 0px));
   }
   @media (min-width: 1024px) {
     .page {
