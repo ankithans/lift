@@ -164,6 +164,7 @@ describe('scheduling into the plan', () => {
         status: 'connected',
         connectedAt: 1,
         lease: 'sync',
+        leaseUntil: 9e15,
       }),
     );
     const at = (hhmm: string, plus = 0) => Date.parse(`${FRI}T${hhmm}:00Z`) + plus * 60_000;
