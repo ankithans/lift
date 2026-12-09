@@ -312,11 +312,12 @@ async function changeNote(ctx: MutationCtx, note: Doc<'notes'>, c: Change) {
 }
 
 async function journalOn(ctx: Ctx, userId: Id<'users'>, date: string) {
-  const rows = await ctx.db
+  const newestFirst = ctx.db
     .query('notes')
     .withIndex('by_userId_and_kind_and_date', (q) => q.eq('userId', userId).eq('kind', 'journal').eq('date', date))
-    .take(20);
-  return rows.find(live) ?? null;
+    .order('desc');
+  for await (const row of newestFirst) if (live(row)) return row;
+  return null;
 }
 
 function mustBeLive(note: Doc<'notes'>, actor: Actor) {
@@ -649,6 +650,8 @@ export const deleteNote = defineMutation(access('notes', 'none'), {
   returns: v.null(),
   run: async (ctx, { userId }, { id, forever }) => {
     const note = await own(ctx, userId, 'notes', id);
+    if (forever && live(note) && searchable(await openNote(ctx, note)).trim())
+      fail('That note was restored. It is back in your notes; delete it there first.');
     await dropTerms(ctx, note._id);
     if (forever) await ctx.db.delete(note._id);
     else if (live(note)) await ctx.db.patch(note._id, { deletedAt: Date.now(), pinned: undefined });

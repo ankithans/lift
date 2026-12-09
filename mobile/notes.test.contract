@@ -160,6 +160,44 @@ test "leaving a note mid-sentence saves it, and a note emptied again is thrown a
   clock data
   expect tree has "today-notes-empty"
 
+test "Back while a save is on its way waits, sends what was typed since, and a second Back changes nothing"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-notes-new"
+  clock settle
+  clock data
+  type "note-title" "Draft one"
+  clock +700
+  clock data
+  clock data
+  expect text "note-status" == "Saved"
+  request POST "/test/hold" {} as ann
+  type "note-title" "Draft two"
+  clock +700
+  type "note-title" "Draft three"
+  tap "back"
+  tap "back"
+  expect tree has "note-screen"
+  request POST "/test/release" {} as ann
+  clock data
+  clock +10
+  clock data
+  clock data
+  clock settle
+  clock data
+  expect tree missing "note-screen"
+  expect text "today-note-0" == "Draft three"
+
 test "the list shows what an agent wrote in Markdown; a long press pins, deletes and restores"
   request POST "/test/program" {} as ann
   request POST "/test/call" {"path": "notes:create", "kind": "mutation", "args": {"title": "Books to read", "body": "1. Endure"}} as ann
