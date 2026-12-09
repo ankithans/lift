@@ -315,6 +315,25 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
     }),
   );
   add(await ctx.db.insert('habitCheckins', { userId, habitId, date: '2026-11-30', at: 1 }));
+  add(await ctx.db.insert('partnerLinks', { userId, partnerId: userId, shares: ['habits'], since: 1 }));
+  add(
+    await ctx.db.insert('partnerInvites', {
+      userId,
+      codeHash: `${tag}-invite-code`,
+      shares: [],
+      status: 'pending',
+      createdAt: 1,
+      expiresAt: 9e15,
+    }),
+  );
+  add(
+    await ctx.db.insert('partnerDisplays', {
+      userId,
+      name: 'Living room',
+      tokenHash: `${tag}-display-secret`,
+      createdAt: 1,
+    }),
+  );
   const noteId = add(
     await ctx.db.insert('notes', {
       userId,
@@ -659,6 +678,8 @@ describe('account deletion and export cover every table', () => {
       'ann-youtube-refresh',
       'ann-hash',
       'ann-screen-secret',
+      'ann-invite-code',
+      'ann-display-secret',
       'ann-pair',
       'mk1:',
     ])

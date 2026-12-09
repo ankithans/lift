@@ -74,7 +74,11 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
   `/test/expect {path, args, has}` fails the step unless the query's answer has those fields (what
   the backend saw); `/test/host {brightness}` reports as the screen host on their display-screen link;
   `/test/habits {name: [dates]}` checks their habits off, by name, on past dates;
-  `/test/agent {tool, args, agent}` runs an MCP tool as an agent ("Claude"), so it lands in the activity feed with Undo.
+  `/test/agent {tool, args, agent}` runs an MCP tool as an agent ("Claude"), so it lands in the activity feed with Undo;
+  `/test/partner {with, share, theirs}` makes that person and `with` partners through an invite link, each sharing
+  those categories; `/test/verified` marks their email as proved (an invite by email reaches only a proved address);
+  `/test/clock {at}` moves the backend's clock forward to an epoch (never back: a function's time is never earlier than
+  the last write), for a screen that sends the device's time, so such a test pins an `epoch` years ahead.
 
 ## Feature map
 
@@ -96,6 +100,7 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 | Music | (sheet, workout header) | `screens/music*.contract` | `data/music.ts` | `native` (Spotify, YouTube) | `settings.test.contract` |
 | Habits (Today's card) | `habits` | `screens/habits.contract` | `data/habits.ts` | `habits` | `habits.test.contract`, `habits-week.test.contract` |
 | Money (from Settings), bank alerts | `money*` | `screens/money*.contract` | `data/money*.ts`, `modules/android/Module.kt` (bank SMS on Android) | `money` (`docs/finance-track.md`) | `money.test.contract` |
+| Partners (from Settings): the daily head-to-head (you and a partner side by side), invites, what each side shares, big screens | `partners` | `screens/partners.contract` | `data/partners.ts`, `data/shared.gen.ts` (scoring, from `../shared/partners.ts`) | `partners` (`docs/partners.md`) | `partners.test.contract`, `../convex/partners.test.ts` |
 | Notes (a page that saves itself, Markdown as you write: `../docs/notes.md`), the 60-second journal (from Today's card, Close the day, Settings) | `notes*` | `screens/notes.contract`, `screens/note.contract`, `screens/close-day.contract` | `data/notes.ts`, `data/notes-format.ts`, `data/plan.ts` (`planClose`), `tools/editor.mjs` (the editor's page, from `../src/components/notes/embed.ts`) | `notes` | `notes.test.contract`, `../spec/mobile/notes.test.ts`, `../spec/mobile/note-editor.test.ts`, `tools/note-drive.mjs` |
 
 ## Rules and what enforces them

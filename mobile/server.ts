@@ -12,7 +12,7 @@
 //   POST /test/approve           approve the newest pairing as that person (the web's /pair page)
 //   POST /test/program           give that person the first program template (an onboarded user)
 //   POST /test/call {path, args} run a public function as that person (an edit from the web)
-//   POST /test/whoop {days}      connect WHOOP for that person with `days` of made-up scores to today
+//   POST /test/whoop {days, seed} connect WHOOP for that person with `days` of made-up scores to today (`seed` varies them)
 import { convexTest } from 'convex-test';
 import { Glob } from 'bun';
 import { dirname, join } from 'node:path';
@@ -21,6 +21,7 @@ import { jsonToConvex } from 'convex/values';
 import { api } from '../convex/_generated/api';
 import { sha256Hex } from '../convex/lib/crypto';
 import schema from '../convex/schema';
+import { partnerCleanShares } from '../shared/partners';
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Kind = 'query' | 'mutation' | 'action';
@@ -102,6 +103,7 @@ async function person(name: string) {
   return id;
 }
 const as = async (name: string) => t.withIdentity({ subject: `${await person(name)}|web` });
+const sharesOf = (asked: Json | undefined) => partnerCleanShares(Array.isArray(asked) ? asked.map(String) : []);
 
 /** Convex Auth's two actions; anything else runs as written. */
 async function auth(path: string, args: Record<string, Json>, identity: string | null): Promise<Json> {
@@ -286,6 +288,16 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
   if (!pathname.startsWith('/test/') || request.method !== 'POST') return undefined;
   const name = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1] ?? 'tester';
   const body = (await request.json().catch(() => ({}))) as Record<string, Json>;
+  if (pathname === '/test/clock') {
+    const at = Number(body.at);
+    if (!(at >= Date.now()))
+      return Response.json(
+        { error: "The backend's clock only moves forward: name an epoch later than today's date." },
+        { status: 400 },
+      );
+    shift = at - realNow();
+    return Response.json({ ok: true });
+  }
   const user = await as(name);
   try {
     if (pathname === '/test/approve') {
@@ -323,7 +335,7 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
     } else if (pathname === '/test/release') {
       release();
     } else if (pathname === '/test/whoop') {
-      await seedWhoop(await person(name), Number(body.days ?? 30));
+      await seedWhoop(await person(name), Number(body.days ?? 30), Number(body.seed ?? 7));
     } else if (pathname === '/test/habits') {
       const habits = await user.query(api.habits.list, {});
       for (const [habit, dates] of Object.entries(body)) {
@@ -379,6 +391,14 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
       const value = JSON.parse(text);
       await wrote(wireTs(++clock));
       return Response.json({ value: value ?? null });
+    } else if (pathname === '/test/verified') {
+      const userId = await person(name);
+      await t.run((ctx) => ctx.db.patch(userId, { emailVerificationTime: Date.now() }));
+    } else if (pathname === '/test/partner') {
+      const them = String(body.with ?? '');
+      const { code } = await user.action(api.partners.createLink, {});
+      await (await as(them)).mutation(api.partners.acceptCode, { code, share: sharesOf(body.theirs) });
+      await user.mutation(api.partners.share, { partnerId: await person(them), share: sharesOf(body.share) });
     } else if (pathname === '/test/host') {
       const link = await user.query(api.screen.myLink, {});
       if (!link) return Response.json({ error: 'No display-screen link to host.' }, { status: 404 });
@@ -394,8 +414,8 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
   }
 }
 
-async function seedWhoop(id: Awaited<ReturnType<typeof person>>, days: number) {
-  let seed = 7;
+async function seedWhoop(id: Awaited<ReturnType<typeof person>>, days: number, from: number) {
+  let seed = from;
   const rand = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
   const today = Date.parse(`${new Date(Date.now()).toISOString().slice(0, 10)}T00:00:00Z`);
   await t.run(async (ctx) => {

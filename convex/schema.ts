@@ -12,6 +12,7 @@ import { notesTables } from './notes/model';
 import { photoTables } from './photos/model';
 import { nutritionTables } from './nutrition/model';
 import { medicalTables } from './medical/model';
+import { partnerTables } from './partners/model';
 
 /**
  * Lift data model.
@@ -76,6 +77,7 @@ export default defineSchema({
   ...photoTables,
   ...nutritionTables,
   ...medicalTables,
+  ...partnerTables,
 
   profiles: defineTable({
     userId: v.id('users'),

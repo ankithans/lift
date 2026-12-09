@@ -1,0 +1,797 @@
+use Account, Reply from "../shapes.contract"
+use TopBar, PrimaryButton, SecondaryButton, IconButton, Empty, ErrorLine from "../parts.contract"
+use HistorySheet from "./history.contract"
+
+shape PartnerBar
+  date: string
+  frac: number
+  tone: string
+
+shape PartnerWeek
+  id: string
+  me: bool
+  name: string
+  weekRank: number
+  weekAvg: string
+  wins: number
+  bars: PartnerBar[]
+
+shape PartnerSide
+  id: string
+  me: bool
+  name: string
+  initial: string
+  rank: number
+  score: string
+  leads: bool
+  streak: number
+  sub: string
+
+shape PartnerRow
+  id: string
+  label: string
+  left: string
+  right: string
+  leftShared: bool
+  rightShared: bool
+  leftDim: bool
+  rightDim: bool
+  lead: string
+
+shape PartnerItem
+  id: string
+  text: string
+  at: string
+  state: string
+
+shape PartnerList
+  shared: bool
+  items: PartnerItem[]
+
+shape PartnerNow
+  shared: bool
+  text: string
+
+shape PartnerSection
+  id: string
+  title: string
+  rows: PartnerRow[]
+  hasNow: bool
+  nowLeft: PartnerNow
+  nowRight: PartnerNow
+  list: string
+  listLeft: PartnerList
+  listRight: PartnerList
+
+shape PartnerPair
+  id: string
+  left: PartnerSide
+  right: PartnerSide
+  sections: PartnerSection[]
+
+shape PartnerDay
+  date: string
+  letter: string
+  state: string
+  mark: string
+  won: bool
+  label: string
+
+shape PartnerBoard
+  hint: string
+  pairs: PartnerPair[]
+  weekly: PartnerWeek[]
+  days: PartnerDay[]
+
+shape PartnerLink
+  id: string
+  name: string
+  initial: string
+  since: string
+  youShare: string
+  theyShare: string
+
+shape PartnerInvite
+  id: string
+  name: string
+  initial: string
+  sub: string
+
+shape PartnerSent
+  id: string
+  to: string
+  sub: string
+
+shape PartnerDisplay
+  id: string
+  name: string
+  live: bool
+  sub: string
+
+shape PartnerOverview
+  empty: bool
+  partners: PartnerLink[]
+  incoming: PartnerInvite[]
+  outgoing: PartnerSent[]
+  displays: PartnerDisplay[]
+  displaysFull: bool
+
+shape PartnerGuideRow
+  key: string
+  label: string
+  weight: string
+  rule: string
+  caption: string
+
+shape PartnerGuide
+  categories: PartnerGuideRow[]
+  never: string
+
+shape PartnerInvited
+  ok: bool
+  error: string
+  message: string
+
+shape PartnerMade
+  ok: bool
+  error: string
+  code: string
+  url: string
+
+fn partnerHas(csv: string, key: string): bool = csv.split(",").includes(key)
+fn partnerFlip(csv: string, key: string): string = partnerHas(csv, key) ? csv.split(",").filter(k => k != key).join(",") : (csv == "" ? key : `${csv},${key}`)
+fn partnerCount(csv: string): number = csv == "" ? 0 : csv.split(",").length
+fn partnerPercent(frac: number): string = `${round(frac * 100)}%`
+fn partnerPick(pairs: PartnerPair[], id: string): PartnerPair[] = pairs.filter(p => p.id == id).length > 0 ? pairs.filter(p => p.id == id) : pairs.slice(0, 1)
+fn partnerTurn(pairs: PartnerPair[], id: string, step: number): string = match pairs.at((max(0, pairs.map(p => p.id).indexOf(id)) + step + pairs.length) % pairs.length) { case some(p) => p.id, case none => id }
+
+component PartnerMedal
+  props
+    rank: number
+  view
+    column width="1.75rem" height="1.75rem" border-radius=999 align-items="center" justify-content="center" flex-shrink=0
+      background-color=(rank == 1 ? "pr.dim" : "raised") aria-label=(rank == 0 ? "Not ranked" : `Rank ${rank}`)
+      text (rank == 0 ? "–" : `${rank}`) font="-exact-footnote" font-weight=700 font-variant-numeric="tabular-nums"
+        color=(rank == 1 ? "pr" : (rank == 2 ? "ink" : (rank == 3 ? "warning" : "subtle")))
+
+component PartnerInitial
+  props
+    initial: string
+    me: bool
+  view
+    column width="2rem" height="2rem" border-radius=999 align-items="center" justify-content="center" flex-shrink=0 background-color=(me ? "accent.dim" : "raised") aria-hidden=true
+      text initial font="-exact-callout" font-weight=650 color=(me ? "accent" : "ink")
+
+component PartnerLock
+  props
+    tid: string
+  view
+    row align-items="center" gap=4 min-width=0
+      image "symbol:icon.lock" font-size="0.75rem" color="subtle"
+      text "Not shared" font="-exact-caption1" color="subtle" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId=tid
+
+component PartnerValue
+  props
+    value: string
+    shared: bool
+    dim: bool
+    leads: bool
+    right: bool
+    tid: string
+  view
+    row flex=1 min-width=0 align-items="center" justify-content=(right ? "flex-start" : "flex-end")
+      if shared
+        text value max-width="100%" padding="2px 8px" border-radius=8 font="-exact-callout" font-weight=650 font-variant-numeric="tabular-nums"
+          text-align=(right ? "left" : "right") overflow-wrap="anywhere" testId=tid background-color=(leads ? "accent.dim" : "transparent") color=(leads ? "accent" : (dim ? "subtle" : "ink"))
+      else
+        PartnerLock(tid=tid)
+
+component PartnerMark
+  props
+    state: string
+  view
+    column width="0.875rem" height="1.125rem" align-items="center" justify-content="center" flex-shrink=0 role="img" aria-label=state
+      if state == "done"
+        image "symbol:icon.check" font-size="0.875rem" color="accent"
+      else if state == "missed"
+        image "symbol:icon.x" font-size="0.875rem" color="danger"
+      else
+        column width=8 height=8 border-radius=4 box-sizing="border-box" border-width=(state == "now" ? 0 : 1.5) border-style="solid" border-color="subtle" background-color=(state == "now" ? "pr" : "transparent")
+
+component PartnerItems
+  props
+    list: PartnerList
+    tid: string
+  view
+    column flex=1 min-width=0 gap=6 testId=tid
+      if not list.shared
+        PartnerLock(tid=`${tid}-none`)
+      else if list.items.length == 0
+        text "Nothing today" font="-exact-caption1" color="subtle" testId=`${tid}-none`
+      else
+        for it, i in list.items key=it.id
+          row align-items="flex-start" gap=6 min-width=0
+            PartnerMark(state=it.state)
+            column flex=1 min-width=0
+              text it.text font="-exact-caption1" font-weight=550 white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId=`${tid}-${i}`
+                color=(it.state == "missed" ? "subtle" : (it.state == "now" ? "pr" : "ink")) text-decoration=(it.state == "missed" ? "line-through" : "none")
+              if it.at != ""
+                text it.at font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums"
+
+component PartnerNowBox
+  props
+    now: PartnerNow
+    tid: string
+  view
+    column flex=1 min-width=0 gap=2 padding="8px 12px" border-radius=16 background-color="raised"
+      text "Now" font="-exact-caption1" color="muted"
+      if now.shared
+        text now.text font="-exact-subheadline" font-weight=650 color="ink" testId=tid
+      else
+        PartnerLock(tid=tid)
+
+component PartnerWho
+  props
+    side: PartnerSide
+    right: bool
+    tid: string
+  view
+    row flex=1 min-width=0 align-items="center" gap=6 flex-direction=(right ? "row-reverse" : "row")
+      PartnerInitial(initial=side.initial, me=side.me)
+      column flex=1 min-width=0 gap=1 align-items=(right ? "flex-end" : "flex-start")
+        text side.name max-width="100%" font="-exact-callout" font-weight=650 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId=`h2h-name-${tid}`
+        row max-width="100%" align-items="center" gap=4
+          if side.streak > 0
+            row align-items="center" gap=2 flex-shrink=0 aria-label=`${side.streak}-day habit streak` testId=`h2h-streak-${tid}`
+              image "symbol:icon.flame" font-size="0.8125rem" color="pr"
+              text `${side.streak}` font="-exact-caption1" font-weight=600 color="pr" font-variant-numeric="tabular-nums"
+          text side.sub min-width=0 font="-exact-caption1" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+
+component PartnerHead
+  props
+    side: PartnerSide
+    right: bool
+    tid: string
+    press: action
+    how: action
+  view
+    row flex=1 min-width=0 align-items="center" gap=6 flex-direction=(right ? "row-reverse" : "row")
+      if side.me
+        PartnerWho(side=side, right=right, tid=tid)
+      else
+        button appearance="none" press=press testId=`h2h-open-${tid}` flex=1 min-width=0 min-height=44 display="flex" align-items="center" aria-label=`${side.name}: what you share`
+          PartnerWho(side=side, right=right, tid=tid)
+      button appearance="none" press=how testId=`h2h-score-${tid}` min-width=44 min-height=44 padding="0 6px" border-radius=12 flex-shrink=0
+        display="flex" align-items="center" justify-content="center" background-color=(side.leads ? "pr.dim" : "raised")
+        aria-label=`Day score ${side.score == "–" ? "none" : side.score}: how scoring works`
+        text side.score font="-exact-title2" font-weight=700 letter-spacing="-0.03em" color=(side.leads ? "pr" : "ink") font-variant-numeric="tabular-nums"
+
+component PartnerSplit
+  props
+    pair: PartnerPair
+    press: action
+    how: action
+  view
+    column testId="h2h"
+      row position="sticky" top=0 z-index=2 align-items="center" gap=6 padding="6px 0" background-color="canvas" testId="h2h-head" border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
+        PartnerHead(side=pair.left, right=false, tid="left", press=press, how=how)
+        text "vs" flex-shrink=0 font="-exact-caption1" color="subtle"
+        PartnerHead(side=pair.right, right=true, tid="right", press=press, how=how)
+      for s in pair.sections key=s.id
+        column margin-top=12 padding=12 border-radius=20 background-color="surface" testId=`h2h-${s.id}`
+          text s.title margin-bottom=4 text-align="center" font="-exact-caption1" font-weight=600 color="muted" role="heading" aria-level=3
+          if s.hasNow
+            row gap=8 margin-bottom=8
+              PartnerNowBox(now=s.nowLeft, tid="h2h-now-left")
+              PartnerNowBox(now=s.nowRight, tid="h2h-now-right")
+          for r in s.rows key=r.id
+            row min-height=36 align-items="center" gap=4
+              PartnerValue(value=r.left, shared=r.leftShared, dim=r.leftDim, leads=(r.lead == "left"), right=false, tid=`h2h-${r.id}-left`)
+              text r.label width="5.5rem" flex-shrink=0 text-align="center" font="-exact-caption1" color="muted"
+              PartnerValue(value=r.right, shared=r.rightShared, dim=r.rightDim, leads=(r.lead == "right"), right=true, tid=`h2h-${r.id}-right`)
+          if s.list != ""
+            row gap=12 margin-top=8 padding-top=10 border-top-width=1 border-top-style="solid" border-top-color="line"
+              PartnerItems(list=s.listLeft, tid=`h2h-${s.list}-list-left`)
+              PartnerItems(list=s.listRight, tid=`h2h-${s.list}-list-right`)
+
+component PartnerChip
+  props
+    side: PartnerSide
+    on: bool
+    press: action
+    tid: string
+  view
+    button appearance="none" role="tab" aria-selected=on press=press testId=tid height=40 padding="0 12px 0 6px" border-radius=20
+      display="flex" flex-direction="row" align-items="center" gap=8 background-color=(on ? "raised" : "surface") -exact-press-haptic="selection"
+      PartnerMedal(rank=side.rank)
+      text side.name font="-exact-footnote" font-weight=650 color=(on ? "ink" : "muted") white-space="nowrap"
+      text side.score font="-exact-footnote" font-weight=650 color="subtle" font-variant-numeric="tabular-nums"
+
+component PartnerDayCell
+  props
+    day: PartnerDay
+  view
+    column flex=1 min-width=0 align-items="center" gap=6 padding="10px 0" border-radius=16
+      background-color=(day.state == "today" ? "raised" : "surface") aria-label=`${day.letter}: ${day.label}`
+      text day.letter font="-exact-footnote" font-weight=600 color=(day.state == "today" ? "ink" : "muted")
+      column width="2rem" height="2rem" border-radius=999 align-items="center" justify-content="center"
+        background-color=(day.state == "future" ? "transparent" : (day.won ? (day.state == "today" ? "accent.dim" : "pr.dim") : "raised"))
+        border-width=(day.state == "future" ? 1 : 0) border-style="dashed" border-color="line.strong"
+        text day.mark font="-exact-footnote" font-weight=700 color=(day.won ? (day.state == "today" ? "accent" : "pr") : "subtle")
+
+component PartnerWeekRow
+  props
+    card: PartnerWeek
+    i: number
+  view
+    row align-items="center" gap=12 padding="12px 4px" testId=`partner-week-${i}`
+      border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+      PartnerMedal(rank=card.weekRank)
+      column flex=1 min-width=0 gap=8
+        row align-items="center" gap=8
+          text card.name font="-exact-callout" font-weight=650 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+          if card.me
+            text "You" font="-exact-caption1" color="muted" padding="1px 8px" border-radius=999 background-color="raised"
+          if card.wins > 0
+            row align-items="center" gap=3 aria-label=(card.wins == 1 ? "1 day won" : `${card.wins} days won`)
+              image "symbol:icon.trophy" font-size="0.8125rem" color="pr"
+              text `${card.wins}` font="-exact-footnote" font-weight=600 color="pr" font-variant-numeric="tabular-nums"
+        row height=32 gap=4 align-items="flex-end" aria-hidden=true
+          for b in card.bars key=b.date
+            column flex=1 height=32 border-radius=2 background-color="raised" justify-content="flex-end"
+              row height=partnerPercent(b.frac) border-radius=2 background-color=(b.tone == "won" ? "pr" : (b.tone == "today" ? "accent" : "edge"))
+      column align-items="flex-end" gap=2
+        text card.weekAvg font="-exact-title2" font-weight=700 letter-spacing="-0.03em" color="ink" font-variant-numeric="tabular-nums" testId=`partner-week-avg-${i}`
+        text "avg" font="-exact-footnote" color="muted"
+
+component PartnerSwitch
+  props
+    row: PartnerGuideRow
+    on: bool
+    press: action
+    tid: string
+    first: bool
+  view
+    button appearance="none" role="switch" aria-checked=on press=press testId=tid min-height=60 padding="10px 12px"
+      display="flex" flex-direction="row" align-items="center" gap=12 text-align="left" -exact-press-haptic="selection"
+      border-top-width=(first ? 0 : 1) border-top-style="solid" border-top-color="line"
+      column flex=1 min-width=0 gap=1
+        text row.label font="-exact-callout" font-weight=600 color="ink"
+        text row.caption font="-exact-caption1" color="muted"
+      row width=44 height=26 border-radius=13 padding=3 box-sizing="border-box" flex-shrink=0
+        background-color=(on ? "success" : "line.strong") justify-content=(on ? "flex-end" : "flex-start")
+        row width=20 height=20 border-radius=10 background-color="surface"
+
+component PartnerNever
+  props
+    text: string
+  view
+    row gap=10 padding="10px 12px" border-radius=14 background-color="raised" testId="partners-never"
+      image "symbol:icon.lock" font-size="0.875rem" color="muted"
+      text text flex=1 min-width=0 font="-exact-caption1" color="muted"
+
+component PartnerScreens
+  props
+    entry: number
+    me: Account
+    now: number
+    rev: number
+    back: action
+  derive bucket = floor(now / 300000) * 300000
+  derive minute = floor(now / 60000) * 60000
+  resource board = partnersBoard(rev, bucket) as shape PartnerBoard
+  resource over = partnersOverview(rev, minute) as shape PartnerOverview
+  resource guide = partnersGuide() as shape PartnerGuide
+  mutation invited as shape PartnerInvited then afterInvite
+  mutation link as shape PartnerMade
+  mutation joined as shape Reply then afterJoin
+  mutation answered as shape Reply then afterAnswer
+  mutation cancelled as shape Reply
+  mutation shared as shape Reply queue
+  mutation removed as shape Reply then afterRemove
+  mutation screen as shape PartnerMade then afterScreen
+  mutation revoked as shape Reply
+  state tab = "today"
+  state themId = ""
+  state email = ""
+  state code = ""
+  state askId = ""
+  state askName = ""
+  state shareDraft = ""
+  state openId = ""
+  state openName = ""
+  state openSince = ""
+  state openTheirs = ""
+  state confirm = false
+  state screenName = ""
+  state copied = ""
+  derive inviteSheet = `partner-invite-${entry}`
+  derive acceptSheet = `partner-accept-${entry}`
+  derive partnerSheet = `partner-edit-${entry}`
+  derive scoringSheet = `partner-scoring-${entry}`
+  derive screensSheet = `partner-screens-${entry}`
+  derive sentLine = pending(invited) ? "" : (match invited { case some(r) => r.message, case none => "" })
+  derive inviteErr = pending(invited) ? "" : (match invited { case some(r) => r.error, case none => "" })
+  derive linkCode = match link { case some(r) => r.code, case none => "" }
+  derive linkUrl = match link { case some(r) => r.url, case none => "" }
+  derive linkErr = pending(link) ? "" : (match link { case some(r) => r.error, case none => "" })
+  derive joinErr = pending(joined) ? "" : (match joined { case some(r) => r.error, case none => "" })
+  derive answerErr = pending(answered) ? "" : (match answered { case some(r) => r.error, case none => "" })
+  derive shareErr = match shared { case some(r) => r.error, case none => "" }
+  derive removeErr = pending(removed) ? "" : (match removed { case some(r) => r.error, case none => "" })
+  derive screenUrl = match screen { case some(r) => r.url, case none => "" }
+  derive screenErr = pending(screen) ? "" : (match screen { case some(r) => r.error, case none => "" })
+  derive hasPartners = current(over) and over.partners.length > 0
+
+  action pickTab(t: string)
+    haptic("selection")
+    tab = t
+  action pickPartner(id: string)
+    themId = id
+  action turnBy(step: number)
+    if current(board) and board.pairs.length > 1
+      haptic("selection")
+      themId = partnerTurn(board.pairs, themId, step)
+  action openInvite
+    showModal(inviteSheet)
+  action closeInvite
+    close(inviteSheet)
+  action typeEmail(v: string)
+    email = v
+  action typeCode(v: string)
+    code = v
+  action sendInvite
+    if email.trim() != "" and not pending(invited)
+      send invited = partnersInvite(email.trim())
+  action afterInvite
+    if match invited { case some(r) => r.ok, case none => false }
+      haptic("success")
+      email = ""
+  action makeLink
+    if not pending(link)
+      send link = partnersLink()
+  action copyLink
+    copyText(linkUrl)
+    haptic("success")
+    copied = "link"
+  action shareLink
+    share(url=linkUrl)
+  action joinCode
+    if code.trim() != "" and not pending(joined)
+      send joined = partnersJoin(code.trim())
+  action afterJoin
+    if match joined { case some(r) => r.ok, case none => false }
+      haptic("success")
+      code = ""
+      close(inviteSheet)
+  action ask(i: PartnerInvite)
+    askId = i.id
+    askName = i.name
+    shareDraft = ""
+    showModal(acceptSheet)
+  action closeAccept
+    close(acceptSheet)
+  action flipDraft(key: string)
+    shareDraft = partnerFlip(shareDraft, key)
+  action basics
+    haptic("selection")
+    shareDraft = "plan,workouts,habits,tasks"
+  action accept
+    if not pending(answered)
+      send answered = partnersAnswer(askId, true, shareDraft)
+  action decline
+    if not pending(answered)
+      send answered = partnersAnswer(askId, false, "")
+  action notNow(id: string)
+    send answered = partnersAnswer(id, false, "")
+  action afterAnswer
+    if match answered { case some(r) => r.ok, case none => false }
+      close(acceptSheet)
+  action takeBack(id: string)
+    send cancelled = partnersCancel(id)
+  action openPartner(id: string)
+    match first(over.partners.filter(p => p.id == id))
+      case some(p)
+        openId = p.id
+        openName = p.name
+        openSince = p.since
+        openTheirs = p.theyShare
+        shareDraft = p.youShare
+        confirm = false
+        showModal(partnerSheet)
+      case none
+        openId = ""
+  action closePartner
+    close(partnerSheet)
+  action flipShare(key: string)
+    let next = partnerFlip(shareDraft, key)
+    shareDraft = next
+    send shared = partnersShare(openId, next)
+  action askRemove
+    confirm = true
+  action keep
+    confirm = false
+  action remove
+    if not pending(removed)
+      send removed = partnersRemove(openId)
+  action afterRemove
+    if match removed { case some(r) => r.ok, case none => false }
+      confirm = false
+      themId = ""
+      close(partnerSheet)
+  action openScoring
+    showModal(scoringSheet)
+  action closeScoring
+    close(scoringSheet)
+  action openScreens
+    showModal(screensSheet)
+  action closeScreens
+    close(screensSheet)
+  action typeScreen(v: string)
+    screenName = v
+  action makeScreen
+    if not pending(screen)
+      send screen = partnersDisplayCreate(screenName.trim())
+  action afterScreen
+    if match screen { case some(r) => r.ok, case none => false }
+      haptic("success")
+      screenName = ""
+  action copyScreen
+    copyText(screenUrl)
+    haptic("success")
+    copied = "screen"
+  action shareScreen
+    share(url=screenUrl)
+  action turnOff(id: string)
+    send revoked = partnersDisplayRevoke(id)
+  action retry
+    refresh board
+    refresh over
+
+  view
+    column flex=1 min-height=0 testId="partners-screen"
+      TopBar(title="Partners", back=back)
+        IconButton(icon="symbol:icon.tv", label="Big screens", press=openScreens, tid="partners-displays")
+        IconButton(icon="symbol:icon.plus", label="Invite a partner", press=openInvite, tid="partners-invite")
+      scroll flex=1 min-height=0
+        column padding="4px 16px 40px 16px" gap=16
+          text "Who did what today. You each choose what the other sees." font="-exact-footnote" color="muted"
+          if (not current(over) and failed(over)) or (not current(board) and failed(board))
+            ErrorLine(message="Could not load your partners.", retry=retry)
+          else if current(over) and current(board)
+            if over.empty
+              Empty(icon="symbol:icon.trophy", title="Better with a partner", message="Invite someone who already uses Lift and see who did what today. Nothing is shared until each of you switches it on.")
+                PrimaryButton(label="Invite a partner", icon="symbol:icon.plus", press=openInvite, disabled=false, tid="partners-empty-invite")
+            else
+              if over.incoming.length > 0
+                column gap=8 testId="partners-incoming"
+                  text "Invites" font="-exact-footnote" font-weight=650 color="muted"
+                  for inv, i in over.incoming key=inv.id
+                    column gap=12 padding=16 border-radius=20 background-color="surface"
+                      row align-items="center" gap=12
+                        PartnerInitial(initial=inv.initial, me=false)
+                        column flex=1 min-width=0 gap=1
+                          text inv.name font="-exact-callout" font-weight=650 color="ink" testId=`partners-from-${i}`
+                          text inv.sub font="-exact-footnote" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                      row gap=8
+                        button appearance="none" press=notNow(inv.id) testId=`partners-not-now-${i}` flex=1 height=44 border-radius=22 background-color="raised"
+                          display="flex" align-items="center" justify-content="center"
+                          text "Not now" font="-exact-subheadline" font-weight=600 color="ink"
+                        button appearance="none" press=ask(inv) testId=`partners-accept-${i}` flex=1 height=44 border-radius=22 background-color="accent.fill"
+                          display="flex" align-items="center" justify-content="center"
+                          text "Accept" font="-exact-subheadline" font-weight=650 color="accent.ink"
+              if hasPartners
+                row role="tablist" aria-label="Scoreboard" padding=4 border-radius=999 background-color="surface" gap=4
+                  for t in ["today", "week"] key=t
+                    button appearance="none" role="tab" aria-selected=(tab == t) press=pickTab(t) testId=`partners-tab-${t}` flex=1 height=36 border-radius=18
+                      background-color=(tab == t ? "raised" : "transparent") display="flex" align-items="center" justify-content="center"
+                      text (t == "today" ? "Today" : "Week") font="-exact-subheadline" font-weight=650 color=(tab == t ? "ink" : "muted")
+                if board.hint != ""
+                  text board.hint font="-exact-footnote" color="muted" padding="12px 16px" border-radius=16 background-color="surface" testId="partners-hint"
+                if tab == "today"
+                  column gap=12 testId="partners-board"
+                    if board.pairs.length > 1
+                      row role="tablist" aria-label="Partner" flex-wrap="wrap" gap=8 testId="partners-pager"
+                        for p, i in board.pairs key=p.id
+                          PartnerChip(side=p.right, on=(themId == "" ? i == 0 : p.id == themId), press=pickPartner(p.id), tid=`partners-chip-${i}`)
+                      column swipe=turnBy(1) swipe-follow="left" touch-action="pan-y" transition="translate -exact-spring(300, 30, 1)" testId="partners-swipe"
+                        for p in partnerPick(board.pairs, themId) key=p.id
+                          PartnerSplit(pair=p, press=openPartner(p.id), how=openScoring)
+                      text "Swipe left, or tap a name above, to compare with someone else." text-align="center" font="-exact-caption1" color="subtle" testId="partners-swipe-hint"
+                    else
+                      for p in board.pairs key=p.id
+                        PartnerSplit(pair=p, press=openPartner(p.id), how=openScoring)
+                else
+                  column gap=12
+                    row gap=6 testId="partners-week-strip"
+                      for d in board.days key=d.date
+                        PartnerDayCell(day=d)
+                    column border-radius=20 background-color="surface" padding="4px 12px" testId="partners-week-rows"
+                      for p, i in board.weekly key=p.id
+                        PartnerWeekRow(card=p, i=i)
+                    text "A finished day goes to its top score. Today shows who leads so far." font="-exact-footnote" color="subtle" text-align="center"
+              if over.outgoing.length > 0
+                column gap=8 testId="partners-outgoing"
+                  text "Waiting for an answer" font="-exact-footnote" font-weight=650 color="muted"
+                  column border-radius=20 background-color="surface" padding="4px 16px"
+                    for o, i in over.outgoing key=o.id
+                      row align-items="center" gap=12 min-height=60
+                        border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+                        column flex=1 min-width=0 gap=1
+                          text o.to font="-exact-callout" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId=`partners-sent-${i}`
+                          text o.sub font="-exact-footnote" color="muted"
+                        button appearance="none" press=takeBack(o.id) testId=`partners-cancel-${i}` min-height=44 padding="0 4px"
+                          display="flex" align-items="center"
+                          text "Cancel" font="-exact-footnote" font-weight=650 color="danger"
+              button appearance="none" press=openScoring testId="partners-how" min-height=44
+                display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
+                image "symbol:icon.info" font-size="1rem" color="muted"
+                text "How scoring works" font="-exact-callout" font-weight=600 color="muted"
+              if current(guide)
+                PartnerNever(text=guide.never)
+
+      HistorySheet(sid=inviteSheet, title="Invite a partner", close=closeInvite)
+        column gap=16 padding-bottom=8
+          text "A partner is someone who already uses Lift. Inviting shares nothing: after they accept, each of you switches on what the other sees."
+            font="-exact-subheadline" color="muted"
+          column gap=8
+            text "Their Lift email" font="-exact-footnote" font-weight=650 color="muted"
+            row gap=8
+              input appearance="none" value=email input=typeEmail placeholder="name@example.com" inputmode="email" autocapitalize="none" autocorrect="off"
+                aria-label="Their Lift email" testId="partner-email" flex=1 min-width=0 height=48 padding="0 14px" border-radius=14 background-color="raised"
+                font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+              button appearance="none" press=sendInvite disabled=(email.trim() == "" or pending(invited)) testId="partner-send" height=48 padding="0 20px" border-radius=24
+                background-color="accent.fill" opacity=(email.trim() == "" or pending(invited) ? 0.5 : 1) display="flex" align-items="center" justify-content="center"
+                text (pending(invited) ? "Sending…" : "Invite") font="-exact-subheadline" font-weight=650 color="accent.ink"
+            if sentLine != ""
+              text sentLine font="-exact-footnote" color="accent" role="status" testId="partner-sent"
+            if inviteErr != ""
+              text inviteErr font-size="0.875rem" color="danger" role="alert" testId="partner-invite-error"
+          column gap=8 padding-top=16 border-top-width=1 border-top-style="solid" border-top-color="line"
+            text "Or send a link" font="-exact-footnote" font-weight=650 color="muted"
+            if linkCode != ""
+              column gap=10 padding=16 border-radius=16 background-color="raised" testId="partner-link"
+                text linkCode font="-exact-title2" font-weight=700 letter-spacing="0.06em" color="ink" text-align="center" font-variant-numeric="tabular-nums" testId="partner-code"
+                text linkUrl font="-exact-footnote" color="muted" text-align="center"
+                row gap=8
+                  button appearance="none" press=copyLink testId="partner-link-copy" flex=1 height=44 border-radius=22 background-color="pressed"
+                    display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
+                    image "symbol:icon.copy" font-size="1rem" color="ink"
+                    text (copied == "link" ? "Copied" : "Copy") font="-exact-subheadline" font-weight=600 color="ink"
+                  button appearance="none" press=shareLink testId="partner-link-share" flex=1 height=44 border-radius=22 background-color="accent.fill"
+                    display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
+                    image "symbol:icon.external-link" font-size="1rem" color="accent.ink"
+                    text "Share" font="-exact-subheadline" font-weight=650 color="accent.ink"
+                text "Works once, for 14 days. Making a new link turns this one off." font="-exact-caption1" color="subtle" text-align="center"
+            else
+              SecondaryButton(label=(pending(link) ? "Making…" : "Make an invite link"), icon="symbol:icon.link-2", press=makeLink, disabled=pending(link), tid="partner-make-link")
+            if linkErr != ""
+              text linkErr font-size="0.875rem" color="danger" role="alert"
+          column gap=8 padding-top=16 border-top-width=1 border-top-style="solid" border-top-color="line"
+            text "Have a code?" font="-exact-footnote" font-weight=650 color="muted"
+            row gap=8
+              input appearance="none" value=code input=typeCode placeholder="ABCD-EFGH-2345" autocapitalize="characters" autocorrect="off" maxlength=20
+                aria-label="Invite code" testId="partner-code-input" flex=1 min-width=0 height=48 padding="0 14px" border-radius=14 background-color="raised"
+                font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+              button appearance="none" press=joinCode disabled=(code.trim() == "" or pending(joined)) testId="partner-join" height=48 padding="0 20px" border-radius=24
+                background-color="raised" opacity=(code.trim() == "" or pending(joined) ? 0.5 : 1) display="flex" align-items="center" justify-content="center"
+                text (pending(joined) ? "Joining…" : "Join") font="-exact-subheadline" font-weight=650 color="ink"
+            text "Joining shares nothing. Choose what they see afterwards, on their card." font="-exact-caption1" color="subtle"
+            if joinErr != ""
+              text joinErr font-size="0.875rem" color="danger" role="alert" testId="partner-join-error"
+
+      HistorySheet(sid=acceptSheet, title=`Partner up with ${askName}`, close=closeAccept)
+        column gap=14 padding-bottom=8
+          text `Choose what ${askName} sees of your day. Nothing is shared until you switch it on, and you can change it any time. They choose what you see.`
+            font="-exact-subheadline" color="muted"
+          row align-items="center"
+            text `${askName} will see` flex=1 font="-exact-footnote" font-weight=650 color="muted"
+            button appearance="none" press=basics testId="partner-share-basics" min-height=32
+              text "Share the basics" font="-exact-footnote" font-weight=650 color="accent"
+          if current(guide)
+            column border-radius=16 background-color="raised" overflow="hidden"
+              for c, i in guide.categories key=c.key
+                PartnerSwitch(row=c, on=partnerHas(shareDraft, c.key), press=flipDraft(c.key), tid=`partner-accept-${c.key}`, first=(i == 0))
+            PartnerNever(text=guide.never)
+          if answerErr != ""
+            text answerErr font-size="0.875rem" color="danger" role="alert" testId="partner-accept-error"
+          PrimaryButton(label=(pending(answered) ? "Saving…" : (partnerCount(shareDraft) == 0 ? "Accept, share nothing yet" : `Accept and share ${partnerCount(shareDraft)}`)),
+            icon="", press=accept, disabled=pending(answered), tid="partner-accept")
+          button appearance="none" press=decline testId="partner-decline" height=48 border-radius=24
+            display="flex" align-items="center" justify-content="center"
+            text "Not now" font="-exact-subheadline" font-weight=600 color="muted"
+
+      HistorySheet(sid=partnerSheet, title=openName, close=closePartner)
+        column gap=14 padding-bottom=8
+          text openSince font="-exact-footnote" color="muted"
+          text `You share with ${openName}` font="-exact-footnote" font-weight=650 color="muted"
+          if current(guide)
+            column border-radius=16 background-color="raised" overflow="hidden"
+              for c, i in guide.categories key=c.key
+                PartnerSwitch(row=c, on=partnerHas(shareDraft, c.key), press=flipShare(c.key), tid=`partner-share-${c.key}`, first=(i == 0))
+          text `Switching one off hides it from ${openName} at once, on their phone and any big screen.` font="-exact-caption1" color="subtle"
+          column gap=2
+            text `${openName} shares with you` font="-exact-footnote" font-weight=650 color="muted"
+            text openTheirs font="-exact-callout" color="ink" testId="partner-they-share"
+          if current(guide)
+            PartnerNever(text=guide.never)
+          if shareErr != "" or removeErr != ""
+            text (shareErr != "" ? shareErr : removeErr) font-size="0.875rem" color="danger" role="alert"
+          if confirm
+            column gap=12 padding=12 border-radius=16 background-color="raised"
+              text `Remove ${openName}? You both stop seeing each other’s day at once.` font="-exact-callout" color="ink"
+              row gap=8
+                button appearance="none" press=keep testId="partner-remove-keep" flex=1 height=44 border-radius=22 background-color="pressed"
+                  display="flex" align-items="center" justify-content="center"
+                  text "Keep" font="-exact-subheadline" font-weight=600 color="ink"
+                button appearance="none" press=remove disabled=pending(removed) testId="partner-remove-confirm" flex=1 height=44 border-radius=22 background-color="danger"
+                  display="flex" align-items="center" justify-content="center"
+                  text (pending(removed) ? "Removing…" : "Remove") font="-exact-subheadline" font-weight=650 color="canvas"
+          else
+            button appearance="none" press=askRemove testId="partner-remove" height=48 border-radius=24
+              display="flex" align-items="center" justify-content="center"
+              text "Remove partner" font="-exact-subheadline" font-weight=600 color="danger"
+
+      HistorySheet(sid=scoringSheet, title="How scoring works", close=closeScoring)
+        column gap=14 padding-bottom=8 testId="partners-scoring"
+          text "Every category becomes a number from 0 to 100. Your score is their weighted average, so 100 is a full day in everything that counts."
+            font="-exact-subheadline" color="muted"
+          if current(guide)
+            column border-radius=16 background-color="raised" padding="0 12px"
+              for c, i in guide.categories key=c.key
+                row align-items="center" gap=12 padding="10px 0"
+                  border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+                  column flex=1 min-width=0 gap=1
+                    text c.label font="-exact-callout" font-weight=600 color="ink"
+                    text c.rule font="-exact-caption1" color="muted"
+                  text c.weight font="-exact-callout" font-weight=650 color="ink" font-variant-numeric="tabular-nums" testId=`partner-weight-${c.key}`
+          text "A category is in today’s score only when everyone on the board shares it both ways and has data for it. The weights of the rest are scaled up to 100%."
+            font="-exact-subheadline" color="muted"
+          text "So it stays fair: no WHOOP is never a zero, and hiding a category takes it out for both of you. A highlighted value leads its row; it does not change the score."
+            font="-exact-subheadline" color="muted"
+          text "Each person’s day is their own local date. The week runs Monday to Sunday: your average is over the days so far, and the top score of a finished day wins it."
+            font="-exact-subheadline" color="muted"
+
+      HistorySheet(sid=screensSheet, title="Big screens", close=closeScreens)
+        column gap=16 padding-bottom=8
+          text "A live scoreboard for a TV or monitor, opened by a private link with no sign-in. It shows what your partners share with you, and of your own day only what you share with everyone on it."
+            font="-exact-subheadline" color="muted"
+          if screenUrl != ""
+            column gap=10 padding=16 border-radius=16 background-color="raised" testId="partners-display-made"
+              text "Your big screen is ready" font="-exact-callout" font-weight=650 color="ink"
+              text "Open this on the TV. The link is shown once: copy it now. Anyone who has it can see this scoreboard." font="-exact-footnote" color="muted"
+              text screenUrl font="-exact-footnote" color="ink" testId="partners-display-url"
+              row gap=8
+                button appearance="none" press=copyScreen testId="partners-display-copy" flex=1 height=44 border-radius=22 background-color="pressed"
+                  display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
+                  image "symbol:icon.copy" font-size="1rem" color="ink"
+                  text (copied == "screen" ? "Copied" : "Copy") font="-exact-subheadline" font-weight=600 color="ink"
+                button appearance="none" press=shareScreen testId="partners-display-share" flex=1 height=44 border-radius=22 background-color="accent.fill"
+                  display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
+                  image "symbol:icon.external-link" font-size="1rem" color="accent.ink"
+                  text "Share" font="-exact-subheadline" font-weight=650 color="accent.ink"
+          if current(over) and over.displays.length > 0
+            column gap=8
+              text "Your big screens" font="-exact-footnote" font-weight=650 color="muted"
+              column border-radius=16 background-color="raised" padding="0 12px" testId="partners-display-list"
+                for d, i in over.displays key=d.id
+                  row align-items="center" gap=12 min-height=56
+                    border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+                    column width=8 height=8 border-radius=4 flex-shrink=0 background-color=(d.live ? "accent" : "faint")
+                    column flex=1 min-width=0 gap=1
+                      text d.name font="-exact-callout" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId=`partners-display-name-${i}`
+                      text d.sub font="-exact-footnote" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                    button appearance="none" press=turnOff(d.id) testId=`partners-display-off-${i}` min-height=44 padding="0 4px"
+                      display="flex" align-items="center"
+                      text "Turn off" font="-exact-footnote" font-weight=650 color="danger"
+          if current(over) and over.displaysFull
+            text "Five big screens is the most. Turn one off to add another." font="-exact-footnote" color="subtle" text-align="center"
+          else
+            column gap=10
+              text "New big screen" font="-exact-footnote" font-weight=650 color="muted"
+              input appearance="none" value=screenName input=typeScreen placeholder="Living room TV" maxlength=40
+                aria-label="Screen name" testId="partners-display-name" height=48 padding="0 14px" border-radius=14 background-color="raised"
+                font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+              PrimaryButton(label=(pending(screen) ? "Making…" : "Make a big-screen link"), icon="", press=makeScreen, disabled=pending(screen), tid="partners-display-create")
+          if screenErr != ""
+            text screenErr font-size="0.875rem" color="danger" role="alert"

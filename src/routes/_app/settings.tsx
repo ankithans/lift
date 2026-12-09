@@ -131,6 +131,9 @@ function Settings() {
       <ClockFaceRow />
       <ScreenLinkRow />
 
+      <h2 className="mb-1 mt-7 text-xs font-medium text-muted">People</h2>
+      <Row label="Partners" value="Daily scoreboard" to="/partners" />
+
       <h2 className="mb-1 mt-7 text-xs font-medium text-muted">Money</h2>
       <Row label="Spending and budgets" to="/money" />
 

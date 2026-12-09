@@ -9,6 +9,7 @@ const PUSHED = [
   /^\/activity/,
   /^\/nutrition/,
   /^\/medical/,
+  /^\/partners/,
 ]
 const NOTE_PAGE = /^\/notes\/.+/
 
@@ -18,6 +19,6 @@ export function chromeFor(pathname: string) {
   return {
     fullscreen,
     tabs: !fullscreen && !writing && !PUSHED.some((r) => r.test(pathname)),
-    fab: !fullscreen && !writing && !pathname.startsWith('/inbox'),
+    fab: !fullscreen && !writing && !pathname.startsWith('/inbox') && !pathname.startsWith('/partners'),
   }
 }

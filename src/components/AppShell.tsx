@@ -10,6 +10,7 @@ import {
   Inbox,
   NotebookPen,
   Plus,
+  Users,
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
@@ -26,7 +27,7 @@ import { Avatar } from './Avatar'
 import { WorkoutBar } from './WorkoutBar'
 
 type Tab = {
-  to: '/' | '/inbox' | '/notes' | '/plan' | '/train' | '/library' | '/progress' | '/history' | '/money'
+  to: '/' | '/inbox' | '/notes' | '/plan' | '/train' | '/library' | '/progress' | '/history' | '/partners' | '/money'
   label: string
   icon: LucideIcon
   desktopOnly?: boolean
@@ -40,6 +41,7 @@ const TABS: Tab[] = [
   { to: '/library', label: 'Library', icon: BookOpen, desktopOnly: true },
   { to: '/progress', label: 'Progress', icon: ChartNoAxesColumn },
   { to: '/history', label: 'History', icon: History },
+  { to: '/partners', label: 'Partners', icon: Users, desktopOnly: true },
   { to: '/money', label: 'Money', icon: Wallet, desktopOnly: true },
 ]
 

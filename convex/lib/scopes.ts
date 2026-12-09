@@ -99,6 +99,11 @@ export const SCOPE_WORDS: Record<Module, { area: string; read: string; write: st
     write: 'Start notes and add to the end of a note or your journal',
   },
   sources: { area: 'Connected sources', read: 'See your connected sources', write: 'Change connected sources' },
+  partners: {
+    area: 'Partners',
+    read: 'See your partners, what each side shares, and the daily scoreboard',
+    write: 'Invite a partner by email (never accept, share or remove)',
+  },
 };
 
 export function describeScopes(scopes: readonly string[]) {
