@@ -24,7 +24,6 @@ node tools/verify-web.mjs signin               # through /signin, as tester@exam
 node tools/verify-web.mjs open /train          # waits until every query and request is answered
 node tools/verify-web.mjs tap "Start Push"     # a data-testid, else a button, link or text by name
 node tools/verify-web.mjs type Email a@b.c     # a field by label or placeholder
-node tools/verify-web.mjs swipe "Deep focus" left   # show a row's swipe actions (right hides them)
 node tools/verify-web.mjs text                 # the screen's text; shot <name>: .verify/<name>.png
 node tools/verify-web.mjs console              # errors and warnings since the session started
 node tools/verify-web.mjs stop                 # stops only the processes the session started
@@ -39,7 +38,7 @@ a screenshot of it, and with `console` empty.
 | `/signin` | Sign in or up: Google, Apple, email with a code, password reset | `src/routes/signin.tsx`, `src/lib/apple.ts` | `auth`, `signin` |
 | `/delete-account` | How to delete the account (public); delete it, with a copy first | `src/routes/delete-account.tsx` | `account` |
 | `/welcome` | Choose a program template and unit, or skip | `src/routes/_app/welcome.tsx` | `programs`, `profile` |
-| `/` Today | The day's clock and time blocks (a row swipes left to Done, Skip, Delete); set up the week | `src/routes/_app/index.tsx`, `src/components/plan/` | `planner` |
+| `/` Today | Today only: habits, the inbox, the day's clock and time blocks (a row opens its block); set up the week. No sideways scroll, no Money card (check.mjs lean-home) | `src/routes/_app/index.tsx`, `src/components/plan/` | `planner` |
 | the + (every tab), `Q` | Quick add: one line read into a time block or an Inbox task (`docs/ux/task-flows.md`) | `src/components/plan/QuickAdd.tsx`, `shared/quickadd.ts` | `planner`, `inbox` |
 | `/plan` | The usual week (Rhythm) and bending one day | `src/routes/_app/plan.tsx`, `src/components/plan/` | `planner`, `calendar` |
 | `/train` | Today's session, start it; the week, arrange it | `src/routes/_app/train.tsx` | `programs`, `workouts` |
@@ -49,7 +48,7 @@ a screenshot of it, and with `console` empty.
 | `/history`, `/history/$id` | Past sessions; edit or delete one | `src/routes/_app/history/` | `workouts` |
 | `/progress` | Week summary, muscle coverage, records, body weight | `src/routes/_app/progress.tsx`, `LineChart.tsx` | `progress` |
 | `/library`, `/library/$slug` | Browse exercises, one exercise's history | `src/routes/_app/library/`, `ExerciseDetail.tsx` | `library` |
-| `/settings` | Profile, unit, rest, clock face, display screen, calendar, WHOOP, music, API tokens | `src/routes/_app/settings.tsx`, `src/components/{calendar,whoop,music}/` | `profile`, `tokens` |
+| `/settings` | Profile, unit, rest, clock face, display screen, Money, calendar, WHOOP, music, API tokens | `src/routes/_app/settings.tsx`, `src/components/{calendar,whoop,music}/` | `profile`, `tokens` |
 | `/habits` | Daily habits: add, edit, delete (the card on Today checks them off) | `src/routes/_app/habits.tsx`, `src/components/habits/` | `habits` |
 | `/notes`, `/notes/$id` | Notes and the nightly journal: search as you type, write markdown, link a day, an area or inbox items | `src/routes/_app/notes/`, `src/components/notes/` | `notes` |
 | `/activity` | What your AI did: agent changes as sentences, undo for 24 h | `src/routes/_app/activity.tsx`, `src/components/activity/` | `activity` |
