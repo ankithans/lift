@@ -19,6 +19,13 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+# Runs go one at a time and every pending run is kept (queue: max; the default, single, lets a new
+# pending run replace the one before it, so an older commit's run could displace main's tip and then
+# skip itself as stale). A stale run waits its turn and stops at `tip`.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+  queue: max
 permissions:
   contents: read
   actions: read
@@ -52,14 +59,9 @@ jobs:
             exit 1
           fi
           echo "current=true" >> "$GITHUB_OUTPUT"
-  # Only the deploy job queues: a run for an older commit stops at `tip` and never takes the one
-  # pending slot from main's tip (a pending run in a group replaces the one before it).
   deploy:
     needs: tip
     if: needs.tip.outputs.current == 'true'
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:
