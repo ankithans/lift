@@ -52,7 +52,7 @@ function Screen() {
   const { token } = Route.useParams()
   const search = Route.useSearch()
   const meta = useQuery(api.screenView.meta, { token })
-  const now = useNow(2000)
+  const now = useNow(1000)
   const vp = useViewport()
   const full = useFullscreen()
   const pointer = usePointerActive(3500)

@@ -26,3 +26,7 @@ export function dateKey(at: number) {
 export function fromDateKey(date: string) {
   return new Date(`${date}T12:00:00`).getTime()
 }
+
+export function wholeSeconds(min: number) {
+  return Math.floor(Math.round(min * 60 * 1e6) / 1e6)
+}
