@@ -19,9 +19,6 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
-concurrency:
-  group: deploy-production
-  cancel-in-progress: false
 permissions:
   contents: read
   actions: read
@@ -55,9 +52,14 @@ jobs:
             exit 1
           fi
           echo "current=true" >> "$GITHUB_OUTPUT"
+  # Only the deploy job queues: a run for an older commit stops at `tip` and never takes the one
+  # pending slot from main's tip (a pending run in a group replaces the one before it).
   deploy:
     needs: tip
     if: needs.tip.outputs.current == 'true'
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:
