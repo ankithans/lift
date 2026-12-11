@@ -27,11 +27,6 @@ export function fromDateKey(date: string) {
   return new Date(`${date}T12:00:00`).getTime()
 }
 
-/**
- * Whole seconds in `min` fractional minutes. `min * 60` alone lands just under the whole second
- * for some times (8:32:03 is 512.05 min, and 512.05 * 60 is 30722.999…), so a floor would show
- * the second before; rounding off that error first keeps the floor for real fractions.
- */
 export function wholeSeconds(min: number) {
   return Math.floor(Math.round(min * 60 * 1e6) / 1e6)
 }

@@ -37,8 +37,6 @@ fn todayMin(now: number, offset: number): number = ((now + offset * 60000) % 864
 fn tc(m: number): string = `${floor(m / 60) % 24}:${pad2(floor(m % 60))}`
 fn tspan(s: number, e: number): string = `${tc(s)}–${tc(e)}`
 // A countdown in minutes as "1:04:09".
-// Whole seconds in fractional minutes: min * 60 lands just under the whole second for some times
-// (8:32:03 is 512.05 min, and 512.05 * 60 is 30722.999…), so round that error off before the floor.
 fn wholeSec(min: number): number = floor(round(min * 60 * 1000000) / 1000000)
 fn hms(min: number): string = `${floor(max(0, min) / 60)}:${pad2(floor(max(0, min)) % 60)}:${pad2(wholeSec(max(0, min)) % 60)}`
 

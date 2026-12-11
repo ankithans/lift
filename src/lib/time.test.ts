@@ -6,7 +6,7 @@ describe('wholeSeconds', () => {
     const wrong: number[] = []
     for (let t = 0; t < 86_400; t++) if (wholeSeconds(t / 60) !== t) wrong.push(t)
     expect(wrong).toEqual([])
-    expect(Math.floor((8 * 3600 + 32 * 60 + 3) / 60 * 60)).toBe(30722)
+    expect(Math.floor(((8 * 3600 + 32 * 60 + 3) / 60) * 60)).toBe(30722)
     expect(wholeSeconds((8 * 3600 + 32 * 60 + 3) / 60)).toBe(30723)
   })
 
