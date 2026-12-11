@@ -1,0 +1,141 @@
+# Production deploy, after `ci` passes on a push to main: Convex prod (ardent-butterfly-982), then the
+# web app (Worker `lift`, lift.ankithans.com), then the native app's web build (Worker `lift-app`,
+# app.lift.ankithans.com). Open screens reload themselves when /version.json changes.
+#
+# Secrets, in the `production` environment (main only): CONVEX_DEPLOY_KEY, a prod deploy key
+# (`npx convex deployment token create <name> --prod`), and CLOUDFLARE_API_TOKEN, a Workers edit token
+# on the personal account (the account id is in wrangler.jsonc); without it only Convex deploys. Run it by hand from the Actions tab to
+# redeploy main.
+#
+# A run deploys only main's tip, so a slow ci run for an older commit never rolls production back.
+name: deploy
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  tip:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.tip.outputs.sha }}
+      current: ${{ steps.tip.outputs.current }}
+    steps:
+      - id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          main=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          if [ "$main" = "$SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$SHA is no longer main's tip ($main); its own run deploys it."
+          fi
+  deploy:
+    needs: tip
+    if: needs.tip.outputs.current == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://lift.ankithans.com
+    env:
+      CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      VITE_CONVEX_URL: https://ardent-butterfly-982.convex.cloud
+      VITE_CONVEX_SITE_URL: https://ardent-butterfly-982.convex.site
+      VITE_MCP_URL: https://lift.ankithans.com/mcp
+      LIFT_CONVEX: wss://ardent-butterfly-982.convex.cloud
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.tip.outputs.sha }}
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bun install --frozen-lockfile
+      # Without CLOUDFLARE_API_TOKEN, Convex still deploys and the Workers wait (deployed by hand).
+      - name: Secrets are set
+        id: secrets
+        run: |
+          [ -n "$CONVEX_DEPLOY_KEY" ] || { echo "::error::CONVEX_DEPLOY_KEY is not set in the production environment"; exit 1; }
+          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "workers=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "workers=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::CLOUDFLARE_API_TOKEN is not set in the production environment: Convex deploys, the Workers lift and lift-app do not"
+          fi
+      # grep -c reads the whole list and prints only a count, to /dev/null: no value reaches the log.
+      - name: The vault key is set on prod
+        run: |
+          npx convex env list | grep -c '^LIFT_VAULT_KEY=' > /dev/null || {
+            echo "::error::LIFT_VAULT_KEY is not set on production: run node scripts/vault.mjs key --prod first"
+            exit 1
+          }
+      - name: Convex
+        run: |
+          npx convex deploy -y --message "ci ${{ needs.tip.outputs.sha }}"
+          npx convex run seed:syncLibrary '{}'
+          npx convex run vault:migrate '{}' > /dev/null
+      - name: Web app
+        if: steps.secrets.outputs.workers == 'true'
+        run: |
+          npx vite build
+          if grep -rlq giddy-goldfish dist; then echo "::error::the build points at the dev deployment"; exit 1; fi
+          npx wrangler deploy
+      - name: Exact
+        if: steps.secrets.outputs.workers == 'true'
+        run: |
+          ref=$(grep -oE 'EXACT_REF: [0-9a-f]{40}' .github/workflows/ci.yml | cut -d' ' -f2)
+          git clone --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/exact"
+          git -C "$RUNNER_TEMP/exact" checkout "$ref"
+          mkdir -p mobile/.exact && ln -s "$RUNNER_TEMP/exact" mobile/.exact/checkout
+      - name: Exact's patches
+        if: steps.secrets.outputs.workers == 'true'
+        working-directory: mobile
+        run: node tools/patches.mjs
+      - if: steps.secrets.outputs.workers == 'true'
+        working-directory: mobile
+        run: bun install && bun .exact/checkout/scripts/exact.mjs setup --platform web
+      - name: Native app's web build
+        if: steps.secrets.outputs.workers == 'true'
+        working-directory: mobile
+        run: |
+          bun exact.mjs web-build --out dist
+          ../node_modules/.bin/wrangler deploy -c wrangler.jsonc
+      - name: Smoke
+        run: |
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          fail=0
+          check() { got=$(code "${@:3}"); [ "$got" = "$2" ] || { echo "::error::$1: $got, expected $2"; fail=1; }; }
+          check 'web app' 200 https://lift.ankithans.com/
+          check '/mcp without a token' 401 https://lift.ankithans.com/mcp
+          check 'OAuth metadata' 200 https://lift.ankithans.com/.well-known/oauth-protected-resource
+          check '/money/alerts without a token' 401 -X POST https://ardent-butterfly-982.convex.site/money/alerts
+          check 'native web app' 200 https://app.lift.ankithans.com/
+          [ "${{ steps.secrets.outputs.workers }}" = true ] || exit $fail
+          serves() {
+            for _ in 1 2 3 4 5 6; do
+              [ "$(curl -s "$1")" = "$(cat "$2")" ] && return 0
+              sleep 10
+            done
+            echo "::error::$1 does not match this build's $2"
+            fail=1
+          }
+          serves https://lift.ankithans.com/version.json dist/client/version.json
+          serves https://app.lift.ankithans.com/app.version.json mobile/dist/app.version.json
+          exit $fail
