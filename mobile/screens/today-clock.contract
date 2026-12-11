@@ -37,7 +37,8 @@ fn todayMin(now: number, offset: number): number = ((now + offset * 60000) % 864
 fn tc(m: number): string = `${floor(m / 60) % 24}:${pad2(floor(m % 60))}`
 fn tspan(s: number, e: number): string = `${tc(s)}–${tc(e)}`
 // A countdown in minutes as "1:04:09".
-fn hms(min: number): string = `${floor(max(0, min) / 60)}:${pad2(floor(max(0, min)) % 60)}:${pad2(floor(max(0, min) * 60) % 60)}`
+fn wholeSec(min: number): number = floor(round(min * 60 * 1000000) / 1000000)
+fn hms(min: number): string = `${floor(max(0, min) / 60)}:${pad2(floor(max(0, min)) % 60)}:${pad2(wholeSec(max(0, min)) % 60)}`
 
 fn isLive(b: TodayBlock): bool = b.status != "skipped"
 fn isNowB(b: TodayBlock, n: number): bool = b.start <= n and b.end > n
@@ -131,7 +132,7 @@ component TodayClassic
           row align-items="baseline"
             text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font-size=56 font-weight=640 letter-spacing="-0.04em" line-height=1.1
               font-variant-numeric="tabular-nums" color="ink" testId="face-time"
-            text `:${pad2(floor(n * 60) % 60)}` font-size="1.1875rem" font-weight=640 color="subtle" font-variant-numeric="tabular-nums"
+            text `:${pad2(wholeSec(n) % 60)}` font-size="1.1875rem" font-weight=640 color="subtle" font-variant-numeric="tabular-nums"
           for c in cur.slice(0, 1) key=c.key
             text c.title margin-top=8 font="-exact-body" font-weight=620 color=c.tint white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
             text `${dur(ceil(c.end - n))} left` font-size="0.7812rem" color="muted" font-variant-numeric="tabular-nums"
@@ -347,7 +348,7 @@ component TodayTape
         row align-items="baseline" margin-top=4
           text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font-size=92 font-weight=700 line-height=1.1 letter-spacing="-0.055em" color="ink"
             font-variant-numeric="tabular-nums"
-          text `:${pad2(floor(n * 60) % 60)}` font-size="1.875rem" font-weight=700 color="faint" font-variant-numeric="tabular-nums"
+          text `:${pad2(wholeSec(n) % 60)}` font-size="1.875rem" font-weight=700 color="faint" font-variant-numeric="tabular-nums"
         column margin-top=8
           TodayStatus(cur=cur, next=next, n=n, after=after, size=14)
         column flex=1

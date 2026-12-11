@@ -9,6 +9,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { DayDial } from './DayDial'
 import { alpha, clock, duration } from './colors'
+import { wholeSeconds } from '#/lib/time'
 
 export const FACES = [
   { id: 'classic', name: 'Classic', blurb: 'The 24-hour dial' },
@@ -72,13 +73,13 @@ function ctx(blocks: FaceBlock[], n: number): Ctx {
     next,
     h: Math.floor(n / 60) % 24,
     m: Math.floor(n % 60),
-    s: Math.floor((n * 60) % 60),
+    s: wholeSeconds(n) % 60,
     left: cur ? cur.end - n : next ? next.start - n : 0,
     progress: cur ? (n - cur.start) / Math.max(1, cur.end - cur.start) : 0,
   }
 }
 const hms = (min: number) => {
-  const sec = Math.max(0, Math.floor(min * 60))
+  const sec = Math.max(0, wholeSeconds(min))
   return `${Math.floor(sec / 3600)}:${pad((sec / 60) % 60)}:${pad(sec % 60)}`
 }
 
