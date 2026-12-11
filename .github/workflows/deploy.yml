@@ -1,0 +1,202 @@
+# Production deploy, after `ci` passes on a push to main: both web builds first, then Convex prod
+# (ardent-butterfly-982), then the web app (Worker `lift`, lift.ankithans.com) and the native app's web
+# build (Worker `lift-app`, app.lift.ankithans.com). Open screens reload themselves when /version.json
+# changes. Run it by hand from the Actions tab to redeploy main; that too needs ci green on main's tip.
+#
+# Secrets, in the `production` environment (main only), each given only to the steps that publish:
+# CONVEX_DEPLOY_KEY, a prod deploy key (`npx convex deployment token create <name> --prod`), and
+# CLOUDFLARE_API_TOKEN, a Workers edit token on the personal account (the account id is in
+# wrangler.jsonc). Without the Cloudflare token only Convex deploys, with a warning.
+#
+# Only main's tip deploys: checked when the run starts and again just before the first write, so a
+# slow ci run for an older commit does not roll production back (a push in between those two checks
+# and the writes is followed by its own run). A failure after Convex leaves the Workers on the
+# previous build; rerunning, or the next push, moves them forward. Nothing here rolls back.
+name: deploy
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+# Runs go one at a time and every pending run is kept (queue: max; the default, single, lets a new
+# pending run replace the one before it, so an older commit's run could displace main's tip and then
+# skip itself as stale). A stale run waits its turn and stops at `tip`.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+  queue: max
+permissions:
+  contents: read
+  actions: read
+jobs:
+  tip:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.tip.outputs.sha }}
+      current: ${{ steps.tip.outputs.current }}
+    steps:
+      - id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          main=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          if [ "$main" != "$SHA" ]; then
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$SHA is no longer main's tip ($main); its own run deploys it."
+            exit 0
+          fi
+          passed=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=$SHA&status=success" --jq .total_count)
+          if [ "$passed" = 0 ]; then
+            echo "::error::ci has not passed on $SHA"
+            exit 1
+          fi
+          echo "current=true" >> "$GITHUB_OUTPUT"
+  deploy:
+    needs: tip
+    if: needs.tip.outputs.current == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: production
+      url: https://lift.ankithans.com
+    env:
+      VITE_CONVEX_URL: https://ardent-butterfly-982.convex.cloud
+      VITE_CONVEX_SITE_URL: https://ardent-butterfly-982.convex.site
+      VITE_MCP_URL: https://lift.ankithans.com/mcp
+      LIFT_CONVEX: wss://ardent-butterfly-982.convex.cloud
+      SHA: ${{ needs.tip.outputs.sha }}
+    steps:
+      - name: Secrets are set
+        id: secrets
+        env:
+          HAS_CONVEX: ${{ secrets.CONVEX_DEPLOY_KEY != '' }}
+          HAS_CLOUDFLARE: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        run: |
+          [ "$HAS_CONVEX" = true ] || { echo "::error::CONVEX_DEPLOY_KEY is not set in the production environment"; exit 1; }
+          echo "workers=$HAS_CLOUDFLARE" >> "$GITHUB_OUTPUT"
+          [ "$HAS_CLOUDFLARE" = true ] || echo "::warning::CLOUDFLARE_API_TOKEN is not set in the production environment: Convex deploys, the Workers lift and lift-app do not"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bun install --frozen-lockfile
+      # Both web builds come before any write to production, so a failed build changes nothing.
+      - name: Build the web app
+        if: steps.secrets.outputs.workers == 'true'
+        run: |
+          npx vite build
+          if grep -rlq giddy-goldfish dist; then echo "::error::the build points at the dev deployment"; exit 1; fi
+          [ -s dist/client/version.json ] || { echo "::error::the build has no version.json"; exit 1; }
+      - name: Exact
+        if: steps.secrets.outputs.workers == 'true'
+        run: |
+          ref=$(grep -oE 'EXACT_REF: [0-9a-f]{40}' .github/workflows/ci.yml | cut -d' ' -f2)
+          git clone --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/exact"
+          git -C "$RUNNER_TEMP/exact" checkout "$ref"
+          mkdir -p mobile/.exact && ln -s "$RUNNER_TEMP/exact" mobile/.exact/checkout
+      - name: Exact's patches
+        if: steps.secrets.outputs.workers == 'true'
+        working-directory: mobile
+        run: node tools/patches.mjs
+      - if: steps.secrets.outputs.workers == 'true'
+        working-directory: mobile
+        run: bun install && bun .exact/checkout/scripts/exact.mjs setup --platform web
+      - name: Build the native app's web version
+        if: steps.secrets.outputs.workers == 'true'
+        working-directory: mobile
+        run: |
+          bun exact.mjs web-build --out dist
+          [ -s dist/app.version.json ] || { echo "::error::the build has no app.version.json"; exit 1; }
+      - name: Still main's tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          if [ "$main" != "$SHA" ]; then
+            echo "::error::main moved to $main while this run built $SHA; its own run deploys it"
+            exit 1
+          fi
+      # grep -c reads the whole list and prints only a count, to /dev/null: no value reaches the log.
+      - name: The vault key is set on prod
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          npx convex env list | grep -c '^LIFT_VAULT_KEY=' > /dev/null || {
+            echo "::error::LIFT_VAULT_KEY is not set on production: run node scripts/vault.mjs key --prod first"
+            exit 1
+          }
+      - name: Deploy Convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          npx convex deploy -y --message "ci $SHA"
+          npx convex run seed:syncLibrary '{}'
+          npx convex run vault:migrate '{}' > /dev/null
+      - name: Deploy the web app
+        if: steps.secrets.outputs.workers == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler deploy
+      - name: Deploy the native app's web version
+        if: steps.secrets.outputs.workers == 'true'
+        working-directory: mobile
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: ../node_modules/.bin/wrangler deploy -c wrangler.jsonc
+      # vault:migrate seals in scheduled batches; the audit (counts only) says when they are done. It
+      # scans the sealed tables in one query, so it runs after publishing and only warns: a release is
+      # never held by it, and a failed or unfinished audit shows as a warning on the run.
+      - name: The vault is sealed
+        continue-on-error: true
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          for _ in 1 2 3 4; do
+            sleep 20
+            plain=$(npx convex run vault:audit '{}' | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).reduce((n,t)=>n+t.plaintextFields,0)))') || {
+              echo "::warning::vault:audit did not run (it reads the sealed tables in one query): run node scripts/vault.mjs audit --prod"
+              exit 1
+            }
+            [ "$plain" = 0 ] && exit 0
+            echo "$plain fields still in plaintext"
+          done
+          echo "::warning::the vault migration left $plain fields in plaintext: run node scripts/vault.mjs migrate --prod (it seals and audits until none is left)"
+          exit 1
+      - name: Smoke
+        timeout-minutes: 5
+        env:
+          WORKERS: ${{ steps.secrets.outputs.workers }}
+        run: |
+          fail=0
+          code() { curl -s --max-time 15 -o /dev/null -w '%{http_code}' "$@"; }
+          check() { got=$(code "${@:3}"); [ "$got" = "$2" ] || { echo "::error::$1: $got, expected $2"; fail=1; }; }
+          check 'web app' 200 https://lift.ankithans.com/
+          check '/mcp without a token' 401 https://lift.ankithans.com/mcp
+          check 'OAuth metadata' 200 https://lift.ankithans.com/.well-known/oauth-protected-resource
+          check '/money/alerts without a token' 401 -X POST https://ardent-butterfly-982.convex.site/money/alerts
+          check 'native web app' 200 https://app.lift.ankithans.com/
+          [ "$WORKERS" = true ] || exit $fail
+          # The live version file equals this build's: fetched with status 200, retried while the edge catches up.
+          serves() {
+            want=$(cat "$2")
+            for _ in 1 2 3 4 5 6; do
+              got=$(curl -sf --max-time 15 "$1") && [ -n "$got" ] && [ "$got" = "$want" ] && return 0
+              sleep 10
+            done
+            echo "::error::$1 does not serve this build's $2"
+            fail=1
+          }
+          serves https://lift.ankithans.com/version.json dist/client/version.json
+          serves https://app.lift.ankithans.com/app.version.json mobile/dist/app.version.json
+          exit $fail
