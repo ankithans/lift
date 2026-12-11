@@ -141,6 +141,19 @@ jobs:
           npx convex deploy -y --message "ci $SHA"
           npx convex run seed:syncLibrary '{}'
           npx convex run vault:migrate '{}' > /dev/null
+      # vault:migrate seals in scheduled batches; the audit (counts only) says when they are done.
+      - name: The vault is sealed
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          for _ in 1 2 3 4; do
+            sleep 20
+            plain=$(npx convex run vault:audit '{}' | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).reduce((n,t)=>n+t.plaintextFields,0)))')
+            [ "$plain" = 0 ] && exit 0
+            echo "$plain fields still in plaintext"
+          done
+          echo "::error::the vault migration left $plain fields in plaintext: check node scripts/vault.mjs"
+          exit 1
       - name: Deploy the web app
         if: steps.secrets.outputs.workers == 'true'
         env:
