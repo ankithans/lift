@@ -165,13 +165,13 @@ jobs:
           for _ in 1 2 3 4; do
             sleep 20
             plain=$(npx convex run vault:audit '{}' | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).reduce((n,t)=>n+t.plaintextFields,0)))') || {
-              echo "::warning::vault:audit did not run (it reads the sealed tables in one query): check with node scripts/vault.mjs"
+              echo "::warning::vault:audit did not run (it reads the sealed tables in one query): run node scripts/vault.mjs audit --prod"
               exit 1
             }
             [ "$plain" = 0 ] && exit 0
             echo "$plain fields still in plaintext"
           done
-          echo "::warning::the vault migration left $plain fields in plaintext: check node scripts/vault.mjs"
+          echo "::warning::the vault migration left $plain fields in plaintext: run node scripts/vault.mjs migrate --prod (it seals and audits until none is left)"
           exit 1
       - name: Smoke
         timeout-minutes: 5
