@@ -1,7 +1,8 @@
 import { getFunctionName, type FunctionReference } from 'convex/server';
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { Storage, Store } from '../../mobile/app.contract.d.ts';
+import type { NativeModule, Storage, Store } from '../../mobile/app.contract.d.ts';
 import { PAIR, SESSION, sources as account, WIDGETS_KEPT } from '../../mobile/data/account.ts';
+import { sources as alerts } from '../../mobile/data/money-alerts.ts';
 import { sources as music } from '../../mobile/data/music.ts';
 
 type Answer = (args: Record<string, unknown>) => unknown;
@@ -175,4 +176,51 @@ test('a sign-out Lift refuses ends nothing here', async () => {
   });
   expect(await account.accountSignOut([false], store, storage)).toMatchObject({ ok: false, ended: false });
   expect(kept.get(SESSION)).toBe('refresh-1');
+});
+
+test('a delayed permission reply cannot opt the next session in, and sign-out invalidates a running scan', async () => {
+  const { store, storage } = phone();
+  let answer: (reply: Record<string, unknown>) => void = () => {};
+  let hold = true;
+  const granted = { granted: true, blocked: false };
+  const native: NativeModule = {
+    available: true,
+    call: () => ({}),
+    watch: vi.fn(),
+    later: async ({ op }) =>
+      hold || op === 'scan' ? new Promise<Record<string, unknown>>((resolve) => (answer = resolve)) : granted,
+  };
+  const allow = () => alerts.moneySmsAsk(['ann'], store, storage, native);
+  const status = () => alerts.moneySmsState(['ann'], store, storage, native);
+  const delayed = allow();
+  await account.accountSignOut([true], store, storage);
+  hold = false;
+  answer(granted);
+  expect((await delayed).granted).toBe(false);
+  expect((await status()).granted).toBe(false);
+  expect((await allow()).granted).toBe(true);
+  const capture = vi.fn();
+  lift.calls.set('money:captureAlerts', capture);
+  const scan = alerts.moneySmsScan([0, 'ann'], store, storage, native);
+  await account.accountSignOut([true], store, storage);
+  expect((await status()).granted).toBe(false);
+  expect((await allow()).granted).toBe(true);
+  answer({ messages: [], scannedTo: 42 });
+  expect(await scan).toMatchObject({ ok: false });
+  expect(capture).not.toHaveBeenCalled();
+});
+
+test('an expired session clears this phone’s bank alert approval', async () => {
+  const { store, storage } = phone();
+  store.set(SESSION, 'refresh');
+  const native: NativeModule = {
+    available: true,
+    call: () => ({}),
+    watch: vi.fn(),
+    later: async () => ({ granted: true, blocked: false }),
+  };
+  await alerts.moneySmsAsk(['ann'], store, storage, native);
+  lift.calls.set('auth:signIn', () => ({ tokens: null }));
+  expect(await account.accountResume([], store, storage)).toMatchObject({ signedIn: false });
+  expect(await alerts.moneySmsState(['ann'], store, storage, native)).toMatchObject({ granted: false });
 });

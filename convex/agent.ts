@@ -96,7 +96,12 @@ export const checkScope = internalQuery({
   },
 });
 
-export const logsReads = (cmd: AnyCommand) => cmd.kind === 'query' && SENSITIVE_MODULES.has(cmd.access.module);
+export const logsReads = (cmd: AnyCommand) =>
+  cmd.kind === 'query' &&
+  (SENSITIVE_MODULES.has(cmd.access.module) ||
+    cmd.access.module === 'partners' ||
+    cmd.name === 'list_progress_photos' ||
+    cmd.name === 'get_progress_photo');
 
 export const runQueryTool = internalQuery({
   args: { ...credential, userId: v.id('users'), tool: v.string(), args: v.any() },

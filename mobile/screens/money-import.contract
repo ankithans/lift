@@ -1,5 +1,5 @@
 use Reply from "../shapes.contract"
-use TopBar, PrimaryButton, TextButton, plural from "../parts.contract"
+use TopBar, PrimaryButton, TextButton, ErrorLine, plural from "../parts.contract"
 
 shape MoneyImported
   status: string
@@ -30,10 +30,12 @@ shape MoneyLine
   categoryName: string
   tint: string
   duplicate: bool
+  possibleMatch: bool
   skip: bool
 
 shape MoneyStatement
   found: bool
+  lastAddedMonth: string
   id: string
   title: string
   period: string
@@ -70,7 +72,7 @@ component MoneyAvatar
     column width=size height=size border-radius=(size / 2) flex-shrink=0 position="relative" align-items="center" justify-content="center"
       overflow="hidden" aria-hidden=true
       column position="absolute" inset=0 background-color=tint opacity=0.22
-      text initial font-size=(size >= 56 ? "1.5rem" : "1rem") font-weight=700 color=tint
+      text initial font-size=(size >= 56 ? "min(-exact-title2, 36px)" : "min(-exact-body, 22px)") font-weight=700 color=tint
 
 component MoneySheet
   props
@@ -88,10 +90,10 @@ component MoneySheet
         column align-items="center" padding-top=8
           row width=36 height=5 border-radius=3 background-color="line.strong"
         row align-items="center" gap=8 padding="8px 12px 4px 20px"
-          text title role="heading" aria-level=2 flex=1 min-width=0 font="-exact-title3" font-weight=650 letter-spacing="-0.01em" color="ink"
+          text title role="heading" aria-level=2 flex=1 min-width=0 overflow-wrap="break-word" font="-exact-title3" font-weight=650 letter-spacing="-0.01em" color="ink"
           button appearance="none" press=close aria-label="Close" testId=`${sid}-close` width=36 height=36 border-radius=18
             background-color="raised" display="flex" align-items="center" justify-content="center"
-            image "symbol:icon.x" color="muted" font-size="1.125rem"
+            image "symbol:icon.x" color="muted" font-size="min(-exact-headline, 24px)"
         scroll flex-shrink=1 min-height=0 padding="8px 20px 8px 20px"
           children
 
@@ -114,6 +116,8 @@ component MoneyImportScreen
   derive locked = status == "password" or status == "wrong-password"
   action choose
     showPicker(fileId)
+  action retryStatements
+    refresh statements
   action picked(files: Picked[])
     match files.at(0)
       case some(f)
@@ -146,44 +150,43 @@ component MoneyImportScreen
       TopBar(title="Import", back=back)
       scroll flex=1 min-height=0 testId="money-import-screen"
         column padding="8px 20px 48px 20px" gap=20
-          column gap=6
-            text "Import a statement" role="heading" aria-level=1 font-size="1.75rem" font-weight=700 letter-spacing="-0.03em" color="ink"
-            text "Download it from your bank’s app or net banking, then choose the file here. Lift shows every row before anything is added."
-              font="-exact-subheadline" color="muted" line-height=1.45
+          text "Choose a bank statement or UPI export. You’ll review each payment before it’s added."
+            font="-exact-body" color="ink" line-height=1.4
           input type="file" id=fileId change=picked cancel=cancelled aria-label="Choose a statement file" testId="money-file"
             position="absolute" width=1 height=1 opacity=0
           if pending(imported)
             row padding=16 border-radius=20 background-color="surface" gap=12 align-items="center" testId="money-reading" role="status"
               progress aria-label="Reading the statement"
               column flex=1 min-width=0 gap=2
-                text `Reading ${name}` font="-exact-callout" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+                text `Reading ${name}` hyphens="none" font="-exact-callout" font-weight=600 color="ink" overflow-wrap="break-word"
                 text "Finding the transactions and naming merchants…" font="-exact-footnote" color="muted"
           else if locked
             column padding=16 border-radius=20 background-color="surface" gap=12 testId="money-password"
               row gap=10 align-items="center"
-                image "symbol:icon.lock" font-size="1.125rem" color="accent"
-                text `${name} has a password` flex=1 min-width=0 font="-exact-callout" font-weight=600 color="ink"
+                image "symbol:icon.lock" font-size="min(-exact-headline, 24px)" color="accent"
+                text `${name} has a password` overflow-wrap="break-word" hyphens="none" flex=1 min-width=0 font="-exact-callout" font-weight=600 color="ink"
               text "Banks often use your customer ID, or your name and date of birth. Lift uses it once to open the file and never stores it."
                 font="-exact-footnote" color="muted" line-height=1.4
               input type="password" value=password input=typePassword submit=unlock aria-label="Statement password" testId="money-password-field"
-                autocomplete="off" autocapitalize="none" appearance="none" height=52 padding="0 16px" border-radius=14 background-color="raised"
+                autocomplete="off" autocapitalize="none" appearance="none" min-height=52 padding="6px 16px" border-radius=14 background-color="raised"
                 color="ink" font-size="1rem"
               if status == "wrong-password"
                 text importError font-size="0.875rem" color="danger" role="alert" testId="money-password-error"
               PrimaryButton(label="Open", icon="symbol:icon.key-round", press=unlock, disabled=(password == ""), tid="money-unlock")
+              TextButton(label="Choose another file", icon="", press=choose, danger=false, tid="money-choose")
           else
             column gap=10
               PrimaryButton(label=(status == "" ? "Choose a file" : "Choose another file"), icon="symbol:icon.file-up", press=choose, disabled=false, tid="money-choose")
               if status == "already"
-                row padding="12px 14px" border-radius=16 background-color="raised" gap=10 align-items="center" testId="money-already"
-                  image "symbol:icon.file-check" font-size="1.125rem" color="accent"
-                  text "You’ve imported this file already." flex=1 font="-exact-subheadline" color="ink"
-                  button appearance="none" press=seeAlready testId="money-already-open" min-height=36 padding="0 4px"
+                row flex-wrap="wrap" padding="12px 14px" border-radius=16 background-color="raised" gap=10 align-items="center" testId="money-already"
+                  image "symbol:icon.file-check" font-size="min(-exact-headline, 24px)" color="accent"
+                  text "This file is already in Lift. Open it to check its status." flex="1 1 10rem" min-width=0 font="-exact-subheadline" color="ink"
+                  button appearance="none" press=seeAlready testId="money-already-open" min-height=44 padding="0 4px"
                     text "Open" font="-exact-subheadline" font-weight=650 color="accent"
               if status == "failed"
                 row padding="12px 14px" border-radius=16 background-color="danger.dim" gap=10 align-items="flex-start" testId="money-failed" role="alert"
-                  image "symbol:icon.info" font-size="1.125rem" color="danger" margin-top=1
-                  text importError flex=1 font="-exact-subheadline" color="ink" line-height=1.4 testId="money-failed-text"
+                  image "symbol:icon.info" font-size="min(-exact-headline, 24px)" color="danger" margin-top=1
+                  text importError flex=1 min-width=0 overflow-wrap="break-word" font="-exact-subheadline" color="ink" line-height=1.4 testId="money-failed-text"
           column background-color="surface" border-radius=20 padding=16 gap=12
             text "What Lift reads" font="-exact-footnote" font-weight=600 letter-spacing="0.04em" color="muted"
             row flex-wrap="wrap" gap=8
@@ -195,11 +198,13 @@ component MoneyImportScreen
             display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
             :active
               background-color = "pressed"
-            image "symbol:icon.message-square-text" font-size="1.25rem" color="accent"
+            image "symbol:icon.message-square-text" font-size="min(-exact-title3, 28px)" color="accent"
             column flex=1 min-width=0 gap=2
               text "Or add from bank alerts" font="-exact-callout" font-weight=600 color="ink"
               text "Lift can turn the SMS your bank sends into transactions as they arrive." font="-exact-footnote" color="muted" line-height=1.4
-            image "symbol:icon.chevron-right" font-size="1rem" color="muted"
+            image "symbol:icon.chevron-right" font-size="min(-exact-body, 20px)" color="muted"
+          if failed(statements)
+            ErrorLine(message=(match failure(statements) { case some(f) => f.message, case none => "" }), retry=retryStatements)
           if statements.length > 0
             column gap=8
               text "Recent imports" font="-exact-footnote" font-weight=600 letter-spacing="0.04em" color="muted" padding-left=4
@@ -211,13 +216,13 @@ component MoneyImportScreen
                     :active
                       background-color = "pressed"
                     image (s.status == "failed" ? "symbol:icon.info" : (s.status == "review" ? "symbol:icon.file-up" : "symbol:icon.file-check"))
-                      font-size="1.125rem" color=(s.status == "failed" ? "danger" : (s.status == "review" ? "accent" : "muted"))
+                      font-size="min(-exact-headline, 24px)" color=(s.status == "failed" ? "danger" : (s.status == "review" ? "accent" : "muted"))
                     column flex=1 min-width=0 gap=2
-                      row gap=8 align-items="baseline"
-                        text s.title flex-shrink=1 min-width=0 font="-exact-callout" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                        text s.period flex-shrink=0 font="-exact-footnote" color="muted"
-                      text s.detail font="-exact-footnote" color=(s.status == "review" ? "accent" : "muted") white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-                    image "symbol:icon.chevron-right" font-size="1rem" color="faint"
+                      row gap=8 align-items="baseline" flex-wrap="wrap"
+                        text s.title flex="1 1 8rem" min-width=0 font="-exact-callout" font-weight=600 color="ink" overflow-wrap="break-word" hyphens="none"
+                        text s.period min-width=0 font="-exact-footnote" color="muted"
+                      text s.detail font="-exact-footnote" color=(s.status == "review" ? "accent" : "muted") overflow-wrap="break-word"
+                    image "symbol:icon.chevron-right" font-size="min(-exact-body, 20px)" color="faint"
 
 component MoneyStatementScreen
   props
@@ -228,19 +233,28 @@ component MoneyStatementScreen
     open: action
     back: action
   state keep = false
+  state confirmDiscard = false
   state lineOrder = -1
   state chosenKey = ""
   resource s = moneyStatement(id, today, rev) as shape MoneyStatement else empty(found=false, lines=[])
   resource cats = moneyCategories(rev) as shape MoneyCategory[] else empty()
   mutation lined as shape Reply
+  mutation categorized as shape Reply then afterCategory
   mutation confirmed as shape MoneyConfirmed then afterConfirm
   mutation discarded as shape Reply then afterDiscard
   derive catSheet = `money-line-cat-${entry}`
   derive lineError = match lined { case some(r) => r.error, case none => "" }
+  derive categoryError = match categorized { case some(r) => r.error, case none => "" }
   derive confirmError = match confirmed { case some(r) => r.error, case none => "" }
+  derive discardError = match discarded { case some(r) => r.error, case none => "" }
+  derive busy = pending(confirmed) or pending(discarded) or pending(lined) or pending(categorized)
+  derive allDuplicates = s.rows > 0 and s.duplicates == s.rows
+  action retryStatement
+    refresh s
   action toggle(order: number, skip: bool)
-    haptic("selection")
-    send lined = moneyLine(id, order, "", not skip)
+    if not busy
+      haptic("selection")
+      send lined = moneyLine(id, order, "", not skip)
   action pickFor(order: number, key: string)
     lineOrder = order
     chosenKey = key
@@ -248,27 +262,38 @@ component MoneyStatementScreen
   action closeCategory
     close(catSheet)
   action choose(key: string)
-    haptic("selection")
-    send lined = moneyLine(id, lineOrder, key, false)
-    close(catSheet)
+    if not busy
+      haptic("selection")
+      send categorized = moneyLine(id, lineOrder, key, false)
+  action afterCategory
+    if categoryError == ""
+      close(catSheet)
   action toggleKeep
     keep = not keep
   action confirm
-    if not pending(confirmed)
+    if not busy and (s.adding > 0 or allDuplicates)
       send confirmed = moneyConfirm(id, keep)
   action afterConfirm
     if confirmError == ""
       haptic("success")
+  action askDiscard
+    confirmDiscard = true
+  action keepReviewing
+    confirmDiscard = false
   action discard
-    send discarded = moneyDiscard(id)
+    if not busy and confirmDiscard
+      send discarded = moneyDiscard(id)
   action afterDiscard
-    back()
+    if discardError == ""
+      back()
   action seeAll
-    open("/money")
+    open(s.lastAddedMonth == "" ? "/money" : `/money?month=${s.lastAddedMonth}`)
   view
-    column flex=1 min-height=0 position="relative"
+    column flex=1 min-height=0
       TopBar(title=(s.status == "review" ? "Review import" : "Statement"), back=back)
-      if not current(s) and not s.found
+      if failed(s) and not s.found
+        ErrorLine(message=(match failure(s) { case some(f) => f.message, case none => "" }), retry=retryStatement)
+      else if not current(s) and not s.found
         column flex=1 align-items="center" justify-content="center"
           progress aria-label="Loading"
       else if not s.found
@@ -276,34 +301,38 @@ component MoneyStatementScreen
           text "This statement is gone" font="-exact-body" font-weight=600 color="ink"
       else
         scroll flex=1 min-height=0 testId="money-statement"
-          column padding="8px 16px 140px 16px" gap=16
+          column padding="8px 16px 24px 16px" gap=16
             column background-color="surface" border-radius=20 padding=16 gap=14
               row gap=12 align-items="center"
                 column width=44 height=44 border-radius=14 background-color="raised" align-items="center" justify-content="center"
-                  image "symbol:icon.landmark" font-size="1.25rem" color="ink"
+                  image "symbol:icon.landmark" font-size="min(-exact-title3, 28px)" color="ink"
                 column flex=1 min-width=0 gap=2
-                  text s.title font="-exact-callout" font-weight=650 color="ink" testId="money-statement-title"
+                  text s.title overflow-wrap="break-word" hyphens="none" font="-exact-callout" font-weight=650 color="ink" testId="money-statement-title"
                   text (s.period == "" ? s.format : `${s.period} · ${s.format}`) font="-exact-footnote" color="muted"
               if s.status == "failed"
-                text s.detail font="-exact-subheadline" color="danger" role="alert"
+                text s.detail overflow-wrap="break-word" font="-exact-subheadline" color="danger" role="alert"
               else
-                row gap=8
+                row flex-wrap="wrap" gap=8
                   MoneyStat(value=`${s.rows}`, label="rows", tid="money-stat-rows")
                   MoneyStat(value=`${s.status == "imported" ? s.added : s.fresh}`, label=(s.status == "imported" ? "added" : "new"), tid="money-stat-new")
                   MoneyStat(value=`${s.duplicates}`, label="already in Lift", tid="money-stat-dups")
-                text `${s.coverage}% of rows named a merchant` font="-exact-footnote" color="muted"
+                if s.format != "ALERTS"
+                  if s.status == "review" and s.lines.filter(l => l.possibleMatch).length > 0
+                    text "Possible matches start unchecked. Check a row to add it as a separate purchase." font="-exact-footnote" color="muted"
+                else if s.status == "review"
+                  text "Check the amounts and merchants. Possible repeats start unchecked. Only checked alerts will be added." font="-exact-footnote" color="muted"
             if s.status == "imported"
               column align-items="center" gap=10 padding="24px 16px" background-color="surface" border-radius=20 testId="money-imported"
                 column width=56 height=56 border-radius=28 background-color="accent.dim" align-items="center" justify-content="center"
-                  image "symbol:icon.check" font-size="1.75rem" color="accent"
-                text `${plural(s.added, "transaction", "transactions")} added` font="-exact-title3" font-weight=700 color="ink" testId="money-imported-count"
+                  image "symbol:icon.check" font-size="min(-exact-title1, 36px)" color="accent"
+                text `${plural(s.added, "transaction", "transactions")} added` font="-exact-title3" font-weight=700 color="ink" text-align="center" overflow-wrap="break-word" testId="money-imported-count"
                 text (s.duplicates > 0 ? `${plural(s.duplicates, "row was", "rows were")} already in Lift, so ${s.duplicates == 1 ? "it was" : "they were"} skipped.` : "Nothing was a duplicate.")
                   font="-exact-subheadline" color="muted" text-align="center"
                 PrimaryButton(label="See transactions", icon="symbol:icon.wallet", press=seeAll, disabled=false, tid="money-see-all")
             if s.status == "review"
               column gap=8
-                row align-items="baseline" padding="0 4px"
-                  text "Transactions" flex=1 font="-exact-footnote" font-weight=600 letter-spacing="0.04em" color="muted"
+                row flex-wrap="wrap" gap=6 align-items="baseline" padding="0 4px"
+                  text "Transactions" flex="1 1 7rem" min-width=0 font="-exact-footnote" font-weight=600 letter-spacing="0.04em" color="muted"
                   text "Tap a category to change it" font="-exact-footnote" color="muted"
                 column background-color="surface" border-radius=20 overflow="hidden"
                   for l, i in s.lines key=l.order
@@ -320,21 +349,30 @@ component MoneyStatementScreen
                     box-sizing="border-box" justify-content=(keep ? "flex-end" : "flex-start")
                     column width=24 height=24 border-radius=12 background-color=(keep ? "accent.ink" : "muted")
         if s.status == "review"
-          column position="absolute" left=0 right=0 bottom=0 padding="12px 16px calc(12px + var(--exact-safe-area-inset-bottom)) 16px" gap=4
-            background-color="canvas" border-top-width=1 border-top-style="solid" border-top-color="line"
-            if confirmError != "" and not pending(confirmed)
-              text confirmError font-size="0.875rem" color="danger" role="alert" text-align="center"
-            PrimaryButton(label=(pending(confirmed) ? "Adding…" : (s.adding == 0 ? "Nothing new to add" : `Add ${plural(s.adding, "transaction", "transactions")}`)),
-              icon="", press=confirm, disabled=(pending(confirmed) or s.adding == 0), tid="money-confirm")
-            TextButton(label="Discard this import", icon="", press=discard, danger=true, tid="money-discard")
+          scroll flex="0 0 auto" max-height="50%" min-height=0 background-color="canvas" border-top-width=1 border-top-style="solid" border-top-color="line"
+            column padding="12px 16px calc(12px + var(--exact-safe-area-inset-bottom)) 16px" gap=4
+              if confirmError != "" and not pending(confirmed)
+                text confirmError font-size="0.875rem" color="danger" role="alert" text-align="center"
+              if discardError != "" and not pending(discarded)
+                text discardError font-size="0.875rem" color="danger" role="alert" text-align="center"
+              if confirmDiscard
+                text "Discard this import and its unsaved changes?" font="-exact-subheadline" color="ink" text-align="center"
+                PrimaryButton(label="Keep reviewing", icon="", press=keepReviewing, disabled=busy, tid="money-discard-cancel")
+                TextButton(label="Confirm discard", icon="", press=discard, danger=true, tid="money-discard-confirm")
+              else
+                PrimaryButton(label=(pending(confirmed) ? "Saving…" : (allDuplicates ? "Finish review · all already in Lift" : (s.adding == 0 ? "Select transactions to add" : `Add ${plural(s.adding, "transaction", "transactions")}`))),
+                  icon="", press=confirm, disabled=(busy or (s.adding == 0 and not allDuplicates)), tid="money-confirm")
+                TextButton(label="Discard this import", icon="", press=askDiscard, danger=true, tid="money-discard")
       MoneySheet(sid=catSheet, title="Category", close=closeCategory)
+        if categoryError != "" and not pending(categorized)
+          text categoryError font-size="0.875rem" color="danger" role="alert"
         row flex-wrap="wrap" gap=8 padding-bottom=8 role="radiogroup" aria-label="Category"
           for c in cats key=c.key
             button appearance="none" role="radio" aria-checked=(chosenKey == c.key) press=choose(c.key) testId=`money-line-pick-${c.key}`
-              height=40 padding="0 14px" border-radius=20 display="flex" flex-direction="row" align-items="center" gap=8
+              min-height=44 min-width=0 max-width="100%" box-sizing="border-box" padding="6px 14px" border-radius=20 display="flex" flex-direction="row" align-items="center" gap=8
               background-color=(chosenKey == c.key ? "ink" : "raised")
-              column width=8 height=8 border-radius=4 background-color=c.tint
-              text c.name font-size="0.875rem" font-weight=600 color=(chosenKey == c.key ? "canvas" : "ink") white-space="nowrap"
+              column width=8 height=8 flex-shrink=0 border-radius=4 background-color=c.tint
+              text c.name min-width=0 flex-shrink=1 overflow-wrap="break-word" font-size="0.875rem" font-weight=600 color=(chosenKey == c.key ? "canvas" : "ink")
 
 component MoneyStat
   props
@@ -342,9 +380,9 @@ component MoneyStat
     label: string
     tid: string
   view
-    column flex=1 min-width=0 padding="10px 12px" border-radius=14 background-color="raised" gap=2
-      text value font-size="1.25rem" font-weight=700 color="ink" font-variant-numeric="tabular-nums" testId=tid
-      text label font="-exact-caption1" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+    column flex="1 1 5.5rem" box-sizing="border-box" min-width=0 padding="10px 12px" border-radius=14 background-color="raised" gap=2
+      text value overflow-wrap="break-word" font-size="1.25rem" font-weight=700 color="ink" font-variant-numeric="tabular-nums" testId=tid
+      text label font="-exact-caption1" color="muted"
 
 component MoneyLineView
   props
@@ -353,28 +391,29 @@ component MoneyLineView
     toggle: action
     pick: action
   view
-    row gap=10 align-items="center" padding="10px 12px 10px 8px" opacity=(l.duplicate or l.skip ? 0.5 : 1) testId=`money-line-${l.order}`
+    row gap=10 align-items="center" padding="10px 12px 10px 8px" opacity=(l.duplicate ? 0.75 : 1) testId=`money-line-${l.order}`
       border-top-width=(first ? 0 : 1) border-top-style="solid" border-top-color="line"
       if l.duplicate
         column width=36 height=36 align-items="center" justify-content="center" flex-shrink=0
-          image "symbol:icon.copy" font-size="1rem" color="muted"
+          image "symbol:icon.copy" font-size="min(-exact-body, 24px)" color="muted"
       else
         button appearance="none" role="checkbox" aria-checked=(not l.skip) press=toggle aria-label=`Add ${l.merchant}` testId=`money-line-toggle-${l.order}`
-          width=36 height=36 flex-shrink=0 display="flex" align-items="center" justify-content="center"
+          width=48 height=48 flex-shrink=0 display="flex" align-items="center" justify-content="center"
           column width=22 height=22 border-radius=7 align-items="center" justify-content="center"
             background-color=(l.skip ? "transparent" : "accent.fill") border-width=(l.skip ? 1.5 : 0) border-style="solid" border-color="edge"
             if not l.skip
-              image "symbol:icon.check" font-size="0.875rem" color="accent.ink"
-      MoneyAvatar(initial=l.initial, tint=l.tint, size=36)
-      column flex=1 min-width=0 gap=3
-        text l.merchant font="-exact-subheadline" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-        row gap=6 align-items="center"
-          text l.date font="-exact-caption1" color="muted" flex-shrink=0
+              image "symbol:icon.check" font-size="min(-exact-subheadline, 18px)" color="accent.ink"
+      row flex=1 min-width=0 flex-wrap="wrap" align-items="center" gap=8
+        column flex="1 1 8rem" min-width=0 gap=3
+          text l.merchant font="-exact-subheadline" font-weight=600 color="ink" overflow-wrap="break-word" hyphens="none"
+          text l.date font="-exact-caption1" color="muted"
           if l.duplicate
             text "Already in Lift" font="-exact-caption1" font-weight=600 color="muted"
+          else if l.skip
+            text (l.possibleMatch ? "Possible match · left out" : "Left out") font="-exact-caption1" color="muted" testId=`money-line-excluded-${l.order}`
           else
-            button appearance="none" press=pick testId=`money-line-cat-${l.order}` padding="2px 8px" border-radius=999 background-color="raised"
+            button appearance="none" press=pick testId=`money-line-cat-${l.order}` padding="4px 10px" min-height=44 border-radius=14 background-color="raised"
               display="flex" flex-direction="row" align-items="center" gap=5 min-width=0
               column width=6 height=6 border-radius=3 background-color=l.tint
-              text l.categoryName font="-exact-caption1" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-      text l.amount font="-exact-subheadline" font-weight=650 color=(l.credit ? "success" : "ink") font-variant-numeric="tabular-nums" flex-shrink=0
+              text l.categoryName flex=1 min-width=0 overflow-wrap="break-word" font="-exact-caption1" font-weight=600 color="ink"
+        text l.amount font="-exact-subheadline" font-weight=650 color=(l.credit ? "success" : "ink") font-variant-numeric="tabular-nums" min-width=0 flex-shrink=1 overflow-wrap="break-word"

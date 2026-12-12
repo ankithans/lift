@@ -1,8 +1,10 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import { fail } from '../lib/util';
 import { formatInr } from './amount';
 import {
   availableIn,
+  budgetAt,
   type BudgetRow,
   type BudgetStatus,
   type KindOf,
@@ -14,13 +16,34 @@ import {
   statusOf,
   totalsOf,
 } from './budget';
-import { nextMonth } from './dates';
+import { nextMonth, prevMonth } from './dates';
 import type { Category } from './store';
 
-export const MONTH_ROWS = 3000;
+const METRICS_INTERVAL = 128;
+const REPORT_RESERVE = { documents: 1024, bytes: 2 * 1024 * 1024 };
 
-export async function monthRows(ctx: QueryCtx, userId: Id<'users'>, month: string) {
-  return await ctx.db
+async function reportRows<T>(ctx: QueryCtx, range: AsyncIterable<T>): Promise<T[]> {
+  const rows: T[] = [];
+  for await (const row of range) {
+    rows.push(row);
+    if (rows.length % METRICS_INTERVAL !== 0) continue;
+    const { documentsRead, bytesRead } = await ctx.meta.getTransactionMetrics();
+    if (documentsRead.remaining < REPORT_RESERVE.documents || bytesRead.remaining < REPORT_RESERVE.bytes) {
+      fail('This report has too many entries to show an accurate total. Check recent transactions instead.');
+    }
+  }
+  return rows;
+}
+
+export function dayRows(ctx: QueryCtx, userId: Id<'users'>, date: string) {
+  const range = ctx.db
+    .query('moneyTransactions')
+    .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).eq('date', date));
+  return reportRows(ctx, range);
+}
+
+export function monthRows(ctx: QueryCtx, userId: Id<'users'>, month: string) {
+  const range = ctx.db
     .query('moneyTransactions')
     .withIndex('by_userId_and_date', (q) =>
       q
@@ -28,8 +51,8 @@ export async function monthRows(ctx: QueryCtx, userId: Id<'users'>, month: strin
         .gte('date', `${month}-01`)
         .lt('date', `${nextMonth(month)}-01`),
     )
-    .order('desc')
-    .take(MONTH_ROWS);
+    .order('desc');
+  return reportRows(ctx, range);
 }
 
 export const kindOfCats =
@@ -38,10 +61,10 @@ export const kindOfCats =
     cats.get(key)?.kind;
 
 export async function budgetRowsOf(ctx: QueryCtx, userId: Id<'users'>): Promise<BudgetRow[]> {
-  const rows = await ctx.db
+  const range = ctx.db
     .query('moneyBudgets')
-    .withIndex('by_userId_and_categoryKey_and_from', (q) => q.eq('userId', userId))
-    .take(1000);
+    .withIndex('by_userId_and_categoryKey_and_from', (q) => q.eq('userId', userId));
+  const rows = await reportRows(ctx, range);
   return rows.map(({ categoryKey, from, monthlyPaise, rollover }) => ({ categoryKey, from, monthlyPaise, rollover }));
 }
 
@@ -75,18 +98,20 @@ export async function budgetsFor(
     cats: Map<string, Category>;
     totals: MonthTotals;
     rows: readonly Doc<'moneyTransactions'>[];
-    budgets?: BudgetRow[];
+    prev?: MonthTotals;
   },
 ): Promise<BudgetView> {
-  const budgets = a.budgets ?? (await budgetRowsOf(ctx, userId));
+  const budgets = await budgetRowsOf(ctx, userId);
   const kindOf = kindOfCats(a.cats);
   const keys = [...new Set(budgets.map((b) => b.categoryKey))];
   const spentMonths = new Map<string, MonthTotals>([[a.month, a.totals]]);
-  if (keys.length > 0 && budgets.some((b) => b.rollover)) {
-    for (const m of rolloverMonths(a.month)) {
-      if (!budgets.some((b) => b.from <= m)) continue;
-      spentMonths.set(m, totalsOf(await monthRows(ctx, userId, m), kindOf));
-    }
+  if (a.prev) spentMonths.set(prevMonth(a.month), a.prev);
+  let rolling = keys.filter((key) => budgetAt(budgets, key, a.month)?.rollover);
+  for (const m of rolloverMonths(a.month).reverse()) {
+    rolling = rolling.filter((key) => budgetAt(budgets, key, m));
+    if (rolling.length === 0) break;
+    if (!spentMonths.has(m)) spentMonths.set(m, totalsOf(await monthRows(ctx, userId, m), kindOf));
+    rolling = rolling.filter((key) => budgetAt(budgets, key, m)?.rollover);
   }
   const spentIn = (month: string, key: string) => {
     const t = spentMonths.get(month);

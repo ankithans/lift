@@ -1,5 +1,5 @@
 import { sha256Hex } from '../lib/crypto';
-import { KEYWORD_RULES } from './categories';
+import { categoryOf, KEYWORD_RULES } from './categories';
 import { cleanNarration, maskText, type Channel } from './merchant';
 import type { Parsed, ParsedLine } from './statement';
 
@@ -35,9 +35,14 @@ export function categorize(
   const merchant = t.merchant.toLowerCase();
   const narration = t.narration.toLowerCase();
   for (const r of rules) {
-    if (r.match === 'merchant' && r.pattern === merchant) return r.categoryKey;
-    if (r.match === 'vpa' && t.vpa && r.pattern === t.vpa.toLowerCase()) return r.categoryKey;
-    if (r.match === 'keyword' && narration.includes(r.pattern)) return r.categoryKey;
+    const matches =
+      (r.match === 'merchant' && r.pattern === merchant) ||
+      (r.match === 'vpa' && t.vpa && r.pattern === t.vpa.toLowerCase()) ||
+      (r.match === 'keyword' && narration.includes(r.pattern));
+    if (!matches) continue;
+    const kind = categoryOf(r.categoryKey)?.kind;
+    if ((kind === 'spend' && t.direction === 'credit') || (kind === 'income' && t.direction === 'debit')) continue;
+    return r.categoryKey;
   }
   if (t.category) {
     if (t.direction === 'credit' && t.category !== 'invest' && t.category !== 'cardbill') return 'refund';

@@ -1,0 +1,145 @@
+size 360x800
+time-zone "Asia/Kolkata"
+epoch "2026-12-10T06:30:00Z"
+
+test "Menu exposes Money and provider access before and after the first expense"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  clock settle
+  tap "tab-menu"
+  clock settle
+  expect tree has "menu-notes"
+  tap "menu-money"
+  clock data
+  clock settle
+  expect tree has "money-welcome"
+  tap "money-links-open"
+  clock data
+  clock settle
+  expect tree has "money-connect-fold"
+  expect tree has "money-connect-groww"
+  expect tree has "money-connect-kite"
+  expect tree missing "money-snapshot-fold"
+  request POST "/test/money-approval" {} as ann
+  clock data
+  clock settle
+  expect tree has "money-code-fold"
+  type "money-code-fold" "00112233"
+  tap "money-confirm-fold"
+  clock data
+  expect tree has "money-code-error-fold"
+  expect tree missing "money-snapshot-fold"
+  type "money-code-fold" "01234567"
+  tap "money-confirm-fold"
+  clock data
+  clock settle
+  expect tree has "money-snapshot-fold"
+  tap "money-disconnect-fold"
+  clock data
+  clock settle
+  expect tree has "money-connect-fold"
+  tap "back"
+  clock settle
+  tap "money-welcome-add"
+  clock data
+  tap "money-key-8"
+  tap "money-key-5"
+  type "money-add-merchant" "Coffee"
+  type "money-add-note" "Before the gym"
+  tap "money-add-cat-dining"
+  tap "money-add-save"
+  clock data
+  clock settle
+  expect text "money-spent" == "₹85"
+  expect tree has "money-links-open"
+  tap "money-links-open"
+  clock data
+  expect tree has "money-provider-kite"
+  tap "back"
+  clock settle
+  tap "back"
+  clock settle
+  expect tree has "tab-menu"
+
+test "a past statement opens its transactions instead of an empty current month"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-11-01", "amountPaise": 31200, "direction": "debit", "merchant": "Uber", "categoryKey": "transport"}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock settle
+  tap "tab-menu"
+  clock settle
+  tap "menu-money"
+  clock data
+  clock settle
+  tap "money-import"
+  clock data
+  tap "money-file"
+  pick "money-file" "fixtures/money-axis.csv"
+  clock data
+  clock data
+  clock settle
+  expect text "money-line-excluded-0" == "Possible match · left out"
+  expect text "money-confirm" == "Add 6 transactions"
+  tap "money-confirm"
+  clock data
+  clock settle
+  tap "money-see-all"
+  clock data
+  clock settle
+  expect text "money-month" == "November 2026"
+  expect tree has "money-search"
+  expect text "money-spent" == "₹19,836"
+
+test "splitting a salary keeps the full deposit as income"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-12-03", "amountPaise": 100000, "direction": "credit", "merchant": "Employer", "categoryKey": "salary"}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock settle
+  tap "tab-menu"
+  clock settle
+  tap "menu-money"
+  clock data
+  clock settle
+  tap "money-tab-list"
+  clock data
+  clock settle
+  tap "Employer"
+  clock data
+  clock settle
+  tap "money-txn-split"
+  clock settle
+  expect tree has "money-split-cat-1-income"
+  expect tree missing "money-split-cat-1-other"
+  tap "money-split-save"
+  clock data
+  clock settle
+  expect tree missing "money-split-error"
+  tap "back"
+  clock data
+  clock settle
+  expect text "money-summary" == "spent · Income ₹1,000 · 1 transaction"

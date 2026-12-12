@@ -3,6 +3,7 @@ import { Camera, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { Empty } from '#/components/Empty'
+import { TrainingDelete, type TrainingDeletion } from '#/components/TrainingDelete'
 import { Sheet } from '#/components/Sheet'
 import { fmtNum, fmtWeight, fromDisplayWeight, toDisplayWeight } from '#/lib/format'
 import { useUnit } from '#/lib/me'
@@ -11,6 +12,13 @@ import { toast } from '#/lib/toast'
 
 type TargetKind = 'weight' | 'waist' | 'bodyFat'
 type Pose = 'front' | 'side' | 'back'
+
+function measurement(raw: string) {
+  const text = raw.trim().replace(',', '.')
+  if (!/^(?:\d+|\d*\.\d+)$/.test(text)) return null
+  const number = Number(text)
+  return Number.isFinite(number) && number > 0 ? number : null
+}
 
 export function BodyTargetsSection() {
   const unit = useUnit()
@@ -28,6 +36,9 @@ export function BodyTargetsSection() {
   const [logKind, setLogKind] = useState<'waist' | 'bodyFat' | null>(null)
   const [logVal, setLogVal] = useState('')
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [deletion, setDeletion] = useState<TrainingDeletion | null>(null)
+  const [clearing, setClearing] = useState(false)
 
   const byKind = new Map((targets ?? []).map((t) => [t.kind, t]))
   const defs: { kind: TargetKind; label: string; u: string }[] = [
@@ -38,6 +49,7 @@ export function BodyTargetsSection() {
 
   function openEdit(kind: TargetKind) {
     const existing = byKind.get(kind)
+    setClearing(false)
     setEditKind(kind)
     setTargetVal(
       existing ? (kind === 'weight' ? fmtWeight(existing.targetValue, unit) : String(existing.targetValue)) : '',
@@ -47,41 +59,63 @@ export function BodyTargetsSection() {
   }
 
   async function saveTarget() {
-    if (!editKind) return
-    const n = Number(targetVal.trim())
-    if (!Number.isFinite(n) || n <= 0) {
-      setError('Enter a positive target value.')
+    if (!editKind || saving) return
+    const n = measurement(targetVal)
+    const value = n && editKind === 'weight' ? fromDisplayWeight(n, unit) : n
+    const limit = editKind === 'bodyFat' ? 80 : 1000
+    if (!clearing && (!value || Math.round(value * 10) < 1 || Math.round(value * 10) >= limit * 10)) {
+      setError(
+        editKind === 'bodyFat'
+          ? 'Enter a body fat target from 0.1% to 79.9%.'
+          : editKind === 'waist'
+            ? 'Enter a waist target from 0.1 to 999.9 cm.'
+            : 'Enter a valid weight target in ' + unit + '.',
+      )
       return
     }
+    setSaving(true)
+    setError('')
     try {
-      await setTarget({
-        kind: editKind,
-        targetValue: editKind === 'weight' ? fromDisplayWeight(n, unit) : n,
-        targetDate: targetDate.trim() === '' ? null : targetDate.trim(),
-      })
-      toast('Target saved')
+      if (clearing) {
+        await clearTarget({ kind: editKind })
+        toast('Target cleared')
+      } else if (value !== null) {
+        await setTarget({ kind: editKind, targetValue: value, targetDate: targetDate || null })
+        toast('Target saved')
+      }
       setEditKind(null)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save target.')
+    } catch {
+      setError('Couldn’t update the target. Please try again.')
+    } finally {
+      setSaving(false)
     }
   }
 
   async function saveMeasurement() {
-    if (!logKind) return
-    const n = Number(logVal.trim())
-    if (!Number.isFinite(n) || n <= 0) {
-      setError('Enter a valid measurement.')
+    if (!logKind || saving) return
+    const n = measurement(logVal)
+    if (!n || Math.round(n * 10) < 1 || (logKind === 'bodyFat' ? n > 100 : Math.round(n * 10) >= 10000)) {
+      setError(
+        logKind === 'bodyFat' ? 'Enter body fat from 0.1% to 100%.' : 'Enter a waist measurement from 0.1 to 999.9 cm.',
+      )
       return
     }
+    setSaving(true)
+    setError('')
     try {
       await logMetric({ kind: logKind, value: n })
       toast('Measurement logged')
       setLogKind(null)
       setLogVal('')
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not log measurement.')
+    } catch {
+      setError('Couldn’t save the measurement. Please try again.')
+    } finally {
+      setSaving(false)
     }
   }
+
+  const targetName = defs.find((d) => d.kind === editKind)
+  const currentTarget = editKind && byKind.get(editKind)
 
   return (
     <section className="mt-8 space-y-4" data-testid="web-body-targets">
@@ -129,7 +163,9 @@ export function BodyTargetsSection() {
                   type="button"
                   onClick={() => openEdit(d.kind)}
                   data-testid={`web-target-edit-${d.kind}`}
-                  className="press h-9 rounded-full bg-raised px-3 text-xs font-semibold text-ink"
+                  aria-label={`${row ? 'Edit' : 'Set'} ${d.label.toLowerCase()} target`}
+                  disabled={!targets}
+                  className="press min-h-12 min-w-12 rounded-full bg-raised px-4 text-sm font-semibold text-ink"
                 >
                   {row ? 'Edit' : 'Set'}
                 </button>
@@ -146,7 +182,7 @@ export function BodyTargetsSection() {
               setError('')
             }}
             data-testid="web-log-waist"
-            className="press flex h-10 items-center justify-center gap-1.5 rounded-xl bg-raised text-sm font-medium text-ink"
+            className="press flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-raised text-sm font-medium text-ink"
           >
             <Plus className="size-4" /> Log waist
           </button>
@@ -158,7 +194,7 @@ export function BodyTargetsSection() {
               setError('')
             }}
             data-testid="web-log-bodyfat"
-            className="press flex h-10 items-center justify-center gap-1.5 rounded-xl bg-raised text-sm font-medium text-ink"
+            className="press flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-raised text-sm font-medium text-ink"
           >
             <Plus className="size-4" /> Log body fat
           </button>
@@ -169,104 +205,162 @@ export function BodyTargetsSection() {
         <div className="rounded-2xl bg-surface p-5">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-muted">Waist & body fat</h4>
           <ul className="mt-2 divide-y divide-line">
-            {(waistRows ?? []).slice(0, 5).map((r) => (
-              <li key={r._id} className="flex items-center justify-between py-2.5 text-sm">
-                <span className="text-muted">Waist · {dateKey(r.measuredAt)}</span>
-                <span className="flex items-center gap-2">
-                  <span className="num font-semibold text-ink">{fmtNum(r.value)} cm</span>
-                  <button
-                    type="button"
-                    aria-label="Delete waist entry"
-                    onClick={() => void deleteMetric({ metricId: r._id })}
-                    className="icon-btn size-8"
-                  >
-                    <Trash2 className="size-4 text-muted" />
-                  </button>
-                </span>
-              </li>
-            ))}
-            {(bfRows ?? []).slice(0, 5).map((r) => (
-              <li key={r._id} className="flex items-center justify-between py-2.5 text-sm">
-                <span className="text-muted">Body fat · {dateKey(r.measuredAt)}</span>
-                <span className="flex items-center gap-2">
-                  <span className="num font-semibold text-ink">{fmtNum(r.value)} %</span>
-                  <button
-                    type="button"
-                    aria-label="Delete body fat entry"
-                    onClick={() => void deleteMetric({ metricId: r._id })}
-                    className="icon-btn size-8"
-                  >
-                    <Trash2 className="size-4 text-muted" />
-                  </button>
-                </span>
-              </li>
-            ))}
+            {[...(waistRows ?? []), ...(bfRows ?? [])]
+              .sort((a, b) => b.measuredAt - a.measuredAt)
+              .map((r) => {
+                const metric = r.kind === 'waist' ? 'Waist' : 'Body fat'
+                const reading = `${fmtNum(r.value)} ${r.kind === 'waist' ? 'cm' : '%'}`
+                const date = dateKey(r.measuredAt)
+                return (
+                  <li key={r._id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                    <span className="text-muted">
+                      {metric} · {date}
+                    </span>
+                    <span className="num ml-auto font-semibold text-ink">{reading}</span>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${metric.toLowerCase()} entry ${reading}, ${date}`}
+                      onClick={() =>
+                        setDeletion({
+                          title: 'Delete this measurement?',
+                          detail: `${metric} · ${reading} · ${date}`,
+                          remove: () => deleteMetric({ metricId: r._id }),
+                        })
+                      }
+                      className="icon-btn -mr-2 size-12 shrink-0"
+                    >
+                      <Trash2 className="size-4 text-muted" />
+                    </button>
+                  </li>
+                )
+              })}
           </ul>
         </div>
       )}
 
+      {deletion && <TrainingDelete selection={deletion} close={() => setDeletion(null)} />}
       <Sheet
         open={editKind !== null}
-        onClose={() => setEditKind(null)}
-        title={editKind === 'weight' ? 'Weight target' : editKind === 'waist' ? 'Waist target' : 'Body fat target'}
+        onClose={() => {
+          if (!saving) setEditKind(null)
+        }}
+        title={clearing ? `Clear ${targetName?.label.toLowerCase()} target?` : `${targetName?.label} target`}
       >
-        <div className="space-y-4 pb-2">
-          <input
-            type="number"
-            inputMode="decimal"
-            step="0.1"
-            value={targetVal}
-            onChange={(e) => setTargetVal(e.target.value)}
-            placeholder={
-              editKind === 'weight' ? `Target (${unit})` : editKind === 'waist' ? 'Target (cm)' : 'Target (%)'
-            }
-            className="h-12 w-full rounded-xl bg-raised px-4 text-lg font-semibold text-ink outline-none"
-          />
-          <input
-            type="date"
-            value={targetDate}
-            onChange={(e) => setTargetDate(e.target.value)}
-            className="h-11 w-full rounded-xl bg-raised px-4 text-sm text-ink outline-none"
-          />
-          {error && <p className="text-sm text-danger">{error}</p>}
-          <button type="button" onClick={() => void saveTarget()} className="btn btn-primary w-full">
-            Save target
-          </button>
-          {editKind && byKind.has(editKind) && (
-            <button
-              type="button"
-              onClick={() => {
-                void clearTarget({ kind: editKind })
-                setEditKind(null)
-              }}
-              className="btn w-full text-danger"
-            >
-              Clear target
-            </button>
+        <form
+          className="space-y-4 pb-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void saveTarget()
+          }}
+        >
+          {clearing ? (
+            <p className="text-muted">
+              This removes the goal of{' '}
+              {currentTarget &&
+                (editKind === 'weight'
+                  ? fmtWeight(currentTarget.targetValue, unit)
+                  : fmtNum(currentTarget.targetValue))}{' '}
+              {targetName?.u}. Your measurements stay in your log.
+            </p>
+          ) : (
+            <>
+              <label className="block text-sm text-muted">
+                Target ({targetName?.u})
+                <input
+                  inputMode="decimal"
+                  value={targetVal}
+                  onChange={(e) => setTargetVal(e.target.value)}
+                  className="field num mt-1"
+                />
+              </label>
+              <label className="block text-sm text-muted">
+                Target date (optional)
+                <input
+                  type="date"
+                  value={targetDate}
+                  onChange={(e) => setTargetDate(e.target.value)}
+                  className="field mt-1 [color-scheme:dark]"
+                />
+              </label>
+            </>
           )}
-        </div>
+          {error && (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          )}
+          {clearing ? (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={saving}
+                onClick={() => {
+                  setClearing(false)
+                  setError('')
+                }}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn bg-danger/15 text-danger" disabled={saving}>
+                {saving ? 'Clearing…' : 'Clear target'}
+              </button>
+            </div>
+          ) : (
+            <>
+              <button type="submit" disabled={saving} className="btn btn-primary w-full">
+                {saving ? 'Saving…' : 'Save target'}
+              </button>
+              {currentTarget && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    setClearing(true)
+                    setError('')
+                  }}
+                  className="btn w-full text-danger"
+                >
+                  Clear target
+                </button>
+              )}
+            </>
+          )}
+        </form>
       </Sheet>
-
       <Sheet
         open={logKind !== null}
-        onClose={() => setLogKind(null)}
-        title={logKind === 'waist' ? 'Log waist (cm)' : 'Log body fat (%)'}
+        onClose={() => {
+          if (!saving) setLogKind(null)
+        }}
+        title={logKind === 'waist' ? 'Log waist' : 'Log body fat'}
       >
-        <div className="space-y-4 pb-2">
-          <input
-            type="number"
-            inputMode="decimal"
-            step="0.1"
-            value={logVal}
-            onChange={(e) => setLogVal(e.target.value)}
-            placeholder={logKind === 'waist' ? '82.5' : '15.0'}
-            className="h-12 w-full rounded-xl bg-raised px-4 text-lg font-semibold text-ink outline-none"
-          />
-          {error && <p className="text-sm text-danger">{error}</p>}
-          <button type="button" onClick={() => void saveMeasurement()} className="btn btn-primary w-full">
-            Save measurement
+        <form
+          className="space-y-4 pb-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void saveMeasurement()
+          }}
+        >
+          <label className="block text-sm text-muted">
+            {logKind === 'waist' ? 'Waist (cm)' : 'Body fat (%)'}
+            <input
+              inputMode="decimal"
+              value={logVal}
+              onChange={(e) => setLogVal(e.target.value)}
+              placeholder={logKind === 'waist' ? '82.5' : '15.0'}
+              className="field num mt-1"
+            />
+          </label>
+          {error && (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          )}
+          <button type="submit" disabled={saving} className="btn btn-primary w-full">
+            {saving ? 'Saving…' : 'Save measurement'}
           </button>
-        </div>
+        </form>
       </Sheet>
     </section>
   )

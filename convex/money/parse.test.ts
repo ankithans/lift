@@ -240,6 +240,16 @@ describe('each bank’s statement parses', () => {
     ]);
   });
 
+  test.each(['Credit / Debit', 'D/C', 'Dr./Cr.'])('reads a %s direction column separately from the amount', (label) => {
+    const rows = [
+      ['Date', 'Description', label, 'Amount'],
+      ['01/12/2026', 'Coffee', 'Debited', '40.00'],
+      ['02/12/2026', 'Reimbursement', 'Credited', '40.00'],
+    ].map((row) => row.map((t) => ({ t })));
+    const result = readStatement(rows, 'statement.csv', false);
+    expect(result.lines.map((l) => l.direction)).toEqual(['debit', 'credit']);
+  });
+
   test('a file that is not a statement says so', async () => {
     const bytes = new TextEncoder().encode('hello,world\n1,2\n');
     const { rows } = await readTable(bytes, 'notes.csv');

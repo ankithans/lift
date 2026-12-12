@@ -1,133 +1,119 @@
-# Google Play: Data safety form answers (Lift 1.0.0)
+# Google Play · Data safety draft for Lift
 
-These cover the Android app `com.ankithans.lift` (built from `mobile/`) and its Convex backend. They match
-`app-privacy.md` type for type: anything declared on Apple's label is declared here, and the other way round.
+Candidate Android app `com.ankithans.lift` and its Convex backend, reviewed in source on 13 December 2026.
+These are proposed answers. Compare the [public policy](../../../public/privacy.html) and
+[iPhone draft and source checks](app-privacy.md). The operator still needs to inspect the release bundle
+and confirm the decisions below in Play Console.
 
-## Needs Ankit / legal skim
+## SMS release decision · operator review required
 
-1. **Delete-account URL is a blocker.** Play requires a web link where people can ask for their account and
-   data to be deleted. `https://lift.ankithans.com/delete-account` is on the sibling branch `launch/accounts`.
-   Don't submit until it's live, and until in-app deletion (Settings → Account → Delete account) has shipped.
-2. **YouTube embedded player.** The app runs YouTube's official IFrame player in a WebView it controls
-   (`mobile/screens/music.contract`). Play says data collected in a WebView the app controls is in scope.
-   Google, through that player, receives playback and device information, and the player can show ads. Below
-   I treat this as the "user-initiated action" exception: the person connected YouTube and tapped play on a
-   YouTube video, so they expect YouTube to receive the request. If you want to be stricter, declare App
-   activity › App interactions as **shared** with the purpose "App functionality".
-3. **"Contains ads": answered No.** Lift serves no ads. The YouTube player may show YouTube's own ads in
-   videos the person chooses to play. Confirm you're comfortable with No (see `ratings-and-compliance.md`).
-4. **Optional vs required** is my reading of the form's definition ("users can choose whether the data is
-   collected"). Change any row you disagree with, but keep Apple consistent.
-5. **Profile picture URL** from Google sign-in isn't declared as Photos (Lift stores the link, not the image).
-   Same decision as on Apple.
-6. **Finance module.** It isn't in this build. When it ships, add Financial info › Other financial info (and
-   possibly Purchase history), and update the Financial features declaration **in the same release**.
+`mobile/app.json` declares `android.permission.READ_SMS`. The [SMS declaration draft](../../play-sms-declaration.md)
+records no submission. Confirm the actual status before distribution.
 
-## Overview section
+- **With SMS access**, verify the merged manifest, in-app disclosure before permission, consent, filtering,
+  turn-off controls and demo. Complete the declaration and confirm approval before promoting the build.
+  Check the declaration wording against the optional Anthropic transfer and the retained alert metadata.
+- **Without approval**, prepare a variant without `READ_SMS` or the Android scan and permission flow.
+  Check the final bundle and revise the form, disclosures and screenshots for that variant. Statement
+  imports and manual spending still collect financial data. The iPhone Shortcut is a separate input.
 
-| Question | Answer | Why |
-|---|---|---|
-| Does your app collect or share any of the required user data types? | **Yes** | |
-| Is all of the user data collected by your app encrypted in transit? | **Yes** | Every connection is HTTPS or WSS: the Convex socket (`wss://…convex.cloud`), `lift.ankithans.com` on Cloudflare, and Google, WHOOP and Spotify APIs over HTTPS. Android's default network security config blocks cleartext on targetSdk 28+. |
-| Which account creation methods does your app support? | **Username and password** (email + password) and **OAuth** (Google; plus Apple once the sibling branch lands) | Accounts are created on lift.ankithans.com, inside the app's in-app browser during pairing. |
-| Delete account URL | `https://lift.ankithans.com/delete-account` | Blocked: see Needs Ankit #1 |
-| Do you provide a way for users to request that some or all of their data is deleted, without deleting their account? | **Yes** | Delete any workout, set, body measurement or block in the app; disconnect WHOOP, Google Calendar, Spotify or YouTube (disconnecting WHOOP also erases its synced data: `convex/core/whoop.ts` `disconnectWhoop`); revoke API tokens and the display link. |
-| Has your app undergone an independent security review (MASA)? | **No** | |
-| Committed to Play Families Policy? | **No** (not designed for children; target audience 18+) | |
+## Overview
 
-## Shared? No data type is "shared" under Play's definitions
-
-Play defines sharing as transferring data collected by the app to a third party. Four kinds of transfer are
-excluded: to **service providers** processing on your behalf, for **legal** purposes, on a **user-initiated
-action** (or with prominent consent), and of **anonymous** data. Every outbound flow in Lift falls under one
-of those:
-
-| Recipient | What goes there | Why it's not "sharing" |
-|---|---|---|
-| Convex (database, functions, auth, US) | Everything Lift stores | Service provider |
-| Cloudflare (web hosting, CDN) | Web requests from the in-app browser (pairing, sign-in pages) | Service provider |
-| Google Calendar | The person's planner blocks (titles, times), written to **their own** calendar | User-initiated: they connect Google Calendar in Settings and turn on the sync. Writing to their own calendar is the feature they asked for. |
-| Spotify | Playback commands (play, pause, skip, choose a device) | User-initiated: each command is a tap. Spotify is also where the data comes from. |
-| YouTube (Google) | The video the person plays, through YouTube's own player | User-initiated (see Needs Ankit #2) |
-| WHOOP | Only the OAuth request. Lift *reads* from WHOOP and sends no user data to it. | Not a transfer of Lift's data |
-| AI assistants (Claude, Codex, ChatGPT etc. over MCP) | What the assistant reads through Lift's tools | User-initiated: the person creates an access token on the web (or, once the sibling branch lands, approves an OAuth connection) and points their own assistant at Lift. Each change the assistant makes is logged and shown to them. |
-| Wall-display link (`/screen/$token`) | The day's plan and readiness, to whoever opens the link | User-initiated: the person creates the link, chooses where to show it, and can revoke it. No third-party company receives it. |
-| `app-static.builtwithscience.com` | Image requests (IP address, user agent) for exercise pictures | No user data is transferred. It's a static image fetch and the CDN sees what any web server sees. |
-
-Data that flows **into** Lift from Google (sign-in profile, calendar events), WHOOP and Spotify is
-**collection** by Lift, declared below, not sharing.
-
-## Data types
-
-Every collected type is stored (not ephemeral) and linked to the account.
-
-| Category › Type | Collected | Shared | Ephemeral | Required / optional | Purposes | What |
-|---|---|---|---|---|---|---|
-| Location › Approximate / Precise | No | No | | | | Only a timezone setting is stored; no location API is used |
-| Personal info › **Name** | **Yes** | No | No | Optional (email sign-up can skip it) | App functionality, Account management | From Google sign-in or the sign-up form; display name in profile |
-| Personal info › **Email address** | **Yes** | No | No | Required | App functionality, Account management | Sign-in email; connected Google Calendar account's email |
-| Personal info › **User IDs** | **Yes** | No | No | Required | App functionality, Account management | Lift account id; Google account id (Convex Auth); WHOOP member id if connected |
-| Personal info › Address, Phone, Race, Beliefs, Sexual orientation, Other info | No | | | | | |
-| Financial info (all) | No | | | | | Not in this build (Needs Ankit #6) |
-| Health and fitness › **Health info** | **Yes** | No | No | Optional | App functionality | Body weight, body fat, waist, chest, arm and thigh measurements; WHOOP recovery, HRV, resting HR, SpO2, skin temperature, respiratory rate, sleep and sleep stages (if connected) |
-| Health and fitness › **Fitness info** | **Yes** | No | No | Required (logging training is the app's purpose) | App functionality | Programs, workouts, sets (weight, reps, RIR, duration), records; WHOOP strain, workouts and heart-rate zones (if connected) |
-| Messages (all) | No | | | | | |
-| Photos and videos | No | | | | | Needs Ankit #5 |
-| Audio files (all) | No | | | | | Lift controls playback but stores no audio |
-| Files and docs | No | | | | | |
-| Calendar › **Calendar events** | **Yes** | No | No | Optional | App functionality | If Google Calendar is connected: titles and times of the person's events, shown in the plan (`calendarBusy`), and the events Lift creates from planner blocks (`calendarEvents`) |
-| Contacts | No | | | | | |
-| App activity › **App interactions** | **Yes** | No | No | Required | App functionality | Activity log: which command ran, by whom (the person or a named AI assistant), when, and a short summary (`activity` table) |
-| App activity › In-app search history | No | | | | | Library search isn't stored |
-| App activity › Installed apps | No | | | | | |
-| App activity › **Other user-generated content** | **Yes** | No | No | Required | App functionality | Workout notes, planner blocks, intents and to-dos, energy check-ins, daily close notes, display-screen note, custom exercises, API token names |
-| App activity › **Other actions** | **Yes** | No | No | Optional | App functionality | If Spotify or YouTube is connected: top tracks, recently played, liked songs and playlists, fetched to show the music picker and cached for 5 minutes (`musicCache`) |
-| Web browsing › Web browsing history | No | | | | | |
-| App info and performance (crash logs, diagnostics, other) | No | | | | | No crash or analytics SDK; the app sends no client logs |
-| Device or other IDs | No | | | | | No AAID or Android ID. The pairing record keeps a device label (e.g. "Pixel 8") for at most 10 minutes. |
-
-**Consistency with Apple:** Name ↔ Name; Email address ↔ Email Address; User IDs ↔ User ID; Health info ↔
-Health; Fitness info ↔ Fitness; Calendar events + Other user-generated content ↔ Other User Content (Apple has
-no calendar type); App interactions + Other actions ↔ Product Interaction.
-
-## Health apps declaration (App content → Health apps)
-
-Select:
-
-- **Activity and Fitness.** Workout logging, programs, rest timer, WHOOP strain and activities.
-- **Nutrition and Weight Management.** Body weight and body measurements are logged and charted.
-- **Sleep Management.** Only if WHOOP sleep shown in a widget and on Today counts in your judgment. Lift
-  displays sleep data and doesn't manage or coach sleep. Recommendation: **select it**, to be safe, since the
-  Sleep widget and readiness screen exist.
-
-Don't select any medical category. One borderline item: the exercise library has 28 exercises tagged
-"Rehab" (knee, elbow, shoulder, triceps; `convex/data/exercises.json`), and some steps include pain-monitoring
-cues ("monitor pain so intensity does not exceed 3–4/10"). That's exercise instruction, not therapy
-management, so **Physical Therapy and Rehabilitation is not selected**. Ankit: confirm, or select it if you
-want to be maximally cautious.
-
-Not a medical device. No health research.
-
-## Health Connect
-
-**Not used.** The Android manifest requests only `android.permission.ACCESS_NETWORK_STATE`
-(`mobile/app.json`), plus whatever Exact adds for notifications. Lift asks for no Health Connect
-permissions, so the Health Connect permissions declaration doesn't apply. Lift also doesn't read Apple
-Health. WHOOP data comes server to server from WHOOP's API with the person's OAuth consent.
-
-## Also on the App content page
-
-| Item | Answer |
+| Question | Draft |
 |---|---|
+| Collect or share data? | **Yes**. See the collection inventory and review transfers separately below. |
+| Encrypted in transit? | **Yes** proposed for HTTPS and WSS. Confirm every release endpoint, embedded player and SDK. |
+| Account creation | Email and password with verification where enabled, or Google sign-in where available. Pairing lets someone approve a device on the web. Check other web sign-in choices reachable from the bundle. |
 | Privacy policy | https://lift.ankithans.com/privacy |
-| Ads | **No** (Needs Ankit #3) |
-| App access | Restricted: instructions and demo account in `reviewer-notes.md` |
-| Content rating | IARC questionnaire in `ratings-and-compliance.md` |
-| Target audience | 18+ (see `ratings-and-compliance.md`) |
-| News app | No |
-| COVID-19 contact tracing/status | No |
-| Data safety | This file |
-| Government apps | No |
-| Financial features | "My app doesn't provide any financial features" (this build) |
-| Health apps | Above |
-| Advertising ID | **No**: the app doesn't use the advertising ID. Check the merged manifest has no `com.google.android.gms.permission.AD_ID`. |
+| Delete account URL | https://lift.ankithans.com/delete-account |
+| Delete some data without closing the account? | **Yes**. Examples include deleting a progress photo, medical record, transaction or workout, or disconnecting WHOOP to clear synced readings. |
+
+## Collection inventory
+
+Saved data is linked to the account. Proposed purpose throughout is **App functionality**, plus
+**Account management** for sign-in and profile data. Optional means the person can leave the feature unused.
+The raw SMS text and on-demand provider results need separate retention checks.
+
+| Category › Type | Collection | What reaches Lift |
+|---|---|---|
+| Personal info › Email address, User IDs | Required for account | Sign-in email and Lift account ID. Optional connected account IDs and partner invitation emails. |
+| Personal info › Name, Other info | Optional | Profile or sign-in name, birth date, sex and Google avatar URL where supplied. |
+| Health and fitness › Health info | Optional | Body measurements and goals, meals, supplements, caffeine, alcohol, nutrition targets, labs, injuries, providers and medical notes. WHOOP recovery, heart rate, HRV, oxygen, temperature, respiration and sleep when connected. |
+| Health and fitness › Fitness info | Optional | Training goals, programs, exercise and workout logs, weights, reps, records and WHOOP strain, activities and heart-rate zones. |
+| Photos and videos › Photos | Optional | Selected progress images uploaded with date, pose and notes. |
+| Files and docs | Optional | Uploaded CSV, Excel and PDF statements. An encrypted original can be retained. |
+| Financial info › Purchase history | Optional | Manual, imported and alert-derived spending and refunds, including amounts, dates, merchants, descriptions and categories. |
+| Financial info › Other financial info | Optional | Account labels, institution, last digits, balances, UPI addresses and references, income, splits, transfers, budgets, rules, alert details, review rows, linked provider sessions and on-demand holdings. |
+| Messages › SMS or MMS | Optional with SMS capture | Matching SMS text, sender and time sent to Lift. The account keeps a fingerprint and parsed details. See below. |
+| Calendar › Calendar events | Optional | Connected Google Calendar event titles and times, and plan blocks synced to the calendar. |
+| App activity › App interactions | Required for logged actions | Activity and undo records, including actor, command and time. Display activity when enabled. |
+| App activity › Other user-generated content | Optional | Planner blocks, tasks, Inbox items, notes, journal, habits, custom exercises, sharing preferences and display notes. |
+| App activity › Other actions | Optional | Connected music library, playlists, recent tracks and playback activity. |
+
+## What leaves the phone and what stays
+
+- **Android bank alerts.** After opt-in and system permission, the initial scan looks back seven days.
+  On-device rules check bank senders or bank names, amounts and transaction wording and try to exclude
+  one-time codes, reminders and offers. Matches can be wrong. Lift sends likely alerts to its backend,
+  which processes the body without saving it as a message in the account. The fingerprint, source, bank,
+  time, status and extracted financial fields persist. Clear transactions can be added automatically or
+  held for review. Turn capture off in Money → Bank alerts or revoke SMS permission. Prior records remain.
+- **Optional AI reading.** Off by default. For alerts the rules cannot read confidently, a separate switch
+  allows the backend to send Anthropic the date and up to 600 characters of text with long numbers masked.
+  Amounts, names and other identifying details can remain. AI results wait for review. **Operator review**
+  must cover Anthropic retention and logs before marking SMS processing ephemeral. Saved financial fields
+  persist independently of the text.
+- **Money.** Manual entries, budgets, splits and transfers update records only. Lift does not initiate
+  payments, transfer funds or place trades. The backend reads selected statements, uses PDF passwords to
+  open files and stages parsed rows. Amounts, merchants and descriptions remain readable in the database.
+  Where configured, originals are encrypted and due for deletion after 30 days unless kept longer. Dropping
+  an original leaves imported transactions in place.
+- **Bank and broker sign-in.** The app reads Fold balances or Groww and Zerodha Kite holdings on
+  request. Lift stores the provider and expiry and encrypts pending sign-in details and access tokens.
+  Pending sign-in expires after 10 minutes. Session use is capped at 24 hours. The view adds no transactions
+  and keeps no snapshot history. Disconnect cancels sign-in or removes the session in Lift. Saved Money
+  data remains. Manage provider permissions separately. Check the final consent screens.
+- **Health.** The person chooses progress files and enters medical records. Lift encrypts selected fields
+  such as medical notes and lab values. Dates and injury status remain readable. WHOOP sync uses its API.
+  No Health Connect integration was found in the candidate source.
+
+## Sharing decisions · operator review required
+
+Decide the Play **Shared** answer by type and recipient after checking the release, terms, consent and
+retention. Do not assume every user-initiated transfer or service provider qualifies for an exception.
+
+| Recipient | Data flow to check |
+|---|---|
+| Convex, Cloudflare, Resend, sign-in services, exercise image host | Account data and uploaded files at Convex, web traffic at Cloudflare, verification and reset email, identity exchange and image requests with IP and device details. |
+| Google Calendar, WHOOP, Spotify, YouTube | Authorization, planner blocks sent to Calendar, WHOOP readings received by Lift, playback commands and embedded player requests. Check device data and YouTube ads. |
+| Anthropic, connected assistants | Optional alert reading as above. Separately authorized assistants can receive records including training photo links, medical information and saved Money data. Activity records requests for photo links and partner data. Write access can allow changes or deletion. Money tools are read-only and cannot request provider snapshots. Money and medical reads appear in Activity. |
+| Partners and display viewers | Names and selected schedule, task, habit, workout, recovery, sleep, strain and nutrition details. Partner sharing excludes progress photos, medical records, notes, journal and Money. Anyone with a display link can see that wall view or shared scoreboard without signing in. A partner can display details shared with them. |
+| Fold, Groww, Zerodha Kite | Provider sign-in and on-demand balance and holdings requests. Confirm scopes and session handling with each provider. |
+
+## Export, deletion and disconnect
+
+Settings → Account and the deletion page offer JSON export and deletion. Export includes readable health
+and Money records and file metadata. It omits photo and statement file contents, sign-in secrets and bank
+or broker sessions. Account deletion removes records, sessions, partner links, uploaded progress photos
+and retained statement files. Downloads and external copies can remain.
+
+WHOOP disconnect clears synced readings. Music disconnect clears the connection and library cache.
+Calendar disconnect tries to remove upcoming Lift events and synced details. Past events remain
+in Google Calendar. Account deletion separately attempts revocation for Google Calendar, YouTube, WHOOP
+and Apple sign-in. Check Spotify, financial providers and failed revocations at the provider. Revoke
+assistant or display access to stop future requests. Adjust partner categories or remove the partner.
+
+## Other checks before submission
+
+- **Financial features.** Declare spending tracking, statements, budgets and alerts. Check the applicable
+  categories for account information, UPI references, purchase history and any investment views against
+  the actual release. Reconcile the older finance answer in [ratings and compliance](ratings-and-compliance.md).
+- **Health apps.** Check fitness, nutrition, weight, sleep and medical record categories against the screens
+  shipped. Include manual lab and injury records even without a health platform connection.
+- **Bundle and operations.** Check permissions, SDKs, identifiers, diagnostics, ads, required versus
+  optional collection, retention, backups and service logs. Verify statement encryption and cleanup,
+  consent and real disconnect behavior. Test export, deletion, both public URLs and the publication date.
+  Confirm the review account, audience and security review status separately.
+- **Evidence.** See the [shared code references](app-privacy.md#source-checks), plus
+  `mobile/modules/android/Module.kt`, `mobile/data/money-sms.ts`, `mobile/data/money-alerts.ts`,
+  `convex/core/alerts.ts` and `convex/alerts.test.ts`. Mock provider tests cannot establish live access.

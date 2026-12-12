@@ -29,6 +29,7 @@ const MODULES = [
   'screen',
   'activity',
   'money',
+  'moneyLinks',
   'inbox',
   'habits',
   'photos',

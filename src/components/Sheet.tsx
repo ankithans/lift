@@ -17,7 +17,7 @@ export function Sheet({
   size = 'auto',
   className = '',
   label,
-  aboveKeyboard = false,
+  aboveKeyboard = true,
   focusField = true,
 }: {
   open: boolean
@@ -140,7 +140,7 @@ export function Sheet({
       <div
         onClick={onClose}
         style={{ top: 'var(--music-video-space, 0px)' }}
-        className={`pointer-events-auto absolute inset-0 bg-black/55 transition-opacity duration-150 ${visible ? 'opacity-100' : 'opacity-0'}`}
+        className={`pointer-events-auto absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-150 ${visible ? 'opacity-100' : 'opacity-0'}`}
       />
       <div
         className="pointer-events-none absolute inset-0 flex items-end justify-center md:items-center md:p-6"
@@ -157,7 +157,7 @@ export function Sheet({
                 ? 'none'
                 : `transform ${visible ? 240 : 180}ms cubic-bezier(0.22,1,0.36,1), opacity 160ms`,
           }}
-          className={`pointer-events-auto flex w-full max-w-[560px] flex-col rounded-t-[28px] border border-b-0 border-[#303030] bg-surface ${lift ? 'pb-0' : 'pb-[var(--safe-bottom)]'} md:rounded-[28px] md:border-b md:pb-0 ${
+          className={`pointer-events-auto flex w-full max-w-[560px] flex-col rounded-t-[28px] border border-b-0 border-line-strong bg-surface ${lift ? 'pb-0' : 'pb-[var(--safe-bottom)]'} md:rounded-[28px] md:border-b md:pb-0 ${
             size === 'tall' ? 'h-[92dvh] md:h-[80dvh]' : 'max-h-[92dvh] md:max-h-[80dvh]'
           } ${visible ? 'md:opacity-100' : 'md:opacity-0'} outline-none`}
         >
@@ -168,7 +168,7 @@ export function Sheet({
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
           >
-            <div aria-hidden className="mx-auto h-1 w-9 rounded-full bg-[#666] md:hidden" />
+            <div aria-hidden className="mx-auto h-1 w-9 rounded-full bg-edge md:hidden" />
             {title !== undefined && (
               <div className="flex min-h-12 items-center justify-between gap-3 pt-3">
                 <h2

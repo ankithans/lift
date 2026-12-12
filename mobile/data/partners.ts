@@ -1,14 +1,14 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { act, api, explain, isBake, mutate, read, refusal, whenLabel, write } from './core.ts';
+import { act, api, clock, explain, isBake, localDay, mutate, read, refusal, whenLabel, write } from './core.ts';
 import {
+  PARTNER_BASICS,
   PARTNER_CATEGORY_INFO,
   PARTNER_NEVER_SHARED,
   type PartnerCategory,
   partnerCategoryInfo,
   partnerCleanShares,
-  partnerInitial,
   partnerLead,
   partnerNormalizeCode,
 } from './shared.gen.ts';
@@ -39,9 +39,6 @@ const SECTIONS: SectionSpec[] = [
   { id: 'habits', title: 'Habits', rows: [{ key: 'habits' }], list: 'habits' },
   { id: 'nutrition', title: 'Nutrition', rows: [{ key: 'nutrition' }] },
 ];
-
-const LIVE_MS = 11 * 60_000;
-const DAY_MS = 24 * 3600_000;
 
 const isUser = (id: string): id is Id<'users'> => id.length > 0;
 const isInvite = (id: string): id is Id<'partnerInvites'> => id.length > 0;
@@ -131,15 +128,12 @@ function sectionOf(left: Person, right: Person, spec: SectionSpec): Section {
 function sideOf(p: Person): Side {
   const won = p.week.wins;
   return {
-    id: p.id,
-    me: p.me,
     name: p.me ? 'You' : p.name,
-    initial: p.initial,
     rank: p.rank ?? 0,
     score: p.score === null ? '–' : `${p.score}`,
     leads: p.rank === 1 && p.score !== null,
     streak: p.streak ?? 0,
-    sub: won > 0 ? (won === 1 ? '1 day won' : `${won} days won`) : p.me ? p.name : 'Partner',
+    sub: won > 0 ? (won === 1 ? '1 day won' : `${won} days won`) : p.me ? p.name : 'Manage sharing',
   };
 }
 
@@ -205,12 +199,13 @@ function boardOf(board: Board): Result<'partnersBoard'> {
 
 function overviewOf(o: Overview, now: number): Result<'partnersOverview'> {
   const nameOf = (id: string) => o.partners.find((p) => p.id === id)?.name ?? 'Former partner';
+  const outgoing = o.outgoing.filter((i) => i.expiresAt > now);
   return {
-    empty: o.partners.length === 0 && o.incoming.length === 0 && o.outgoing.length === 0,
+    isEmpty: o.partners.length === 0 && o.incoming.length === 0 && outgoing.length === 0,
+    linkExpires: outgoing.find((i) => i.kind === 'link')?.expiresAt ?? 0,
     partners: o.partners.map((p) => ({
       id: p.id,
       name: p.name,
-      initial: p.initial,
       since: `Partners since ${whenLabel(p.since)}`,
       youShare: p.youShare.join(','),
       theyShare: p.theyShare.length ? labelsOf(p.theyShare) : 'Nothing yet',
@@ -218,21 +213,23 @@ function overviewOf(o: Overview, now: number): Result<'partnersOverview'> {
     incoming: o.incoming.map((i) => ({
       id: i.inviteId,
       name: i.fromName,
-      initial: partnerInitial(i.fromName),
       sub: i.fromEmail ?? 'Wants to be your partner',
     })),
-    outgoing: o.outgoing.map((i) => {
-      const days = Math.max(1, Math.ceil((i.expiresAt - now) / DAY_MS));
-      return { id: i.inviteId, to: i.to, sub: `Open for ${days} more ${days === 1 ? 'day' : 'days'}` };
-    }),
+    outgoing: outgoing.map((i) => ({
+      id: i.inviteId,
+      name: i.to,
+      sub: `Expires ${whenLabel(i.expiresAt)} · ${i.shares.length ? `Will share ${labelsOf(i.shares)}` : 'No categories selected'}`,
+    })),
     displays: o.displays.map((d) => {
-      const live = d.seenAt !== null && now - d.seenAt < LIVE_MS;
-      const who = d.partnerIds ? d.partnerIds.map(nameOf).join(', ') || 'Only you' : 'Every partner';
+      const seen =
+        d.seenAt === null
+          ? 'No activity reported'
+          : `Last seen ${whenLabel(d.seenAt)} at ${clock(localDay(d.seenAt).minutes)}`;
+      const who = d.partnerIds ? d.partnerIds.map(nameOf).join(', ') || 'Only you' : 'Up to 3 partners';
       return {
         id: d.displayId,
         name: d.name,
-        live,
-        sub: `${live ? 'Live' : d.seenAt ? 'Not open right now' : 'Never opened'} · ${who}`,
+        sub: `${seen} · ${who}`,
       };
     }),
     displaysFull: o.displays.length >= o.limits.displays,
@@ -240,12 +237,14 @@ function overviewOf(o: Overview, now: number): Result<'partnersOverview'> {
 }
 
 type Made = Result<'partnersLink'>;
-const unmade = (error: string): Made => ({ ok: false, error, code: '', url: '' });
+const unmade = (error: string): Made => ({ ok: false, error, code: '', url: '', expiresAt: 0, displayId: '' });
 
-async function made(pending: Promise<{ code: string; url: string }>): Promise<Made> {
+async function made(
+  pending: Promise<{ code?: string; url: string; expiresAt?: number; displayId?: string }>,
+): Promise<Made> {
   try {
-    const { code, url } = await pending;
-    return { ok: true, error: '', code, url };
+    const { code = '', url, expiresAt = 0, displayId = '' } = await pending;
+    return { ok: true, error: '', code, url, expiresAt, displayId };
   } catch (e) {
     if (isBake(e)) throw e;
     return unmade(explain(e).message);
@@ -259,6 +258,7 @@ export const sources: Pick<
   | 'partnersGuide'
   | 'partnersInvite'
   | 'partnersLink'
+  | 'partnersPreview'
   | 'partnersJoin'
   | 'partnersAnswer'
   | 'partnersCancel'
@@ -272,14 +272,15 @@ export const sources: Pick<
   partnersOverview: ([rev, now]) => read(rev, api.partners.overview, {}, (o) => overviewOf(o, now)),
 
   partnersGuide: () => ({
+    basics: PARTNER_BASICS.join(','),
     categories: PARTNER_CATEGORY_INFO.map((c) => ({
       key: c.key,
       label: c.label,
       weight: c.weight > 0 ? `${c.weight}%` : 'Not scored',
       rule: c.rule,
-      caption: `${c.shares}; ${c.never}.`,
+      caption: `${c.shares}${c.key === 'plan' ? ', plus focus time' : ''}. ${c.never.charAt(0).toUpperCase()}${c.never.slice(1)}.`,
     })),
-    never: `Never shared with anyone, and there is no switch for them: ${PARTNER_NEVER_SHARED.join(', ').toLowerCase()}.`,
+    never: `${PARTNER_NEVER_SHARED.join(', ')} stay private in Partners.`,
   }),
 
   partnersInvite: async ([email]) => {
@@ -294,6 +295,17 @@ export const sources: Pick<
   },
 
   partnersLink: () => made(act(api.partners.createLink, {})),
+
+  partnersPreview: ([rev, raw]) => {
+    const code = partnerNormalizeCode(raw);
+    if (!code) return { name: '', error: 'A code is 12 letters and numbers, like ABCD-EFGH-2345.' };
+    return read(rev, api.partners.preview, { code }, (invite) => {
+      if (!invite) return { name: '', error: 'That code is not open. Ask them for a new link.' };
+      if (invite.own) return { name: '', error: 'That is your own invite. Send it to someone else.' };
+      if (invite.already) return { name: '', error: `You and ${invite.fromName} are already partners.` };
+      return { name: invite.fromName, error: '' };
+    });
+  },
 
   partnersJoin: async ([code]) => {
     if (!partnerNormalizeCode(code)) return refusal('A code is 12 letters and numbers, like ABCD-EFGH-2345.');
@@ -318,10 +330,7 @@ export const sources: Pick<
   partnersRemove: ([id]) =>
     isUser(id) ? write(api.partners.remove, { partnerId: id }) : Promise.resolve(refusal('Pick a partner first.')),
 
-  partnersDisplayCreate: ([name]) =>
-    made(
-      act(api.partners.createDisplay, name.trim() ? { name: name.trim() } : {}).then(({ url }) => ({ code: '', url })),
-    ),
+  partnersDisplayCreate: ([name]) => made(act(api.partners.createDisplay, name.trim() ? { name: name.trim() } : {})),
 
   partnersDisplayRevoke: ([id]) =>
     isDisplay(id)

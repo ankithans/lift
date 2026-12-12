@@ -1,10 +1,10 @@
 import type { WhoopWeek } from '../../../convex/whoop/model'
 import { RecoveryRing } from './WhoopDetails'
 import { sleepLabel, valueLabel } from './useWhoop'
-export function WhoopOfflineSummary() {
+export function WhoopOfflineSummary({ owner }: { owner: string }) {
   let cached: WhoopWeek | null = null
   try {
-    cached = JSON.parse(localStorage.getItem('lift:whoop:latest') ?? 'null') as WhoopWeek | null
+    cached = JSON.parse(localStorage.getItem(`lift:whoop:${owner}:latest`) ?? 'null') as WhoopWeek | null
   } catch {
     /* No readable cache. */
   }

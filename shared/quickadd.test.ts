@@ -8,6 +8,7 @@ import {
   quickDays,
   quickLength,
   quickSummary,
+  quickTaskDue,
   type QuickContext,
 } from './quickadd';
 
@@ -41,6 +42,16 @@ describe('parseQuickAdd', () => {
     ]);
   });
 
+  it('keeps emoji and title words around a date and time', () => {
+    const line = '🏃🏽 The long run tomorrow 7am #health';
+    const parsed = parseQuickAdd(line, ctx());
+    expect(parsed).toMatchObject({ title: '🏃🏽 The long run', date: '2026-12-02', start: 420, areaId: 'health' });
+    for (const token of parsed.tokens) expect(line.slice(token.at, token.at + token.text.length)).toBe(token.text);
+    expect(parseQuickAdd('For the weekend', ctx()).title).toBe('For the weekend');
+    expect(parseQuickAdd('Check in', ctx()).title).toBe('Check in');
+    expect(parseQuickAdd('Check in tomorrow', ctx()).title).toBe('Check in');
+  });
+
   it('leaves a plain title alone', () => {
     const p = parseQuickAdd('Buy kettlebell chalk', ctx());
     expect(p).toMatchObject({ title: 'Buy kettlebell chalk', date: null, start: null, minutes: null, areaId: null });
@@ -65,6 +76,12 @@ describe('parseQuickAdd', () => {
   it('takes a bare hour that has passed this morning as the evening', () => {
     expect(parseQuickAdd('read at 8', ctx(15 * 60)).start).toBe(20 * 60);
     expect(parseQuickAdd('read at 8', ctx(7 * 60)).start).toBe(8 * 60);
+  });
+
+  it('honours a leading zero in 24-hour times, even after that time has passed', () => {
+    expect(parseQuickAdd('Swim 06:30', ctx())).toMatchObject({ start: 390, date: '2026-12-02' });
+    expect(parseQuickAdd('Swim 05:15–06:15', ctx())).toMatchObject({ start: 315, end: 375, minutes: 60 });
+    expect(parseQuickAdd('Swim 06:30pm', ctx()).start).toBe(1110);
   });
 
   it('moves a time that has already passed today to tomorrow when no date is given', () => {
@@ -239,6 +256,35 @@ describe('planQuickAdd', () => {
     });
   });
 
+  it('keeps the details a task cannot store and really clears the due time with No date', () => {
+    const c = ctx();
+    const parsed = parseQuickAdd('Read for 30 mins #books tomorrow 7am', c);
+    const plan = planQuickAdd(parsed, c, { kind: 'task', date: null });
+    expect(plan).toMatchObject({ title: 'Read for 30 mins #books', dueMin: null });
+    expect(quickChips(parsed, plan, c, { kind: 'task', date: null }).map((chip) => chip.label)).toEqual([
+      'Task · Inbox',
+      'No date',
+    ]);
+    expect(planQuickAdd(parseQuickAdd('Check #123 tomorrow', c), c).title).toBe('Check #123');
+  });
+
+  it('does not assign an unmatched tag to the first area', () => {
+    const c = ctx();
+    const p = parseQuickAdd('Visit museum 10am #weekend', c);
+    expect(planQuickAdd(p, c).areaId).toBe('');
+    expect(planQuickAdd(p, c, { areaId: 'gym' }).areaId).toBe('gym');
+  });
+
+  it('never offers an empty area picker or silently saves to an archived area', () => {
+    const c = { ...ctx(), areas: areas.filter((a) => a.archived) };
+    const p = parseQuickAdd('Read at 8pm', c);
+    const plan = planQuickAdd(p, c, { areaId: 'old' });
+    expect(plan.areaId).toBe('');
+    expect(quickChips(p, plan, c).some((chip) => chip.kind === 'area')).toBe(false);
+    const tagged = parseQuickAdd('Read at 8pm #family', c);
+    expect(quickChips(tagged, planQuickAdd(tagged, c), c).some((chip) => chip.kind === 'area')).toBe(true);
+  });
+
   it('defaults a block to the next quarter hour, 30 minutes, and the first area', () => {
     const c = ctx(10 * 60 + 7);
     expect(planQuickAdd(parseQuickAdd('write', c), c, { kind: 'block' })).toMatchObject({
@@ -256,7 +302,10 @@ describe('planQuickAdd', () => {
     expect([late.start, late.end]).toEqual([1410, 1440]);
     const later = ctx(23 * 60 + 50);
     const last = planQuickAdd(parseQuickAdd('call', later), later, { kind: 'block' });
-    expect([last.start, last.end]).toEqual([1425, 1440]);
+    expect([last.start, last.end]).toEqual([1430, 1440]);
+    const finalMinutes = ctx(23 * 60 + 57);
+    const final = planQuickAdd(parseQuickAdd('call', finalMinutes), finalMinutes, { kind: 'block' });
+    expect([final.start, final.end]).toEqual([1435, 1440]);
     const long = planQuickAdd(parseQuickAdd('party 11pm 3h', c), c);
     expect([long.start, long.end]).toEqual([23 * 60, 1440]);
   });
@@ -319,5 +368,20 @@ describe('labels and chips', () => {
       'Mon',
       'Tue 8 Dec',
     ]);
+  });
+});
+
+describe('task reminders during the repeated hour', () => {
+  const first = Date.parse('2027-11-07T05:30:00Z');
+  const second = Date.parse('2027-11-07T06:30:00Z');
+  const offset = (at: number) => (at < Date.parse('2027-11-07T06:00:00Z') ? -240 : -300);
+  it('uses the next 01:30 if the first already passed in New York', () => {
+    expect(quickTaskDue(first, second - 900000, offset)).toBe(second);
+    expect(quickTaskDue(first, first - 900000, offset)).toBe(first);
+  });
+  it('leaves ordinary past times alone and handles half-hour changes', () => {
+    expect(quickTaskDue(first, second + 900000, offset)).toBe(first);
+    expect(quickTaskDue(first, first + 60000, () => 330)).toBe(first);
+    expect(quickTaskDue(first, first + 900000, (at) => (at < first + 600000 ? 660 : 630))).toBe(first + 1800000);
   });
 });

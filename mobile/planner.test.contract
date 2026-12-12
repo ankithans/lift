@@ -90,10 +90,14 @@ test "Today's Done leaves a toast whose Undo puts the block back"
   clock data
   tap "plan-toast-close"
   expect tree has "today-now"
+  expect text "today-next-time" == "18:00"
+  expect text "today-meta" == "2 to go"
   tap "today-now-done"
   clock data
   expect text "plan-toast-text" == "Deep focus done"
-  expect disabled "today-now-done"
+  expect tree missing "today-now"
+  expect text "today-next-time" == "18:00"
+  expect text "today-meta" == "1 to go · 1h done"
   tap "plan-undo"
   clock data
   expect text "plan-toast-text" == "Undone"
@@ -172,6 +176,32 @@ test "pushing the day from Plan's Adjust moves the block, and Undo moves it back
   tap "Write, 9:00–10:00"
   clock data
   expect text "time-span" == "9:00–10:00 · 1h"
+
+test "late at night Today uses the remaining minutes instead of starting an hour ago"
+  epoch "2026-01-05T18:20:00Z"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "today-add"
+  clock data
+  expect text "time-span" == "23:50–0:00 · 10m"
+  type "block-title" "Read"
+  tap "block-save"
+  clock data
+  expect tree missing "block-editor"
+  tap "Read, 23:50–0:00"
+  clock data
+  expect text "block-title" == "Read"
+  expect text "time-span" == "23:50–0:00 · 10m"
 
 test "closing the day from Today counts what didn't happen as skipped"
   epoch "2026-01-05T15:30:00Z"
@@ -254,7 +284,75 @@ test "a refused new area keeps its sheet open with the name and why; the usual w
   clock data
   expect tree has "rhythm-empty"
 
-test "before the week is set up, the + offers setup, and after it a new block saves"
+test "Today's first Walk at 7pm saves in Personal with one Add and no starter week"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  tap "today-quick"
+  clock settle
+  type "quick-text" "Walk at 7pm"
+  clock data
+  expect text "quick-chip-area-label" == "Personal"
+  expect text "quick-chip-time-label" == "19:00–19:30"
+  expect tree missing "quick-setup-card"
+  expect enabled "quick-save"
+  request POST "/test/expect" {"path": "planner:rhythm", "args": {}, "has": {"areas": [], "blocks": []}} as ann
+  tap "quick-save"
+  clock data
+  clock settle
+  expect tree missing "quick-add"
+  expect text "capture-toast-text" == "Added Walk · Today 19:00"
+  expect text "today-next-title" == "Walk"
+  request POST "/test/expect" {"path": "planner:rhythm", "args": {}, "has": {"areas": {"0": {"name": "Personal", "colorId": "8"}}, "blocks": []}} as ann
+  request POST "/test/expect" {"path": "planner:day", "args": {"date": "2026-01-05"}, "has": {"blocks": {"0": {"title": "Walk", "area": {"name": "Personal"}, "start": 1140, "end": 1170, "remindMin": 5}}}} as ann
+
+test "choosing Start blank keeps a first block as a draft through a failed save"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  tap "today-quick"
+  clock settle
+  type "quick-text" "Walk at 7pm #unknown"
+  clock data
+  expect disabled "quick-save"
+  tap "quick-chip-area"
+  tap "quick-blank"
+  clock data
+  expect text "quick-chip-area-label" == "Personal"
+  expect enabled "quick-save"
+  request POST "/test/expect" {"path": "planner:rhythm", "args": {}, "has": {"areas": []}} as ann
+  drop stream "ws://127.0.0.1"
+  tap "quick-save"
+  clock data
+  expect text "quick-error" == "Can’t reach Lift. Check your connection and try again."
+  expect text "quick-text" == "Walk at 7pm #unknown"
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  tap "quick-save"
+  clock data
+  clock settle
+  expect tree missing "quick-add"
+  expect text "today-next-title" == "Walk"
+
+test "the area picker offers a starter week without losing a first quick block"
   clock data
   tap "sign-in"
   clock data
@@ -267,20 +365,18 @@ test "before the week is set up, the + offers setup, and after it a new block sa
   request POST "/test/program" {} as ann
   clock data
   expect tree has "today-setup"
-  tap "fab"
+  tap "today-quick"
   clock settle
   type "quick-text" "Deep focus 10am"
   clock data
+  expect enabled "quick-save"
+  tap "quick-chip-area"
   expect tree has "quick-setup"
-  expect disabled "quick-save"
   tap "quick-setup"
   clock data
-  tap "plan-setup"
-  clock data
-  tap "fab"
-  clock settle
-  type "quick-text" "Deep focus 10am"
-  clock data
+  expect tree missing "quick-setup"
+  expect text "quick-text" == "Deep focus 10am"
+  expect text "quick-chip-time-label" == "10:00–10:30"
   tap "quick-save"
   clock data
   clock settle
@@ -448,7 +544,6 @@ test "quick add without a time is an Inbox task, and a misread word goes back in
   clock +100
   clock data
   request POST "/test/program" {} as ann
-  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
   clock data
   tap "fab"
   clock settle
@@ -478,6 +573,7 @@ test "quick add without a time is an Inbox task, and a misread word goes back in
   clock data
   clock settle
   expect text "capture-toast-text" == "Added to Inbox · due Tomorrow 7:00"
+  request POST "/test/expect" {"path": "planner:rhythm", "args": {}, "has": {"areas": [], "blocks": []}} as ann
   tap "capture-toast-open"
   clock data
   clock settle
@@ -528,3 +624,81 @@ test "Home is today only: no Money or Nutrition card, no sideways row; a row ope
   clock settle
   expect tree has "route-money"
   expect text "money-spent" == "₹99"
+
+test "a blank planner starts with no gym slot and the next block opens from Today"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-setup-go"
+  clock data
+  tap "plan-blank"
+  clock data
+  tap "tab-today"
+  clock data
+  expect tree has "today-open-day"
+  expect tree missing "today-next"
+  tap "fab"
+  clock settle
+  type "quick-text" "Walk at 4pm #unknown"
+  clock data
+  expect disabled "quick-save"
+  tap "quick-chip-area"
+  tap "quick-keep-text"
+  clock data
+  expect text "quick-chip-area-label" == "Personal"
+  tap "quick-save"
+  clock data
+  clock settle
+  expect text "today-next-title" == "Walk #unknown"
+  expect text "today-next-time" == "16:00"
+  tap "today-next"
+  clock data
+  expect text "block-title" == "Walk #unknown"
+
+test "a quick block can restore an archived area without losing its title or morning time"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-setup-go"
+  clock data
+  tap "plan-blank"
+  clock data
+  tap "view-rhythm"
+  clock data
+  tap "Personal"
+  clock data
+  tap "area-archive"
+  clock data
+  tap "fab"
+  clock settle
+  type "quick-text" "Swim 06:30"
+  clock data
+  expect tree has "quick-restore"
+  expect tree missing "quick-chip-area"
+  expect disabled "quick-save"
+  tap "Restore Personal"
+  clock data
+  expect tree missing "quick-restore"
+  expect text "quick-chip-area-label" == "Personal"
+  expect text "quick-chip-time-label" == "6:30–7:00"
+  expect text "quick-chip-date-label" == "Tomorrow"
+  expect text "quick-text" == "Swim 06:30"
+  expect enabled "quick-save"

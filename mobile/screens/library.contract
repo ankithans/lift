@@ -126,8 +126,8 @@ component LibraryList
   action clearFilters
     group = ""
     equip = ""
-  action clearAll
-    query = ""
+  action searchAll
+    scope = "all"
     group = ""
     equip = ""
   action openFilter
@@ -155,7 +155,7 @@ component LibraryList
       TopBar(title="", back=back)
         IconButton(icon="symbol:icon.search", label="Search exercises", press=toSearch, tid="lib-to-search")
         button appearance="none" press=openFilter aria-label=(filtered ? `Filter: ${filterLabel}` : "Filter") testId="lib-filter-open"
-          width=44 height=44 border-radius=22 display="flex" align-items="center" justify-content="center" position="relative"
+          width=48 height=48 border-radius=24 display="flex" align-items="center" justify-content="center" position="relative"
           image "symbol:icon.sliders-horizontal" color="ink" font-size="1.375rem"
           if filtered
             column position="absolute" top=9 right=9 width=8 height=8 border-radius=4 background-color="accent"
@@ -172,7 +172,7 @@ component LibraryList
             row flex=1 min-width=0 justify-content="flex-end" align-items="center"
               text filterLabel font="-exact-footnote" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
               button appearance="none" press=clearFilters aria-label=`Clear ${filterLabel} filter` testId="lib-clear-filter"
-                width=40 height=40 display="flex" align-items="center" justify-content="center"
+                width=48 height=48 display="flex" align-items="center" justify-content="center"
                 image "symbol:icon.x" color="muted" font-size="1rem"
         if failCode != ""
           ErrorLine(message=libraryFailure(failCode), retry=retry)
@@ -181,16 +181,16 @@ component LibraryList
             progress aria-label="Loading exercises"
         else if current(found) and found.length == 0
           column align-items="center" gap=8 padding="56px 32px" testId="lib-empty"
-            text (scope == "recent" and query == "" and not filtered ? "Nothing logged yet" : (query != "" ? `No exercises match “${query.trim()}”` : "No exercises match"))
+            text (scope == "recent" or filtered ? "No matches in this view" : `No exercises match “${query.trim()}”`)
               font-size="1.0625rem" font-weight=600 color="ink" text-align="center"
-            text (scope == "recent" and query == "" and not filtered ? "Exercises you log show up here, most recent first." : "Try another name, or make it your own.")
+            text (scope == "recent" or filtered ? (query.trim() == "" ? "Browse the full library to find an exercise." : "Try the same search in the full library.") : "Try a different name or create your own exercise.")
               font-size="0.9375rem" color="muted" text-align="center"
             row gap=8 padding-top=12 flex-wrap="wrap" justify-content="center"
-              if query != "" or filtered
-                button appearance="none" press=clearAll testId="lib-clear-all" height=44 padding="0 16px" border-radius=22 background-color="raised"
-                  text "Clear search and filters" font="-exact-subheadline" font-weight=600 color="ink"
-              if query.trim() != ""
-                button appearance="none" press=startCreate testId="lib-create-empty" height=44 padding="0 16px" border-radius=22 background-color="accent.fill"
+              if scope == "recent" or filtered
+                button appearance="none" press=searchAll testId="lib-clear-all" height=48 padding="0 16px" border-radius=24 background-color="raised"
+                  text (query.trim() == "" ? "Browse all exercises" : "Search all exercises") font="-exact-subheadline" font-weight=600 color="ink"
+              else if query.trim() != ""
+                button appearance="none" press=startCreate testId="lib-create-empty" height=48 padding="0 16px" border-radius=24 background-color="accent.fill"
                   display="flex" flex-direction="row" align-items="center" gap=6
                   image "symbol:icon.plus" color="accent.ink" font-size="1rem"
                   text `Create “${query.trim()}”` font="-exact-subheadline" font-weight=650 color="accent.ink"
@@ -262,6 +262,8 @@ component LibraryExercise
   derive failCode = match failure(ex) { case some(f) => f.code, case none => "" }
   derive longSteps = ex.steps.length > 3 or ex.steps.filter(s => s.length > 160).length > 0
 
+  action retry
+    refresh ex
   action pickTab(t: string)
     tab = t
   action toggleSteps
@@ -276,8 +278,10 @@ component LibraryExercise
     column flex=1 min-height=0
       TopBar(title="", back=back)
       if not current(ex)
-        if failCode != ""
-          Empty(icon="symbol:icon.cloud-off", title=(failCode == "refused" ? "Exercise not found" : "Couldn’t load this exercise"), message=libraryFailure(failCode))
+        if failCode == "refused"
+          Empty(icon="symbol:icon.book-open", title="Exercise not found", message=libraryFailure(failCode))
+        else if failCode != ""
+          ErrorLine(message=libraryFailure(failCode), retry=retry)
         else
           Loading()
       else
@@ -309,10 +313,10 @@ component LibraryExercise
             // Form / History, as the web's segmented tabs.
             row role="tablist" aria-label="Exercise view" margin-top=16 padding=4 border-radius=14 background-color="surface" testId="ex-tabs"
               button role="tab" appearance="none" aria-selected=(tab == "form") aria-controls="ex-panel" press=pickTab("form") testId="ex-tab-form"
-                flex=1 height=40 border-radius=10 background-color=(tab == "form" ? "pressed" : "transparent")
+                flex=1 height=48 border-radius=12 background-color=(tab == "form" ? "pressed" : "transparent")
                 text "Form" font="-exact-subheadline" font-weight=600 color=(tab == "form" ? "ink" : "muted")
               button role="tab" appearance="none" aria-selected=(tab == "history") aria-controls="ex-panel" press=pickTab("history") testId="ex-tab-history"
-                flex=1 height=40 border-radius=10 background-color=(tab == "history" ? "pressed" : "transparent")
+                flex=1 height=48 border-radius=12 background-color=(tab == "history" ? "pressed" : "transparent")
                 text (ex.sessionCount > 0 ? `History · ${ex.sessionCount}` : "History") font="-exact-subheadline" font-weight=600 color=(tab == "history" ? "ink" : "muted")
                   font-variant-numeric="tabular-nums"
             column role="tabpanel" id="ex-panel"
@@ -374,7 +378,7 @@ component LibraryHistory
         // The best set, gold, as the web's PR language.
         if ex.bestText != ""
           row margin-top=16 padding=16 border-radius=18 background-color="pr.dim" gap=14 align-items="center" testId="ex-best"
-            column width=44 height=44 border-radius=22 background-color="pr.dim" align-items="center" justify-content="center"
+            column width=48 height=48 border-radius=24 background-color="pr.dim" align-items="center" justify-content="center"
               image "symbol:icon.trophy" color="pr" font-size="1.375rem"
             column flex=1 min-width=0 gap=2
               text ex.metricName font="-exact-footnote" font-weight=600 color="pr"
@@ -446,7 +450,7 @@ component LibraryChip
     tid: string
   view
     button appearance="none" press=press aria-pressed=on testId=tid flex-shrink=0
-      height=38 padding="0 15px" border-radius=19 display="flex" align-items="center" justify-content="center"
+      height=48 padding="0 15px" border-radius=24 display="flex" align-items="center" justify-content="center"
       background-color=(on ? "ink" : "transparent") border-width=1 border-style="solid" border-color=(on ? "ink" : "line.strong")
       text label font-size="0.875rem" font-weight=550 color=(on ? "canvas" : "ink") white-space="nowrap"
 
@@ -467,7 +471,7 @@ component LibrarySearchField
         enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck=false testId=fid outline="none"
         flex=1 min-width=0 height=48 border="none" background-color="transparent" color="ink" font-size="1rem" padding=0
       if value != ""
-        button appearance="none" press=clear aria-label="Clear search" testId=`${fid}-clear` width=44 height=48
+        button appearance="none" press=clear aria-label="Clear search" testId=`${fid}-clear` width=48 height=48
           display="flex" align-items="center" justify-content="center"
           image "symbol:icon.x" color="subtle" font-size="1.125rem"
       else
@@ -569,6 +573,7 @@ component ExercisePicker
   state creating = false
   resource found = librarySearch(query, group, "", scope, "picker", rev) as shape LibraryItem[] else empty()
   derive q = query.trim()
+  derive limited = scope == "recent" or group != ""
   derive exact = found.filter(e => e.name.toLowerCase() == q.toLowerCase()).length > 0
   derive failCode = match failure(found) { case some(f) => f.code, case none => "" }
 
@@ -604,12 +609,12 @@ component ExercisePicker
       row align-items="center" gap=8 padding=(creating ? "12px 8px 8px 12px" : "12px 8px 8px 20px")
         if creating
           button appearance="none" press=endCreate aria-label="Back to the list" testId="picker-back"
-            width=44 height=44 border-radius=22 background-color="raised" display="flex" align-items="center" justify-content="center"
+            width=48 height=48 border-radius=24 background-color="raised" display="flex" align-items="center" justify-content="center"
             image "symbol:icon.chevron-left" color="ink" font-size="1.25rem"
         text (creating ? "New exercise" : title) role="heading" aria-level=2 flex=1 min-width=0 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
           white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
         button appearance="none" press=cancel aria-label="Close" testId="picker-close"
-          width=44 height=44 border-radius=22 background-color="raised" display="flex" align-items="center" justify-content="center"
+          width=48 height=48 border-radius=24 background-color="raised" display="flex" align-items="center" justify-content="center"
           image "symbol:icon.x" color="ink" font-size="1.25rem"
       if creating
         scroll flex=1 min-height=0
@@ -631,9 +636,11 @@ component ExercisePicker
               progress aria-label="Loading exercises"
           else if current(found) and found.length == 0
             column align-items="center" gap=12 padding="40px 24px" testId="picker-empty"
-              text (q != "" ? `No exercise called “${q}”.` : (scope == "recent" ? "Nothing logged yet." : "No exercises match."))
+              text (limited ? (scope == "recent" and q == "" and group == "" ? "Your recent exercises will appear here." : "No matches with these filters.") : (q != "" ? `No exercises match “${q}”.` : "No exercises found."))
                 font-size="0.9375rem" color="muted" text-align="center"
-              if q != ""
+              if limited
+                SecondaryButton(label=(q == "" ? "Browse all exercises" : "Search all exercises"), icon="symbol:icon.search", press=pickAll, disabled=false, tid="picker-search-all")
+              else if q != ""
                 SecondaryButton(label=`Create “${q}”`, icon="symbol:icon.plus", press=startCreate, disabled=false, tid="picker-create-empty")
           for e in (current(found) ? found : []) key=e.id
             button appearance="none" press=choose(e.id) testId=`picker-row-${e.slug}` aria-label=e.name
@@ -643,7 +650,7 @@ component ExercisePicker
                 text e.name font="-exact-subheadline" font-weight=560 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
                 text e.detail font="-exact-footnote" color="subtle" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
               image "symbol:icon.plus" color="accent" font-size="1.125rem"
-          if current(found) and found.length > 0 and q != "" and not exact
+          if current(found) and found.length > 0 and q != "" and not exact and not limited
             button appearance="none" press=startCreate testId="picker-create"
               display="flex" flex-direction="row" align-items="center" gap=12 padding="6px 16px" min-height=64
               column width=44 height=44 border-radius=12 background-color="accent.dim" align-items="center" justify-content="center"

@@ -18,7 +18,12 @@ import { gcalCallback, spotifyCallback, youtubeCallback } from './musicHttp';
 import { fail } from './lib/util';
 import { alerts as moneyAlerts } from './moneyHttp';
 
+import { callback as moneyCallback } from './moneyLinks';
+
 const http = httpRouter();
+for (const name of ['fold', 'groww', 'kite']) {
+  http.route({ path: `/money/connect/${name}`, method: 'GET', handler: moneyCallback });
+}
 http.route({ path: '/spotify/callback', method: 'GET', handler: spotifyCallback });
 http.route({ path: '/youtube/callback', method: 'GET', handler: youtubeCallback });
 http.route({ path: '/gcal/callback', method: 'GET', handler: gcalCallback });

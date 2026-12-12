@@ -10,6 +10,8 @@ export type Probe = {
   direction: 'debit' | 'credit';
   accountId?: Id<'moneyAccounts'>;
   upiRef?: string;
+  merchant: string;
+  dedupHash: string;
 };
 
 export type Twin = { strength: 'same' | 'likely' | 'weak'; txn: Doc<'moneyTransactions'> };
@@ -21,31 +23,31 @@ const gap = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Da
 
 const refOf = (t: { upiRef?: string }) => (t.upiRef && t.upiRef.length >= 9 ? t.upiRef : undefined);
 
-type Comparable = Pick<Doc<'moneyTransactions'>, 'amountPaise' | 'direction' | 'date' | 'upiRef' | 'accountId'>;
+type Comparable = Probe & { source?: Doc<'moneyTransactions'>['source'] };
+
+const merchantKey = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+export function reviewKey(row: Probe) {
+  const merchant = merchantKey(row.merchant);
+  if (!merchant || !row.accountId || row.upiRef) return null;
+  return [row.accountId, row.date, row.direction, row.amountPaise, merchant].join('|');
+}
 
 export function strengthOf(probe: Probe, t: Comparable): Twin['strength'] | null {
   if (t.amountPaise !== probe.amountPaise || t.direction !== probe.direction) return null;
-  if (gap(t.date, probe.date) > MATCH_WINDOW_DAYS) return null;
   const a = refOf(probe);
   const b = refOf(t);
   if (a && b) return a === b ? 'same' : null;
-  if (probe.accountId && t.accountId) return probe.accountId === t.accountId ? 'likely' : null;
-  return 'weak';
+  if (probe.dedupHash === t.dedupHash) return 'same';
+  if (gap(t.date, probe.date) > MATCH_WINDOW_DAYS) return null;
+  if (probe.accountId && t.accountId && probe.accountId !== t.accountId) return null;
+  if (t.date !== probe.date && t.source !== 'email') return null;
+  const merchant = merchantKey(probe.merchant);
+  if (!merchant || merchant !== merchantKey(t.merchant)) return null;
+  return probe.accountId && t.accountId ? 'likely' : 'weak';
 }
 
 const RANK = { same: 0, likely: 1, weak: 2 } as const;
-
-export type AlertTwin = 'same' | 'another-day' | 'unsure';
-
-export function alertTwin(
-  probe: Probe,
-  dedupHash: string,
-  t: Comparable & { dedupHash: string },
-  strength: Twin['strength'],
-): AlertTwin {
-  if (strength === 'same' || t.dedupHash === dedupHash) return 'same';
-  return t.date === probe.date ? 'unsure' : 'another-day';
-}
 
 export async function findTwin(
   ctx: QueryCtx,
@@ -54,7 +56,6 @@ export async function findTwin(
   opts: {
     sources?: Doc<'moneyTransactions'>['source'][];
     exclude?: Set<string>;
-    distinct?: (t: Doc<'moneyTransactions'>, strength: Twin['strength']) => boolean;
   } = {},
 ): Promise<Twin | null> {
   const rows = await ctx.db
@@ -71,7 +72,7 @@ export async function findTwin(
     if (opts.sources && !opts.sources.includes(t.source)) continue;
     if (opts.exclude?.has(t._id)) continue;
     const strength = strengthOf(probe, t);
-    if (!strength || opts.distinct?.(t, strength)) continue;
+    if (!strength) continue;
     const better =
       !best ||
       RANK[strength] < RANK[best.strength] ||

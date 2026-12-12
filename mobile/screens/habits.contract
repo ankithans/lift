@@ -173,6 +173,7 @@ component TodayHabits
   resource motion = exactViewport() as shape HabitMotion
   mutation toggled as shape HabitToggle queue
   state showDone = false
+  derive toggleError = pending(toggled) ? "" : match toggled { case some(r) => r.error, case none => "" }
   derive still = motion.prefersReducedMotion
   action manage
     open("/habits")
@@ -185,8 +186,17 @@ component TodayHabits
     haptic("selection")
     send toggled = habitsToggle(id, w.date, false)
   view
-    if current(w)
-      column margin="0 0 16px 0" padding=16 gap=14 border-radius=20 background-color="surface"
+    if current(w) and not w.has
+      button appearance="none" press=manage testId="habit-add-first" margin="0 0 12px 0" padding="10px 14px" border-radius=18
+        background-color="surface" display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
+        column width=40 height=40 border-radius=13 background-color="raised" align-items="center" justify-content="center"
+          image "symbol:icon.calendar-check-2" font-size="1.125rem" color="muted"
+        column flex=1 min-width=0 gap=2
+          text w.title font="-exact-subheadline" font-weight=650 color="ink" testId="habit-title"
+          text "Add your first habit" font="-exact-footnote" color="muted"
+        image "symbol:icon.plus" font-size="1.125rem" color="accent"
+    else if current(w)
+      column margin="0 0 12px 0" padding=16 gap=14 border-radius=20 background-color="surface"
         border-width=1 border-style="solid" border-color=(w.allDone ? "success" : "line") testId="today-habits"
         transition=(still ? "none" : "border-color 300ms ease")
         row align-items="center" gap=14
@@ -202,29 +212,25 @@ component TodayHabits
                 animation=(still or s == 0 ? "none" : "habitBump 520ms ease-out both")
                 image "symbol:icon.flame" font-size="0.9375rem" color=(s > 0 ? "pr" : "subtle")
                 text `${s}` font="-exact-subheadline" font-weight=700 color=(s > 0 ? "pr" : "subtle") font-variant-numeric="tabular-nums" testId="habit-streak-count"
-          IconButton(icon=(w.has ? "symbol:icon.ellipsis" : "symbol:icon.plus"), label="Edit habits", press=manage, tid="habit-manage")
-        if not w.has
-          button appearance="none" press=manage testId="habit-add-first" height=44 border-radius=14 background-color="accent.dim"
-            display="flex" align-items="center" justify-content="center"
-            text "Add your first habit" font="-exact-subheadline" font-weight=650 color="accent"
-        else
-          row gap=2 testId="habit-week"
-            for d, i in w.days key=d.date
-              HabitDay(cell=d, i=i)
-          column gap=0
-            for r, i in w.todo key=r.id
-              HabitLine(row=r, i=i, group="todo", still=still, toggle=check(r.id))
-            if w.finished.length > 0
-              button appearance="none" press=flipDone testId="habit-done-toggle" aria-expanded=showDone
-                display="flex" flex-direction="row" align-items="center" gap=6 height=40 padding="0 2px"
-                text `Done (${w.finished.length})` font="-exact-footnote" font-weight=650 color="muted"
-                image (showDone ? "symbol:icon.chevron-up" : "symbol:icon.chevron-down") font-size="0.875rem" color="muted"
-              if showDone
-                for r, i in w.finished key=r.id
-                  HabitLine(row=r, i=i, group="done", still=still, toggle=uncheck(r.id))
-            for r, i in w.resting key=r.id
-              HabitLine(row=r, i=i, group="rest", still=still, toggle=check(r.id))
-
+          IconButton(icon="symbol:icon.ellipsis", label="Edit habits", press=manage, tid="habit-manage")
+        if toggleError != ""
+          text toggleError font="-exact-footnote" color="danger" role="alert" testId="habit-toggle-error"
+        row gap=2 testId="habit-week"
+          for d, i in w.days key=d.date
+            HabitDay(cell=d, i=i)
+        column gap=0
+          for r, i in w.todo key=r.id
+            HabitLine(row=r, i=i, group="todo", still=still, toggle=check(r.id))
+          if w.finished.length > 0
+            button appearance="none" press=flipDone testId="habit-done-toggle" aria-expanded=showDone
+              display="flex" flex-direction="row" align-items="center" gap=6 height=40 padding="0 2px"
+              text `Done (${w.finished.length})` font="-exact-footnote" font-weight=650 color="muted"
+              image (showDone ? "symbol:icon.chevron-up" : "symbol:icon.chevron-down") font-size="0.875rem" color="muted"
+            if showDone
+              for r, i in w.finished key=r.id
+                HabitLine(row=r, i=i, group="done", still=still, toggle=uncheck(r.id))
+          for r, i in w.resting key=r.id
+            HabitLine(row=r, i=i, group="rest", still=still, toggle=check(r.id))
 component HabitScreens
   props
     entry: number
@@ -243,8 +249,11 @@ component HabitScreens
   state daysDraft = "1111111"
   state workoutDraft = false
   state tried = false
+  state confirming = false
   derive sheetId = `habit-edit-${entry}`
-  derive err = (tried and not pending(saved) and not pending(deleted)) ? (match saved { case some(r) => r.error, case none => "" }) : ""
+  derive saving = pending(saved) or pending(deleted)
+  derive err = (tried and not saving) ? (match saved { case some(r) => r.error, case none => "" }) : ""
+  derive removeError = (confirming and not saving) ? (match deleted { case some(r) => r.error, case none => "" }) : ""
   derive full = current(list) and list.length >= 6
 
   action openNew
@@ -255,6 +264,7 @@ component HabitScreens
     daysDraft = "1111111"
     workoutDraft = false
     tried = false
+    confirming = false
     showModal(sheetId)
   action openEdit(h: HabitItem)
     editId = h.id
@@ -264,6 +274,7 @@ component HabitScreens
     daysDraft = h.days
     workoutDraft = h.workout
     tried = false
+    confirming = false
     showModal(sheetId)
   action closeSheet
     close(sheetId)
@@ -283,15 +294,17 @@ component HabitScreens
     if workoutDraft and iconDraft == "check"
       iconDraft = "dumbbell"
   action save
-    if nameDraft.trim() != "" and not pending(saved)
+    if nameDraft.trim() != "" and daysDraft != "0000000" and not saving
       tried = true
       send saved = habitsSave(editId, nameDraft.trim(), iconDraft, colorDraft, daysDraft, workoutDraft, today)
   action afterSave
     if match saved { case some(r) => r.ok, case none => false }
       haptic("success")
       close(sheetId)
+  action confirmDelete(v: bool)
+    confirming = v
   action remove
-    if editId != "" and not pending(deleted)
+    if editId != "" and confirming and not saving
       send deleted = habitsDelete(editId)
   action afterDelete
     if match deleted { case some(r) => r.ok, case none => false }
@@ -306,13 +319,13 @@ component HabitScreens
           IconButton(icon="symbol:icon.plus", label="Add a habit", press=openNew, tid="habits-add")
       scroll flex=1 min-height=0
         column padding="4px 16px 40px 16px" gap=14
-          text "Your daily non-negotiables. Check them off on Today; a day with everything done adds to your streak, and rest days never break it."
+          text "Check off habits on Today. Finish the ones due to grow your streak. Rest days keep it going."
             font="-exact-footnote" color="muted"
           if not current(list) and failed(list)
             ErrorLine(message=(match failure(list) { case some(f) => f.message, case none => "" }), retry=retry)
           else if current(list)
             if list.length == 0
-              Empty(icon="symbol:icon.flame", title="No habits yet", message="Add up to six things you do every day: training, reading, a walk, sleep on time.")
+              Empty(icon="symbol:icon.flame", title="No habits yet", message="Choose up to six habits. Set the days that work for you.")
                 PrimaryButton(label="Add a habit", icon="symbol:icon.plus", press=openNew, disabled=false, tid="habits-empty-add")
             else
               column border-radius=20 background-color="surface" padding="4px 12px" testId="habits-list"
@@ -347,7 +360,10 @@ component HabitScreens
                   background-color=(daysDraft.slice(i, i + 1) == "1" ? "accent.fill" : "raised")
                   display="flex" align-items="center" justify-content="center"
                   text habitDayLetter(i) font="-exact-subheadline" font-weight=650 color=(daysDraft.slice(i, i + 1) == "1" ? "accent.ink" : "muted")
-            text "Days left off are rest days: they never break your streak." font="-exact-caption1" color="subtle"
+            if daysDraft == "0000000"
+              text "Pick at least one day." role="alert" font="-exact-footnote" color="danger" testId="habit-days-error"
+            else
+              text "Unselected days are rest days." font="-exact-caption1" color="subtle"
           column gap=8
             text "Icon" font="-exact-footnote" font-weight=650 color="muted"
             row gap=8 flex-wrap="wrap"
@@ -374,9 +390,19 @@ component HabitScreens
               row width=20 height=20 border-radius=10 background-color="surface"
           if err != ""
             text err font-size="0.875rem" color="danger" role="alert" testId="habit-error"
-          PrimaryButton(label=(pending(saved) ? "Saving…" : (editId == "" ? "Add habit" : "Save")), icon="", press=save,
-            disabled=(nameDraft.trim() == "" or pending(saved)), tid="habit-save")
-          if editId != ""
-            button appearance="none" press=remove testId="habit-delete" height=48 border-radius=24
-              display="flex" align-items="center" justify-content="center"
-              text (pending(deleted) ? "Deleting…" : "Delete habit") font="-exact-subheadline" font-weight=600 color="danger"
+          if confirming
+            text "Remove this habit from today onward? Earlier days stay in your history." font="-exact-subheadline" color="ink" line-height=1.4
+            if removeError != ""
+              text removeError role="alert" font="-exact-footnote" color="danger" testId="habit-delete-error"
+            row gap=8
+              button appearance="none" press=confirmDelete(false) disabled=saving testId="habit-keep" flex=1 min-height=48 border-radius=24 background-color="raised"
+                text "Keep habit" font="-exact-subheadline" font-weight=600 color="ink"
+              button appearance="none" press=remove disabled=saving testId="habit-delete-confirm" flex=1 min-height=48 border-radius=24 background-color="danger.dim"
+                text (pending(deleted) ? "Deleting…" : "Delete habit") font="-exact-subheadline" font-weight=600 color="danger"
+          else
+            PrimaryButton(label=(pending(saved) ? "Saving…" : (editId == "" ? "Add habit" : "Save")), icon="", press=save,
+              disabled=(nameDraft.trim() == "" or daysDraft == "0000000" or saving), tid="habit-save")
+            if editId != ""
+              button appearance="none" press=confirmDelete(true) disabled=saving testId="habit-delete" height=48 border-radius=24
+                display="flex" align-items="center" justify-content="center"
+                text "Delete habit" font="-exact-subheadline" font-weight=600 color="danger"

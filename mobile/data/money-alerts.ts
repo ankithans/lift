@@ -1,5 +1,6 @@
 import type { FunctionReturnType } from 'convex/server';
-import type { NativeModule, Result, Sources } from '../app.contract.d.ts';
+import type { NativeModule, Result, Sources, Store } from '../app.contract.d.ts';
+import { signedInGeneration, SMS_OWNER } from './account.ts';
 import { act, api, explain, isBake, localDay, MONTHS, pad2, read, write } from './core.ts';
 import { inr } from './money.ts';
 import { isBankAlert, SMS_BODY_BANKS, SMS_SENDERS } from './money-sms.ts';
@@ -51,26 +52,8 @@ function captureOf(c: RawCapture): Result<'moneyAlertCapture'> {
   };
 }
 
-const noCapture: Result<'moneyAlertCapture'> = {
-  found: false,
-  android: false,
-  shortcut: false,
-  keyHint: '',
-  autoAdd: true,
-  aiAssist: false,
-  aiAvailable: false,
-  endpoint: '',
-  lastAt: 0,
-  last: '',
-  scanFrom: 0,
-  added: 0,
-  review: 0,
-  duplicate: 0,
-  unread: 0,
-  recent: [],
-};
-
 type SmsState = { available: boolean; granted: boolean; blocked: boolean };
+const ownsSms = (store: Store, userId: string) => Boolean(userId) && store.get(SMS_OWNER) === userId;
 type Scanned = { messages: { sender: string; body: string; receivedAt: number }[]; scannedTo: number };
 
 const isSmsState = (x: unknown): x is { granted: boolean; blocked: boolean } =>
@@ -109,19 +92,14 @@ export const sources: Pick<
   | 'moneySmsSettings'
   | 'moneySmsScan'
 > = {
-  moneyAlertCapture: async ([rev]) => {
-    try {
-      return await read(rev, api.money.alertCapture, {}, captureOf);
-    } catch (e) {
-      if (isBake(e)) throw e;
-      return noCapture;
-    }
-  },
-  moneyAlertSet: async ([field, on]) =>
-    write(
+  moneyAlertCapture: ([rev]) => read(rev, api.money.alertCapture, {}, captureOf),
+  moneyAlertSet: async ([field, on], store) => {
+    if (field === 'android' && !on) store.forget(SMS_OWNER);
+    return write(
       api.money.setAlertCapture,
       field === 'android' ? { android: on } : field === 'ai' ? { aiAssist: on } : { autoAdd: on },
-    ),
+    );
+  },
   moneyAlertStop: async () => write(api.money.setAlertCapture, { stopShortcut: true }),
   moneyAlertKey: async () => {
     try {
@@ -132,12 +110,24 @@ export const sources: Pick<
       return { ok: false, error: explain(e).message, key: '', endpoint: '' };
     }
   },
-  moneySmsState: async ([_tick], _store, _storage, native) => await smsState(native, 'status'),
-  moneySmsAsk: async (_args, _store, _storage, native) => await smsState(native, 'ask'),
+  moneySmsState: async ([userId], store, _storage, native) => {
+    const status = await smsState(native, 'status');
+    return { ...status, granted: status.granted && ownsSms(store, userId) };
+  },
+  moneySmsAsk: async ([userId], store, _storage, native) => {
+    const generation = signedInGeneration();
+    const status = await smsState(native, 'ask');
+    if (!status.granted || !userId || generation !== signedInGeneration()) return { ...status, granted: false };
+    store.set(SMS_OWNER, userId);
+    return status;
+  },
   moneySmsSettings: async (_args, _store, _storage, native) => await smsState(native, 'settings'),
-  moneySmsScan: async ([since], _store, _storage, native) => {
+  moneySmsScan: async ([since, userId], store, _storage, native) => {
     try {
       if (!native?.available) return { ok: false, error: 'Reading SMS works in the Android app.', summary: '' };
+      const generation = signedInGeneration();
+      const denied = { ok: false, error: 'Allow bank alerts for this account on this phone first.', summary: '' };
+      if (!ownsSms(store, userId)) return denied;
       const raw: unknown = await native.later({
         op: 'scan',
         since,
@@ -145,24 +135,23 @@ export const sources: Pick<
         senders: SMS_SENDERS,
         bodyBanks: SMS_BODY_BANKS,
       });
+      if (generation !== signedInGeneration() || !ownsSms(store, userId)) return denied;
       if (!isScanned(raw)) return { ok: false, error: 'Lift couldn’t read your messages.', summary: '' };
       const alerts = raw.messages.filter((m) => isBankAlert(m.sender, m.body));
-      let total = { added: 0, review: 0, duplicate: 0, unread: 0 };
-      for (let i = 0; i < Math.max(1, alerts.length); i += 50) {
-        const batch = alerts.slice(i, i + 50);
-        const last = i + 50 >= alerts.length;
-        const r = await act(api.money.captureAlerts, {
-          messages: batch,
-          ...(last ? { scannedTo: raw.scannedTo } : {}),
-        });
-        total = {
-          added: total.added + r.added,
-          review: total.review + r.review,
-          duplicate: total.duplicate + r.duplicate,
-          unread: total.unread + r.unread,
-        };
-      }
-      return { ok: true, error: '', summary: smsSummary(total, alerts.length) };
+      let end = Math.min(50, alerts.length);
+      while (end > 0 && alerts[end - 1].receivedAt === alerts[end]?.receivedAt) end--;
+      if (end === 0 && alerts.length > 0)
+        return { ok: false, error: 'Too many alerts share one timestamp. Import your statement instead.', summary: '' };
+      const messages = alerts.slice(0, end);
+      const more = end < alerts.length;
+      const scannedTo = more ? messages[end - 1].receivedAt : raw.scannedTo;
+      const result = await act(api.money.captureAlerts, { messages, scannedTo });
+      const summary = smsSummary(result, end);
+      return {
+        ok: true,
+        error: '',
+        summary: more || raw.messages.length === 200 ? `${summary} Check again in a minute to continue.` : summary,
+      };
     } catch (e) {
       if (isBake(e)) throw e;
       return { ok: false, error: explain(e).message, summary: '' };

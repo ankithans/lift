@@ -182,8 +182,8 @@ function weekOf(week: Week, joinedAt: number, first: string, today: string): Res
         nextTitle = next.planned.title;
       }
       heroSupport = next?.planned
-        ? `Next: ${next.planned.title} · ${WEEKDAYS_LONG[ymd(next.date).weekday]}`
-        : 'Recovery is where you grow.';
+        ? `Up next · ${next.planned.title} · ${WEEKDAYS_LONG[ymd(next.date).weekday]}`
+        : 'No more workouts planned this week.';
     } else {
       heroKind = 'start';
       heroTitle = p.title;
@@ -396,7 +396,6 @@ export const sources: Pick<
   | 'trainDayWeekday'
   | 'trainRenameProgram'
   | 'trainChooseProgram'
-  | 'trainSetUnit'
 > = {
   // The week `offset` weeks from this one, with a status per day, and today's hero.
   trainWeek: ([offset, weekStartsOn, today, rev]) => {
@@ -539,5 +538,4 @@ export const sources: Pick<
     key === 'empty'
       ? write(api.programs.createEmpty, { name: 'My program' })
       : write(api.programs.startFromTemplate, { template: key }),
-  trainSetUnit: ([unit]) => write(api.profile.update, { unit: unit === 'lb' ? 'lb' : 'kg' }),
 };

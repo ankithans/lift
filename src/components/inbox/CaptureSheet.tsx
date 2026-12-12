@@ -6,6 +6,7 @@ import { api } from '../../../convex/_generated/api'
 import { Sheet } from '#/components/Sheet'
 import { tap } from '#/lib/haptics'
 import { toast } from '#/lib/toast'
+import { useNow } from '#/lib/useNow'
 
 type Kind = 'auto' | 'note' | 'task' | 'reminder' | 'link'
 type DuePreset = 'none' | 'tonight' | 'tomorrow'
@@ -67,6 +68,7 @@ function CaptureForm({
   onOpenInbox?: () => void
 }) {
   const capture = useMutation(api.inbox.capture)
+  const now = useNow(60_000, open)
   const [text, setText] = useState(initial?.text ?? '')
   const [kind, setKind] = useState<Kind>(initial?.url ? 'link' : 'auto')
   const [due, setDue] = useState<DuePreset>('none')
@@ -110,7 +112,7 @@ function CaptureForm({
     <Sheet
       open={open}
       onClose={onClose}
-      title={initial?.source === 'share' ? 'Save to Inbox' : 'Quick capture'}
+      title="Save to Inbox"
       footer={
         <div className="flex items-center gap-2">
           <button
@@ -121,7 +123,7 @@ function CaptureForm({
             className="btn btn-primary w-full"
           >
             <Bookmark className="size-4" />
-            {busy ? 'Capturing…' : 'Capture'}
+            {busy ? 'Saving…' : 'Save to Inbox'}
           </button>
         </div>
       }
@@ -188,7 +190,7 @@ function CaptureForm({
           {(
             [
               ['none', 'None'],
-              ['tonight', 'Tonight 18:00'],
+              ['tonight', new Date(now).getHours() < 18 ? 'Today 18:00' : 'Tomorrow 18:00'],
               ['tomorrow', 'Tomorrow 09:00'],
             ] as const
           ).map(([id, label]) => (

@@ -35,9 +35,10 @@ const HELP = {
   text: ['text', "The page's visible text, to read a screen without a screenshot."],
   shot: ['shot <name> [full]', 'Save what the screen shows to .verify/<name>.png; full: the whole page.'],
   console: ['console', 'Console errors and warnings (and uncaught page errors) since the session started.'],
+  statement: ['statement', 'Choose the synthetic Axis CSV in Money’s statement importer.'],
   seed: [
-    'seed program|workout [name]',
-    'Give the test person the first program template, or a finished workout with sets, via /test/*.',
+    'seed program|workout|money-approval [name]',
+    'Give the test person a program, a finished workout or simulated bank approval via /test/*.',
   ],
   agent: [
     'agent <tool> [json args] [agent name]',
@@ -376,6 +377,7 @@ async function serve(opts) {
           page.getByRole('button', { name: what, exact: true }),
           page.getByRole('link', { name: what, exact: true }),
           page.getByRole('tab', { name: what, exact: true }),
+          page.getByRole('checkbox', { name: what, exact: true }),
           page.getByText(what, { exact: true }),
           page.getByRole('button', { name: what }),
           page.getByRole('link', { name: what }),
@@ -505,9 +507,14 @@ async function serve(opts) {
       if (!tool) throw new Error('agent <tool> [json args] [agent name]');
       return await test('agent', 'tester', { tool, args: JSON.parse(json), agent });
     },
+    async statement() {
+      await page.getByTestId('money-file-input').setInputFiles(join(root, 'mobile/fixtures/money-axis.csv'));
+      await settle();
+      return {};
+    },
     async seed(what, name = 'tester') {
-      if (what === 'program') return test('program', name);
-      if (what !== 'workout') throw new Error('seed program|workout [name]');
+      if (what === 'program' || what === 'money-approval') return test(what, name);
+      if (what !== 'workout') throw new Error('seed program|workout|money-approval [name]');
       const { value: found } = await test('call', name, {
         path: 'library:search',
         kind: 'query',

@@ -1,0 +1,170 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { expect, test } from 'vitest'
+import { DayView, ClockView, WeekView } from './ClassicViews'
+import { FocusView, isNight } from './PlanViews'
+import { NoWhoop } from './body/whoop'
+import { zoned, type HealthData, type ViewData } from './parts'
+
+const t = zoned(Date.parse('2026-07-14T08:32:03Z'), 'UTC')
+const vp = { w: 1280, h: 720 }
+
+function block(title: string, start: number, end: number) {
+  return {
+    title,
+    key: title,
+    start,
+    end,
+    status: 'planned' as const,
+    area: null,
+    kind: 'block' as const,
+    fixed: false,
+    areaId: 'area' as ViewData['day']['blocks'][number]['areaId'],
+    workout: null,
+  }
+}
+function plan(blocks: ViewData['day']['blocks'] = [], busy: ViewData['day']['busy'] = []): ViewData {
+  return {
+    day: {
+      date: t.date,
+      blocks,
+      busy,
+      mode: 'normal',
+      energy: null,
+      custom: false,
+      note: null,
+      closedAt: null,
+      nowKey: null,
+      nextKey: null,
+    },
+    week: { start: t.date, days: [], scoreboard: [] },
+    recovery: null,
+  }
+}
+
+const current = block('Write proposal', 480, 540)
+const next = block('Review notes', 540, 570)
+const text = (html: string) =>
+  html
+    .replace(/<svg[\s\S]*?<\/svg>/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+
+test('Day keeps current and next visible after many earlier blocks, events and steps', () => {
+  const earlier = Array.from({ length: 24 }, (_, i) => block('Earlier ' + i, i * 15, i * 15 + 10))
+  const todos = Array.from({ length: 16 }, (_, i) => ({ text: 'Step ' + i, done: i < 10 }))
+  const data = plan([...earlier, next, { ...current, todos }], [{ title: 'Old meeting', start: 0, end: 350 }])
+  const day = text(renderToStaticMarkup(createElement(DayView, { data, t, vp, face: 'classic' })))
+  expect(day).not.toMatch(/Old meeting|Step 0/)
+  expect(day).toMatch(/Now .*Write proposal .*Step 10 .*Next .*Review notes/i)
+})
+
+test('Focus counts seconds to the boundary, then switches blocks immediately', () => {
+  const data = plan([next, { ...block('Skip', 520, 530), status: 'skipped' }, current])
+  const focus = (at: number) => text(renderToStaticMarkup(createElement(FocusView, { data, t: zoned(at, 'UTC') })))
+  expect(focus(t.at)).toMatch(/27:57 .*Write proposal .*Review notes/)
+  expect(focus(t.at)).not.toContain('Skip')
+  const boundary = Date.parse('2026-07-14T09:00:00Z')
+  expect(focus(boundary - 1000)).toContain('0:01')
+  expect(focus(boundary)).toMatch(/30:00 .*Review notes/)
+  expect(focus(boundary)).not.toContain('Write proposal')
+})
+
+test('empty views show time without a zero budget or a hollow countdown', () => {
+  const data = plan()
+  expect(
+    text(renderToStaticMarkup(createElement(ClockView, { data, t, vp, face: 'classic', name: null }))),
+  ).not.toContain('0m of 0m')
+  const focus = renderToStaticMarkup(createElement(FocusView, { data, t }))
+  expect(text(focus)).toContain('8:32')
+  expect(focus).not.toContain('<svg')
+})
+
+test('WHOOP failures never display raw sync details on the wall', () => {
+  const h: HealthData = {
+    status: 'error',
+    timezone: 'UTC',
+    lastSyncedAt: null,
+    error: 'private sync details',
+    days: [],
+  }
+  const view = text(renderToStaticMarkup(createElement(NoWhoop, { h })))
+  expect(view).not.toContain(h.error)
+  expect(view).toContain('Settings')
+})
+
+test('Day weaves in calendar events while Clock and Focus keep them out of the text', () => {
+  const data = plan(
+    [next, current],
+    [
+      { title: 'Calendar now', start: 460, end: 530 },
+      { title: 'Calendar soon', start: 535, end: 550 },
+    ],
+  )
+  const day = text(renderToStaticMarkup(createElement(DayView, { data, t, vp, face: 'classic' })))
+  expect(day).toMatch(/Now .*Write proposal .*Also now · Calendar now .*Next in 23m .*Calendar soon .*Review notes/)
+  const clock = renderToStaticMarkup(createElement(ClockView, { data, t, vp, face: 'classic', name: null }))
+  expect(clock).not.toContain('Calendar')
+  expect(text(renderToStaticMarkup(createElement(FocusView, { data, t })))).not.toContain('Calendar')
+})
+
+test('Focus distinguishes hours in a long gap from minutes at the hour boundary', () => {
+  const data = plan([block('Late start', 630, 660)])
+  const focus = (time: string) =>
+    text(renderToStaticMarkup(createElement(FocusView, { data, t: zoned(Date.parse(`2026-07-14T${time}Z`), 'UTC') })))
+  expect(focus('09:30:00')).toContain('HR · MIN · SEC 1:00:00 until 10:30')
+  expect(focus('09:30:01')).toContain('MIN · SEC 59:59 until 10:30')
+  expect(focus('10:29:59')).toContain('0:01 until 10:30')
+})
+
+test('a shorter overlapping block cannot send a still active evening plan to night mode', () => {
+  const data = plan([block('Evening', 1200, 1435), block('Short', 1220, 1280)])
+  expect(isNight(zoned(Date.parse('2026-07-14T23:00:00Z'), 'UTC'), data)).toBe(false)
+})
+
+test('the week reserves a bounded footer and retains totals for the remaining areas', () => {
+  const data = plan()
+  data.week.days = [data.day]
+  data.week.scoreboard = Array.from({ length: 30 }, (_, i) => ({
+    areaId: String(i) as ViewData['week']['scoreboard'][number]['areaId'],
+    name: 'Area ' + i,
+    colorId: '9',
+    plannedMin: 120,
+    doneMin: 30,
+  }))
+  const week = text(renderToStaticMarkup(createElement(WeekView, { data, t, vp })))
+  expect(week).toContain('Other (21) 10.5 / 42.0 h')
+  expect(data.week.scoreboard).toHaveLength(30)
+})
+
+test('the Day dial agrees with the list during a calendar-only meeting', () => {
+  const data = plan([], [{ title: 'Standup', start: 500, end: 540 }])
+  const day = text(renderToStaticMarkup(createElement(DayView, { data, t, vp, face: 'classic' })))
+  expect(day).toMatch(/Standup 28m left .*Now .*Standup/)
+  expect(day).not.toMatch(/Free|Day done/)
+})
+
+test('a packed portrait schedule keeps the next start and a count of later blocks', () => {
+  const future = Array.from({ length: 28 }, (_, i) => block('Later ' + i, 600 + i * 15, 615 + i * 15))
+  const data = plan([current, ...future, next])
+  const day = text(renderToStaticMarkup(createElement(DayView, { data, t, vp: { w: 1080, h: 1770 }, face: 'classic' })))
+  expect(day).toMatch(/Next in 28m \+\d+ later 9:00 Review notes/)
+  expect(day).not.toContain('Later 27')
+})
+
+test('early completion clears the countdown and leaves the next unfinished item', () => {
+  const data = plan([{ ...current, status: 'done' }, { ...block('Already finished', 535, 538), status: 'done' }, next])
+  for (const view of [
+    createElement(DayView, { data, t, vp, face: 'classic' }),
+    createElement(FocusView, { data, t }),
+  ]) {
+    const labels = text(renderToStaticMarkup(view))
+    expect(labels).not.toMatch(/Write proposal|Already finished/)
+    expect(labels).toContain('Review notes')
+  }
+})
+
+test('an empty day has no completion claim', () => {
+  const labels = text(renderToStaticMarkup(createElement(DayView, { data: plan(), t, vp, face: 'classic' })))
+  expect(labels).not.toContain('Day done')
+})

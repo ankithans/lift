@@ -6,12 +6,19 @@ import { access } from '../lib/access';
 import { defineAction, defineMutation, defineQuery } from '../lib/commands';
 import { fail, own } from '../lib/util';
 import { StatementError } from '../money/errors';
+import { reviewKey } from '../money/match';
 import { maskText } from '../money/merchant';
 import { direction } from '../money/model';
 import type { Rule } from '../money/prepare';
 import { canSeal, seal } from '../money/seal';
-import { catMap, categoriesOf, checkCategory, ensureCategories, INSTITUTION_NAMES, isDuplicate } from '../money/store';
-import { findTwin } from '../money/match';
+import {
+  catMap,
+  categoriesOf,
+  checkCategory,
+  ensureCategories,
+  INSTITUTION_NAMES,
+  exactTransaction,
+} from '../money/store';
 
 const MONEY = access('money', 'read');
 
@@ -73,7 +80,10 @@ export const listStatements = defineQuery(MONEY, {
       .order('desc')
       .take(Math.max(1, Math.min(100, Math.round(limit ?? 30))));
     const out = [];
-    for (const s of rows) if (s.status !== 'discarded') out.push(await statementOut(ctx, s));
+    for (const s of rows) {
+      if (s.status === 'discarded' || (s.status === 'review' && s.rows === 0)) continue;
+      out.push(await statementOut(ctx, s));
+    }
     return out;
   },
 });
@@ -84,6 +94,7 @@ export const getStatement = defineQuery(MONEY, {
   args: { id: v.string() },
   returns: v.object({
     statement: statementResult,
+    lastAddedMonth: v.string(),
     lines: v.array(
       v.object({
         order: v.number(),
@@ -99,6 +110,7 @@ export const getStatement = defineQuery(MONEY, {
         skip: v.boolean(),
         guess: v.boolean(),
         confirms: v.boolean(),
+        possibleMatch: v.optional(v.boolean()),
       }),
     ),
   }),
@@ -111,6 +123,7 @@ export const getStatement = defineQuery(MONEY, {
       .take(5000);
     return {
       statement: await statementOut(ctx, s),
+      lastAddedMonth: s.lastAddedMonth ?? (s.added && s.to ? s.to.slice(0, 7) : ''),
       lines: lines.map((l) => ({
         order: l.order,
         date: l.date,
@@ -124,7 +137,8 @@ export const getStatement = defineQuery(MONEY, {
         duplicate: l.duplicate,
         skip: l.skip,
         guess: l.guess === true,
-        confirms: l.confirmsId !== undefined,
+        confirms: l.duplicate && l.confirmsId !== undefined,
+        possibleMatch: !l.duplicate && l.confirmsId !== undefined,
       })),
     };
   },
@@ -157,6 +171,7 @@ export const setStatementLine = defineMutation(MONEY, {
     await ctx.db.patch(line._id, {
       ...(a.categoryKey !== undefined ? { categoryKey: a.categoryKey } : {}),
       ...(a.skip !== undefined ? { skip: a.skip } : {}),
+      ...(!line.duplicate && a.skip !== undefined ? { confirmsId: undefined } : {}),
     });
     return null;
   },
@@ -168,37 +183,33 @@ async function confirmLine(
   s: Doc<'moneyStatements'>,
   l: Doc<'moneyStatementLines'>,
   now: number,
+  inserted: Map<string, Id<'moneyTransactions'>[]>,
 ): Promise<'added' | 'duplicate' | 'skipped'> {
   const accountId = l.accountId ?? s.accountId;
-  if (l.confirmsId && !l.skip) {
-    const alert = await ctx.db.get(l.confirmsId);
-    if (alert && alert.userId === userId) {
-      await ctx.db.patch(alert._id, {
+  const original = await exactTransaction(ctx, userId, l);
+  if (original) {
+    if (
+      !l.skip &&
+      s.format !== 'alerts' &&
+      !original.statementId &&
+      (original.source === 'sms' || original.source === 'email')
+    ) {
+      await ctx.db.patch(original._id, {
         statementId: s._id,
-        ...(alert.upiRef === undefined && l.upiRef ? { upiRef: l.upiRef } : {}),
-        ...(alert.balancePaise === undefined && l.balancePaise !== undefined ? { balancePaise: l.balancePaise } : {}),
-        ...(alert.accountId === undefined && accountId ? { accountId } : {}),
+        ...(original.upiRef === undefined && l.upiRef ? { upiRef: l.upiRef } : {}),
+        ...(original.balancePaise === undefined && l.balancePaise !== undefined
+          ? { balancePaise: l.balancePaise }
+          : {}),
+        ...(original.accountId === undefined && accountId ? { accountId } : {}),
       });
-      return 'duplicate';
     }
+    return 'duplicate';
   }
-  if (l.duplicate || (await isDuplicate(ctx, userId, l))) return 'duplicate';
-  if (s.format === 'alerts') {
-    const twin = await findTwin(
-      ctx,
-      userId,
-      {
-        date: l.date,
-        amountPaise: l.amountPaise,
-        direction: l.direction,
-        ...(accountId ? { accountId } : {}),
-        ...(l.upiRef ? { upiRef: l.upiRef } : {}),
-      },
-      { distinct: (t, strength) => strength !== 'same' && t.source === 'sms' && t.dedupHash !== l.dedupHash },
-    );
-    if (twin && twin.strength !== 'weak') return 'duplicate';
+  if (l.skip) {
+    if (!l.confirmsId || l.duplicate) return 'skipped';
+    const suggested = await ctx.db.get(l.confirmsId);
+    if (suggested?.userId === userId) return 'skipped';
   }
-  if (l.skip) return 'skipped';
   const id = await ctx.db.insert('moneyTransactions', {
     userId,
     ...(accountId ? { accountId } : {}),
@@ -219,6 +230,12 @@ async function confirmLine(
     createdAt: now,
   });
   if (l.alertId) await ctx.db.patch(l.alertId, { transactionId: id });
+  const key = reviewKey({ ...l, accountId });
+  if (key) {
+    const ids = inserted.get(key) ?? [];
+    ids.push(id);
+    inserted.set(key, ids);
+  }
   return 'added';
 }
 
@@ -237,11 +254,17 @@ export const confirmStatement = defineMutation(MONEY, {
       .take(5000);
     let added = 0;
     let duplicates = 0;
+    let lastAddedMonth = '';
     const now = Date.now();
+    const inserted = new Map<string, Id<'moneyTransactions'>[]>();
     for (const l of lines) {
-      const outcome = await confirmLine(ctx, userId, s, l, now);
+      const outcome = await confirmLine(ctx, userId, s, l, now, inserted);
       if (outcome === 'duplicate') duplicates++;
-      if (outcome === 'added') added++;
+      if (outcome === 'added') {
+        added++;
+        const month = l.date.slice(0, 7);
+        if (month > lastAddedMonth) lastAddedMonth = month;
+      }
       if (l.alertId) {
         const alert = await ctx.db.get(l.alertId);
         if (alert && alert.status === 'review')
@@ -251,11 +274,25 @@ export const confirmStatement = defineMutation(MONEY, {
       }
       await ctx.db.delete(l._id);
     }
+    // Pair concurrent reviews once per charge.
+    if (inserted.size) {
+      const pending = await ctx.db
+        .query('moneyStatementLines')
+        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .take(5000);
+      for (const line of pending) {
+        if (line.duplicate || line.skip || !!line.alertId === (s.format === 'alerts')) continue;
+        const key = reviewKey(line);
+        const confirmsId = key && inserted.get(key)?.pop();
+        if (confirmsId) await ctx.db.patch(line._id, { skip: true, confirmsId });
+      }
+    }
     await ctx.db.patch(s._id, {
       status: 'imported',
       added,
       duplicates,
       importedAt: now,
+      lastAddedMonth,
       ...(a.keepOriginal && s.rawFileId ? { keepRaw: true, rawDeleteAt: undefined } : {}),
     });
     return { added, duplicates };

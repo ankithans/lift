@@ -33,6 +33,7 @@ const providerOf = (p: string): Provider => (p === 'youtube' ? 'youtube' : 'spot
 const COLLECTIONS: readonly Collection[] = ['playlist', 'recent', 'liked', 'top', 'playlists'];
 const COMMANDS: readonly Command[] = ['play', 'pause', 'next', 'previous'];
 const NO_DEVICE = 'No Spotify device available. Open Spotify on this phone once, then tap Retry.';
+const CHOSEN_OFFLINE = 'That device is unavailable. Open Spotify there or choose another playback device.';
 
 /**
  * The backend's music errors (convex/core/music.ts spells its codes out), as the web words them
@@ -40,6 +41,7 @@ const NO_DEVICE = 'No Spotify device available. Open Spotify on this phone once,
  */
 function said(e: unknown): { error: string; noDevice: boolean } {
   if (isBake(e)) throw e;
+  if (e instanceof ConnectionChanged) return { error: 'Your music connection changed. Try again.', noDevice: false };
   const text = e instanceof Error ? e.message : '';
   if (e instanceof LiftError && e.code === 'offline')
     return { error: 'Could not reach your music. Check your connection and try again.', noDevice: false };
@@ -92,15 +94,34 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // --- Library pages, kept so Load more asks only for the next one ------------------------------
 
 const pages = new Map<string, RawPage>();
-let generation = 0;
+const generation = { spotify: 0, youtube: 0 };
+const connected = new Set<Provider>();
 const cacheKey = (provider: string, collection: string, playlistId: string, cursor: string) =>
   `${provider}:${collection}:${playlistId}:${cursor}`;
 
+// The socket can belong to a different account by the time an action resolves. Check
+// before returning private data, repopulating a cache or sending a follow-up command.
+class ConnectionChanged extends Error {}
+function guard(provider: Provider) {
+  const asked = generation[provider];
+  return () => {
+    if (asked !== generation[provider]) throw new ConnectionChanged();
+  };
+}
+
+function forgetProvider(provider: Provider) {
+  generation[provider]++;
+  connected.delete(provider);
+  for (const key of pages.keys()) if (key.startsWith(`${provider}:`)) pages.delete(key);
+  if (provider === 'spotify') {
+    lastDevice = '';
+    lastDeviceName = '';
+  }
+}
+
 export function forgetMusic() {
-  generation++;
-  pages.clear();
-  lastDevice = '';
-  lastDeviceName = '';
+  forgetProvider('spotify');
+  forgetProvider('youtube');
 }
 
 export const sources: Pick<
@@ -119,6 +140,8 @@ export const sources: Pick<
     read(rev, api.music.connections, {}, (list) => {
       const link = (provider: Provider) => {
         const c = list.find((x) => x.provider === provider);
+        if (c?.status === 'connected') connected.add(provider);
+        else if (connected.has(provider)) forgetProvider(provider);
         return { provider, status: c ? c.status : 'none', premium: c?.premium !== false };
       };
       return { loaded: true, spotify: link('spotify'), youtube: link('youtube') };
@@ -135,14 +158,15 @@ export const sources: Pick<
       error,
     });
     const provider = providerOf(providerName);
-    const asked = generation;
+    const asked = generation[provider];
+    const items: Item[] = [];
     try {
       if (collection === 'queue') {
         const queue = provider === 'spotify' ? await act(api.spotify.queue, {}) : [];
+        if (asked !== generation[provider]) return out([], false, '', '');
         return out(queue.map(item), false, '', '');
       }
       const kind = COLLECTIONS.find((c) => c === collection) ?? 'liked';
-      const items: Item[] = [];
       let cursor = '',
         notice = '',
         more = false;
@@ -157,7 +181,8 @@ export const sources: Pick<
             ...(playlistId ? { playlistId } : {}),
             ...(cursor ? { cursor } : {}),
           });
-          if (asked === generation) pages.set(key, page);
+          if (asked !== generation[provider]) return out([], false, '', '');
+          if (i > 0) pages.set(key, page);
         }
         items.push(...page.items.map(item));
         notice ||= page.notice ?? '';
@@ -167,14 +192,16 @@ export const sources: Pick<
       }
       return out(items.slice(-1000), more, notice, '');
     } catch (e) {
-      return out([], false, '', said(e).error);
+      return out(asked === generation[provider] ? items.slice(-1000) : [], false, '', said(e).error);
     }
   },
 
   // What Spotify plays now. `at` is when the view asked (its clock), so it can run the progress on.
   musicPlayback: async ([at]) => {
+    const check = guard('spotify');
     try {
       const p = await act(api.spotify.playback, {});
+      check();
       if (p.deviceId) {
         lastDevice = p.deviceId;
         lastDeviceName = p.device ?? '';
@@ -212,8 +239,11 @@ export const sources: Pick<
   },
 
   musicDevices: async () => {
+    const check = guard('spotify');
     try {
-      return { ok: true, devices: await devicesOf(), error: '' };
+      const devices = await devicesOf();
+      check();
+      return { ok: true, devices, error: '' };
     } catch (e) {
       return { ok: false, devices: [], error: said(e).error };
     }
@@ -226,6 +256,7 @@ export const sources: Pick<
    * resuming. Pause, next and previous go to the device already playing.
    */
   musicAct: async ([commandName, uris, contextUri, platform, chosen, playingOn]): Promise<Act> => {
+    const check = guard('spotify');
     const command = COMMANDS.find((c) => c === commandName);
     if (!command)
       return { ok: false, error: 'Lift can’t do that with Spotify.', noDevice: false, deviceId: '', device: '' };
@@ -234,10 +265,12 @@ export const sources: Pick<
       let name = playingOn === lastDevice ? lastDeviceName : '';
       if (command === 'play') {
         const devices = await devicesOf();
-        const pick =
-          devices.find((d) => d.id === chosen && !d.restricted) ??
-          preferred(devices, platform, playingOn || lastDevice);
-        if (!pick) return { ok: false, error: NO_DEVICE, noDevice: true, deviceId: '', device: '' };
+        check();
+        const pick = chosen
+          ? devices.find((d) => d.id === chosen && !d.restricted)
+          : preferred(devices, platform, playingOn || lastDevice);
+        if (!pick)
+          return { ok: false, error: chosen ? CHOSEN_OFFLINE : NO_DEVICE, noDevice: true, deviceId: '', device: '' };
         name = pick.name;
         if (pick.id !== playingOn) {
           await act(api.spotify.control, { command: 'transfer', deviceId: pick.id });
@@ -246,21 +279,19 @@ export const sources: Pick<
         id = pick.id;
       } else if (!id) {
         const p = await act(api.spotify.playback, {});
+        check();
         id = p.deviceId ?? '';
         name = p.device ?? '';
-        if (!id) {
-          const pick = preferred(await devicesOf(), platform, lastDevice);
-          if (!pick) return { ok: false, error: NO_DEVICE, noDevice: true, deviceId: '', device: '' };
-          id = pick.id;
-          name = pick.name;
-        }
+        if (!id || p.restricted) return { ok: false, error: NO_DEVICE, noDevice: true, deviceId: '', device: '' };
       }
+      check();
       await act(api.spotify.control, {
         command,
         deviceId: id,
         ...(command === 'play' && uris.length ? { uris: uris.slice(0, 50) } : {}),
         ...(command === 'play' && !uris.length && contextUri ? { contextUri } : {}),
       });
+      check();
       lastDevice = id;
       lastDeviceName = name;
       return { ok: true, error: '', noDevice: false, deviceId: id, device: name };
@@ -271,8 +302,10 @@ export const sources: Pick<
 
   // Move playback to a device the person picked in the sheet.
   musicChoose: async ([deviceId, name]): Promise<Act> => {
+    const check = guard('spotify');
     try {
       await act(api.spotify.control, { command: 'transfer', deviceId });
+      check();
       lastDevice = deviceId;
       lastDeviceName = name;
       return { ok: true, error: '', noDevice: false, deviceId, device: name };
@@ -282,9 +315,12 @@ export const sources: Pick<
   },
 
   // A link the person opens to approve access; it expires in ten minutes.
-  musicConnect: async ([provider]) => {
+  musicConnect: async ([providerName]) => {
+    const provider = providerOf(providerName);
+    const check = guard(provider);
     try {
-      const r = await act(api.music.connect, { provider: providerOf(provider) });
+      const r = await act(api.music.connect, { provider });
+      check();
       return { ok: true, error: '', url: r.url };
     } catch (e) {
       return { ok: false, error: said(e).error, url: '' };
@@ -295,7 +331,7 @@ export const sources: Pick<
     const provider = providerOf(providerName);
     try {
       await mutate(api.music.disconnect, { provider });
-      for (const key of [...pages.keys()]) if (key.startsWith(`${provider}:`)) pages.delete(key);
+      forgetProvider(provider);
       return { ok: true, error: '' };
     } catch (e) {
       return { ok: false, error: said(e).error };

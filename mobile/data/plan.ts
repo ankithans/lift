@@ -22,6 +22,7 @@ import {
   isBake,
   localDay,
   localTime,
+  offsetAt,
   MONTHS,
   mutate,
   ok,
@@ -39,6 +40,7 @@ import {
   quickChips,
   quickDays,
   quickSummary,
+  quickTaskDue,
   type QuickFix,
   type QuickKind,
 } from './shared.gen.ts';
@@ -339,7 +341,7 @@ const QUICK_KINDS: QuickKind[] = ['date', 'time', 'duration', 'area'];
 function quickView(
   text: string,
   today: string,
-  nowMin: number,
+  epochMinute: number,
   areas: Result<'planRhythm'>['areas'],
   ignore: string[],
   fixKind: string,
@@ -350,7 +352,7 @@ function quickView(
 ): Result<'planQuick'> {
   const ctx = {
     today,
-    nowMin,
+    nowMin: localDay(epochMinute * 60000).minutes,
     areas: areas.map((a) => ({ id: a.id, name: a.name, archived: a.archived })),
     ignore: QUICK_KINDS.filter((k) => ignore.includes(k)),
   };
@@ -371,7 +373,10 @@ function quickView(
     end: plan.end,
     areaId: plan.areaId,
     tint: areaTint(areas.find((a) => a.id === plan.areaId)?.colorId),
-    dueAt: plan.dueMin === null ? 0 : localTime(plan.date, plan.dueMin),
+    dueAt:
+      plan.dueMin === null
+        ? 0
+        : quickTaskDue(localTime(plan.date, plan.dueMin), epochMinute * 60000, (ms) => offsetAt(currentZone(), ms)),
     chips: quickChips(parsed, plan, ctx, fix),
     read: [...new Set(parsed.tokens.map((t) => t.kind))],
     days: quickDays(today),
@@ -620,20 +625,19 @@ export const sources: Pick<Sources, PlanSources> = {
   },
 
   planClose: ([date, skipped, intent, energy, win, change, note]) =>
-    plain('Day closed. Tomorrow is set.', async () => {
-      await mutate(api.notes.writeJournal, {
-        date,
-        ...(energy >= 1 && energy <= 5 ? { energy } : {}),
-        ...(win.trim() ? { win: win.trim() } : {}),
-        ...(change.trim() ? { change: change.trim() } : {}),
-        ...(note.trim() ? { note: note.trim() } : {}),
-      });
-      return mutate(api.planner.closeout, {
+    plain('Day closed. Tomorrow is set.', () =>
+      mutate(api.planner.closeout, {
         date,
         skipped,
-        ...(intent.trim() ? { tomorrowIntent: intent.trim() } : {}),
-      });
-    }),
+        ...(intent !== null ? { tomorrowIntent: intent.trim() } : {}),
+        journal: {
+          ...(energy >= 0 ? { energy: energy || null } : {}),
+          ...(win !== null ? { win: win.trim() } : {}),
+          ...(change !== null ? { change: change.trim() } : {}),
+          ...(note.trim() ? { note: note.trim() } : {}),
+        },
+      }),
+    ),
 
   // --- The usual week ---
   planSaveRhythm: ([id, variant, weekdays, start, end, areaId, title, kind, fixed, intent, remindMin]) =>
@@ -688,13 +692,20 @@ export const sources: Pick<Sources, PlanSources> = {
   planStartWorkout: ([programDayId]) =>
     plain('', () => mutate(api.workouts.start, { programDayId: programDayId as Id<'programDays'> })),
 
-  planQuick: ([text, today, nowMin, areas, ignore, fixKind, fixDate, fixStart, fixMinutes, fixArea]) =>
-    quickView(text, today, nowMin, areas, ignore, fixKind, fixDate, fixStart, fixMinutes, fixArea),
+  planQuick: ([text, today, epochMinute, areas, ignore, fixKind, fixDate, fixStart, fixMinutes, fixArea]) =>
+    quickView(text, today, epochMinute, areas, ignore, fixKind, fixDate, fixStart, fixMinutes, fixArea),
   planQuickAdd: async ([title, date, start, end, areaId]) => {
     if (!title.trim()) return refusal('Give it a name first.');
-    if (!areaId) return refusal('Pick an area for the block.');
+    if (!areaId && rhythm?.areas.length !== 0) return refusal('Pick an area for the block.');
     try {
-      await mutate(api.planner.addBlock, { date, areaId: area(areaId), title: title.trim(), start, end, remindMin: 5 });
+      await mutate(api.planner.addBlock, {
+        date,
+        areaId: areaId ? area(areaId) : null,
+        title: title.trim(),
+        start,
+        end,
+        remindMin: 5,
+      });
       return ok;
     } catch (e) {
       if (isBake(e)) throw e;

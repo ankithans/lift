@@ -9,21 +9,18 @@ export function TodayInbox({ onCapture }: { onCapture?: () => void }) {
   const count = summary.waiting > 0 ? `${summary.waiting}${summary.more ? '+' : ''}` : ''
 
   return (
-    <div
-      data-testid="today-inbox"
-      className="mb-4 flex items-stretch gap-2 rounded-2xl border border-line bg-surface p-3.5"
-    >
+    <div data-testid="today-inbox" className="flex min-h-16 items-stretch gap-2 py-3">
       <Link to="/inbox" className="press flex min-w-0 flex-1 items-center gap-3 text-left">
         <span
           className={`grid size-10 shrink-0 place-items-center rounded-xl ${
-            summary.waiting > 0 ? 'bg-accent-dim text-accent' : 'bg-raised text-muted'
+            summary.waiting > 0 ? 'bg-accent-dim text-accent' : 'text-muted'
           }`}
         >
           {summary.waiting > 0 ? <Inbox className="size-5" /> : <Sparkles className="size-5 text-accent" />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
-            <span className="text-callout font-[620] text-ink">{summary.waiting > 0 ? 'Inbox' : 'Inbox clear'}</span>
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="text-callout font-[620] text-ink">Inbox</span>
             {count && (
               <span
                 data-testid="today-inbox-count"
@@ -43,10 +40,10 @@ export function TodayInbox({ onCapture }: { onCapture?: () => void }) {
               ? summary.newest.map((n) => n.title).join(' · ')
               : summary.kept > 0
                 ? `${summary.kept} kept for later`
-                : 'Capture a note, task or reminder from anywhere.'}
+                : 'Nothing waiting'}
           </span>
         </span>
-        <ChevronRight className="size-4 shrink-0 text-subtle" />
+        <ChevronRight className="mr-3 size-5 shrink-0 text-muted" />
       </Link>
       {onCapture && (
         <button

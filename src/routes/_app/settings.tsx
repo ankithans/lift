@@ -20,7 +20,7 @@ import { clearWhoopCache } from '#/components/whoop/useWhoop'
 import { AccountDataRows } from '#/components/account/AccountData'
 import { ProfileBasicsSheet } from '#/components/coaching/ProfileBasicsSheet'
 import { ScopePicker } from '#/components/account/ScopePicker'
-import { AREAS, describeScopes, scopesFor, type Area, type Level, type Preset } from '#/components/account/scopes'
+import { DEFAULT_PRESET, describeScopes, scopesFor, type CustomAccess, type Preset } from '#/components/account/scopes'
 
 export const Route = createFileRoute('/_app/settings')({
   head: () => ({ meta: [{ title: 'Settings · Lift' }] }),
@@ -110,10 +110,13 @@ function Settings() {
     <main className="page">
       <PageHeader back title="Settings" />
 
-      <section className="-mt-3 border-b border-line pb-4">
+      <section className="-mt-3 border-b border-line pb-4 wrap-anywhere">
         <div className="text-[18px] font-[600]">{me.name ?? 'Lifter'}</div>
         <div className="text-[14px] text-muted">{me.email}</div>
       </section>
+
+      <h2 className="mb-1 mt-7 text-xs font-medium text-muted">Money</h2>
+      <Row label="Spending and budgets" to="/money" />
 
       <h2 className="mb-1 mt-7 text-xs font-medium text-muted">Coaching & health</h2>
       <Row label="About you" value={basicsSummary || 'Add basics'} onClick={() => setSheet('basics')} />
@@ -133,9 +136,6 @@ function Settings() {
 
       <h2 className="mb-1 mt-7 text-xs font-medium text-muted">People</h2>
       <Row label="Partners" value="Daily scoreboard" to="/partners" />
-
-      <h2 className="mb-1 mt-7 text-xs font-medium text-muted">Money</h2>
-      <Row label="Spending and budgets" to="/money" />
 
       <h2 className="mb-1 mt-7 text-[13px] font-[500] text-muted">Connections</h2>
       <CalendarSettingsRow />
@@ -211,11 +211,12 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
   const [token, setToken] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [revoking, setRevoking] = useState<{ _id: Id<'apiTokens'>; name: string } | null>(null)
-  const [preset, setPreset] = useState<Preset>('all')
-  const [custom, setCustom] = useState<Record<Area, Level>>(
-    () => Object.fromEntries(AREAS.map((a) => [a.module, 'none'])) as Record<Area, Level>,
-  )
+  const [preset, setPreset] = useState<Preset>(DEFAULT_PRESET)
+  const [custom, setCustom] = useState<CustomAccess>({})
   const scopes = scopesFor(preset, custom)
+  const canCreate = !busy && name.trim() !== '' && scopes.length > 0
+  const summary =
+    preset === 'read' ? 'Read only across all listed areas, including progress photos' : describeScopes(scopes)
   const apps = useQuery(api.connections.list)
   const disconnect = useMutation(api.connections.disconnect)
   const [unlinking, setUnlinking] = useState<{ _id: Id<'oauthGrants'>; name: string } | null>(null)
@@ -244,8 +245,12 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
       >
         <div className="pb-2">
           <p className="text-[15px] leading-6 text-muted">
-            Let ChatGPT, Claude, Codex or any MCP client read your training and plan, and log or adjust workouts. Each
-            token can only do what you chose for it, and every change is recorded.
+            Choose what each agent can read and change. Review changes and reads of Money, Inbox, notes, journal entries
+            and health records in{' '}
+            <Link to="/activity" className="text-accent underline">
+              What your AI did
+            </Link>
+            . Reading progress photos does not appear there.
           </p>
           <h3 className="mb-1 mt-6 text-caption font-[500] text-muted">Connected apps</h3>
           {apps && apps.length === 0 && (
@@ -289,14 +294,14 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
           {tokens && tokens.length === 0 && <p className="py-3 text-[15px] text-muted">No tokens yet.</p>}
           <ul>
             {tokens?.map((t) => (
-              <li key={t._id} className="flex min-h-14 items-center gap-3 border-b border-line">
-                <KeyRound aria-hidden className="size-5 shrink-0 text-muted" />
+              <li key={t._id} className="flex min-h-14 items-start gap-3 border-b border-line py-3">
+                <KeyRound aria-hidden className="mt-1 size-5 shrink-0 text-muted" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[16px]">{t.name}</span>
                   <span className="num block text-[13px] text-muted">
                     {t.prefix}… · {t.lastUsedAt ? `used ${fmtRelativeDay(t.lastUsedAt).toLowerCase()}` : 'never used'}
                   </span>
-                  <span className="block truncate text-xs text-subtle">{describeScopes(t.scopes)}</span>
+                  <span className="mt-1 block text-sm text-muted wrap-anywhere">{describeScopes(t.scopes)}</span>
                 </span>
                 <button
                   className="h-11 px-2 text-[14px] font-[550] text-danger"
@@ -310,8 +315,11 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
           </ul>
           <button
             className="btn btn-secondary mt-5 w-full"
+            disabled={busy}
             onClick={() => {
               setToken(null)
+              setPreset(DEFAULT_PRESET)
+              setCustom({})
               setOpen(true)
             }}
           >
@@ -370,13 +378,27 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
         open={open}
         onClose={() => setOpen(false)}
         title={token ? 'Connect your agent' : 'New access token'}
-        size={token || preset === 'custom' ? 'tall' : 'auto'}
+        size="tall"
+        footer={
+          !token && (
+            <>
+              <p aria-live="polite" className="mb-2 max-h-24 overflow-y-auto text-sm text-muted">
+                {scopes.length ? summary : 'Choose at least one area to grant access.'}
+              </p>
+              <button type="submit" form="new-token" disabled={!canCreate} className="btn btn-primary w-full">
+                Create token
+              </button>
+            </>
+          )
+        }
       >
         {!token ? (
           <form
+            id="new-token"
             className="pb-2"
             onSubmit={async (e) => {
               e.preventDefault()
+              if (!canCreate) return
               setBusy(true)
               try {
                 const res = await create({ name, scopes })
@@ -386,28 +408,28 @@ function AiAccess({ open: shown, onClose }: { open: boolean; onClose: () => void
               }
             }}
           >
-            <label htmlFor="token-name" className="text-[14px] text-muted">
-              Name it after the agent that will use it
-            </label>
-            <input
-              id="token-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="field mt-2"
-              placeholder="Claude"
-            />
-            <ScopePicker
-              preset={preset}
-              custom={custom}
-              onPreset={setPreset}
-              onCustom={(area, level) => setCustom((c) => ({ ...c, [area]: level }))}
-            />
-            <button disabled={busy || !name.trim() || scopes.length === 0} className="btn btn-primary mt-5 w-full">
-              Create token
-            </button>
+            <fieldset disabled={busy} className="min-w-0">
+              <label htmlFor="token-name" className="text-[14px] text-muted">
+                Name it after the agent that will use it
+              </label>
+              <input
+                id="token-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="field mt-2"
+                placeholder="Claude"
+              />
+              <ScopePicker
+                preset={preset}
+                custom={custom}
+                onPreset={setPreset}
+                onCustom={(area, level) => setCustom((c) => ({ ...c, [area]: level }))}
+              />
+            </fieldset>
           </form>
         ) : (
           <div className="space-y-5 pb-4">
+            <p className="text-sm text-muted">{summary}</p>
             <div className="rounded-[16px] border border-accent/30 bg-accent-dim p-4">
               <div className="flex items-center gap-2 text-[13px] font-[650] text-accent">
                 <Check className="size-4" /> Copy it now — it won’t be shown again

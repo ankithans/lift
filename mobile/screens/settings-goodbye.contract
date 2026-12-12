@@ -43,7 +43,7 @@ component SettingsGoodbye
                   text settingsGoneSaid(r.outcome) font="-exact-footnote" color="muted"
                 if settingsGoneTodo(r.outcome) and r.manageAt != ""
                   button appearance="none" press=visit(r.manageAt) testId=`goodbye-open-${r.provider}` aria-label=`Open ${settingsGoneName(r.provider)} to remove Lift`
-                    min-height=36 padding="0 12px" border-radius=18 background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
+                    min-height=44 padding="0 12px" border-radius=22 background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
                     text "Open" font="-exact-subheadline" font-weight=600 color="ink"
                     image "symbol:icon.external-link" color="ink" font-size="0.875rem"
         column padding-top=24

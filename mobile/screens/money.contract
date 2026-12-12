@@ -1,8 +1,9 @@
+use MoneyLinksScreen from "./money-links.contract"
 use Account, Reply from "../shapes.contract"
 use TopBar, PrimaryButton, SecondaryButton, TextButton, ErrorLine, plural from "../parts.contract"
-use MoneyImportScreen, MoneyStatementScreen, MoneySheet, MoneyAvatar, MoneyCategory from "./money-import.contract"
+use MoneyImportScreen, MoneyStatementScreen, MoneySheet, MoneyCategory from "./money-import.contract"
 use MoneyAlertsScreen, MoneySmsAuto from "./money-alerts.contract"
-use MoneySplitPart, MoneyRow, MoneyDay, MoneyList, MoneyTransferPeer, MoneySplitCheck, MoneySeg, MoneyRowView, MoneyOverviewPanel, MoneyBudgetsPanel, MoneyCategoryScreen from "./money-spend.contract"
+use MoneySplitPart, MoneyRow, MoneyDay, MoneyList, MoneyTransferPeer, MoneySplitCheck, MoneySeg, MoneyMark, MoneyRowView, MoneyOverviewPanel, MoneyBudgetsPanel, MoneyCategoryScreen from "./money-spend.contract"
 
 shape MoneySegment
   key: string
@@ -69,6 +70,7 @@ fn moneyKey(t: string, k: string): string = k == "del" ? t.slice(0, max(0, t.len
 component MoneyScreens
   props
     route: string
+    initialMonth: string
     entry: number
     id: string
     date: string
@@ -83,7 +85,9 @@ component MoneyScreens
   view
     column flex=1 min-height=0 testId=`route-${route}`
       if route == "money"
-        MoneyHome(entry=entry, today=today, rev=rev, go=go, back=back)
+        MoneyHome(entry=entry, initialMonth=initialMonth, today=today, rev=rev, userId=me.userId, go=go, back=back)
+      else if route == "moneyLinks"
+        MoneyLinksScreen(rev=rev, back=back)
       else if route == "moneyCategory"
         MoneyCategoryScreen(entry=entry, month=date, categoryKey=bkey, today=today, rev=rev, go=go, back=back)
       else if route == "moneyTxn"
@@ -93,7 +97,7 @@ component MoneyScreens
       else if route == "moneyImport"
         MoneyImportScreen(entry=entry, today=today, rev=rev, go=go, back=back)
       else if route == "moneyAlerts"
-        MoneyAlertsScreen(entry=entry, rev=rev, go=go, back=back)
+        MoneyAlertsScreen(entry=entry, rev=rev, userId=me.userId, go=go, back=back)
       else if route == "moneyStatement"
         MoneyStatementScreen(entry=entry, id=id, today=today, rev=rev, open=open, back=back)
 
@@ -109,12 +113,14 @@ component MoneyBar
 component MoneyHome
   props
     entry: number
+    userId: string
+    initialMonth: string
     today: string
     rev: number
     go: action
     back: action
-  state month = ""
-  state tab = "overview"
+  state month = initialMonth.length == 7 and initialMonth.slice(4, 5) == "-" ? initialMonth : ""
+  state tab = initialMonth == "" ? "overview" : "list"
   state category = ""
   state search = ""
   state draft = ""
@@ -123,6 +129,11 @@ component MoneyHome
   resource list = moneyList(shownMonth, category, search, today, rev) when today != "" as shape MoneyList else empty(days=[], count=0, more=false)
   resource cats = moneyCategories(rev) as shape MoneyCategory[] else empty()
   derive chips = cats.filter(c => c.kind == "spend" or c.kind == "income" or c.key == "upi")
+  derive filterSheet = `money-filter-${entry}`
+  action openFilter
+    showModal(filterSheet)
+  action closeFilter
+    close(filterSheet)
   action prev
     if o.prev != ""
       month = o.prev
@@ -134,7 +145,11 @@ component MoneyHome
     tab = t
   action pickCategory(key: string)
     haptic("selection")
-    category = category == key ? "" : key
+    category = key
+    close(filterSheet)
+  action clearFilter
+    haptic("selection")
+    category = ""
   action typeSearch(v: string)
     draft = v
     search = v
@@ -143,6 +158,10 @@ component MoneyHome
     search = ""
   action importNow
     go("/money/import")
+  action linksNow
+    go("/money/accounts")
+  action retryOverview
+    refresh o
   action alertsNow
     go("/money/alerts")
   action addNow
@@ -155,52 +174,56 @@ component MoneyHome
     refresh list
   view
     column flex=1 min-height=0
-      MoneySmsAuto(rev=rev)
-      TopBar(title="Money", back=back)
-        button appearance="none" press=alertsNow aria-label="Bank alerts" testId="money-alerts-open" width=44 height=44 border-radius=22
-          display="flex" align-items="center" justify-content="center" background-color="raised"
-          image "symbol:icon.message-square-text" font-size="1.25rem" color="ink"
-        button appearance="none" press=importNow aria-label="Import a statement" testId="money-import" width=44 height=44 border-radius=22
-          display="flex" align-items="center" justify-content="center" background-color="raised"
-          image "symbol:icon.file-up" font-size="1.25rem" color="ink"
+      MoneySmsAuto(rev=rev, userId=userId)
+      row align-items="center" padding="4px 14px 4px 6px" gap=2 testId="topbar"
+        button id="back" appearance="none" press=back aria-label="Back" testId="back" width=44 height=48
+          display="flex" align-items="center" justify-content="center"
+          image "symbol:icon.chevron-left" font-size="min(-exact-title2, 28px)" color="ink"
+        text "Money" role="heading" aria-level=1 flex=1 min-width=0 font-size="min(-exact-title2, 32px)" font-weight=750 letter-spacing="-0.035em" color="ink"
+        button appearance="none" press=alertsNow aria-label="Bank alerts" testId="money-alerts-open" width=44 height=44
+          display="flex" align-items="center" justify-content="center"
+          image "symbol:icon.message-square-text" font-size="min(-exact-title3, 26px)" color="ink"
+        button appearance="none" press=importNow aria-label="Import a statement" testId="money-import" width=44 height=44
+          display="flex" align-items="center" justify-content="center"
+          image "symbol:icon.file-up" font-size="min(-exact-title3, 26px)" color="ink"
         button appearance="none" press=addNow aria-label="Add a transaction" testId="money-add" width=44 height=44 border-radius=22
-          display="flex" align-items="center" justify-content="center" background-color="accent.fill"
-          image "symbol:icon.plus" font-size="1.25rem" color="accent.ink"
+          display="flex" align-items="center" justify-content="center" background-color=(o.has ? "accent.fill" : "raised")
+          image "symbol:icon.plus" font-size="min(-exact-title2, 28px)" color=(o.has ? "accent.ink" : "ink")
       scroll flex=1 min-height=0 testId="money"
         column padding-bottom=48
-          if current(o) and not o.has and category == "" and search == ""
-            MoneyWelcome(importNow=importNow, addNow=addNow)
+          if failed(o)
+            ErrorLine(message="Couldn’t load this month’s spending.", retry=retryOverview)
+            MoneyAccountsRow(press=linksNow, detail=true)
+          else if not current(o) and o.label == ""
+            MoneySkeleton(rows=4)
+          else if current(o) and not o.has and category == "" and search == ""
+            MoneyWelcome(importNow=importNow, addNow=addNow, alertsNow=alertsNow, linksNow=linksNow)
           else
-            column padding="4px 20px 8px 20px" gap=14
-              row align-items="center" gap=4
-                button appearance="none" press=prev aria-label="Previous month" testId="money-prev" width=36 height=36 border-radius=18
+            column padding="2px 20px 0 20px" gap=2
+              row align-items="center" gap=2
+                text o.label flex=1 min-width=0 font-size="min(-exact-callout, 28px)" font-weight=600 color="muted" testId="money-month"
+                button appearance="none" press=prev aria-label="Previous month" testId="money-prev" width=44 height=44
                   display="flex" align-items="center" justify-content="center"
-                  image "symbol:icon.chevron-left" font-size="1.125rem" color="muted"
-                text o.label flex=1 text-align="center" font="-exact-subheadline" font-weight=600 color="muted" testId="money-month"
-                button appearance="none" press=next aria-label="Next month" testId="money-next" width=36 height=36 border-radius=18
+                  image "symbol:icon.chevron-left" font-size="min(-exact-body, 24px)" color="ink"
+                button appearance="none" press=next aria-label="Next month" testId="money-next" width=44 height=44
                   disabled=(o.next == "") opacity=(o.next == "" ? 0.3 : 1)
                   display="flex" align-items="center" justify-content="center"
-                  image "symbol:icon.chevron-right" font-size="1.125rem" color="muted"
-              column align-items="center" gap=4
-                text o.spent font-size="2.75rem" font-weight=750 letter-spacing="-0.04em" color="ink" font-variant-numeric="tabular-nums" testId="money-spent"
-                text `spent · ${o.income} in · ${plural(o.count, "transaction", "transactions")}` font="-exact-footnote" color="muted"
-                  font-variant-numeric="tabular-nums" testId="money-summary"
+                  image "symbol:icon.chevron-right" font-size="min(-exact-body, 24px)" color="ink"
+              text o.spent font-size=(o.spent.length > 14 ? "1.5rem" : (o.spent.length > 10 ? "2rem" : (o.spent.length > 8 ? "2.75rem" : "3.5rem")))
+                font-weight=750 letter-spacing="-0.055em" color="ink" font-variant-numeric="tabular-nums" testId="money-spent"
+              text `spent · Income ${o.income} · ${plural(o.count, "transaction", "transactions")}` font="-exact-footnote" color="muted"
+                font-variant-numeric="tabular-nums" testId="money-summary"
               if o.review > 0
                 button appearance="none" press=importNow testId="money-review" padding="12px 14px" border-radius=16 background-color="accent.dim"
                   display="flex" flex-direction="row" align-items="center" gap=10 text-align="left"
-                  image "symbol:icon.file-check" font-size="1.125rem" color="accent"
+                  image "symbol:icon.file-check" font-size="min(-exact-body, 24px)" color="accent"
                   text `${plural(o.review, "statement", "statements")} waiting for review` flex=1 font="-exact-subheadline" font-weight=600 color="ink"
-                  image "symbol:icon.chevron-right" font-size="1rem" color="muted"
-            row role="tablist" aria-label="Money view" gap=4 padding=4 margin="4px 16px 0 16px" border-radius=14 background-color="surface"
-              button role="tab" appearance="none" aria-selected=(tab == "overview") press=pickTab("overview") testId="money-tab-overview" flex=1 height=38 border-radius=10
-                background-color=(tab == "overview" ? "pressed" : "surface") display="flex" align-items="center" justify-content="center"
-                text "Overview" font-size="0.875rem" font-weight=600 color=(tab == "overview" ? "ink" : "muted")
-              button role="tab" appearance="none" aria-selected=(tab == "budgets") press=pickTab("budgets") testId="money-tab-budgets" flex=1 height=38 border-radius=10
-                background-color=(tab == "budgets" ? "pressed" : "surface") display="flex" align-items="center" justify-content="center"
-                text "Budgets" font-size="0.875rem" font-weight=600 color=(tab == "budgets" ? "ink" : "muted")
-              button role="tab" appearance="none" aria-selected=(tab == "list") press=pickTab("list") testId="money-tab-list" flex=1 height=38 border-radius=10
-                background-color=(tab == "list" ? "pressed" : "surface") display="flex" align-items="center" justify-content="center"
-                text "Transactions" font-size="0.875rem" font-weight=600 color=(tab == "list" ? "ink" : "muted")
+                  image "symbol:icon.chevron-right" font-size="min(-exact-callout, 22px)" color="muted"
+            MoneyAccountsRow(press=linksNow, detail=false)
+            row role="tablist" aria-label="Money view" margin="2px 14px 0 14px" gap=4
+              MoneySection(label="Overview", selected=(tab == "overview"), press=pickTab("overview"), tid="money-tab-overview", weight=1)
+              MoneySection(label="Budgets", selected=(tab == "budgets"), press=pickTab("budgets"), tid="money-tab-budgets", weight=1)
+              MoneySection(label="Transactions", selected=(tab == "list"), press=pickTab("list"), tid="money-tab-list", weight=1.35)
             if tab == "overview"
               MoneyOverviewPanel(month=shownMonth, today=today, rev=rev, hasBudgets=o.hasBudgets, safeToday=o.safeToday,
                 openCategory=openCategory, openBudgets=pickTab("budgets"), openList=pickTab("list"))
@@ -208,25 +231,27 @@ component MoneyHome
               MoneyBudgetsPanel(entry=entry, month=shownMonth, today=today, rev=rev, openCategory=openCategory)
             else
               column
-                row margin="12px 16px 0 16px" height=44 padding="0 12px" border-radius=14 background-color="surface" align-items="center" gap=8
-                  image "symbol:icon.search" font-size="1rem" color="muted"
+                row margin="12px 16px 0 16px" min-height=44 padding="0 12px" border-radius=14 background-color="surface" align-items="center" gap=8
+                  image "symbol:icon.search" font-size="min(-exact-callout, 22px)" color="muted"
                   input appearance="none" value=draft input=typeSearch type="search" placeholder="Search merchants, notes" aria-label="Search transactions"
-                    testId="money-search" flex=1 min-width=0 border="none" background-color="transparent" color="ink" font-size="1rem"
+                    testId="money-search" flex=1 min-width=0 border="none" background-color="transparent" color="ink" font-size="min(-exact-callout, 22px)"
                   if draft != ""
-                    button appearance="none" press=clearSearch aria-label="Clear search" testId="money-search-clear" width=32 height=32
+                    button appearance="none" press=clearSearch aria-label="Clear search" testId="money-search-clear" width=40 height=44
                       display="flex" align-items="center" justify-content="center"
-                      image "symbol:icon.x" font-size="1rem" color="muted"
-                scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin-top=12 role="radiogroup" aria-label="Category"
-                  row gap=8 padding="0 16px 2px 16px"
-                    button appearance="none" role="radio" aria-checked=(category == "") press=pickCategory("") testId="money-cat-all" height=36
-                      padding="0 14px" border-radius=18 flex-shrink=0 background-color=(category == "" ? "ink" : "raised")
-                      text "All" font-size="0.875rem" font-weight=600 color=(category == "" ? "canvas" : "ink") white-space="nowrap"
-                    for c in chips key=c.key
-                      button appearance="none" role="radio" aria-checked=(category == c.key) press=pickCategory(c.key) testId=`money-cat-${c.key}`
-                        height=36 padding="0 14px" border-radius=18 flex-shrink=0 display="flex" flex-direction="row" align-items="center" gap=8
-                        background-color=(category == c.key ? "ink" : "raised")
-                        column width=8 height=8 border-radius=4 background-color=c.tint
-                        text c.name font-size="0.875rem" font-weight=600 color=(category == c.key ? "canvas" : "ink") white-space="nowrap"
+                      image "symbol:icon.x" font-size="min(-exact-callout, 22px)" color="muted"
+                row margin="2px 18px 0 18px" align-items="center" gap=8
+                  button appearance="none" press=openFilter testId="money-filter-open" min-height=44 flex=1 min-width=0
+                    display="flex" flex-direction="row" align-items="center" text-align="left" gap=8
+                    image "symbol:icon.sliders-horizontal" font-size="min(-exact-callout, 22px)" color="accent"
+                    if category == ""
+                      text "All categories" font-size="min(-exact-subheadline, 27px)" font-weight=600 color="ink"
+                    else
+                      for c in chips.filter(c => c.key == category) key=c.key
+                        text c.name flex=1 min-width=0 font-size="min(-exact-subheadline, 24px)" font-weight=600 color="ink"
+                    image "symbol:icon.chevron-down" font-size="min(-exact-footnote, 20px)" color="muted"
+                  if category != ""
+                    button appearance="none" press=clearFilter min-height=44 testId="money-filter-reset"
+                      text "Clear filter" font-size="min(-exact-footnote, 21px)" font-weight=600 color="accent"
                 if failed(list) and list.days.length == 0
                   ErrorLine(message=(match failure(list) { case some(f) => f.message, case none => "" }), retry=retry)
                 else if not current(list) and list.days.length == 0
@@ -242,32 +267,102 @@ component MoneyHome
                     for d in list.days key=d.key
                       column role="region" aria-label=d.label
                         row align-items="baseline" padding="16px 20px 8px 20px"
-                          text d.label flex=1 font="-exact-footnote" font-weight=600 color="muted"
-                          text d.total font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
-                        column background-color="surface" border-radius=20 margin="0 16px" overflow="hidden"
+                          text d.label flex=1 min-width=0 font-size="min(-exact-footnote, 24px)" font-weight=600 color="muted"
+                          text d.total font-size="min(-exact-footnote, 24px)" color="muted" font-variant-numeric="tabular-nums"
+                        column margin="0 20px"
                           for r, i in d.rows key=r.id
                             MoneyRowView(r=r, first=(i == 0), press=openTxn(r.id))
+
+      MoneySheet(sid=filterSheet, title="Filter by category", close=closeFilter)
+        column role="radiogroup" aria-label="Category"
+          button appearance="none" role="radio" aria-checked=(category == "") press=pickCategory("") testId="money-cat-all" min-height=48
+            display="flex" flex-direction="row" align-items="center" text-align="left" gap=12
+            image "symbol:icon.layout-list" font-size="min(-exact-callout, 22px)" color="muted"
+            text "All categories" flex=1 font="-exact-callout" font-weight=600 color="ink"
+            if category == ""
+              image "symbol:icon.check" font-size="min(-exact-title3, 26px)" color="accent"
+          for c in chips key=c.key
+            button appearance="none" role="radio" aria-checked=(category == c.key) press=pickCategory(c.key) testId=`money-cat-${c.key}`
+              min-height=48 display="flex" flex-direction="row" align-items="center" text-align="left" gap=12
+              border-top-width=1 border-top-style="solid" border-top-color="line"
+              column width=10 height=10 margin="0 3px" border-radius=5 background-color=c.tint
+              text c.name flex=1 min-width=0 font="-exact-callout" color="ink"
+              if category == c.key
+                image "symbol:icon.check" font-size="min(-exact-title3, 26px)" color="accent"
+
+component MoneySection
+  props
+    label: string
+    selected: bool
+    press: action
+    tid: string
+    weight: number
+  view
+    button role="tab" appearance="none" aria-selected=selected press=press testId=tid flex=weight min-width=0 min-height=46
+      display="flex" flex-direction="column" align-items="center" justify-content="center" gap=10 padding-top=10
+      text label font-size="min(-exact-subheadline, 16px)" font-weight=(selected ? 700 : 550) color=(selected ? "ink" : "muted")
+      row height=3 width="100%" border-radius=2 background-color=(selected ? "accent" : "line")
+
+component MoneyAccountsRow
+  props
+    press: action
+    detail: bool
+  view
+    button appearance="none" press=press testId="money-links-open" margin="0 20px" min-height=48 padding=(detail ? "15px 0" : "8px 0")
+      display="flex" flex-direction="row" gap=10 align-items="center" text-align="left"
+      image "symbol:icon.landmark" font-size="min(-exact-body, 24px)" color="accent"
+      column flex=1 min-width=0 gap=3
+        text "Banks and investments" font-size=(detail ? "min(-exact-callout, 28px)" : "min(-exact-subheadline, 26px)") font-weight=600 color=(detail ? "ink" : "accent")
+        if detail
+          text "Check balances and investment holdings" font="-exact-footnote" color="muted"
+      image "symbol:icon.chevron-right" font-size="min(-exact-callout, 22px)" color="muted"
 
 component MoneyWelcome
   props
     importNow: action
     addNow: action
+    alertsNow: action
+    linksNow: action
   view
-    column padding="24px 20px 0 20px" gap=20 testId="money-welcome"
-      column align-items="center" gap=12 padding="24px 8px 8px 8px"
-        column width=72 height=72 border-radius=24 background-color="accent.dim" align-items="center" justify-content="center"
-          image "symbol:icon.wallet" font-size="2.25rem" color="accent"
-        text "Your money, in one place" role="heading" aria-level=2 font-size="1.625rem" font-weight=700 letter-spacing="-0.02em"
-          color="ink" text-align="center"
-        text "Import a statement from your bank or UPI app. Lift names every merchant, sorts spending into categories and skips anything it already has."
-          font="-exact-subheadline" color="muted" text-align="center" line-height=1.45 max-width="22rem"
-      column gap=10
-        PrimaryButton(label="Import a statement", icon="symbol:icon.file-up", press=importNow, disabled=false, tid="money-welcome-import")
-        SecondaryButton(label="Add one by hand", icon="symbol:icon.plus", press=addNow, disabled=false, tid="money-welcome-add")
-      column background-color="surface" border-radius=20 padding=16 gap=12
-        MoneyPoint(icon="symbol:icon.landmark", title="HDFC, ICICI, SBI, Axis and Kotak", body="CSV, Excel or PDF statements, and PhonePe, Google Pay and Paytm exports.")
-        MoneyPoint(icon="symbol:icon.lock", title="Private by default", body="A PDF’s password opens it once and is never kept. Account numbers show only their last four digits.")
-        MoneyPoint(icon="symbol:icon.sparkles", title="Agents can look, not touch", body="AI tools may read your money with your token; they can’t add, change or delete it.")
+    column padding="10px 0 30px 0" testId="money-welcome"
+      button appearance="none" press=addNow testId="money-welcome-add" aria-label="Add a transaction"
+        margin="0 16px 8px 16px" padding="20px 16px 18px 18px" border-radius=16 background-color="accent.fill"
+        display="flex" flex-direction="row" align-items="center" gap=8 text-align="left"
+        column flex=1 min-width=0 gap=20
+          text "Log your first payment" font-size="min(-exact-title2, 30px)" letter-spacing="-0.035em" font-weight=750 color="accent.ink"
+          row gap=8 align-items="center"
+            text "Add payment" font-size="min(-exact-subheadline, 21px)" font-weight=650 color="accent.ink"
+            image "symbol:icon.arrow-right" color="accent.ink" font-size="min(-exact-callout, 22px)"
+        svg width=92 height=92 viewBox="0 0 112 112" aria-hidden=true flex-shrink=0
+          for i in range(24) key=i
+            path d="M56 4 C79 4 82 37 56 56 C30 37 33 4 56 4 Z" fill="none" stroke="accent.ink" stroke-width=0.85 stroke-opacity=0.56 transform=`rotate(${i * 15} 56 56)`
+          circle cx=56 cy=56 r=29 fill="accent.fill" stroke="accent.ink" stroke-width=1.2
+          circle cx=56 cy=56 r=25 fill="none" stroke="accent.ink" stroke-width=0.75
+          path d="M45 41 H68 M45 49 H68 M47 41 C65 41 66 59 47 59 H45 L60 73" stroke="accent.ink" stroke-width=3.4 fill="none" stroke-linecap="round" stroke-linejoin="round"
+      MoneyAccountsRow(press=linksNow, detail=true)
+      column margin="0 20px"
+        MoneySetupRow(icon="symbol:icon.file-up", title="Import a statement", body="From a CSV, Excel file or PDF.", press=importNow, tid="money-welcome-import")
+        MoneySetupRow(icon="symbol:icon.message-square-text", title="Set up bank alerts", body="Track payments from bank messages.", press=alertsNow, tid="money-welcome-alerts")
+        column gap=16 padding="18px 0 0 0" border-top-width=1 border-top-style="solid" border-top-color="line"
+          MoneyPoint(icon="symbol:icon.file-check", title="Statement imports", body="Use your bank, PhonePe, Google Pay or Paytm export. Review duplicates before saving.")
+          MoneyPoint(icon="symbol:icon.lock", title="Privacy", body="Lift keeps only the last four digits of account numbers and uses a PDF password once.")
+          MoneyPoint(icon="symbol:icon.sparkles", title="AI access", body="Tools you allow to read spending can see transactions. Each read appears in Activity.")
+
+component MoneySetupRow
+  props
+    icon: string
+    title: string
+    body: string
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press testId=tid padding="15px 0" display="flex" flex-direction="row" align-items="center" gap=10 text-align="left"
+      border-top-width=1 border-top-style="solid" border-top-color="line"
+      image icon font-size="min(-exact-body, 24px)" color="accent"
+      column flex=1 min-width=0 gap=3
+        text title font-size="min(-exact-callout, 28px)" font-weight=600 color="ink"
+        text body font="-exact-footnote" color="muted" line-height=1.4
+      image "symbol:icon.chevron-right" font-size="min(-exact-callout, 22px)" color="muted"
 
 component MoneyPoint
   props
@@ -276,7 +371,7 @@ component MoneyPoint
     body: string
   view
     row gap=12 align-items="flex-start"
-      image icon font-size="1.125rem" color="accent" margin-top=2
+      image icon font-size="min(-exact-body, 24px)" color="accent" margin-top=2
       column flex=1 min-width=0 gap=2
         text title font="-exact-subheadline" font-weight=600 color="ink"
         text body font="-exact-footnote" color="muted" line-height=1.4
@@ -312,6 +407,7 @@ component MoneyTxnScreen
   resource cats = moneyCategories(rev) as shape MoneyCategory[] else empty()
   resource splitCheck = moneySplitCheck(t.amountPaise, splitRows) as shape MoneySplitCheck else empty(ok=false, remaining="", remainingPaise=0, over=false, error="")
   mutation saved as shape Reply
+  mutation renamed as shape Reply then afterRename
   mutation moved as shape Reply then afterMove
   mutation removed as shape Reply then afterRemove
   mutation transferred as shape Reply
@@ -321,11 +417,13 @@ component MoneyTxnScreen
   derive nameSheet = `money-name-${entry}`
   derive splitSheet = `money-split-${entry}`
   derive error = match saved { case some(r) => r.error, case none => "" }
+  derive renameError = match renamed { case some(r) => r.error, case none => "" }
   derive moveError = match moved { case some(r) => r.error, case none => "" }
   derive removeError = match removed { case some(r) => r.error, case none => "" }
   derive transferError = match transferred { case some(r) => r.error, case none => "" }
   derive splitError = pending(splitSaved) ? "" : match splitSaved { case some(r) => r.error, case none => "" }
-  derive spendCats = cats.filter(c => c.kind == "spend" or c.kind == "invest")
+  derive splitCats = cats.filter(c => t.credit ? c.kind == "income" : (c.kind == "spend" or c.kind == "invest"))
+  derive splitDefault = t.credit ? "income" : "other"
   action pickCategory
     pending = ""
     showModal(catSheet)
@@ -355,8 +453,11 @@ component MoneyTxnScreen
   action typeName(v: string)
     nameDraft = v
   action saveName
-    send saved = moneyEdit(id, "merchant", nameDraft)
-    close(nameSheet)
+    if nameDraft.trim() != "" and not pending(renamed)
+      send renamed = moneyEdit(id, "merchant", nameDraft)
+  action afterRename
+    if renameError == ""
+      close(nameSheet)
   action closeName
     close(nameSheet)
   action markTransfer(on: bool, peerId: string)
@@ -369,7 +470,7 @@ component MoneyTxnScreen
     else
       let half = floor(t.amountPaise / 2)
       let rest = t.amountPaise - half
-      splitRows = [MoneySplitDraft(categoryKey=t.categoryKey, amount=`${(half / 100)}`, note=""), MoneySplitDraft(categoryKey=(t.categoryKey == "other" ? "shopping" : "other"), amount=`${(rest / 100)}`, note="")]
+      splitRows = [MoneySplitDraft(categoryKey=(splitCats.filter(c => c.key == t.categoryKey).length > 0 ? t.categoryKey : splitDefault), amount=`${(half / 100)}`, note=""), MoneySplitDraft(categoryKey=(t.credit ? "income" : (t.categoryKey == "other" ? "shopping" : "other")), amount=`${(rest / 100)}`, note="")]
     showModal(splitSheet)
   action closeSplit
     close(splitSheet)
@@ -382,7 +483,7 @@ component MoneyTxnScreen
     splitRows = splitRows.map((p, j) => j == i ? MoneySplitDraft(p, note=v) : p)
   action addSplitRow
     if splitRows.length < 10
-      splitRows = splitRows.concat([MoneySplitDraft(categoryKey="other", amount="", note="")])
+      splitRows = splitRows.concat([MoneySplitDraft(categoryKey=splitDefault, amount="", note="")])
   action removeSplitRow(i: number)
     if splitRows.length > 2
       splitRows = splitRows.filter((p, j) => j != i)
@@ -401,7 +502,10 @@ component MoneyTxnScreen
   action closeDelete
     close(delSheet)
   action confirmDelete
-    send removed = moneyDelete(id)
+    if not pending(removed)
+      send removed = moneyDelete(id)
+  action retryTxn
+    refresh t
   action afterRemove
     if removeError == ""
       close(delSheet)
@@ -409,7 +513,9 @@ component MoneyTxnScreen
   view
     column flex=1 min-height=0 position="relative"
       TopBar(title="Transaction", back=back)
-      if not current(t) and not t.found
+      if failed(t) and not t.found
+        ErrorLine(message=(match failure(t) { case some(f) => f.message, case none => "" }), retry=retryTxn)
+      else if not current(t) and not t.found
         column flex=1 align-items="center" justify-content="center"
           progress aria-label="Loading"
       else if not t.found
@@ -420,7 +526,7 @@ component MoneyTxnScreen
         scroll flex=1 min-height=0 testId="money-txn"
           column padding="12px 20px 48px 20px" gap=20
             column align-items="center" gap=10 padding="8px 0 4px 0"
-              MoneyAvatar(initial=t.initial, tint=t.tint, size=64)
+              MoneyMark(initial=t.initial, tint=t.tint, large=true)
               button appearance="none" press=rename testId="money-txn-merchant" aria-label=`${t.merchant}, rename`
                 display="flex" flex-direction="row" align-items="center" gap=6
                 text t.merchant font-size="1.25rem" font-weight=650 color="ink" text-align="center"
@@ -521,7 +627,7 @@ component MoneyTxnScreen
                 testId=`money-split-amount-${i}` appearance="none" height=44 padding="0 12px" border-radius=12 background-color="surface" color="ink" font-size="1rem" font-weight=650
               scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none"
                 row gap=6
-                  for c in spendCats key=c.key
+                  for c in splitCats key=c.key
                     button appearance="none" press=setSplitCat(i, c.key) testId=`money-split-cat-${i}-${c.key}` height=32 padding="0 10px" border-radius=16 flex-shrink=0
                       display="flex" flex-direction="row" align-items="center" gap=6 background-color=(part.categoryKey == c.key ? "ink" : "surface")
                       column width=7 height=7 border-radius=4 background-color=c.tint
@@ -539,10 +645,12 @@ component MoneyTxnScreen
         column gap=12 padding-bottom=8
           input value=nameDraft input=typeName submit=saveName maxlength=60 aria-label="Merchant name" testId="money-name-field" autocapitalize="words"
             appearance="none" height=52 padding="0 16px" border-radius=14 background-color="raised" color="ink" font-size="1rem"
-          PrimaryButton(label="Save", icon="", press=saveName, disabled=(nameDraft.trim() == ""), tid="money-name-save")
+          if renameError != "" and not pending(renamed)
+            text renameError font-size="0.875rem" color="danger" role="alert" testId="money-name-error"
+          PrimaryButton(label=(pending(renamed) ? "Saving…" : "Save"), icon="", press=saveName, disabled=(pending(renamed) or nameDraft.trim() == ""), tid="money-name-save")
       MoneySheet(sid=delSheet, title="Delete this transaction?", close=closeDelete)
         column gap=12 padding-bottom=8
-          text "It leaves your totals. Importing the same statement again adds it back." font="-exact-subheadline" color="muted" line-height=1.4
+          text "This removes the transaction from your history and totals." font="-exact-subheadline" color="muted" line-height=1.4
           if removeError != ""
             text removeError font-size="0.875rem" color="danger" role="alert"
           button appearance="none" press=confirmDelete testId="money-del-confirm" height=52 border-radius=26 background-color="danger.dim"
@@ -582,8 +690,10 @@ component MoneyAddScreen
   state amount = ""
   state credit = false
   state merchant = ""
+  state note = ""
   state category = ""
   state earlier = false
+  state allCategories = false
   resource cats = moneyCategories(rev) as shape MoneyCategory[] else empty()
   resource shown = moneyPreview(amount) as shape MoneyPreview else empty(text="₹0", paise=0)
   mutation added as shape Reply then afterAdd
@@ -601,40 +711,55 @@ component MoneyAddScreen
     earlier = y
   action typeMerchant(v: string)
     merchant = v
+  action typeNote(v: string)
+    note = v
+  action toggleCategories
+    allCategories = not allCategories
   action pick(k: string)
     haptic("selection")
     category = category == k ? "" : k
+    allCategories = false
   action save
     if shown.paise > 0 and not pending(added)
-      send added = moneyAdd(date, amount, credit ? "credit" : "debit", merchant, category, "")
+      send added = moneyAdd(date, amount, credit ? "credit" : "debit", merchant, category, note)
   action afterAdd
     if error == ""
       haptic("success")
       back()
   view
     column flex=1 min-height=0
-      TopBar(title=(credit ? "Money in" : "Money out"), back=back)
+      row align-items="center" padding="4px 18px 4px 6px" gap=2 testId="topbar"
+        button id="back" appearance="none" press=back aria-label="Back" testId="back" width=44 height=48
+          display="flex" align-items="center" justify-content="center"
+          image "symbol:icon.chevron-left" font-size="min(-exact-title2, 28px)" color="ink"
+        text (credit ? "Money in" : "Money out") role="heading" aria-level=1 flex=1 min-width=0 font-size="min(-exact-title2, 32px)" font-weight=700 color="ink"
       scroll flex=1 min-height=0 testId="money-add-screen"
         column padding="4px 20px 16px 20px" gap=16
           row role="radiogroup" aria-label="Direction" padding=3 border-radius=14 background-color="raised" gap=2 align-self="center"
             MoneySeg(label="Spent", on=(not credit), press=setCredit(false), tid="money-add-out")
             MoneySeg(label="Received", on=credit, press=setCredit(true), tid="money-add-in")
-          text shown.text text-align="center" font-size="3rem" font-weight=750 letter-spacing="-0.04em" font-variant-numeric="tabular-nums"
-            color=(amount == "" ? "faint" : (credit ? "success" : "ink")) testId="money-add-amount" aria-live="polite"
+          text shown.text text-align="center" font-size=(shown.text.length > 12 ? "min(-exact-title3, 24px)" : (shown.text.length > 8 ? "min(-exact-title1, 36px)" : "min(-exact-large-title, 54px)")) font-weight=750 letter-spacing="-0.04em" font-variant-numeric="tabular-nums"
+            color=(amount == "" ? "muted" : (credit ? "success" : "ink")) testId="money-add-amount" aria-live="polite"
           input value=merchant input=typeMerchant placeholder=(credit ? "From whom?" : "Where? (optional)") aria-label="Merchant" testId="money-add-merchant"
-            maxlength=60 autocapitalize="words" appearance="none" height=48 padding="0 16px" border-radius=14 background-color="surface" color="ink" font-size="1rem"
+            maxlength=60 autocapitalize="words" appearance="none" min-height=48 padding="4px 16px" border-radius=14 background-color="surface" color="ink" font-size="min(-exact-callout, 25px)"
             text-align="center"
-          scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0 -20px" role="radiogroup" aria-label="Category"
-            row gap=8 padding="0 20px 2px 20px"
-              for c in choices key=c.key
-                button appearance="none" role="radio" aria-checked=(category == c.key) press=pick(c.key) testId=`money-add-cat-${c.key}`
-                  height=36 padding="0 14px" border-radius=18 flex-shrink=0 display="flex" flex-direction="row" align-items="center" gap=8
-                  background-color=(category == c.key ? "ink" : "raised")
-                  column width=8 height=8 border-radius=4 background-color=c.tint
-                  text c.name font-size="0.875rem" font-weight=600 color=(category == c.key ? "canvas" : "ink") white-space="nowrap"
+          row flex-wrap="wrap" gap=6 role="radiogroup" aria-label="Category"
+            for c in choices.filter((c, i) => allCategories or i < 2 or c.key == category) key=c.key
+              button appearance="none" role="radio" aria-checked=(category == c.key) press=pick(c.key) testId=`money-add-cat-${c.key}`
+                min-height=44 padding="6px 10px" border-radius=22 display="flex" flex-direction="row" align-items="center" gap=6
+                background-color=(category == c.key ? "ink" : "raised")
+                column width=8 height=8 border-radius=4 background-color=c.tint
+                text c.name font-size="min(-exact-footnote, 22px)" font-weight=600 color=(category == c.key ? "canvas" : "ink")
+            if choices.length > 2
+              button appearance="none" press=toggleCategories testId="money-add-more-categories" aria-label=(allCategories ? "Fewer categories" : "All categories")
+                min-height=44 padding="4px 8px" display="flex" flex-direction="row" gap=4 align-items="center"
+                text (allCategories ? "Fewer" : "More") font-size="min(-exact-footnote, 22px)" font-weight=600 color="accent"
+                image (allCategories ? "symbol:icon.chevron-up" : "symbol:icon.chevron-down") font-size="min(-exact-footnote, 20px)" color="accent"
           row gap=8 justify-content="center"
             MoneySeg(label="Today", on=(not earlier), press=setEarlier(false), tid="money-add-today")
             MoneySeg(label="Yesterday", on=earlier, press=setEarlier(true), tid="money-add-yesterday")
+          input value=note input=typeNote placeholder="Note (optional)" aria-label="Note" testId="money-add-note" maxlength=280
+            appearance="none" min-height=48 padding="4px 16px" border-radius=14 background-color="surface" color="ink" font-size="min(-exact-callout, 25px)"
           if error != "" and not pending(added)
             text error font-size="0.875rem" color="danger" role="alert" text-align="center" testId="money-add-error"
       column padding="8px 16px 12px 16px" gap=8 background-color="canvas"
@@ -647,8 +772,10 @@ component MoneyAddScreen
                 :active
                   background-color = "pressed"
                 if k == "del"
-                  image "symbol:icon.delete" font-size="1.375rem" color="ink"
+                  image "symbol:icon.delete" font-size="min(-exact-title2, 30px)" color="ink"
                 else
-                  text k font-size="1.5rem" font-weight=550 color="ink"
-        PrimaryButton(label=(pending(added) ? "Saving…" : (shown.paise > 0 ? `Save ${shown.text}` : "Enter an amount")), icon="", press=save,
-          disabled=(shown.paise == 0 or pending(added)), tid="money-add-save")
+                  text k font-size="min(-exact-title2, 32px)" font-weight=550 color="ink"
+        button appearance="none" press=save disabled=(shown.paise == 0 or pending(added)) testId="money-add-save" min-height=56 padding="10px 16px" border-radius=28
+          display="flex" align-items="center" justify-content="center" background-color=(shown.paise == 0 ? "raised" : "accent.fill")
+          text (pending(added) ? "Saving…" : (shown.paise > 0 ? `Save ${shown.text}` : "Enter an amount")) font-size="min(-exact-body, 25px)"
+            font-weight=650 color=(shown.paise == 0 ? "muted" : "accent.ink") text-align="center"

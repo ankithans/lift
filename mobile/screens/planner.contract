@@ -138,6 +138,7 @@ fn planNum(s: string): number = match parseNumber(s) { case some(n) => n, case n
 fn planHM(h: number, m: number, n: number): number = n == 2 ? (h >= 0 and h <= 24 and m >= 0 and m < 60 ? floor(h) * 60 + floor(m) : -1) : (n == 1 and h >= 0 ? (h <= 24 ? floor(h) * 60 : (floor(h / 100) <= 24 and h % 100 < 60 ? floor(h / 100) * 60 + floor(h % 100) : -1)) : -1)
 // "07:30", "7:30", "730" or "7" typed → minutes, or -1.
 fn planParseTime(s: string): number = min(1440, planHM(planNum(planPart(s, ":", 0)), planNum(planPart(s, ":", 1)), s.split(":").length))
+fn planNextSlot(m: number): number = m > 1425 ? min(1435, ceil(m / 5) * 5) : ceil(m / 15) * 15
 fn planClamp(v: number, lo: number, hi: number): number = max(lo, min(hi, v))
 
 // --- Pieces ------------------------------------------------------------------------------------
@@ -362,16 +363,16 @@ component PlanToast
     dismissError()
   view
     if shown and (problem != "" or showing)
-      row position="absolute" left=16 right=16 bottom=16 min-height=52 padding="6px 6px 6px 18px" border-radius=18
+      row margin="4px 16px 12px 16px" flex-shrink=0 min-height=56 padding="6px 6px 6px 18px" border-radius=18
         background-color="raised" border-width=1 border-style="solid" border-color="line.strong" align-items="center" gap=8
         box-shadow="0 8px 24px var(--shadow)" role="status" aria-live="polite" testId="plan-toast"
         image (problem != "" ? "symbol:icon.info" : "symbol:icon.check") font-size="1rem" color=(problem != "" ? "danger" : "accent")
         text (problem != "" ? problem : notice.message) flex=1 min-width=0 font-size="0.875rem" line-height=1.35
           color=(problem != "" ? "danger" : "ink") testId="plan-toast-text"
         if canUndo
-          button appearance="none" press=undo testId="plan-undo" height=36 padding="0 14px" border-radius=18 background-color="accent.dim"
+          button appearance="none" press=undo testId="plan-undo" min-height=44 padding="0 14px" border-radius=22 background-color="accent.dim"
             text "Undo" font-size="0.875rem" font-weight=650 color="accent"
-        button appearance="none" press=close aria-label="Dismiss" testId="plan-toast-close" width=40 height=40 border-radius=20
+        button appearance="none" press=close aria-label="Dismiss" testId="plan-toast-close" width=44 height=44 border-radius=22
           display="flex" align-items="center" justify-content="center"
           image "symbol:icon.x" font-size="0.9375rem" color="muted"
 
@@ -395,7 +396,7 @@ component PlanBlockScreen
   mutation bent as shape Reply then afterBend
   mutation started as shape Reply then afterStart
   derive creating = bkey.startsWith("new-")
-  derive draftStart = creating ? (match parseNumber(bkey.slice(4)) { case some(n) => planClamp(n, 0, 1380), case none => 540 }) : 0
+  derive draftStart = creating ? (match parseNumber(bkey.slice(4)) { case some(n) => planClamp(n, 0, 1435), case none => 540 }) : 0
   // exact-accept lower-row-lookup
   derive firstArea = match first(rhythm.areas.filter(a => not a.archived)) { case some(a) => a.id, case none => "" }
   derive saveError = pending(saved) ? "" : match saved { case some(r) => r.error, case none => "" }
@@ -543,8 +544,9 @@ component PlanBlockEditor
     else
       startText = none
   action commitEnd(v: string)
-    if planParseTime(v) > from
-      setTimes(from, planParseTime(v))
+    let m = planParseTime(v)
+    if m == 0 or m > from
+      setTimes(from, m == 0 ? 1440 : m)
     else
       endText = none
   action editIntent(v: string)

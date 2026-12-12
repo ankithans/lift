@@ -4,7 +4,7 @@
 // the line chart (the web's LineChart), the sheet, the stat and the session screen itself.
 use Account, ActiveBrief, Reply, AgentMark from "../shapes.contract"
 use PageTitle, TopBar, SectionLabel, PrimaryButton, SecondaryButton, TextButton, IconButton, Tag, Thumb, Avatar, Empty, Loading, ErrorLine, plural, AgentChip, agentBy from "../parts.contract"
-use ExercisePicker from "./library.contract"
+use ExercisePicker, LibrarySearchField from "./library.contract"
 
 shape HistoryThumb
   key: string
@@ -160,12 +160,14 @@ component HistoryScreens
     today: string
     rev: number
     shown: bool
+    connected: bool
+    reconnect: action
     done: bool
     open: action
     back: action
   view
     if route == "history"
-      HistoryListScreen(me=me, today=today, rev=rev, shown=shown, open=open)
+      HistoryListScreen(me=me, today=today, rev=rev, shown=(shown and connected), connected=connected, reconnect=reconnect, open=open)
     else if route == "session"
       HistorySessionScreen(id=id, entry=entry, done=done, me=me, rev=rev, open=open, back=back)
 
@@ -179,17 +181,27 @@ component HistoryListScreen
     today: string
     rev: number
     shown: bool
+    connected: bool
+    reconnect: action
     open: action
   state pages = 1
+  state search = ""
   resource list = historyList(me.unit, rev) with pages when shown as shape HistoryList else empty(months=[], shown=0, pages=0, more=false)
   resource marks = historyMarks(list.months.map(m => m.key).join(" "), rev) when shown and list.shown > 0 as shape HistoryMark[] else empty()
   resource agents = accountMarks(rev) when shown as shape AgentMark[] else empty()
   derive loadingMore = list.pages < pages and not failed(list)
+  derive q = search.trim().toLowerCase()
+  derive matches = list.months.map(m => HistoryMonth(key=m.key, label=m.label, count=m.count, rows=m.rows.filter(r => q == "" or r.title.toLowerCase().includes(q) or m.label.toLowerCase().includes(q)))).filter(m => m.rows.length > 0)
+  action searchFor(v: string)
+    search = v
+  action clearSearch
+    search = ""
+    focus("history-search")
   action more
     if list.more and list.pages >= pages
       pages = list.pages + 1
   action nearEnd(e: IntersectionObserverEntry)
-    if e.isIntersecting and list.more and list.pages >= pages
+    if q == "" and e.isIntersecting and list.more and list.pages >= pages
       pages = list.pages + 1
   action retry
     refresh list
@@ -202,8 +214,10 @@ component HistoryListScreen
       row height=56 padding="0 16px" align-items="center" justify-content="flex-end"
         Avatar(initial=me.firstName.slice(0, 1), press=settings)
       PageTitle(eyebrow="", title="History")
+      if not connected
+        RecordConnection(reconnect=reconnect, tid="history-reconnect")
       // Back on this tab, the rows it last showed stay up while they are asked for again.
-      if not current(list) and list.shown == 0 and failed(list)
+      if connected and not current(list) and list.shown == 0 and failed(list)
         ErrorLine(message=(match failure(list) { case some(f) => f.message, case none => "" }), retry=retry)
       else if not current(list) and list.shown == 0
         HistorySkeleton(rows=6)
@@ -213,20 +227,24 @@ component HistoryListScreen
             PrimaryButton(label="Start training", icon="symbol:icon.dumbbell", press=train, disabled=false, tid="history-train")
       else
         column gap=8 padding-bottom=32
-          for m in list.months key=m.key
-            column role="region" aria-label=`${m.label}, ${plural(m.count, "workout", "workouts")}`
-              SectionLabel(label=m.label, detail=plural(m.count, "session", "sessions"))
+          LibrarySearchField(value=search, placeholder="Search by workout or month", search=searchFor, clear=clearSearch, fid="history-search", raised=false)
+          if q != "" and matches.length == 0
+            text (list.more ? `No matches in the latest ${plural(list.shown, "workout", "workouts")}.` : "No workouts match your search.") role="status" font="-exact-subheadline" padding="20px 20px 8px 20px" color="muted" text-align="center" testId="history-no-match"
+          for m in matches key=m.key
+            column role="region" aria-label=`${m.label}, ${plural(m.rows.length, "workout", "workouts")}`
+              SectionLabel(label=m.label, detail=plural(m.rows.length, "session", "sessions"))
               column background-color="surface" border-radius=20 margin="0 16px" overflow="hidden"
                 for r, i in m.rows key=r.id
                   HistoryRowView(r=r, mark=historyMarkOf(marks, r.id), by=agentBy(agents, r.id), first=(i == 0), open=open)
-          if list.more
-            column height=1 intersect=nearEnd intersect-margin="0px 0px 600px 0px"
+          if list.more and connected
+            if q == ""
+              column height=1 intersect=nearEnd intersect-margin="0px 0px 600px 0px"
             column padding="8px 16px 0 16px"
               if loadingMore
                 HistorySkeleton(rows=2)
               else if not failed(list)
-                SecondaryButton(label="Load more", icon="", press=more, disabled=false, tid="history-more")
-          if failed(list)
+                SecondaryButton(label=(q == "" ? "Load more" : "Search older workouts"), icon="", press=more, disabled=false, tid="history-more")
+          if connected and failed(list)
             ErrorLine(message=(match failure(list) { case some(f) => f.message, case none => "" }), retry=retry)
 
 // One finished session: its day, title, PRs, numbers, WHOOP marks and the exercises' photos.
@@ -277,6 +295,16 @@ component HistoryRowView
                 text mark.strain font="-exact-caption1" font-weight=650 color="area.c7" font-variant-numeric="tabular-nums"
       image "symbol:icon.chevron-right" color="faint" font-size="1rem" align-self="center" flex-shrink=0
 
+component RecordConnection
+  props
+    reconnect: action
+    tid: string
+  view
+    row margin="8px 16px" padding="4px 12px" align-items="center" gap=12 background-color="surface" border-radius=16
+      text "Offline. Updates will resume automatically." flex=1 min-width=0 font="-exact-footnote" color="muted" role="status"
+      button appearance="none" press=reconnect testId=tid min-height=48 padding="0 8px"
+        text "Reconnect" font="-exact-subheadline" font-weight=600 color="accent"
+
 // Placeholder rows while the first answer is on its way.
 component HistorySkeleton
   props
@@ -309,7 +337,7 @@ component HistorySheet
           row width=36 height=5 border-radius=3 background-color="line.strong"
         row align-items="center" gap=8 padding="8px 12px 4px 20px"
           text title role="heading" aria-level=2 flex=1 min-width=0 font="-exact-title3" font-weight=650 letter-spacing="-0.01em" color="ink"
-          button appearance="none" press=close aria-label="Close" testId=`${sid}-close` width=36 height=36 border-radius=18
+          button appearance="none" press=close aria-label="Close" testId=`${sid}-close` width=48 height=48 border-radius=24
             background-color="raised" display="flex" align-items="center" justify-content="center"
             image "symbol:icon.x" color="muted" font-size="1.125rem"
         scroll flex-shrink=1 min-height=0 padding="8px 20px 8px 20px"
@@ -418,7 +446,7 @@ component HistoryField
     commit: action
     tid: string
   view
-    row flex=1 min-width=0 height=44 border-radius=12 background-color="raised" align-items="center" gap=4 padding="0 10px"
+    row flex=1 min-width=0 height=48 border-radius=12 background-color="raised" align-items="center" gap=4 padding="0 8px"
       input appearance="none" value=value input=edit change=commit inputmode=(decimal ? "decimal" : "numeric") enterkeyhint="done"
         aria-label=label testId=tid flex=1 min-width=0 width="100%" font-size="1rem" font-weight=550 color="ink" background-color="transparent"
         border-width=0 padding=0 font-variant-numeric="tabular-nums" font-family="Inter"
@@ -495,6 +523,7 @@ component HistorySessionScreen
   state endDraft = ""
   state aimedId = ""
   state aimedName = ""
+  state removingSet = false
   state editError = ""
   // Which sheet's last reply to show: a sheet opened again starts without the last one's reason.
   state deleteTried = false
@@ -580,11 +609,16 @@ component HistorySessionScreen
 
   action cycleKind(setId: string, kind: string)
     send edited = historySetKind(setId, historyNextKind(kind))
-  action removeSet(setId: string)
-    send edited = historyRemoveSet(setId)
+  action askRemoveSet(setId: string, name: string, label: string)
+    aimedId = setId
+    aimedName = `set ${label} of ${name}`
+    removeTried = false
+    removingSet = true
+    showModal(rmId)
   action addSet(weId: string)
     send edited = historyAddSet(id, weId, rev)
   action askRemoveExercise(weId: string, name: string)
+    removingSet = false
     aimedId = weId
     aimedName = name
     removeTried = false
@@ -594,7 +628,10 @@ component HistorySessionScreen
   action confirmRemove
     if not pending(removedExercise)
       removeTried = true
-      send removedExercise = historyRemoveExercise(aimedId)
+      if removingSet
+        send removedExercise = historyRemoveSet(aimedId)
+      else
+        send removedExercise = historyRemoveExercise(aimedId)
   action afterRemoveExercise
     if match removedExercise { case some(r) => r.ok, case none => false }
       close(rmId)
@@ -697,7 +734,7 @@ component HistorySessionScreen
                 row align-items="center" gap=8
                   image "symbol:icon.pencil" color="accent" font-size="1rem"
                   text "Editing this workout" flex=1 font="-exact-subheadline" font-weight=600 color="ink"
-                  button appearance="none" press=stopEdit testId="session-edit-done" height=36 padding="0 16px" border-radius=18 background-color="accent.fill"
+                  button appearance="none" press=stopEdit testId="session-edit-done" height=48 padding="0 16px" border-radius=18 background-color="accent.fill"
                     text "Done" font="-exact-subheadline" font-weight=650 color="accent.ink"
                 HistoryTextField(value=titleDraft, label="TITLE", placeholder="Workout title", edit=editTitle, commit=commitTitle, tid="session-title-field", big=true)
                 HistoryTextField(value=notesDraft, label="NOTES", placeholder="How did it go?", edit=editNotes, commit=commitNotes, tid="session-notes-field", big=false)
@@ -707,7 +744,7 @@ component HistorySessionScreen
                     HistoryField(value=startDraft, suffix="start", label="Start time", decimal=false, edit=editStart, commit=commitTimes, tid="session-start")
                     text "–" font="-exact-callout" color="muted"
                     HistoryField(value=endDraft, suffix="end", label="Finish time", decimal=false, edit=editEnd, commit=commitTimes, tid="session-end")
-                  text "24-hour, like 18:30. A finish before the start ends the next day." font="-exact-caption1" color="muted"
+                  text "Enter 1830 for 6:30 pm. An earlier finish time means the next day." font="-exact-caption1" color="muted"
                 if editError != ""
                   text editError font-size="0.875rem" color="danger" role="alert" testId="session-edit-error"
             column gap=28 padding-top=28
@@ -732,27 +769,30 @@ component HistorySessionScreen
                       column margin=(b.grouped ? "0 16px 0 0" : "0 16px") border-radius=20 background-color="surface" overflow="hidden"
                         for s, si in x.sets key=s.id
                           if editing
-                            row gap=8 align-items="center" padding="6px 8px 6px 12px" min-height=56 border-top-width=(si == 0 ? 0 : 1)
-                              border-top-style="solid" border-top-color="line"
-                              button appearance="none" press=cycleKind(s.id, s.kind) aria-label=`Set ${s.label}, ${historyKindName(s.kind)}. Change the kind`
-                                testId=`set-kind-${s.id}` width=36 height=36 border-radius=10 background-color="raised" flex-shrink=0
-                                display="flex" align-items="center" justify-content="center"
-                                text s.label font="-exact-footnote" font-weight=650 color=(s.kind == "warmup" ? "warning" : (s.kind == "working" ? "muted" : "accent")) font-variant-numeric="tabular-nums"
-                              if x.weighted
-                                HistoryField(value=historyDraft(drafts, `${s.id}:weight`, s.weight), suffix=me.unit, label=`Set ${s.label} weight`, decimal=true,
-                                  edit=editDraft(`${s.id}:weight`), commit=commitSet(s.id, "weight", s.weight), tid=`set-weight-${s.id}`)
-                              if x.timed
-                                HistoryField(value=historyDraft(drafts, `${s.id}:dur`, s.dur), suffix="s", label=`Set ${s.label} seconds`, decimal=false,
-                                  edit=editDraft(`${s.id}:dur`), commit=commitSet(s.id, "dur", s.dur), tid=`set-dur-${s.id}`)
-                              else
-                                HistoryField(value=historyDraft(drafts, `${s.id}:reps`, s.reps), suffix="reps", label=`Set ${s.label} reps`, decimal=false,
-                                  edit=editDraft(`${s.id}:reps`), commit=commitSet(s.id, "reps", s.reps), tid=`set-reps-${s.id}`)
-                              row width=76 flex-shrink=0
-                                HistoryField(value=historyDraft(drafts, `${s.id}:rir`, s.rirValue), suffix="RIR", label=`Set ${s.label} reps in reserve`, decimal=false,
-                                  edit=editDraft(`${s.id}:rir`), commit=commitSet(s.id, "rir", s.rirValue), tid=`set-rir-${s.id}`)
-                              button appearance="none" press=removeSet(s.id) aria-label=`Delete set ${s.label}` testId=`set-delete-${s.id}` width=36 height=36
-                                border-radius=18 flex-shrink=0 display="flex" align-items="center" justify-content="center"
-                                image "symbol:icon.trash-2" color="muted" font-size="1rem"
+                            column gap=6 padding="8px 12px" border-top-width=(si == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
+                              row align-items="center" gap=8
+                                button appearance="none" press=cycleKind(s.id, s.kind) aria-label=`Set ${s.label}, ${historyKindName(s.kind)}. Change the kind`
+                                  testId=`set-kind-${s.id}` min-height=48 padding="0 12px" border-radius=12 background-color="raised"
+                                  display="flex" flex-direction="row" gap=8 align-items="center"
+                                  text `Set ${s.label} · ${historyKindName(s.kind)}` font="-exact-footnote" font-weight=600 color="ink"
+                                  image "symbol:icon.repeat" color="muted" font-size="1rem"
+                                column flex=1
+                                button appearance="none" press=askRemoveSet(s.id, x.name, s.label) aria-label=`Delete set ${s.label}` testId=`set-delete-${s.id}` width=48 height=48
+                                  border-radius=18 flex-shrink=0 display="flex" align-items="center" justify-content="center"
+                                  image "symbol:icon.trash-2" color="muted" font-size="1rem"
+                              row gap=6
+                                if x.weighted
+                                  HistoryField(value=historyDraft(drafts, `${s.id}:weight`, s.weight), suffix=me.unit, label=`Set ${s.label} weight`, decimal=true,
+                                    edit=editDraft(`${s.id}:weight`), commit=commitSet(s.id, "weight", s.weight), tid=`set-weight-${s.id}`)
+                                if x.timed
+                                  HistoryField(value=historyDraft(drafts, `${s.id}:dur`, s.dur), suffix="s", label=`Set ${s.label} seconds`, decimal=false,
+                                    edit=editDraft(`${s.id}:dur`), commit=commitSet(s.id, "dur", s.dur), tid=`set-dur-${s.id}`)
+                                else
+                                  HistoryField(value=historyDraft(drafts, `${s.id}:reps`, s.reps), suffix="reps", label=`Set ${s.label} reps`, decimal=false,
+                                    edit=editDraft(`${s.id}:reps`), commit=commitSet(s.id, "reps", s.reps), tid=`set-reps-${s.id}`)
+                                if not x.timed
+                                  HistoryField(value=historyDraft(drafts, `${s.id}:rir`, s.rirValue), suffix="RIR", label=`Set ${s.label} reps in reserve`, decimal=false,
+                                    edit=editDraft(`${s.id}:rir`), commit=commitSet(s.id, "rir", s.rirValue), tid=`set-rir-${s.id}`)
                           else
                             row gap=12 align-items="center" padding="0 16px" min-height=52 border-top-width=(si == 0 ? 0 : 1) border-top-style="solid"
                               border-top-color="line" background-color=(s.pr ? "pr.dim" : "surface") opacity=(s.done ? 1 : 0.55) testId=`set-${s.id}`
@@ -804,7 +844,7 @@ component HistorySessionScreen
                 text (pending(deleted) ? "Deleting…" : "Delete") font="-exact-callout" font-weight=650 color="danger"
         HistorySheet(sid=rmId, title=`Remove ${aimedName}?`, close=closeRemove)
           column gap=20 padding-bottom=8
-            text "Its sets go with it, and PRs are recalculated." font="-exact-subheadline" line-height=1.5 color="muted"
+            text (removingSet ? "This removes the set from your workout and updates your records." : "This removes all its sets from your workout and updates your records.") font="-exact-subheadline" line-height=1.5 color="muted"
             if removeError != ""
               text removeError font-size="0.875rem" color="danger" role="alert" testId="remove-error"
             row gap=10

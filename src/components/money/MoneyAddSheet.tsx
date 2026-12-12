@@ -69,7 +69,7 @@ function MoneyAddForm({ today, onClose }: { today: string; onClose: () => void }
             setDirection('debit')
             setCategoryKey('')
           }}
-          className={`h-9 rounded-lg text-sm font-semibold ${direction === 'debit' ? 'bg-ink text-canvas' : 'text-muted'}`}
+          className={`press min-h-11 rounded-lg text-sm font-semibold ${direction === 'debit' ? 'bg-accent text-accent-ink' : 'text-muted'}`}
         >
           Spent
         </button>
@@ -82,7 +82,7 @@ function MoneyAddForm({ today, onClose }: { today: string; onClose: () => void }
             setDirection('credit')
             setCategoryKey('')
           }}
-          className={`h-9 rounded-lg text-sm font-semibold ${direction === 'credit' ? 'bg-ink text-canvas' : 'text-muted'}`}
+          className={`press min-h-11 rounded-lg text-sm font-semibold ${direction === 'credit' ? 'bg-accent text-accent-ink' : 'text-muted'}`}
         >
           Received
         </button>
@@ -122,7 +122,7 @@ function MoneyAddForm({ today, onClose }: { today: string; onClose: () => void }
 
       <div>
         <div className="mb-1.5 text-xs font-semibold text-muted">Date</div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setDate(today)}
@@ -144,7 +144,7 @@ function MoneyAddForm({ today, onClose }: { today: string; onClose: () => void }
             aria-label="Date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="field h-9 flex-1 px-3 text-sm"
+            className="field h-11 min-w-0 grow basis-40 px-3 text-sm"
           />
         </div>
       </div>

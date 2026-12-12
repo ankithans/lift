@@ -1,5 +1,5 @@
 use Account, Reply, AgentMark from "../shapes.contract"
-use TopBar, PrimaryButton, Empty, ErrorLine, Tag, AgentChip, agentBy from "../parts.contract"
+use TopBar, PrimaryButton, SecondaryButton, Loading, Empty, ErrorLine, Tag, AgentChip, agentBy from "../parts.contract"
 use HistorySheet from "./history.contract"
 
 shape MedicalLabItem
@@ -22,6 +22,8 @@ shape MedicalRecordItem
   notes: string
   labs: MedicalLabItem[]
 
+fn medicalNextStatus(cur: string): string = cur == "active" ? "recovering" : (cur == "recovering" ? "resolved" : "active")
+
 component MedicalScreens
   props
     entry: number
@@ -30,49 +32,71 @@ component MedicalScreens
     rev: number
     back: action
   state kindFilter = ""
+  state detailId = ""
+  state notice = ""
+  state deleteId = ""
+  state deleteTitle = ""
+  state deleteTried = false
   state addKind = "lab"
   state dateDraft = ""
   state titleDraft = ""
   state providerDraft = ""
   state bodyPartDraft = ""
-  state severityDraft = "mild"
+  state severityDraft = ""
   state statusDraft = "active"
   state notesDraft = ""
   state markerDraft = ""
   state valDraft = ""
   state unitDraft = ""
   state refDraft = ""
-  state flagDraft = "normal"
+  state flagDraft = ""
   state addTried = false
 
   resource records = medicalList(kindFilter, rev) as shape MedicalRecordItem[] else empty()
   resource marks = accountMarks(rev) as shape AgentMark[] else empty()
   mutation added as shape Reply then afterAdd
-  mutation updated as shape Reply queue
-  mutation deleted as shape Reply queue
+  mutation updated as shape Reply
+  mutation deleted as shape Reply then afterDelete
+  derive deleteSheetId = `medical-remove-${entry}`
+  derive deleteErr = (deleteTried and not pending(deleted)) ? (failed(deleted) ? "Couldn’t delete the record. Try again." : (match deleted { case some(r) => r.error, case none => "" })) : ""
+  derive updateErr = pending(updated) ? "" : (failed(updated) ? "Couldn’t change the status. Try again." : (match updated { case some(r) => r.error, case none => "" }))
   derive addSheetId = `medical-add-${entry}`
-  derive addErr = (addTried and not pending(added)) ? (match added { case some(r) => r.error, case none => "" }) : ""
+  derive addErr = (addTried and not pending(added)) ? (failed(added) ? "Couldn’t save the record. Try again." : (match added { case some(r) => r.error, case none => "" })) : ""
 
+  task hideNotice when notice != "" key=notice
+    after(3500, clearNotice)
+  action clearNotice
+    notice = ""
   action filterKind(k: string)
     kindFilter = k
-  action openAdd
-    addKind = "lab"
-    dateDraft = today
+    detailId = ""
+  action retry
+    refresh records
+  action toggleDetails(id: string)
+    detailId = detailId == id ? "" : id
+  action clearDraft
+    dateDraft = ""
     titleDraft = ""
     providerDraft = ""
     bodyPartDraft = ""
-    severityDraft = "mild"
+    severityDraft = ""
     statusDraft = "active"
     notesDraft = ""
     markerDraft = ""
     valDraft = ""
     unitDraft = ""
     refDraft = ""
-    flagDraft = "normal"
+    flagDraft = ""
     addTried = false
+  action openAdd
+    notice = ""
+    addKind = kindFilter == "" ? "lab" : kindFilter
+    dateDraft = today
     showModal(addSheetId)
   action closeAdd
-    close(addSheetId)
+    if not pending(added)
+      clearDraft()
+      close(addSheetId)
   action setAddKind(k: string)
     addKind = k
   action typeDate(v: string)
@@ -84,7 +108,7 @@ component MedicalScreens
   action typeBodyPart(v: string)
     bodyPartDraft = v
   action setSeverity(v: string)
-    severityDraft = v
+    severityDraft = severityDraft == v ? "" : v
   action setStatus(v: string)
     statusDraft = v
   action typeNotes(v: string)
@@ -98,44 +122,73 @@ component MedicalScreens
   action typeRef(v: string)
     refDraft = v
   action setFlag(v: string)
-    flagDraft = v
+    flagDraft = flagDraft == v ? "" : v
   action saveRecord
     if titleDraft.trim() != "" and not pending(added)
       addTried = true
-      send added = medicalAdd(addKind, dateDraft != "" ? dateDraft : today, titleDraft.trim(), providerDraft.trim(), bodyPartDraft.trim(), severityDraft, statusDraft, notesDraft.trim(), markerDraft.trim(), valDraft.trim(), unitDraft.trim(), refDraft.trim(), flagDraft)
+      send added = medicalAdd(addKind, dateDraft.trim(), titleDraft.trim(), providerDraft.trim(), bodyPartDraft.trim(), severityDraft, statusDraft, notesDraft.trim(), markerDraft.trim(), valDraft.trim(), unitDraft.trim(), refDraft.trim(), flagDraft)
   action afterAdd
     if match added { case some(r) => r.ok, case none => false }
       haptic("success")
+      notice = "Health record saved."
+      if kindFilter != ""
+        kindFilter = addKind
+      detailId = ""
+      clearDraft()
       close(addSheetId)
   action cycleStatus(id: string, cur: string)
-    let next = cur == "active" ? "recovering" : (cur == "recovering" ? "resolved" : "active")
-    send updated = medicalUpdateStatus(id, next)
-  action remove(id: string)
-    send deleted = medicalDelete(id)
+    if not pending(updated)
+      send updated = medicalUpdateStatus(id, medicalNextStatus(cur))
+  action askDelete(id: string, title: string)
+    deleteId = id
+    deleteTitle = title
+    deleteTried = false
+    notice = ""
+    showModal(deleteSheetId)
+  action closeDelete
+    if not pending(deleted)
+      deleteId = ""
+      deleteTitle = ""
+      close(deleteSheetId)
+  action remove
+    if deleteId != "" and not pending(deleted)
+      deleteTried = true
+      send deleted = medicalDelete(deleteId)
+  action afterDelete
+    if match deleted { case some(r) => r.ok, case none => false }
+      detailId = ""
+      notice = "Health record deleted."
+      closeDelete()
 
   view
     column flex=1 min-height=0 testId="medical-screen"
       TopBar(title="Health records", back=back)
-        button appearance="none" press=openAdd testId="medical-add-btn" height=36 padding="0 14px" border-radius=18
+        button appearance="none" press=openAdd testId="medical-add-btn" height=44 padding="0 14px" border-radius=18
           background-color="accent.fill" display="flex" flex-direction="row" align-items="center" gap=6
           image "symbol:icon.plus" font-size="0.9375rem" color="accent.ink"
           text "Add" font="-exact-footnote" font-weight=650 color="accent.ink"
+      if notice != ""
+        text notice role="status" font="-exact-footnote" color="accent" padding="8px 16px" testId="medical-notice"
       scroll flex=1 min-height=0
         column padding="4px 16px 40px 16px" gap=12
           row padding="10px 14px" border-radius=14 background-color="surface" align-items="center" gap=10
             image "symbol:icon.lock" font-size="1rem" color="accent"
-            text "Private and sealed at rest. Agent reads are logged in Activity." flex=1 font="-exact-footnote" color="muted"
-          row gap=6
+            text "Lift encrypts titles, notes and lab values at rest. See agent access in What your AI did." flex=1 font="-exact-footnote" color="muted"
+          row gap=6 flex-wrap="wrap"
             for k in ["", "lab", "injury", "note"] key=`med-${k}`
-              button appearance="none" press=filterKind(k) testId=`medical-filter-${k == "" ? "all" : k}`
-                height=34 padding="0 12px" border-radius=17 background-color=(kindFilter == k ? "accent.dim" : "surface")
+              button appearance="none" press=filterKind(k) aria-pressed=(kindFilter == k) testId=`medical-filter-${k == "" ? "all" : k}`
+                min-height=44 padding="0 12px" border-radius=17 background-color=(kindFilter == k ? "accent.dim" : "surface")
                 text (k == "" ? "All" : (k == "lab" ? "Labs" : (k == "injury" ? "Injuries" : "Notes")))
                   font="-exact-footnote" font-weight=600 color=(kindFilter == k ? "accent" : "muted")
 
-          if not current(records) and failed(records)
-            ErrorLine(message=(match failure(records) { case some(f) => f.message, case none => "" }), retry=filterKind(kindFilter))
+          if updateErr != ""
+            text updateErr role="alert" font="-exact-footnote" color="danger" testId="medical-status-error"
+          if failed(records)
+            ErrorLine(message=(match failure(records) { case some(f) => f.message, case none => "" }), retry=retry)
+          else if not current(records)
+            Loading()
           else if records.length == 0
-            Empty(icon="symbol:icon.lock", title="No health records yet", message="Store bloodwork results, injuries or medical notes privately.")
+            Empty(icon="symbol:icon.lock", title=(kindFilter == "" ? "No health records yet" : (kindFilter == "lab" ? "No bloodwork yet" : (kindFilter == "injury" ? "No injuries yet" : "No medical notes yet"))), message="Add a record with a title and date. You can include more details.")
               column padding-top=14 align-self="stretch"
                 PrimaryButton(label="Add health record", icon="symbol:icon.plus", press=openAdd, disabled=false, tid="medical-add-first")
           else
@@ -145,75 +198,90 @@ component MedicalScreens
                   Tag(label=r.kindLabel, tone=(r.kind == "injury" ? "danger" : (r.kind == "lab" ? "accent" : "neutral")))
                   text r.date flex=1 font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
                   AgentChip(by=agentBy(marks, r.id), tid=`medical-chip-${i}`)
-                  button appearance="none" press=remove(r.id) aria-label=`Delete ${r.title}` testId=`medical-delete-${i}`
-                    width=34 height=34 border-radius=17 display="flex" align-items="center" justify-content="center"
+                  button appearance="none" press=askDelete(r.id, r.title) aria-label=`Delete ${r.title}` testId=`medical-delete-${i}`
+                    width=44 height=44 border-radius=22 display="flex" align-items="center" justify-content="center"
                     image "symbol:icon.trash-2" color="muted" font-size="0.9375rem"
                 text r.title font="-exact-callout" font-weight=650 color="ink" testId=`medical-title-${i}`
-                if r.provider != ""
-                  text r.provider font="-exact-footnote" color="muted"
                 if r.kind == "injury"
-                  row align-items="center" gap=8 flex-wrap="wrap"
+                  button appearance="none" press=cycleStatus(r.id, r.injuryStatus) disabled=pending(updated) testId=`medical-status-${i}`
+                    aria-label=`Status: ${r.injuryStatus}. Change to ${medicalNextStatus(r.injuryStatus)}` min-height=44 padding="0 12px" border-radius=14 background-color="raised"
+                    text `Status: ${r.injuryStatus}` font="-exact-footnote" font-weight=600 color="ink"
+                if r.provider != "" or r.bodyPart != "" or r.severity != "" or r.labs.length > 0 or r.notes != ""
+                  button appearance="none" press=toggleDetails(r.id) aria-expanded=(detailId == r.id) testId=`medical-details-${i}` min-height=44
+                    text (detailId == r.id ? "Hide details" : "Show details") font="-exact-subheadline" color="accent" font-weight=600
+                  if detailId == r.id
+                    if r.provider != ""
+                      text r.provider font="-exact-footnote" color="muted"
                     if r.bodyPart != ""
-                      Tag(label=r.bodyPart, tone="neutral")
+                      text r.bodyPart font="-exact-footnote" color="ink"
                     if r.severity != ""
-                      Tag(label=r.severity, tone="warning")
-                    button appearance="none" press=cycleStatus(r.id, r.injuryStatus) testId=`medical-status-${i}` height=28 padding="0 10px" border-radius=14 background-color="raised"
-                      text `Status: ${r.injuryStatus}` font="-exact-caption1" font-weight=600 color="ink"
-                if r.labs.length > 0
-                  column gap=4 padding-top=4
-                    for lv in r.labs key=lv.key
-                      row align-items="center" gap=8 padding="6px 10px" border-radius=10 background-color="raised"
-                        text lv.marker flex=1 font="-exact-footnote" font-weight=600 color="ink"
-                        text lv.value font="-exact-footnote" font-weight=650 font-variant-numeric="tabular-nums"
-                          color=(lv.flag == "high" or lv.flag == "low" ? "danger" : "ink")
+                      text `Severity: ${r.severity}` font="-exact-footnote" color="ink"
+                    for lv, j in r.labs key=lv.key
+                      column gap=4 padding="10px 12px" border-radius=10 background-color="raised"
+                        text lv.marker font="-exact-footnote" font-weight=600 color="ink"
+                        text lv.value font="-exact-callout" font-weight=650 color="ink" font-variant-numeric="tabular-nums" testId=`medical-value-${i}-${j}`
+                        if lv.flag != ""
+                          text `Flag: ${lv.flag}` font="-exact-footnote" color=(lv.flag == "normal" ? "muted" : "danger") testId=`medical-result-flag-${i}-${j}`
                         if lv.refRange != ""
-                          text `(${lv.refRange})` font="-exact-caption1" color="muted"
-                if r.notes != ""
-                  text r.notes font="-exact-footnote" color="muted" line-height=1.45
+                          text `Reference range: ${lv.refRange}` font="-exact-footnote" color="muted"
+                    if r.notes != ""
+                      text r.notes font="-exact-footnote" color="muted" line-height=1.45 testId=`medical-notes-${i}`
+
+      HistorySheet(sid=deleteSheetId, title="Delete health record?", close=closeDelete)
+        column gap=12 padding-bottom=8
+          text `Delete “${deleteTitle}” and all its details? This can’t be undone.` font="-exact-callout" color="ink"
+          if deleteErr != ""
+            text deleteErr role="alert" font="-exact-footnote" color="danger" testId="medical-delete-error"
+          button appearance="none" press=remove disabled=pending(deleted) min-height=48 border-radius=24 background-color="danger.dim" testId="medical-delete-confirm"
+            text (pending(deleted) ? "Deleting…" : "Delete record") font="-exact-body" color="danger" font-weight=600
+          SecondaryButton(label="Cancel", icon="", press=closeDelete, disabled=pending(deleted), tid="medical-delete-cancel")
 
       HistorySheet(sid=addSheetId, title="Add health record", close=closeAdd)
         column gap=12 padding-bottom=8
           row gap=6
             for k in ["lab", "injury", "note"] key=k
-              button appearance="none" press=setAddKind(k) testId=`medical-kind-${k}` flex=1 height=38 border-radius=12
+              button appearance="none" press=setAddKind(k) aria-pressed=(addKind == k) testId=`medical-kind-${k}` flex=1 min-height=44 border-radius=12
                 background-color=(addKind == k ? "accent.dim" : "raised") display="flex" align-items="center" justify-content="center"
                 text (k == "lab" ? "Bloodwork" : (k == "injury" ? "Injury" : "Note")) font="-exact-subheadline" font-weight=600
                   color=(addKind == k ? "accent" : "ink")
+          text "Title and date required" font="-exact-footnote" color="muted"
           input appearance="none" value=titleDraft input=typeTitle placeholder=(addKind == "lab" ? "Annual blood panel" : (addKind == "injury" ? "Left shoulder impingement" : "Doctor visit summary"))
             aria-label="Title" testId="medical-title-input" height=46 padding="0 14px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
           row gap=8
-            input appearance="none" value=dateDraft input=typeDate placeholder="YYYY-MM-DD" aria-label="Date"
+            input appearance="none" value=dateDraft input=typeDate placeholder="YYYY-MM-DD" aria-label="Date, YYYY-MM-DD"
               testId="medical-date-input" flex=1 height=44 padding="0 12px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
             input appearance="none" value=providerDraft input=typeProvider placeholder="Lab / Doctor" aria-label="Provider"
               testId="medical-provider-input" flex=1 height=44 padding="0 12px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
           if addKind == "lab"
             column gap=8 padding=12 border-radius=14 background-color="raised"
-              text "Lab result (optional)" font="-exact-caption1" font-weight=600 color="muted"
+              text "Lab result (optional) · Enter both marker and value" font="-exact-caption1" font-weight=600 color="muted"
               input appearance="none" value=markerDraft input=typeMarker placeholder="Marker (e.g. Vitamin D, HbA1c)" aria-label="Marker"
-                testId="medical-marker-input" height=40 padding="0 12px" border-radius=10 background-color="surface" font="-exact-subheadline" color="ink" border-width=0 font-family="Inter"
+                testId="medical-marker-input" height=44 padding="0 12px" border-radius=10 background-color="surface" font="-exact-subheadline" color="ink" border-width=0 font-family="Inter"
               row gap=8
                 input appearance="none" value=valDraft input=typeVal placeholder="Value (e.g. 38.5)" aria-label="Lab value"
-                  testId="medical-val-input" flex=1 height=40 padding="0 12px" border-radius=10 background-color="surface" font="-exact-subheadline" color="ink" border-width=0 font-family="Inter"
+                  testId="medical-val-input" flex=1 height=44 padding="0 12px" border-radius=10 background-color="surface" font="-exact-subheadline" color="ink" border-width=0 font-family="Inter"
                 input appearance="none" value=unitDraft input=typeUnit placeholder="Unit (ng/mL)" aria-label="Lab unit"
-                  testId="medical-unit-input" flex=1 height=40 padding="0 12px" border-radius=10 background-color="surface" font="-exact-subheadline" color="ink" border-width=0 font-family="Inter"
+                  testId="medical-unit-input" flex=1 height=44 padding="0 12px" border-radius=10 background-color="surface" font="-exact-subheadline" color="ink" border-width=0 font-family="Inter"
+              input appearance="none" value=refDraft input=typeRef placeholder="Reference range" aria-label="Reference range"
+                testId="medical-ref-input" height=44 padding="0 12px" border-radius=10 background-color="surface" font="-exact-subheadline" color="ink" border-width=0 font-family="Inter"
+              text "Flag from report (optional)" font="-exact-footnote" color="muted"
               row gap=8
-                input appearance="none" value=refDraft input=typeRef placeholder="Ref range (30-100)" aria-label="Reference range"
-                  testId="medical-ref-input" flex=1 height=40 padding="0 12px" border-radius=10 background-color="surface" font="-exact-subheadline" color="ink" border-width=0 font-family="Inter"
                 for fl in ["low", "normal", "high"] key=fl
-                  button appearance="none" press=setFlag(fl) testId=`medical-flag-${fl}` height=40 padding="0 10px" border-radius=10
+                  button appearance="none" press=setFlag(fl) aria-pressed=(flagDraft == fl) testId=`medical-flag-${fl}` flex=1 min-height=44 padding="0 10px" border-radius=10
                     background-color=(flagDraft == fl ? "accent.dim" : "surface")
                     text fl font="-exact-caption1" font-weight=600 color=(flagDraft == fl ? "accent" : "muted")
           if addKind == "injury"
             input appearance="none" value=bodyPartDraft input=typeBodyPart placeholder="Body part (e.g. Left shoulder)" aria-label="Body part"
               testId="medical-bodypart-input" height=44 padding="0 14px" border-radius=12 background-color="raised" font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+            text "Severity (optional)" font="-exact-footnote" color="muted"
             row gap=6
               for sev in ["mild", "moderate", "severe"] key=sev
-                button appearance="none" press=setSeverity(sev) testId=`medical-sev-${sev}` flex=1 height=36 border-radius=10
+                button appearance="none" press=setSeverity(sev) aria-pressed=(severityDraft == sev) testId=`medical-sev-${sev}` flex=1 min-height=44 border-radius=10
                   background-color=(severityDraft == sev ? "accent.dim" : "raised") display="flex" align-items="center" justify-content="center"
                   text sev font="-exact-caption1" font-weight=600 color=(severityDraft == sev ? "accent" : "ink")
             row gap=6
               for st in ["active", "recovering", "resolved"] key=st
-                button appearance="none" press=setStatus(st) testId=`medical-st-${st}` flex=1 height=36 border-radius=10
+                button appearance="none" press=setStatus(st) aria-pressed=(statusDraft == st) testId=`medical-st-${st}` flex=1 min-height=44 border-radius=10
                   background-color=(statusDraft == st ? "accent.dim" : "raised") display="flex" align-items="center" justify-content="center"
                   text st font="-exact-caption1" font-weight=600 color=(statusDraft == st ? "accent" : "ink")
           textarea appearance="none" value=notesDraft input=typeNotes placeholder="Notes (sealed at rest)" aria-label="Notes"

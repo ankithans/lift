@@ -1,6 +1,6 @@
 import type { Sources } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { api, parseNumber, read, refusal, write } from './core.ts';
+import { api, read, refusal, write } from './core.ts';
 
 type Kind = 'lab' | 'injury' | 'note';
 type Flag = 'low' | 'normal' | 'high';
@@ -38,7 +38,7 @@ export const sources: Pick<Sources, 'medicalList' | 'medicalAdd' | 'medicalUpdat
           marker: lv.marker,
           value: `${lv.value}${lv.unit ? ` ${lv.unit}` : ''}`,
           refRange: lv.refRange ?? '',
-          flag: lv.flag ?? 'normal',
+          flag: lv.flag ?? '',
         })),
       })),
     ),
@@ -59,15 +59,28 @@ export const sources: Pick<Sources, 'medicalList' | 'medicalAdd' | 'medicalUpdat
     flag,
   ]) => {
     if (!isKind(kind)) return refusal('Pick bloodwork, injury or note.');
+    const day = new Date(`${date}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(day.getTime()) || !day.toISOString().startsWith(date)) {
+      return refusal('Enter a valid date in YYYY-MM-DD format.');
+    }
+    if (title.length > 200) return refusal('Shorten the title to 200 characters or fewer.');
+    if (provider.length > 160) return refusal('Shorten the provider to 160 characters or fewer.');
+    if (notes.length > 4000) return refusal('Shorten the notes to 4,000 characters or fewer.');
+    if (kind === 'injury' && bodyPart.length > 120) return refusal('Shorten the body part to 120 characters or fewer.');
+    if (kind === 'lab' && (marker || val || unit || ref || flag)) {
+      if (!marker || !val) return refusal('Enter both a marker and a value, or clear the lab result.');
+      if (marker.length > 120) return refusal('Shorten the marker to 120 characters or fewer.');
+      if (val.length > 80) return refusal('Shorten the lab value to 80 characters or fewer.');
+      if (unit.length > 40) return refusal('Shorten the unit to 40 characters or fewer.');
+      if (ref.length > 80) return refusal('Shorten the reference range to 80 characters or fewer.');
+    }
+    const numeric = Number(val);
     const labValues =
       kind === 'lab' && marker !== '' && val !== ''
         ? [
             {
               marker,
-              value: (() => {
-                const n = parseNumber(val);
-                return typeof n === 'number' ? n : val;
-              })(),
+              value: Number.isFinite(numeric) && String(numeric) === val ? numeric : val,
               unit,
               ...(ref ? { refRange: ref } : {}),
               ...(isFlag(flag) ? { flag } : {}),

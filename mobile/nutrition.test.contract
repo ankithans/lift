@@ -1,0 +1,84 @@
+size 390x844
+time-zone "Asia/Calcutta"
+epoch 1796191200000
+
+test "nutrition guards amounts and targets, logs on the selected date and confirms deletion"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-nutrition"
+  clock settle
+  clock data
+  tap "nutrition-edit-targets"
+  clock settle
+  type "target-cal-input" "0.01"
+  type "target-prot-input" "120"
+  tap "nutrition-targets-save"
+  clock data
+  expect text "nutrition-target-error" == "Enter a positive calorie target in whole kcal or leave it blank."
+  expect text "target-prot-input" == "120"
+  type "target-cal-input" "2000"
+  tap "nutrition-targets-save"
+  clock data
+  clock settle
+  tap "nutrition-targets-btn"
+  clock settle
+  expect text "target-cal-input" == "2000"
+  type "target-cal-input" ""
+  tap "nutrition-targets-save"
+  clock data
+  clock settle
+  request POST "/test/expect" {"path": "nutrition:targets", "args": {}, "has": {"calories": null, "proteinG": 120}} as ann
+  tap "nutrition-prev-day"
+  clock data
+  tap "nutrition-add-caffeine"
+  clock settle
+  expect text "nutrition-log-date" == "Name and amount required · 2026-12-01"
+  type "nutrition-name-input" "Tea"
+  tap "nutrition-log-save"
+  clock data
+  expect text "nutrition-log-error" == "Enter the caffeine amount in mg, using zero or a positive number."
+  expect text "nutrition-name-input" == "Tea"
+  type "nutrition-caff-input" "35"
+  tap "nutrition-log-save"
+  clock data
+  clock settle
+  expect text "nutrition-detail-0" == "Caffeine · 35 mg"
+  tap "nutrition-add-alcohol"
+  clock settle
+  type "nutrition-name-input" "Wine"
+  tap "nutrition-log-save"
+  clock data
+  expect text "nutrition-log-error" == "Enter the number of standard drinks, using zero or a positive number."
+  type "nutrition-alc-input" "1,5"
+  tap "nutrition-log-save"
+  clock data
+  clock settle
+  request POST "/test/expect" {"path": "nutrition:day", "args": {"date": "2026-12-01"}, "has": {"totals": {"caffeineMg": 35, "alcoholDrinks": 1.5}}} as ann
+  tap "nutrition-delete-0"
+  clock settle
+  tap "nutrition-delete-cancel"
+  clock settle
+  expect tree has "nutrition-entry-1"
+  tap "nutrition-delete-0"
+  clock settle
+  tap "nutrition-delete-confirm"
+  clock data
+  clock settle
+  expect tree missing "nutrition-entry-1"
+  expect text "nutrition-detail-0" == "Alcohol · 1.5 drinks"
+  tap "nutrition-next-day"
+  clock data
+  expect tree missing "nutrition-entry-0"

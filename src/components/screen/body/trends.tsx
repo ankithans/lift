@@ -6,7 +6,7 @@ import { NoWhoop, Synced, dayNum, upTo, type Pick } from './whoop'
 export function TrendsView({ h, t }: { h: HealthData; t: Zoned }) {
   const f = useFrame()
   const { u, w, wide, ultra } = f
-  if (h.status === 'disconnected') return <NoWhoop h={h} />
+  if (h.status === 'disconnected' || !h.days.length) return <NoWhoop h={h} />
   const days = upTo(h, t.date)
   const labels = days.map((d) => dayNum(d.date))
   const cols = ultra ? 3 : wide ? 3 : 2

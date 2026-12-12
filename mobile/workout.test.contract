@@ -474,3 +474,55 @@ test "a sheet opened while an earlier sheet's change is on its way stays open wh
   clock settle
   expect tree has "menu-note"
   expect tree missing "sheet-error"
+
+test "ticking a weight before entering reps keeps the weight and asks for reps"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "fab"
+  clock settle
+  tap "add-exercise"
+  clock settle
+  type "picker-search" "barbell bench press"
+  clock data
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  tap "Kilograms empty, set 1"
+  tap "key-6"
+  tap "key-0"
+  tap "Set 1 done"
+  clock data
+  expect text "keypad-tab-weight" == "KG60"
+  expect text "keypad-tab-reps" == "REPS0"
+  tap "key-8"
+  tap "keypad-next"
+  clock data
+  tap "keypad-close"
+  clock data
+  expect text "rest-next" == "Barbell Bench Press · 60 × 8"
+  clock +5100
+  clock data
+  tap "Barbell Bench Press options"
+  clock settle
+  tap "menu-remove"
+  clock settle
+  expect tree has "remove-confirm"
+  tap "remove-cancel"
+  clock settle
+  tap "Set 1, options"
+  clock settle
+  tap "set-delete"
+  clock settle
+  expect tree has "remove-confirm"
+  tap "remove-cancel"
+  clock settle
+  tap "finish"
+  clock settle
+  expect text "finish-sets" == "1"

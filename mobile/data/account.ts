@@ -30,6 +30,7 @@ import { closeWidgets, forgetWidgets, openWidgets } from './widgets.ts';
 
 export const SESSION = 'lift.session';
 export const PAIR = 'lift.pairing';
+export const SMS_OWNER = 'lift.sms.owner';
 
 type Tokens = { token: string; refreshToken: string } | null | undefined;
 
@@ -39,6 +40,10 @@ let webRefresh: string | null = null;
 let generation = 0;
 const stored = (store: Store) => (web() ? webRefresh : safeGet(store, SESSION));
 function keep(store: Store, refreshToken: string | null) {
+  if (!refreshToken) {
+    generation++;
+    store.forget(SMS_OWNER);
+  }
   if (web()) webRefresh = refreshToken;
   else if (refreshToken) store.set(SESSION, refreshToken);
   else store.forget(SESSION);
@@ -64,7 +69,6 @@ export function begin(store: Store, tokens: Tokens): boolean {
 type SessionReply = Result<'accountResume'>;
 
 async function endHere(store: Store, storage: Parameters<Sources['accountSignOut']>[2]): Promise<SignOutReply> {
-  generation++;
   cx.setAuth(undefined);
   keep(store, null);
   store.forget(PAIR);
@@ -151,7 +155,7 @@ export const sources: Pick<
 
   accountPairFinish: async (_args, store) => {
     const secret = safeGet(store, PAIR);
-    if (!secret) return session(false, 'That code expired. Tap Sign in for a new one.');
+    if (!secret) return session(false, 'That code expired. Sign in with your browser for a new one.');
     const asked = generation;
     let tokens: Tokens;
     try {
@@ -162,7 +166,7 @@ export const sources: Pick<
     }
     store.forget(PAIR);
     if (asked !== generation) return session(false);
-    if (!begin(store, tokens)) return session(false, 'That code expired. Tap Sign in for a new one.');
+    if (!begin(store, tokens)) return session(false, 'That code expired. Sign in with your browser for a new one.');
     try {
       await mutate(api.profile.ensure, {});
     } catch (e) {

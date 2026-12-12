@@ -33,7 +33,7 @@ export function parseDate(input: string | number | null | undefined): string | n
   }
   const s = input.trim().replace(/\s+/g, ' ');
   if (s === '') return null;
-  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})\b/.exec(s);
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?=\b|T\d{2}:)/.exec(s);
   if (m) return ymd(+m[1], +m[2], +m[3]);
   m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})\b/.exec(s);
   if (m) return ymd(+m[3], +m[2], +m[1]);

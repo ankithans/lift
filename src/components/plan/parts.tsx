@@ -222,8 +222,10 @@ export function LiveDial({
   const d = new Date(now)
   const nowMin = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60
   const live = day.blocks.filter((b) => b.status !== 'skipped')
-  const current = isToday ? live.find((b) => b.start <= nowMin && b.end > nowMin) : undefined
-  const next = isToday ? live.filter((b) => b.start > nowMin).sort((a, b) => a.start - b.start)[0] : undefined
+  const current = isToday ? live.find((b) => b.status === 'planned' && b.start <= nowMin && b.end > nowMin) : undefined
+  const next = isToday
+    ? live.filter((b) => b.status === 'planned' && b.start > nowMin).sort((a, b) => a.start - b.start)[0]
+    : undefined
   const planned = live.reduce((n, b) => n + (b.end - b.start), 0)
   const big = size * 0.165
   return (
@@ -319,7 +321,7 @@ export function NowActions({
   const startWorkout = useMutation(api.workouts.start)
   const navigate = useNavigate()
   const undoable = useUndoable()
-  const now = day.blocks.find((b) => b.status !== 'skipped' && b.start <= nowMin && b.end > nowMin)
+  const now = day.blocks.find((b) => b.status === 'planned' && b.start <= nowMin && b.end > nowMin)
   if (!now) return null
   const workout = now.kind === 'workout' ? now.workout : null
   return (
@@ -330,7 +332,7 @@ export function NowActions({
             `→ ${now.intent}`
           ) : (
             <span className="inline-flex items-center gap-1">
-              <Pencil className="size-3" /> What exactly?
+              <Pencil className="size-3" /> Edit block
             </span>
           )}
         </div>
@@ -352,7 +354,6 @@ export function NowActions({
       ) : (
         <button
           className="btn btn-primary btn-sm"
-          disabled={now.status === 'done'}
           onClick={() =>
             void undoable(
               day.date,
@@ -487,8 +488,8 @@ export function NowCard({
   const date = day?.date ?? ''
   const { now, next } = useMemo(() => {
     const live = (day?.blocks ?? []).filter((b) => b.status !== 'skipped').sort((a, b) => a.start - b.start)
-    const now = live.find((b) => b.start <= nowMin && b.end > nowMin) ?? null
-    const next = live.find((b) => b.start >= (now ? now.end : nowMin) && b !== now) ?? null
+    const now = live.find((b) => b.status === 'planned' && b.start <= nowMin && b.end > nowMin) ?? null
+    const next = live.find((b) => b.status === 'planned' && b.start >= (now ? now.end : nowMin) && b !== now) ?? null
     return { now, next }
   }, [day, nowMin])
   if (!day) return null
@@ -598,7 +599,6 @@ export function NowCard({
         ) : (
           <button
             className="btn btn-primary btn-sm flex-1"
-            disabled={now.status === 'done'}
             onClick={() =>
               void undoable(
                 date,
@@ -608,7 +608,7 @@ export function NowCard({
               )
             }
           >
-            <Check className="size-4" strokeWidth={2.6} /> {now.status === 'done' ? 'Done' : 'Done'}
+            <Check className="size-4" strokeWidth={2.6} /> Done
           </button>
         )}
         <button

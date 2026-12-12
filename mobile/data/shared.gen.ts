@@ -207,6 +207,7 @@ export type QuickContext = {
 };
 export type QuickParse = {
   title: string;
+  taskTitle: string;
   date: string | null;
   start: number | null;
   end: number | null;
@@ -260,13 +261,20 @@ const PART_OF_DAY: Record<string, number> = { morning: 9 * 60, afternoon: 14 * 6
 const HALF_OF_DAY: Record<string, 'am' | 'pm'> = { morning: 'am', afternoon: 'pm', evening: 'pm', tonight: 'pm' };
 const NOON = 12 * 60;
 const MIDNIGHT = 24 * 60;
-const CONNECTORS = /^(at|on|for|from|by|in|this|next|the|@)$/i;
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
 function parts(date: string) {
   const [y, m, d] = date.split('-').map(Number);
   return { y, m, d };
+}
+
+export function quickTaskDue(at: number, now: number, offset: (ms: number) => number): number {
+  if (at >= now || now - at > 3 * 3600000) return at;
+  const before = offset(at);
+  const after = offset(at + 3 * 3600000);
+  const later = at + (before - after) * 60000;
+  return later >= now && offset(later) === after ? later : at;
 }
 
 export function quickAddDays(date: string, days: number) {
@@ -317,7 +325,8 @@ function clockOf(h: string, m: string | undefined, meridiem: string | undefined)
   if (minute > 59) return null;
   const mer = meridiem ? (meridiem[0].toLowerCase() === 'p' ? 'pm' : 'am') : null;
   if (mer ? hour < 1 || hour > 12 : hour > 24) return null;
-  return { h: hour, m: minute, meridiem: mer };
+  const padded = m !== undefined && h.length === 2 && h.startsWith('0');
+  return { h: hour, m: minute, meridiem: mer ?? (padded ? 'am' : null) };
 }
 
 function to24(c: Clock) {
@@ -383,8 +392,6 @@ function guessArea(areas: readonly QuickArea[], title: string) {
 
 function cleanTitle(work: string[]) {
   const words = work.join('').split('\u0000').join(' ').split(/\s+/).filter(Boolean);
-  while (words.length && CONNECTORS.test(words[words.length - 1])) words.pop();
-  while (words.length && CONNECTORS.test(words[0])) words.shift();
   return words
     .join(' ')
     .replace(/\s+([,.;:!?])/g, '$1')
@@ -393,7 +400,7 @@ function cleanTitle(work: string[]) {
 
 export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
   const ignore = new Set(ctx.ignore ?? []);
-  const work = [...text];
+  const work = text.split('');
   const hits: Hit[] = [];
   let date: string | null = null;
   let start: number | null = null;
@@ -473,7 +480,7 @@ export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
   if (!ignore.has('date')) {
     const dateRules: [RegExp, (m: RegExpExecArray) => string | null][] = [
       [/(^|\s)(?:the\s+)?day after (?:tomorrow|tmrw)(?=$|[\s,.;!?])/gi, () => quickAddDays(ctx.today, 2)],
-      [/(^|\s)(?:on\s+)?today(?=$|[\s,.;!?])/gi, () => ctx.today],
+      [/(^|\s)(?:(?:on|by)\s+)?today(?=$|[\s,.;!?])/gi, () => ctx.today],
       [
         /(^|\s)tonight(?=$|[\s,.;!?])/gi,
         () => {
@@ -483,9 +490,9 @@ export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
           return ctx.today;
         },
       ],
-      [/(^|\s)(?:on\s+)?(?:tomorrow|tmrw|tmr|tomorow)(?=$|[\s,.;!?])/gi, () => quickAddDays(ctx.today, 1)],
+      [/(^|\s)(?:(?:on|by)\s+)?(?:tomorrow|tmrw|tmr|tomorow)(?=$|[\s,.;!?])/gi, () => quickAddDays(ctx.today, 1)],
       [
-        new RegExp(`(^|\\s)(?:(next|this|on)\\s+)?(${WEEKDAY})(?=$|[\\s,.;!?])`, 'gi'),
+        new RegExp(`(^|\\s)(?:(next|this|on|by)\\s+)?(${WEEKDAY})(?=$|[\\s,.;!?])`, 'gi'),
         (m) => {
           const want = weekdayIndex(m[3].toLowerCase());
           if (want < 0) return null;
@@ -560,6 +567,11 @@ export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
   if (start !== null && date === null && start < ctx.nowMin) date = quickAddDays(ctx.today, 1);
 
   const title = cleanTitle(work);
+  for (const hit of hits) {
+    if (hit.kind === 'duration' || hit.kind === 'area') {
+      for (let i = 0; i < hit.text.length; i++) work[hit.at + i] = hit.text[i];
+    }
+  }
   let areaGuessed = false;
   if (areaId === null && tag === null && !ignore.has('area')) {
     const g = guessArea(ctx.areas, title);
@@ -571,6 +583,7 @@ export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
 
   return {
     title,
+    taskTitle: cleanTitle(work),
     date,
     start,
     end,
@@ -583,7 +596,8 @@ export function parseQuickAdd(text: string, ctx: QuickContext): QuickParse {
 }
 
 export function quickNextSlot(nowMin: number) {
-  return Math.min(1425, Math.max(0, Math.ceil(nowMin / 15) * 15));
+  const step = nowMin > 1425 ? 5 : 15;
+  return Math.min(1435, Math.max(0, Math.ceil(nowMin / step) * step));
 }
 
 export function planQuickAdd(p: QuickParse, ctx: QuickContext, fix: QuickFix = {}): QuickPlan {
@@ -596,9 +610,19 @@ export function planQuickAdd(p: QuickParse, ctx: QuickContext, fix: QuickFix = {
   const minutes = Math.max(5, fix.minutes ?? p.minutes ?? QUICK_DEFAULT_MINUTES);
   const end = Math.min(1440, start + minutes);
   const firstArea = ctx.areas.find((a) => !a.archived)?.id ?? '';
-  const areaId = fix.areaId ?? p.areaId ?? firstArea;
-  const dueMin = kind === 'task' && (date0 !== null || start0 !== null) ? (start0 ?? QUICK_TASK_DUE) : null;
-  return { kind, title: p.title, date, start, end: Math.max(end, start + 5), areaId, dueMin };
+  const requestedArea = fix.areaId ?? p.areaId ?? (p.tag === null ? firstArea : '');
+  const areaId = ctx.areas.some((a) => !a.archived && a.id === requestedArea) ? requestedArea : '';
+  const dueMin =
+    kind === 'task' && fix.date !== null && (date0 !== null || start0 !== null) ? (start0 ?? QUICK_TASK_DUE) : null;
+  return {
+    kind,
+    title: kind === 'task' ? p.taskTitle : p.title,
+    date,
+    start,
+    end: Math.max(end, start + 5),
+    areaId,
+    dueMin,
+  };
 }
 
 export function quickClock(min: number) {
@@ -651,12 +675,14 @@ export function quickChips(p: QuickParse, plan: QuickPlan, ctx: QuickContext, fi
       warn: false,
     });
     const unknownTag = p.tag !== null && p.areaId === null && fix.areaId === undefined;
-    chips.push({
-      kind: 'area',
-      label: unknownTag ? `#${p.tag} · pick an area` : areaName || 'Pick an area',
-      parsed: (parsedKind('area') || p.areaGuessed) && fix.areaId === undefined,
-      warn: unknownTag || !areaName,
-    });
+    if (unknownTag || ctx.areas.some((a) => !a.archived)) {
+      chips.push({
+        kind: 'area',
+        label: unknownTag ? `#${p.tag} · pick an area` : areaName || 'Pick an area',
+        parsed: (parsedKind('area') || p.areaGuessed) && fix.areaId === undefined,
+        warn: unknownTag || !areaName,
+      });
+    }
   } else if (plan.dueMin !== null) {
     chips.push({ kind: 'time', label: `Due ${quickClock(plan.dueMin)}`, parsed: parsedKind('time'), warn: false });
   }

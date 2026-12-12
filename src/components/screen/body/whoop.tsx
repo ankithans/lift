@@ -32,20 +32,26 @@ const STRAIN_TARGET: Record<'high' | 'mid' | 'low', [number, number]> = {
 
 export function Synced({ h, t }: { h: HealthData; t: Zoned }) {
   const ago = h.lastSyncedAt === null ? null : Math.max(0, Math.round((t.at - h.lastSyncedAt) / 60_000))
+  if (h.status === 'reconnect') return <Label>Reconnect WHOOP in Settings</Label>
+  if (h.status === 'error') return <Label>WHOOP sync paused</Label>
   return <Label>WHOOP{ago !== null ? ` · ${ago < 1 ? 'just now' : `${span(ago)} ago`}` : ''}</Label>
 }
 
 export function NoWhoop({ h }: { h: HealthData }) {
   const { u } = useFrame()
+  const disconnected = h.status === 'disconnected' || h.status === 'disconnecting'
+  const failed = h.status === 'error' || h.status === 'reconnect'
   return (
     <div className="flex h-full flex-col justify-center" style={{ gap: u * 2 }}>
       <div className="font-[700]" style={{ fontSize: u * 6, letterSpacing: '-0.03em' }}>
-        {h.status === 'disconnected' ? 'WHOOP isn’t connected' : 'Waiting for WHOOP'}
+        {disconnected ? 'WHOOP isn’t connected' : failed ? 'WHOOP sync paused' : 'Waiting for WHOOP'}
       </div>
       <div className="text-muted" style={{ fontSize: u * 3 }}>
-        {h.status === 'disconnected'
-          ? 'Connect it in Lift, under Settings, to see recovery, sleep and strain here.'
-          : (h.error ?? 'Today’s scores appear once WHOOP has them.')}
+        {disconnected
+          ? 'Connect WHOOP in Lift Settings to see your scores.'
+          : failed
+            ? 'Check the WHOOP connection in Lift Settings.'
+            : 'Today’s scores appear here when they’re ready.'}
       </div>
     </div>
   )
@@ -80,10 +86,11 @@ function insight(h: HealthData, d: HealthDay) {
 export function HealthView({ h, data, t }: { h: HealthData; data: ViewData; t: Zoned }) {
   const f = useFrame()
   const { u, w, wide } = f
-  if (h.status === 'disconnected') return <NoWhoop h={h} />
+  if (h.status === 'disconnected' || !h.days.length) return <NoWhoop h={h} />
   const rec = latest(h, t.date, (x) => x.recovery)
   const sleep = latest(h, t.date, (x) => x.sleepPerformance)
   const today = h.days.find((d) => d.date === t.date) ?? null
+  if (!rec && !sleep && today?.strain == null && today?.kilojoule == null) return <NoWhoop h={h} />
   const band = rec?.recovery != null ? bandOf(rec.recovery) : null
   const color = band ? BAND_COLOR[band] : 'var(--color-muted)'
   const scoredToday = rec?.date === t.date
@@ -245,7 +252,7 @@ export function HealthView({ h, data, t }: { h: HealthData; data: ViewData; t: Z
 export function RecoveryView({ h, t }: { h: HealthData; t: Zoned }) {
   const f = useFrame()
   const { u, w, wide } = f
-  if (h.status === 'disconnected') return <NoWhoop h={h} />
+  if (h.status === 'disconnected' || !h.days.length) return <NoWhoop h={h} />
   const d = latest(h, t.date, (x) => x.recovery)
   if (!d || d.recovery === null) return <NoWhoop h={h} />
   const band = bandOf(d.recovery)
@@ -280,20 +287,21 @@ export function RecoveryView({ h, t }: { h: HealthData; t: Zoned }) {
       <Ring size={size} value={d.recovery / 100} color={color} thickness={0.06}>
         <Num value={String(d.recovery)} unit="%" size={size * 0.27} />
         <div style={{ marginTop: size * 0.03 }}>
-          <Label size={size / (u * 30)}>Recovery</Label>
+          <Label size={size / (u * 30)}>
+            {d.date === t.date ? 'Recovery' : fmtDate(d.date, { day: 'numeric', month: 'short' })}
+          </Label>
         </div>
       </Ring>
       <div className="font-[700]" style={{ fontSize: u * 4, color, marginTop: u * 2, letterSpacing: '-0.02em' }}>
         {BAND_WORD[band]}
       </div>
       <div className="text-muted" style={{ fontSize: u * 2.2, marginTop: u * 0.6 }}>
-        {d.date !== t.date ? `From ${fmtDate(d.date, { weekday: 'long' })} · ` : ''}
-        {avg !== null ? `30-day average ${whole(avg)}%` : ''}
+        {d.date !== t.date ? 'Latest score · today pending' : avg !== null ? `30-day average ${whole(avg)}%` : ''}
       </div>
     </div>
   )
   const tiles = (
-    <Grid cols={f.ultra ? 6 : 3} gap={gap} w={rightW}>
+    <Grid cols={rightW >= u * 175 ? 6 : 3} gap={gap} w={rightW}>
       {(tw) =>
         vitals.map((v) => {
           const now = v.pick(d)
@@ -368,7 +376,7 @@ const STAGES = [
 export function SleepView({ h, t }: { h: HealthData; t: Zoned }) {
   const f = useFrame()
   const { u, w, wide } = f
-  if (h.status === 'disconnected') return <NoWhoop h={h} />
+  if (h.status === 'disconnected' || !h.days.length) return <NoWhoop h={h} />
   const d = latest(h, t.date, (x) => x.sleepHours)
   if (!d || d.sleepHours === null) return <NoWhoop h={h} />
   const color = 'var(--scr-sleep)'
@@ -505,7 +513,7 @@ export function SleepView({ h, t }: { h: HealthData; t: Zoned }) {
 export function StrainView({ h, t }: { h: HealthData; t: Zoned }) {
   const f = useFrame()
   const { u, w, wide } = f
-  if (h.status === 'disconnected') return <NoWhoop h={h} />
+  if (h.status === 'disconnected' || !h.days.length) return <NoWhoop h={h} />
   const d = h.days.find((x) => x.date === t.date) ?? latest(h, t.date, (x) => x.strain)
   const strain = d?.strain ?? null
   const rec = latest(h, t.date, (x) => x.recovery)

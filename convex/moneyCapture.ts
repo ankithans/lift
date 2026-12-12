@@ -5,11 +5,11 @@ import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, internalQuery, type MutationCtx } from './_generated/server';
 import { timezoneOf } from './core/planner';
 import { cleanNarration, maskText } from './money/merchant';
-import { alertTwin, findTwin, strengthOf, type Probe } from './money/match';
+import { findTwin, strengthOf, type Probe } from './money/match';
 import { alertVia, direction } from './money/model';
 import { categorize } from './money/prepare';
 import { fail, type Ctx } from './lib/util';
-import { ensureCategories, INSTITUTION_NAMES, rulesOf } from './money/store';
+import { ensureCategories, exactTransaction, INSTITUTION_NAMES, rulesOf } from './money/store';
 import type { Rule } from './money/prepare';
 
 const limits = new RateLimiter(components.rateLimiter, {
@@ -160,8 +160,10 @@ async function openReview(ctx: MutationCtx, userId: Id<'users'>) {
     .withIndex('by_userId_and_createdAt', (q) => q.eq('userId', userId))
     .order('desc')
     .take(50);
-  const open = recent.find((s) => s.format === 'alerts' && s.status === 'review');
-  if (open) return open;
+  return recent.find((s) => s.format === 'alerts' && s.status === 'review');
+}
+
+async function createReview(ctx: MutationCtx, userId: Id<'users'>) {
   const now = Date.now();
   const id = await ctx.db.insert('moneyStatements', {
     userId,
@@ -195,6 +197,7 @@ async function land(
   rules: Rule[],
   item: Item,
   counts: Counts,
+  pending: Doc<'moneyStatementLines'>[],
 ) {
   const base = {
     userId,
@@ -213,38 +216,6 @@ async function land(
   const facts = { amountPaise: a.amountPaise, direction: a.direction, date: a.date, parser: a.parser };
   const accountId = await accountOf(ctx, userId, a);
   const upiRef = a.ref && /^\d{12}$/.test(a.ref) ? a.ref : undefined;
-  const probe: Probe = {
-    date: a.date,
-    amountPaise: a.amountPaise,
-    direction: a.direction,
-    accountId,
-    ...(upiRef ? { upiRef } : {}),
-  };
-  const dedupHash = `sms:${item.fingerprint}`;
-  const twin = await findTwin(ctx, userId, probe, {
-    distinct: (t, strength) => t.source === 'sms' && alertTwin(probe, dedupHash, t, strength) === 'another-day',
-  });
-  const fromAnotherAlert =
-    twin !== null && twin.txn.source === 'sms' && alertTwin(probe, dedupHash, twin.txn, twin.strength) === 'unsure';
-  if (twin && twin.strength !== 'weak' && !fromAnotherAlert) {
-    await ctx.db.insert('moneyAlerts', { ...base, ...facts, status: 'duplicate', transactionId: twin.txn._id });
-    counts.duplicate++;
-    return;
-  }
-  const review = await openReview(ctx, userId);
-  const staged = await ctx.db
-    .query('moneyStatementLines')
-    .withIndex('by_statementId_and_order', (q) => q.eq('statementId', review._id))
-    .take(1000);
-  const stagedTwin = staged.find((l) => {
-    const strength = strengthOf(probe, l);
-    return strength !== null && strength !== 'weak' && alertTwin(probe, dedupHash, l, strength) === 'same';
-  });
-  if (stagedTwin) {
-    await ctx.db.insert('moneyAlerts', { ...base, ...facts, status: 'duplicate' });
-    counts.duplicate++;
-    return;
-  }
   const who = a.counterparty || a.vpa || '';
   const cleaned = cleanNarration(`${a.channel === 'upi' ? 'UPI ' : ''}${who}`, a.vpa);
   const narration = maskText([a.channel.toUpperCase(), a.counterparty, a.vpa].filter(Boolean).join(' / ')).slice(
@@ -253,8 +224,42 @@ async function land(
   );
   const channel = a.channel === 'other' ? cleaned.channel : a.channel;
   const merchant = cleaned.named ? cleaned.merchant : who ? maskText(who).slice(0, 48) : cleaned.merchant;
+  // Some banks omit the date from their SMS body. Don't let an identical
+  // message for another day turn into a permanent match on confirmation.
+  const dedupHash = `sms:${item.fingerprint}:${a.date}`;
+  const probe: Probe = {
+    date: a.date,
+    amountPaise: a.amountPaise,
+    direction: a.direction,
+    accountId,
+    merchant,
+    dedupHash,
+    ...(upiRef ? { upiRef } : {}),
+  };
+  const exact = upiRef ? await exactTransaction(ctx, userId, probe) : null;
+  const twin = exact ? { strength: 'same' as const, txn: exact } : await findTwin(ctx, userId, probe);
+  if (twin?.strength === 'same') {
+    await ctx.db.insert('moneyAlerts', { ...base, ...facts, status: 'duplicate', transactionId: twin.txn._id });
+    counts.duplicate++;
+    return;
+  }
+  const open = await openReview(ctx, userId);
+  const staged = open
+    ? await ctx.db
+        .query('moneyStatementLines')
+        .withIndex('by_statementId_and_order', (q) => q.eq('statementId', open._id))
+        .take(1000)
+    : [];
+  const stagedTwin = staged.some((l) => strengthOf(probe, l) === 'same');
+  if (stagedTwin) {
+    await ctx.db.insert('moneyAlerts', { ...base, ...facts, status: 'duplicate' });
+    counts.duplicate++;
+    return;
+  }
   const categoryKey = categorize({ ...cleaned, merchant, narration, direction: a.direction, channel }, rules);
-  const added = autoAdd && a.confident && !twin;
+  // A file still in review may be discarded, so don't consume this alert.
+  const overlapsFile = pending.some((l) => strengthOf(probe, l) !== null);
+  const added = autoAdd && a.confident && !twin && !overlapsFile;
   if (added) {
     const alertId = await ctx.db.insert('moneyAlerts', { ...base, ...facts, status: 'added' });
     const transactionId = await ctx.db.insert('moneyTransactions', {
@@ -279,6 +284,7 @@ async function land(
     counts.added++;
     return;
   }
+  const review = open ?? (await createReview(ctx, userId));
   const alertId = await ctx.db.insert('moneyAlerts', { ...base, ...facts, status: 'review', statementId: review._id });
   await ctx.db.insert('moneyStatementLines', {
     userId,
@@ -298,6 +304,7 @@ async function land(
     ...(a.balancePaise !== undefined && Number.isSafeInteger(a.balancePaise) ? { balancePaise: a.balancePaise } : {}),
     duplicate: false,
     skip: twin !== null,
+    ...(twin ? { confirmsId: twin.txn._id } : {}),
     accountId,
     alertId,
     guess: !a.confident,
@@ -326,6 +333,13 @@ export const record = internalMutation({
     await ensureCategories(ctx, a.userId);
     const rules = await rulesOf(ctx, a.userId);
     const seen = new Set<string>();
+    const lines = a.items.length
+      ? await ctx.db
+          .query('moneyStatementLines')
+          .withIndex('by_userId', (q) => q.eq('userId', a.userId))
+          .take(5000)
+      : [];
+    const pending = lines.filter((l) => !l.alertId && !l.skip && !l.duplicate);
     for (const item of a.items) {
       const again = await ctx.db
         .query('moneyAlerts')
@@ -337,10 +351,10 @@ export const record = internalMutation({
         continue;
       }
       seen.add(item.fingerprint);
-      await land(ctx, a.userId, a.via, row.autoAdd, rules, item, counts);
+      await land(ctx, a.userId, a.via, row.autoAdd, rules, item, counts, pending);
     }
     await ctx.db.patch(row._id, {
-      lastAt: Date.now(),
+      ...(seen.size > 0 ? { lastAt: Date.now() } : {}),
       ...(a.scannedTo !== undefined && a.scannedTo > (row.scannedTo ?? 0) ? { scannedTo: a.scannedTo } : {}),
     });
     return counts;

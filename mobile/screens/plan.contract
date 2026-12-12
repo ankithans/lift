@@ -8,7 +8,7 @@
 use Account, ActiveBrief, Reply, AgentMark from "../shapes.contract"
 use PageTitle, IconButton, Loading, ErrorLine, hm, dur, AgentChip, agentBy from "../parts.contract"
 use PlanConnect, PlanGrid, PlanItem, PlanDay, PlanArea, PlanRhythm, PlanRhythmBlock, PlanSync from "./planner.contract"
-use planNowMin, planClock, planSpan, planPart, planNum, planParseTime, planClamp from "./planner.contract"
+use planNextSlot, planNowMin, planClock, planSpan, planPart, planNum, planParseTime, planClamp from "./planner.contract"
 use PlanLabel, PlanToggle, PlanBar, PlanSaveBar, PlanAreaPicker, PlanTimeRange, PlanReminders, PlanToast from "./planner.contract"
 use PlanBlockScreen, PlanAdjustScreen from "./planner.contract"
 use PlanCloseScreen from "./close-day.contract"
@@ -273,8 +273,8 @@ component PlanDayScreen
   mutation restored as shape Reply
   mutation moved as shape Reply
   // exact-accept lower-row-lookup
-  derive currentKey = isToday ? (match first(day.blocks.filter(b => b.status != "skipped" and b.start <= nowMin and b.end > nowMin)) { case some(b) => b.key, case none => "" }) : ""
-  derive defaultStart = isToday ? min(1380, ceil(nowMin / 15) * 15) : 540
+  derive currentKey = isToday ? (match first(day.blocks.filter(b => b.status != "skipped" and b.status != "done" and b.start <= nowMin and b.end > nowMin)) { case some(b) => b.key, case none => "" }) : ""
+  derive defaultStart = isToday ? planNextSlot(nowMin) : 540
   derive setupError = pending(setup) ? "" : match setup { case some(r) => r.error, case none => "" }
   derive restoreError = pending(restored) ? "" : match restored { case some(r) => r.error, case none => "" }
   derive moveError = pending(moved) ? "" : match moved { case some(r) => r.error, case none => "" }
@@ -295,8 +295,12 @@ component PlanDayScreen
     open("/rhythm")
   action toCalendar
     open("/calendar")
-  action startPlanner
-    send setup = planSetup()
+  action startPlanner(blank: bool)
+    if not pending(setup)
+      if blank
+        send setup = planSaveArea("", "Personal", "8", false)
+      else
+        send setup = planSetup()
   action restore(key: string, title: string)
     hideError = false
     send restored = planStatus(date, key, "planned", title)
@@ -450,14 +454,16 @@ component PlanEmptyPlanner
           view flex=1 height=40 border-radius=8 background-color="area.c5" opacity=0.55
         text "Plan your days in time blocks" role="heading" aria-level=2 margin-top=20 font="-exact-title2" font-weight=650
           letter-spacing="-0.02em" color="ink"
-        text "Design your usual week once, as coloured blocks for each area of your life. Every day starts from it and bends in a tap when life happens: running late, low energy, a fire at work. It all mirrors to Google Calendar."
+        text "Start with a blank calendar and add blocks as you go. The starter week includes six areas and a Gym block from 18:00 to 19:30 on weekdays."
           margin-top=8 font-size="0.9375rem" line-height=1.5 color="muted"
-        button appearance="none" press=press disabled=busy testId="plan-setup" margin-top=24 height=54 border-radius=27
+        button appearance="none" press=press(true) disabled=busy testId="plan-blank" margin-top=24 height=54 border-radius=27
           background-color="accent.fill" opacity=(busy ? 0.5 : 1) display="flex" align-items="center" justify-content="center"
-          text (busy ? "Setting up…" : "Start with starter areas") font="-exact-body" font-weight=650 color="accent.ink"
+          text (busy ? "Setting up…" : "Start blank") font="-exact-body" font-weight=650 color="accent.ink"
+        button appearance="none" press=press(false) disabled=busy testId="plan-setup" margin-top=12 min-height=48 border-radius=24
+          background-color="raised" opacity=(busy ? 0.5 : 1) display="flex" align-items="center" justify-content="center"
+          text "Use starter week" font="-exact-body" font-weight=650 color="ink"
         if error != ""
           text error role="alert" margin-top=12 text-align="center" font-size="0.875rem" color="danger" testId="plan-setup-error"
-        text "Or ask Claude: “Set up my usual week in Lift.”" margin-top=12 text-align="center" font="-exact-footnote" color="subtle"
 
 // --- Google Calendar sync ----------------------------------------------------------------------------
 
@@ -651,7 +657,7 @@ component PlanRhythmBlockScreen
   derive creating = id.startsWith("new.")
   derive nVariant = planPart(id, ".", 1) == "minimum" ? "minimum" : "standard"
   derive nWeekday = planClamp(planNum(planPart(id, ".", 2)), 0, 6)
-  derive nStart = planNum(planPart(id, ".", 3)) >= 0 ? planClamp(planNum(planPart(id, ".", 3)), 0, 1380) : 540
+  derive nStart = planNum(planPart(id, ".", 3)) >= 0 ? planClamp(planNum(planPart(id, ".", 3)), 0, 1435) : 540
   // exact-accept lower-row-lookup
   derive firstArea = match first(rhythm.areas.filter(a => not a.archived)) { case some(a) => a.id, case none => "" }
   action afterSave
@@ -749,8 +755,8 @@ component PlanRhythmEditor
       startText = hm(start)
   action commitEnd(v: string)
     let m = planParseTime(v)
-    if m > start
-      setTimes(start, m)
+    if m == 0 or m > start
+      setTimes(start, m == 0 ? 1440 : m)
     else
       endText = hm(end)
   action pickKind(k: string)

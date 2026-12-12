@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { Check, ChevronDown, Ellipsis, Flame, Plus } from 'lucide-react'
+import { Check, ChevronDown, Ellipsis, Flame, Plus, CircleDashed } from 'lucide-react'
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react'
 import { ConvexError } from 'convex/values'
 import { useState } from 'react'
@@ -256,14 +256,36 @@ export function TodayHabits({ today }: { today: string }) {
   const finished = due.filter((h) => h.done)
   const resting = week.habits.filter((h) => !h.due)
   const has = week.habits.length > 0
-  const title = !has ? 'Daily non-negotiables' : week.allDone ? 'All done' : due.length === 0 ? 'Rest day' : 'Habits'
-  const subtitle = !has
-    ? `Pick up to ${week.max} things you do every day`
-    : week.allDone
-      ? 'See you tomorrow'
-      : due.length === 0
-        ? 'Nothing due today · your streak is safe'
-        : `${week.done} of ${week.due} done`
+  const title = week.allDone ? 'All done' : due.length === 0 ? 'Rest day' : 'Habits'
+  const subtitle = week.allDone
+    ? 'See you tomorrow'
+    : due.length === 0
+      ? 'Nothing due today · your streak is safe'
+      : `${week.done} of ${week.due} done`
+
+  if (!has)
+    return (
+      <section data-testid="today-habits">
+        <Link
+          to="/habits"
+          data-testid="habit-add-first"
+          className="press flex min-h-16 items-center gap-3 py-3 hover:text-accent"
+        >
+          <span className="grid size-10 shrink-0 place-items-center">
+            <CircleDashed aria-hidden className="size-5 text-accent" />
+          </span>
+          <span className="flex-1">
+            <span data-testid="habit-title" className="block text-callout font-semibold">
+              Habits
+            </span>
+            <span data-testid="habit-subtitle" className="block text-caption text-muted">
+              Add your first habit
+            </span>
+          </span>
+          <Plus className="mr-3 size-5 text-accent" aria-hidden />
+        </Link>
+      </section>
+    )
 
   const toggle = (h: Habit) => {
     tap('light')
@@ -281,9 +303,7 @@ export function TodayHabits({ today }: { today: string }) {
     <MotionConfig reducedMotion="user">
       <section
         data-testid="today-habits"
-        className={`mb-4 rounded-2xl border bg-surface p-4 transition-colors duration-300 ${
-          week.allDone ? 'border-success' : 'border-line'
-        }`}
+        className={`py-4 transition-colors duration-300 ${week.allDone ? 'border-success' : 'border-line'}`}
       >
         <div className="flex items-center gap-3.5">
           <HabitCircle week={week} />
@@ -319,61 +339,49 @@ export function TodayHabits({ today }: { today: string }) {
               </motion.span>
             </AnimatePresence>
           )}
-          <Link
-            to="/habits"
-            aria-label="Edit habits"
-            data-testid="habit-manage"
-            className="icon-btn grid size-10 place-items-center"
-          >
-            {has ? <Ellipsis className="size-5" /> : <Plus className="size-5" />}
-          </Link>
+          {has && (
+            <Link
+              to="/habits"
+              aria-label="Edit habits"
+              data-testid="habit-manage"
+              className="icon-btn grid size-11 place-items-center"
+            >
+              <Ellipsis className="size-5" />
+            </Link>
+          )}
         </div>
 
-        {!has ? (
-          <Link
-            to="/habits"
-            data-testid="habit-add-first"
-            className="press mt-4 flex h-11 items-center justify-center rounded-xl bg-accent-dim text-callout font-[650] text-accent"
-          >
-            Add your first habit
-          </Link>
-        ) : (
-          <>
-            <div className="mt-4 flex gap-0.5" data-testid="habit-week">
-              {week.days.map((d, i) => (
-                <DayCell key={d.date} d={d} today={week.today} i={i} />
-              ))}
-            </div>
-            <div className="mt-2">
-              <AnimatePresence initial={false} mode="popLayout">
-                {todo.map((h, i) => (
-                  <HabitLine key={`todo-${h._id}`} h={h} group="todo" i={i} onToggle={toggle} />
-                ))}
-              </AnimatePresence>
-              {finished.length > 0 && (
-                <button
-                  type="button"
-                  data-testid="habit-done-toggle"
-                  aria-expanded={showDone}
-                  onClick={() => setShowDone((x) => !x)}
-                  className="flex h-10 items-center gap-1.5 text-caption font-[650] text-muted"
-                >
-                  Done ({finished.length})
-                  <ChevronDown className={`size-3.5 transition-transform ${showDone ? 'rotate-180' : ''}`} />
-                </button>
-              )}
-              <AnimatePresence initial={false} mode="popLayout">
-                {showDone &&
-                  finished.map((h, i) => (
-                    <HabitLine key={`done-${h._id}`} h={h} group="done" i={i} onToggle={toggle} />
-                  ))}
-              </AnimatePresence>
-              {resting.map((h, i) => (
-                <HabitLine key={`rest-${h._id}`} h={h} group="rest" i={i} onToggle={toggle} />
-              ))}
-            </div>
-          </>
-        )}
+        <div className="mt-4 flex gap-0.5" data-testid="habit-week">
+          {week.days.map((d, i) => (
+            <DayCell key={d.date} d={d} today={week.today} i={i} />
+          ))}
+        </div>
+        <div className="mt-2">
+          <AnimatePresence initial={false} mode="popLayout">
+            {todo.map((h, i) => (
+              <HabitLine key={`todo-${h._id}`} h={h} group="todo" i={i} onToggle={toggle} />
+            ))}
+          </AnimatePresence>
+          {finished.length > 0 && (
+            <button
+              type="button"
+              data-testid="habit-done-toggle"
+              aria-expanded={showDone}
+              onClick={() => setShowDone((x) => !x)}
+              className="flex h-10 items-center gap-1.5 text-caption font-[650] text-muted"
+            >
+              Done ({finished.length})
+              <ChevronDown className={`size-3.5 transition-transform ${showDone ? 'rotate-180' : ''}`} />
+            </button>
+          )}
+          <AnimatePresence initial={false} mode="popLayout">
+            {showDone &&
+              finished.map((h, i) => <HabitLine key={`done-${h._id}`} h={h} group="done" i={i} onToggle={toggle} />)}
+          </AnimatePresence>
+          {resting.map((h, i) => (
+            <HabitLine key={`rest-${h._id}`} h={h} group="rest" i={i} onToggle={toggle} />
+          ))}
+        </div>
       </section>
     </MotionConfig>
   )

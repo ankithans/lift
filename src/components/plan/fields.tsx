@@ -77,8 +77,12 @@ export function TimeRange({
       <input
         type="time"
         step={300}
-        value={hhmm(Math.min(m, 24 * 60 - 1))}
-        onChange={(e) => e.target.value && on(fromHHMM(e.target.value))}
+        value={hhmm(m)}
+        onChange={(e) => {
+          if (!e.target.value) return
+          const minutes = fromHHMM(e.target.value)
+          on(label === 'End' && minutes === 0 ? 1440 : minutes)
+        }}
         className="field num h-11 w-[136px] px-3 text-center text-[17px] font-[600]"
         aria-label={`${label} time`}
       />

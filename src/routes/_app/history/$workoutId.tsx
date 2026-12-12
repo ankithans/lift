@@ -4,6 +4,7 @@ import { Check, Clock, Medal, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucid
 import { useState } from 'react'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
+import { TrainingDelete, type TrainingDeletion } from '#/components/TrainingDelete'
 import { PageHeader } from '#/components/PageHeader'
 import { Sheet, SheetAction, SheetDivider } from '#/components/Sheet'
 import { BlockSkeleton } from '#/components/Skeletons'
@@ -27,6 +28,7 @@ function WorkoutDetail() {
   const workout = useQuery(api.workouts.get, { workoutId: workoutId as Id<'workouts'> })
   const updateSetMut = useMutation(api.workouts.updateSet)
   const removeSet = useMutation(api.workouts.removeSet)
+  const [deletion, setDeletion] = useState<TrainingDeletion | null>(null)
   const addSet = useMutation(api.workouts.addSet)
   const completeSet = useMutation(api.workouts.completeSet)
   /** Resolves false (after a toast) when the server rejects the value, so the field can revert. */
@@ -41,6 +43,7 @@ function WorkoutDetail() {
     )
   const remove = useMutation(api.workouts.remove)
   const [editing, setEditing] = useState(false)
+  const [adding, setAdding] = useState<Id<'workoutExercises'> | null>(null)
   const [menu, setMenu] = useState<null | 'options' | 'delete'>(null)
   useTitle(workout ? `${workout.title}, ${fmtDate(workout.startedAt, { month: 'short', day: 'numeric' })}` : null)
 
@@ -122,7 +125,7 @@ function WorkoutDetail() {
       {editing && (
         <div className="mt-6 flex items-center justify-between rounded-[14px] bg-surface px-4 py-2">
           <span className="text-[14px] text-muted">Editing sets</span>
-          <button className="h-10 px-2 text-[15px] font-[600] text-accent" onClick={() => setEditing(false)}>
+          <button className="h-12 px-2 text-[15px] font-[600] text-accent" onClick={() => setEditing(false)}>
             Done
           </button>
         </div>
@@ -157,7 +160,7 @@ function WorkoutDetail() {
                     return (
                       <li
                         key={set._id}
-                        className={`relative ${editing ? 'grid min-h-14 grid-cols-[40px_minmax(0,1fr)_minmax(0,1fr)_76px_44px] items-center gap-2 py-1' : 'flex min-h-12 items-center gap-3'} ${set.isPr ? '-mx-2 rounded-[12px] bg-pr/[0.05] px-2' : ''}`}
+                        className={`relative ${editing ? 'grid min-h-14 grid-cols-[34px_minmax(0,1.4fr)_minmax(0,1fr)_minmax(48px,0.8fr)_48px] items-center gap-1.5 py-1' : 'flex min-h-12 items-center gap-3'} ${set.isPr ? '-mx-2 rounded-[12px] bg-pr/[0.05] px-2' : ''}`}
                       >
                         {set.isPr && (
                           <span
@@ -220,13 +223,18 @@ function WorkoutDetail() {
                               label={`Set ${i + 1} reps in reserve`}
                               value={set.rir ?? null}
                               suffix="RIR"
-                              narrow
                               onCommit={(v) => updateSet({ setId: set._id, rir: v })}
                             />
                             <button
-                              className="icon-btn shrink-0 text-muted hover:text-danger"
+                              className="icon-btn size-12 shrink-0 text-muted hover:text-danger"
                               aria-label={`Delete set ${i + 1}`}
-                              onClick={() => void removeSet({ setId: set._id })}
+                              onClick={() =>
+                                setDeletion({
+                                  title: 'Delete this set?',
+                                  detail: `Set ${i + 1} of ${we.exercise.name} will be removed from this workout.`,
+                                  remove: () => removeSet({ setId: set._id }),
+                                })
+                              }
                             >
                               <Trash2 className="size-4" />
                             </button>
@@ -251,20 +259,31 @@ function WorkoutDetail() {
                     <li>
                       <button
                         className="press flex h-12 w-full items-center gap-1.5 text-[14px] font-[600] text-muted hover:text-ink"
+                        disabled={adding !== null}
                         onClick={async () => {
-                          const last = we.sets[we.sets.length - 1]
-                          const id = await addSet({ workoutExerciseId: we._id })
-                          // Copy the previous set; fall back to the rep target rather than inventing "1".
-                          await completeSet({
-                            setId: id,
-                            weightKg: last?.weightKg ?? null,
-                            reps: last?.reps ?? (we.exercise.tracking === 'duration' ? null : we.repLow || 8),
-                            durationSec: last?.durationSec ?? (we.exercise.tracking === 'duration' ? 30 : null),
-                            rir: last?.rir ?? null,
-                          })
+                          if (adding) return
+                          setAdding(we._id)
+                          try {
+                            const last = we.sets[we.sets.length - 1]
+                            const id = await addSet({ workoutExerciseId: we._id })
+                            // Copy the previous set; fall back to the rep target rather than inventing "1".
+                            await completeSet({
+                              setId: id,
+                              weightKg: last?.weightKg ?? null,
+                              reps: last?.reps ?? (we.exercise.tracking === 'duration' ? null : we.repLow || 8),
+                              durationSec: last?.durationSec ?? (we.exercise.tracking === 'duration' ? 30 : null),
+                              rir: last?.rir ?? null,
+                            })
+                          } catch {
+                            toast('Couldn’t finish adding this set. Check the workout before trying again.', {
+                              tone: 'error',
+                            })
+                          } finally {
+                            setAdding(null)
+                          }
                         }}
                       >
-                        <Plus aria-hidden className="size-4" /> Add set
+                        <Plus aria-hidden className="size-4" /> {adding === we._id ? 'Adding…' : 'Add set'}
                       </button>
                     </li>
                   )}
@@ -308,6 +327,7 @@ function WorkoutDetail() {
           />
         </div>
       </Sheet>
+      {deletion && <TrainingDelete selection={deletion} close={() => setDeletion(null)} />}
       <Sheet open={menu === 'delete'} onClose={() => setMenu(null)} title="Delete this workout?">
         <p className="text-[15px] text-muted">
           It will be removed from history and PRs recalculated. This can’t be undone.
@@ -335,39 +355,40 @@ function NumField({
   value,
   suffix,
   decimal,
-  narrow,
   label,
   onCommit,
 }: {
   value: number | null
   suffix: string
   decimal?: boolean
-  narrow?: boolean
   label: string
   onCommit: (v: number | null) => Promise<boolean> | void
 }) {
   const saved = value === null ? '' : fmtNum(value)
   const [text, setText] = useState(saved)
   return (
-    <label
-      className={`flex h-11 min-w-0 items-center gap-1 rounded-[10px] bg-raised ${narrow ? 'px-2' : 'px-3'} focus-within:ring-1 focus-within:ring-line-strong`}
-    >
+    <label className="flex min-h-14 min-w-0 flex-col items-center justify-center rounded-[10px] bg-raised px-1 focus-within:ring-1 focus-within:ring-line-strong">
+      <span className="text-xs text-muted">{suffix}</span>
       <input
         value={text}
         inputMode={decimal ? 'decimal' : 'numeric'}
         onChange={(e) => setText(e.target.value.replace(',', '.'))}
         onBlur={async () => {
           if (text === saved) return
-          const n = text.trim() === '' ? null : Number.parseFloat(text)
-          if (n !== null && !Number.isFinite(n)) return setText(saved)
+          const raw = text.trim()
+          const n = raw === '' ? null : Number(raw)
+          const numeric = decimal ? /^\d+(?:\.\d+)?$/ : /^\d+$/
+          if (n !== null && (!numeric.test(raw) || !Number.isFinite(n))) {
+            toast(decimal ? 'Enter a weight like 62.5.' : 'Enter a whole number.', { tone: 'error' })
+            return setText(saved)
+          }
           // A rejected value snaps back instead of lingering (and re-submitting).
           if ((await onCommit(n)) === false) setText(saved)
         }}
         onFocus={(e) => e.currentTarget.select()}
         aria-label={label}
-        className="num w-full min-w-0 bg-transparent text-[16px] font-[500] outline-none"
+        className="num w-full min-w-0 bg-transparent text-center text-[16px] font-[500] outline-none"
       />
-      <span className="text-[12px] text-muted">{suffix}</span>
     </label>
   )
 }

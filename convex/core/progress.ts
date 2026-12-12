@@ -190,7 +190,9 @@ export const logBodyMetric = defineMutation(access('training', 'write'), {
   audit: true,
   returns: v.id('bodyMetrics'),
   run: async (ctx, { userId, actor }, { kind, value, measuredAt, notes }) => {
-    if (!(value > 0 && value < 1000)) fail('Value out of range');
+    if (kind === 'bodyFat' && !(round1(value) > 0 && value <= 100))
+      fail('Enter body fat as a percentage from 0.1 to 100.');
+    if (!(round1(value) > 0 && round1(value) < 1000)) fail('Value out of range');
     const unit = kind === 'weight' ? 'kg' : kind === 'bodyFat' ? '%' : 'cm';
     return await ctx.db.insert('bodyMetrics', {
       userId,

@@ -18,7 +18,7 @@ import { Glob } from 'bun';
 import { dirname, join } from 'node:path';
 import { makeFunctionReference, type FunctionReference } from 'convex/server';
 import { jsonToConvex } from 'convex/values';
-import { api } from '../convex/_generated/api';
+import { api, internal } from '../convex/_generated/api';
 import { sha256Hex } from '../convex/lib/crypto';
 import schema from '../convex/schema';
 import { partnerCleanShares } from '../shared/partners';
@@ -391,6 +391,17 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
       const value = JSON.parse(text);
       await wrote(wireTs(++clock));
       return Response.json({ value: value ?? null });
+    } else if (pathname === '/test/money-approval') {
+      // Stand in for provider consent. Exercise Lift’s normal code, storage and confirmation paths.
+      const userId = (await person(name)) as never;
+      const expiresAt = Date.now() + 600000;
+      const id = await t.run((ctx) => ctx.db.insert('moneyLinks', { userId, provider: 'fold', expiresAt }));
+      await t.mutation(internal.moneyLinks.install, {
+        id,
+        proof: '01234567',
+        accessToken: 'fake-local-session',
+        expiresAt,
+      });
     } else if (pathname === '/test/verified') {
       const userId = await person(name);
       await t.run((ctx) => ctx.db.patch(userId, { emailVerificationTime: Date.now() }));

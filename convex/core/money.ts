@@ -8,7 +8,7 @@ import { fail, own } from '../lib/util';
 import { formatInr, isPaise } from '../money/amount';
 import { isDate, isMonth, monthOf } from '../money/dates';
 import { partsOf, spendOf, splitProblem, totalsOf, transferMatch, TRANSFER_WINDOW_DAYS } from '../money/budget';
-import { budgetFocus, budgetsFor, kindOfCats, monthRows, overNudge } from '../money/spend';
+import { budgetFocus, budgetsFor, dayRows, kindOfCats, monthRows, overNudge } from '../money/spend';
 import { knownMerchant, maskText } from '../money/merchant';
 import { categorize } from '../money/prepare';
 import { channel, direction, split } from '../money/model';
@@ -125,23 +125,17 @@ export const getMoneyOverview = defineQuery(MONEY, {
     const rows = await monthRows(ctx, userId, month);
     const totals = totalsOf(rows, kindOf);
     const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
-    let todayPaise = totals.byDay.get(today)?.out ?? 0;
-    let yesterdayPaise = totals.byDay.get(yesterday)?.out ?? 0;
+    const todayPaise = totals.byDay.get(today)?.out ?? 0;
     const yesterdayRows =
-      monthOf(yesterday) === month
-        ? rows.filter((t) => t.date === yesterday)
-        : await ctx.db
-            .query('moneyTransactions')
-            .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).eq('date', yesterday))
-            .take(500);
-    if (monthOf(yesterday) !== month) yesterdayPaise = totalsOf(yesterdayRows, kindOf).spent;
-    if (monthOf(today) !== month) todayPaise = 0;
+      monthOf(yesterday) === month ? rows.filter((t) => t.date === yesterday) : await dayRows(ctx, userId, yesterday);
+    const yesterdayTotals = totalsOf(yesterdayRows, kindOf);
+    const yesterdayPaise = yesterdayTotals.spent;
     const statements = await ctx.db
       .query('moneyStatements')
       .withIndex('by_userId_and_createdAt', (q) => q.eq('userId', userId))
       .order('desc')
       .take(50);
-    const reviewCount = statements.filter((s) => s.status === 'review').length;
+    const reviewCount = statements.filter((s) => s.status === 'review' && s.rows > 0).length;
     const lastImport = statements.find((s) => s.status === 'imported');
     const anyTxn =
       rows.length > 0 ||
@@ -164,7 +158,7 @@ export const getMoneyOverview = defineQuery(MONEY, {
       }));
     const budgets = await budgetsFor(ctx, userId, { month, today, cats, totals, rows });
     const hasBudgets = budgets.lines.length > 0 || budgets.overall !== null;
-    const yesterdayTop = [...totalsOf(yesterdayRows, kindOf).byCategory.entries()]
+    const yesterdayTop = [...yesterdayTotals.byCategory.entries()]
       .filter(([key]) => budgets.lines.some((l) => l.key === key))
       .sort((a, b) => b[1].paise - a[1].paise)[0]?.[0];
     const budgetLine = hasBudgets ? budgetFocus(budgets, yesterdayTop ?? null) : '';
@@ -443,7 +437,14 @@ export const splitTransaction = defineMutation(MONEY, {
     if (problem) fail(problem);
     await ensureCategories(ctx, userId);
     const cats = await categoriesOf(ctx, userId);
-    for (const p of parts) checkCategory(p.categoryKey, cats);
+    const byKey = catMap(cats);
+    for (const p of parts) {
+      checkCategory(p.categoryKey, cats);
+      if (t.direction === 'credit' && byKey.get(p.categoryKey)?.kind !== 'income')
+        fail('Choose an income category for each part of this deposit.');
+      if (t.direction === 'debit' && byKey.get(p.categoryKey)?.kind === 'income')
+        fail('Choose a spending or investment category for each part of this payment.');
+    }
     const clean = parts.map((p) => {
       const note = p.note?.replace(/\s+/g, ' ').trim().slice(0, 80);
       return { amountPaise: p.amountPaise, categoryKey: p.categoryKey, ...(note ? { note: maskText(note) } : {}) };

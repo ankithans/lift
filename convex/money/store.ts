@@ -81,7 +81,7 @@ export function checkCategory(key: string, cats: Category[]) {
   if (!cats.some((c) => c.key === key) && !CATEGORY_KEYS.has(key)) fail(`There is no category ${key}.`);
 }
 
-export async function isDuplicate(
+export async function exactTransaction(
   ctx: QueryCtx,
   userId: Id<'users'>,
   l: { dedupHash: string; upiRef?: string; amountPaise: number; direction: string },
@@ -90,11 +90,11 @@ export async function isDuplicate(
     .query('moneyTransactions')
     .withIndex('by_userId_and_dedupHash', (q) => q.eq('userId', userId).eq('dedupHash', l.dedupHash))
     .first();
-  if (same) return true;
-  if (!l.upiRef) return false;
+  if (same) return same;
+  if (!l.upiRef) return null;
   const upi = await ctx.db
     .query('moneyTransactions')
     .withIndex('by_userId_and_upiRef', (q) => q.eq('userId', userId).eq('upiRef', l.upiRef))
     .take(5);
-  return upi.some((t) => t.amountPaise === l.amountPaise && t.direction === l.direction);
+  return upi.find((t) => t.amountPaise === l.amountPaise && t.direction === l.direction) ?? null;
 }

@@ -88,9 +88,9 @@ EXACT_KEY_ALIAS=lift-upload
 EXACT_KEY_PASSWORD=…
 ```
 
-The existing sideloaded APKs are signed with this machine's debug key. Play-installed builds are signed by
-Google, so anyone with a sideloaded copy must uninstall it before installing from Play. Their data lives on
-Lift's server, so nothing is lost.
+Check the installed signing certificate before switching channels. A Play app-signing key can differ from
+the upload key used for a signed APK. If a change of key requires a fresh install, sync offline sets and
+save local drafts first. Confirm the next sign-in method while the current installation is still available.
 
 **A3. Build the bundle.** It runs under the shared build lock and memory cap, like every Lift native build:
 
@@ -104,9 +104,11 @@ flock /tmp/lift-build.lock systemd-run --user --scope -q -p MemoryMax=7G -p Memo
 tail -1 /tmp/lift-aab.log                        # {"path": ".../mobile/dist/release/lift-1.0.0-<build>.aab", …}
 ```
 
+The Android manifest currently requests `READ_SMS` for optional bank alerts. Check the [SMS declaration](../play-sms-declaration.md), the signed manifest and device consent flow before submitting to Play. Verify on a shared phone that enabling alerts for one person never scans messages for another.
+
 **A4. App content (you), in Play Console → Policy → App content.** Paste the answers from
 `store/data-safety.md` (Data safety), `store/ratings-and-compliance.md` (content rating questionnaire, target
-audience 18+, ads: no, government, financial features: none, health apps declaration), and
+audience 18+, ads: no, government, financial features including bank and investment snapshots, health apps declaration), and
 `store/reviewer-notes.md` (App access: login required, with demo credentials). Use these URLs:
 
 - privacy policy: `https://lift.ankithans.com/privacy`

@@ -47,7 +47,7 @@ const initialOf = (name: string) => (name.trim().match(/[A-Za-z0-9]/)?.[0] ?? '�
 const accountText = (t: { accountName: string; last4: string }) =>
   t.accountName === '' ? '' : t.last4 === '' ? t.accountName : `${t.accountName} ••${t.last4}`;
 
-function rowOf(t: RawTxn) {
+function rowOf(t: RawTxn, amountPaise: number) {
   const credit = t.direction === 'credit';
   const account = accountText(t);
   const tag = t.selfTransfer ? 'Self-transfer' : t.splits.length > 0 ? `Split (${t.splits.length})` : t.categoryName;
@@ -56,7 +56,7 @@ function rowOf(t: RawTxn) {
     merchant: t.merchant,
     initial: initialOf(t.merchant),
     sub: account === '' ? tag : `${tag} · ${account}`,
-    amount: inr(t.amountPaise, credit ? '+' : '−'),
+    amount: inr(amountPaise, credit ? '+' : '−'),
     credit,
     tint: t.tint,
     note: t.note,
@@ -65,7 +65,7 @@ function rowOf(t: RawTxn) {
   };
 }
 
-function listOf(raw: RawList, month: string, today: string): Result<'moneyList'> {
+function listOf(raw: RawList, month: string, today: string, categoryKey: string): Result<'moneyList'> {
   const days: Result<'moneyList'>['days'] = [];
   for (const t of raw.items) {
     let day = days.at(-1);
@@ -73,8 +73,12 @@ function listOf(raw: RawList, month: string, today: string): Result<'moneyList'>
       day = { key: t.date, label: dayLabelOf(t.date, today), total: '', spent: 0, rows: [] };
       days.push(day);
     }
-    if (!t.selfTransfer) day.spent += t.spendPaise;
-    day.rows.push(rowOf(t));
+    const share =
+      categoryKey && t.splits.length
+        ? t.splits.reduce((sum, p) => sum + (p.categoryKey === categoryKey ? p.amountPaise : 0), 0)
+        : null;
+    if (!t.selfTransfer && t.spendPaise > 0) day.spent += share ?? t.spendPaise;
+    day.rows.push(rowOf(t, share ?? t.amountPaise));
   }
   for (const d of days) d.total = d.spent > 0 ? inr(d.spent, '−') : '';
   return { month, label: monthLabel(month), days, count: raw.items.length, more: raw.more };
@@ -235,12 +239,14 @@ function statementOf(raw: RawStatement, today: string) {
     categoryName: l.categoryName,
     tint: l.tint,
     duplicate: l.duplicate,
+    possibleMatch: l.possibleMatch ?? false,
     skip: l.skip,
   }));
   const keptUntil = s.originalUntil > 0 ? new Date(s.originalUntil).toISOString().slice(0, 10) : '';
   return {
     found: true,
     ...statementRow(s),
+    lastAddedMonth: raw.lastAddedMonth ?? '',
     bank: s.bank,
     format: s.format.toUpperCase(),
     rows: s.rows,
@@ -256,6 +262,7 @@ function statementOf(raw: RawStatement, today: string) {
 }
 
 const noStatement = {
+  lastAddedMonth: '',
   found: false,
   id: '',
   title: '',
@@ -327,11 +334,14 @@ export const sources: Pick<
         ...(search.trim() === '' ? {} : { search: search.trim() }),
         limit: 500,
       },
-      (raw) => listOf(raw, month, today),
+      (raw) => listOf(raw, month, today, categoryKey),
     ),
   moneyTxn: ([id, today, rev]) => gone(() => read(rev, api.money.get, { id }, (t) => txnOf(t, today)), noTxn),
   moneyCategories: ([rev]) => read(rev, api.money.categories, {}, (list) => list),
-  moneyStatements: ([rev]) => read(rev, api.money.statements, {}, (list) => list.map(statementRow)),
+  moneyStatements: ([rev]) =>
+    read(rev, api.money.statements, { limit: 50 }, (list) =>
+      list.map(statementRow).sort((a, b) => Number(b.status === 'review') - Number(a.status === 'review')),
+    ),
   moneyStatement: ([id, today, rev]) =>
     gone(() => read(rev, api.money.statement, { id }, (s) => statementOf(s, today)), noStatement),
 
@@ -380,6 +390,8 @@ export const sources: Pick<
   moneyImport: async ([path, name, password], _store, storage) => {
     try {
       const bytes = await storage.fs.readFile(path);
+      if (bytes.byteLength > 8 * 1024 * 1024)
+        return { status: 'failed', statementId: '', error: 'That file is over 8 MB. Download a shorter period.' };
       const buffer = new Uint8Array(bytes).buffer;
       const r = await act(api.money.importStatement, {
         fileName: name,

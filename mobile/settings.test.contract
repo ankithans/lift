@@ -2,6 +2,110 @@
 // LIFT_CONVEX=ws://127.0.0.1:<port> bun exact.mjs test web settings.test.contract.
 // Each test signs Ann in (an onboarded person with a program) and opens Settings from Today.
 
+test "Money and Notes are together at the top and shortcuts open the right tools"
+  size 390x844
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  expect layout "settings-money" height >= 56
+  expect layout "settings-notes" centerY == layout "settings-money" centerY within 1
+  expect layout "settings-money" bottom <= 360
+  expect tree has "settings-nutrition"
+  expect tree has "settings-medical"
+  expect tree has "settings-partners"
+  expect tree has "settings-rhythm"
+  type "settings-search" "  BANK alerts "
+  expect tree has "settings-money"
+  expect tree missing "settings-notes"
+  expect tree missing "settings-notify-blocks"
+  tap "settings-money"
+  clock settle
+  clock data
+  expect tree has "money-welcome"
+  tap "back"
+  clock settle
+  clock data
+  type "settings-search" "journal"
+  expect tree missing "settings-money"
+  tap "settings-notes"
+  clock settle
+  clock data
+  expect tree has "notes-screen"
+  tap "back"
+  clock settle
+  clock data
+  tap "settings-search-clear"
+  tap "settings-habits"
+  clock settle
+  clock data
+  expect tree has "habits-screen"
+  tap "back"
+  clock settle
+  clock data
+  tap "settings-inbox"
+  clock settle
+  clock data
+  expect tree has "inbox-scroll"
+
+test "search narrows connected services and restores all tools after no results"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  type "settings-search" "spotify"
+  expect tree has "music-link-spotify"
+  expect tree missing "settings-whoop"
+  expect tree missing "settings-money"
+  type "settings-search" "sleep"
+  expect tree has "settings-whoop"
+  expect tree missing "music-link-spotify"
+  type "settings-search" "calendar"
+  expect tree has "settings-calendar"
+  expect tree missing "settings-whoop"
+  tap "settings-calendar"
+  clock settle
+  clock data
+  expect tree has "calendar-connect"
+  tap "back"
+  clock settle
+  clock data
+  type "settings-search" "tokens"
+  expect tree has "settings-ai"
+  expect tree has "settings-activity"
+  type "settings-search" "nonexistent"
+  expect tree has "settings-no-results"
+  expect tree missing "settings-shortcuts"
+  expect tree missing "settings-signout"
+  tap "settings-show-all"
+  clock data
+  expect tree has "settings-money"
+  expect tree has "settings-calendar"
+  expect tree has "settings-signout"
+  expect tree missing "settings-search-clear"
+
 test "the weight unit saves, shows, and follows a change made on the web"
   request POST "/test/program" {} as ann
   clock data
@@ -18,6 +122,17 @@ test "the weight unit saves, shows, and follows a change made on the web"
   tap "avatar"
   clock settle
   clock data
+  type "settings-search" "weight unit"
+  expect tree missing "settings-shortcuts"
+  expect layout "settings-unit-lb" height >= 44
+  expect layout "settings-rest-90" width >= 44
+  expect layout "settings-rest-90" height >= 44
+  tap "settings-rest-90"
+  clock data
+  tap "settings-week-6"
+  clock data
+  expect text "settings-week-shown" == "Saturday"
+  request POST "/test/expect" {"path": "profile:me", "args": {}, "has": {"profile": {"defaultRestSec": 90, "weekStartsOn": 6}}} as ann
   expect text "settings-unit-shown" == "Kilograms"
   tap "settings-unit-lb"
   clock data
@@ -59,7 +174,7 @@ test "an empty name is refused with its reason and keeps the field; a real one s
   expect text "settings-name" == "Ann Lee"
   expect tree missing "settings-name-error"
 
-test "a name changed on the web shows up live"
+test "the profile follows web changes without resetting a draft or clearing saved fields"
   request POST "/test/program" {} as ann
   clock data
   tap "sign-in"
@@ -79,6 +194,20 @@ test "a name changed on the web shows up live"
   request POST "/test/call" {"path": "profile:update", "kind": "mutation", "args": {"displayName": "Annie"}} as ann
   clock data
   expect text "settings-name" == "Annie"
+  request POST "/test/call" {"path": "profile:update", "kind": "mutation", "args": {"heightCm": 175, "goalDescription": "Run a 5K"}} as ann
+  clock data
+  tap "settings-basics"
+  clock settle
+  clock data
+  expect text "basics-height" == "175"
+  expect text "basics-goal-desc" == "Run a 5K"
+  type "basics-goal-desc" "Run a 10K"
+  request POST "/test/call" {"path": "profile:update", "kind": "mutation", "args": {"displayName": "Ann Lee"}} as ann
+  clock data
+  expect text "basics-goal-desc" == "Run a 10K"
+  tap "basics-save"
+  clock data
+  request POST "/test/expect" {"path": "profile:me", "args": {}, "has": {"profile": {"heightCm": 175, "goalDescription": "Run a 10K", "displayName": "Ann Lee"}}} as ann
 
 test "a token made on the web is listed, and revoking it takes it off"
   request POST "/test/program" {} as ann
@@ -140,6 +269,42 @@ test "sign out returns to the sign-in screen, and the next launch is signed out"
   clock data
   expect tree has "sign-in"
   expect tree missing "avatar"
+
+test "a new sign-in returns to Today instead of the previous account's open Settings"
+  request POST "/test/program" {} as ann
+  request POST "/test/program" {} as bob
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-signout"
+  clock settle
+  tap "settings-signout-confirm"
+  clock data
+  clock settle
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as bob
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock settle
+  clock data
+  expect tree has "avatar"
+  expect tree missing "settings-search"
 
 test "connecting music or WHOOP that Lift can't reach yet says why and stays put"
   request POST "/test/program" {} as ann
@@ -285,16 +450,27 @@ test "a status or a link change the remote can't send says why, and the link's w
   clock data
   tap "screen-tone-focus"
   tap "screen-manage"
+  tap "screen-new"
+  expect tree has "screen-link-warning"
+  expect text "screen-link-confirm" == "Replace link"
+  tap "screen-link-cancel"
+  expect tree missing "screen-link-confirm"
   tap "screen-off-btn"
+  expect tree has "screen-link-warning"
+  tap "screen-manage"
+  tap "screen-manage"
+  expect tree missing "screen-link-confirm"
+  tap "screen-off-btn"
+  expect text "screen-link-confirm" == "Turn off now"
   drop stream "ws://127.0.0.1"
   tap "screen-note-send"
   clock data
   expect text "screen-note-error" == "Can’t reach Lift. Check your connection and try again."
   expect tree has "screen-note-form"
-  tap "screen-off-btn"
+  tap "screen-link-confirm"
   clock data
   expect text "screen-link-error" == "Can’t reach Lift. Check your connection and try again."
-  expect text "screen-off-btn" == "Turn off now"
+  expect text "screen-link-confirm" == "Turn off now"
   clock +1000
   clock data
   clock +1000
@@ -331,8 +507,20 @@ test "the account offers an export and a delete, and delete stays off until DELE
   expect disabled "settings-delete-confirm"
   type "settings-delete-field" "DELET"
   expect disabled "settings-delete-confirm"
+  type "settings-delete-field" " DELETE "
+  expect disabled "settings-delete-confirm"
   type "settings-delete-field" "DELETE"
   expect enabled "settings-delete-confirm"
+  type "settings-delete-field" key "Enter"
+  clock data
+  expect enabled "settings-delete-confirm"
+  tap "settings-delete-keep"
+  clock settle
+  tap "settings-delete"
+  clock settle
+  clock data
+  expect text "settings-delete-field" == ""
+  expect disabled "settings-delete-confirm"
   tap "settings-delete-keep"
   clock settle
   request POST "/test/expect" {"path": "account:data", "args": {}, "has": {"programs": {"more": false, "n": 1}}} as ann

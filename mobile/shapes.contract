@@ -63,6 +63,7 @@ shape Time
 
 shape Page
   platform: string
+  frozen: bool
 
 shape WidgetsSaved
   saved: bool

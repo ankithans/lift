@@ -267,7 +267,7 @@ describe('planner commands', () => {
     expect(after!.blocks.map((b) => [b.start, b.end])).toEqual(before!.blocks.map((b) => [b.start, b.end]));
   });
 
-  test.fails('shift_day never moves a block before midnight, whatever fromMin (spec/README.md)', async () => {
+  test('shift_day never moves a block before midnight, whatever fromMin (spec/README.md)', async () => {
     const { user } = await fixture();
     const refused = await user.mutation(api.planner.shiftDay, { date: MON, minutes: -600, fromMin: -600 }).then(
       () => false,
@@ -332,6 +332,81 @@ describe('planner commands', () => {
     await user.mutation(api.planner.restoreDay, { date: MON, snapshot: before!.snapshot });
     const after = await user.query(api.planner.day, { date: MON });
     expect(after!.blocks.find((b) => b.key === dsa)!.start).toBe(H(7, 30));
+  });
+
+  test('a failed journal save rolls back closeout, then retry saves the whole draft exactly once', async () => {
+    const { user, dsa, tessell } = await fixture();
+    const { id } = await user.mutation(api.notes.writeJournal, {
+      date: MON,
+      energy: 3,
+      win: 'Walk',
+      change: 'Rest',
+      note: 'A long walk.',
+    });
+    const draft = {
+      date: MON,
+      skipped: [dsa],
+      tomorrowIntent: 'Sketch solution',
+      journal: { note: 'long walk', energy: 4 },
+    };
+    const today = () => user.query(api.planner.day, { date: MON });
+    const tomorrow = () => user.query(api.planner.day, { date: TUE });
+    const journal = async () => (await user.query(api.notes.forDay, { date: MON })).journal;
+    await expect(
+      user.mutation(api.planner.closeout, { ...draft, journal: { ...draft.journal, note: 'x'.repeat(50_000) } }),
+    ).rejects.toThrow(/shorten/i);
+    expect(await today()).toMatchObject({ closedAt: null, custom: false });
+    expect((await tomorrow()).blocks[0].intent).toBe('NeetCode next 3');
+    expect(await journal()).toMatchObject({ _id: id, energy: 3, body: 'A long walk.' });
+
+    await user.mutation(api.planner.closeout, draft);
+    await user.mutation(api.planner.closeout, draft);
+    expect(await today()).toMatchObject({
+      closedAt: expect.any(Number),
+      blocks: [
+        { key: dsa, status: 'skipped' },
+        { key: tessell, status: 'done' },
+      ],
+    });
+    expect((await tomorrow()).blocks[0].intent).toBe('Sketch solution');
+    expect(await journal()).toMatchObject({
+      _id: id,
+      energy: 4,
+      win: 'Walk',
+      change: 'Rest',
+      body: 'A long walk.\n\nlong walk',
+    });
+    expect(await user.query(api.notes.list, { kind: 'journal' })).toHaveLength(1);
+  });
+
+  test('closeout patches only edited journal answers, even when the draft is empty', async () => {
+    const { user } = await fixture();
+    const close = { date: MON, skipped: [] };
+    const journal = async () => (await user.query(api.notes.forDay, { date: MON })).journal;
+    const answers = { energy: 3, win: 'Walk', change: 'Rest' };
+    await user.mutation(api.planner.closeout, { ...close, journal: answers });
+    await user.mutation(api.planner.closeout, { ...close, journal: {} });
+    expect(await journal()).toMatchObject(answers);
+    await user.mutation(api.planner.closeout, { ...close, journal: { win: 'Swim' } });
+    expect(await journal()).toMatchObject({ ...answers, win: 'Swim' });
+    await user.mutation(api.planner.closeout, { ...close, journal: { energy: null, change: '' } });
+    expect(await journal()).toMatchObject({ energy: null, win: 'Swim', change: null });
+  });
+
+  test('an edited first move can be cleared or corrected if its block disappeared', async () => {
+    const { user } = await fixture();
+    await user.mutation(api.planner.closeout, { date: MON, skipped: [], tomorrowIntent: '' });
+    expect((await user.query(api.planner.day, { date: TUE })).blocks[0].intent).toBeUndefined();
+
+    // Wednesday has only a fixed block, so there is nowhere to put a first move.
+    const draft = { date: TUE, skipped: [], journal: { win: 'Walk' } };
+    await expect(user.mutation(api.planner.closeout, { ...draft, tomorrowIntent: 'Read' })).rejects.toThrow(
+      /first move/i,
+    );
+    expect((await user.query(api.planner.day, { date: TUE })).closedAt).toBeNull();
+    expect((await user.query(api.notes.forDay, { date: TUE })).journal).toBeNull();
+    await user.mutation(api.planner.closeout, draft);
+    expect((await user.query(api.notes.forDay, { date: TUE })).journal?.win).toBe('Walk');
   });
 
   test('closeout marks the rest done and sets tomorrow’s first move', async () => {
@@ -513,4 +588,16 @@ describe('planner commands', () => {
     const week = await user.query(api.planner.week, { start: CLOCKS_FORWARD, today: CLOCKS_FORWARD, nowMin: 0 });
     expect(week!.days[0].busy).toEqual([{ title: 'Lunch with Sam', start: H(12, 30), end: H(13, 30) }]);
   });
+});
+
+test('first quick blocks create Personal once and a rejected block leaves no setup behind', async () => {
+  const { t } = await fixture();
+  const userId = await t.run((ctx) => ctx.db.insert('users', {}));
+  const user = t.withIdentity({ subject: `${userId}|session` });
+  const block = { date: MON, title: 'Walk', areaId: null, start: H(19), end: H(19, 30) };
+  await expect(user.mutation(api.planner.addBlock, { ...block, end: H(16) })).rejects.toThrow();
+  expect((await user.query(api.planner.rhythm, {})).areas).toHaveLength(0);
+  await user.mutation(api.planner.addBlock, block);
+  await user.mutation(api.planner.addBlock, { ...block, date: TUE });
+  expect((await user.query(api.planner.rhythm, {})).areas).toMatchObject([{ name: 'Personal' }]);
 });

@@ -5,9 +5,12 @@ import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { Empty } from '#/components/Empty'
 import { PageHeader } from '#/components/PageHeader'
+import { TrainingDelete, type TrainingDeletion } from '#/components/TrainingDelete'
+import { BlockSkeleton } from '#/components/Skeletons'
 import { Sheet } from '#/components/Sheet'
 import { shiftDate } from '#/components/plan/parts'
-import { dateKey } from '#/lib/time'
+import { fmtDate } from '#/lib/format'
+import { dateKey, fromDateKey } from '#/lib/time'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
 
@@ -46,17 +49,72 @@ function MacroBar({
   )
 }
 
+class EntryError extends Error {}
+
+function amount(raw: string, name: string, max: number, whole = false, target = false) {
+  const text = raw.trim().replace(',', '.')
+  if (!text) return undefined
+  const n = Number(text)
+  const min = target ? (whole ? 1 : 0.1) : 0
+  if (
+    !/^(?:\d+|\d*\.\d+)$/.test(text) ||
+    !Number.isFinite(n) ||
+    n < min ||
+    n > max ||
+    (whole && !Number.isInteger(n))
+  ) {
+    throw new EntryError(`${name} must be ${whole ? 'a whole number ' : ''}between ${min} and ${max}.`)
+  }
+  return n
+}
+
+function AmountField({
+  label,
+  value,
+  change,
+  tid,
+  whole = false,
+}: {
+  label: string
+  value: string
+  change: (v: string) => void
+  tid?: string
+  whole?: boolean
+}) {
+  return (
+    <label className="block min-w-0 text-sm text-muted">
+      {label}
+      <input
+        value={value}
+        inputMode={whole ? 'numeric' : 'decimal'}
+        onChange={(e) => change(e.target.value)}
+        data-testid={tid}
+        className="field num mt-1"
+      />
+    </label>
+  )
+}
+
+function dayName(date: string, today: string) {
+  if (date === today) return 'Today'
+  if (date === shiftDate(today, -1)) return 'Yesterday'
+  return fmtDate(fromDateKey(date), { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 function NutritionPage() {
   const now = useNow(60_000)
   const today = dateKey(now)
   const [pickedDate, setPickedDate] = useState<string | null>(null)
   const date = pickedDate ?? today
-  const setDate = (d: string) => setPickedDate(d)
+  const setDate = (d: string) => setPickedDate(d === today ? null : d)
   const day = useQuery(api.nutrition.day, { date })
   const logEntry = useMutation(api.nutrition.log)
   const removeEntry = useMutation(api.nutrition.remove)
   const setTargets = useMutation(api.nutrition.setTargets)
 
+  const [deletion, setDeletion] = useState<TrainingDeletion | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [logDate, setLogDate] = useState(today)
   const [logKind, setLogKind] = useState<Kind | null>(null)
   const [name, setName] = useState('')
   const [slot, setSlot] = useState<Slot>('lunch')
@@ -77,6 +135,7 @@ function NutritionPage() {
   const [error, setError] = useState('')
 
   function openLog(kind: Kind) {
+    setLogDate(date)
     setLogKind(kind)
     setName('')
     setSlot('lunch')
@@ -85,8 +144,8 @@ function NutritionPage() {
     setCarb('')
     setFat('')
     setDose('')
-    setCaff(kind === 'caffeine' ? '100' : '')
-    setAlc(kind === 'alcohol' ? '1' : '')
+    setCaff('')
+    setAlc('')
     setError('')
   }
 
@@ -101,45 +160,58 @@ function NutritionPage() {
     setTargetsOpen(true)
   }
 
-  const optNum = (raw: string) => (raw.trim() === '' ? undefined : Number(raw.trim()))
-  const optTarget = (raw: string) => (raw.trim() === '' ? null : Number(raw.trim()))
-
   async function saveLog() {
-    if (!logKind || !name.trim()) return
+    if (saving || !logKind || !name.trim()) return
+    if (!logDate || logDate > today || dateKey(fromDateKey(logDate)) !== logDate) {
+      setError('Choose today or an earlier date.')
+      return
+    }
+    setSaving(true)
+    setError('')
     try {
+      if (logKind === 'caffeine' && !caff.trim()) throw new EntryError('Enter the caffeine amount in mg.')
+      if (logKind === 'alcohol' && !alc.trim()) throw new EntryError('Enter the number of standard drinks.')
       await logEntry({
-        date,
+        date: logDate,
         kind: logKind,
         name: name.trim(),
         ...(logKind === 'meal' ? { mealSlot: slot } : {}),
-        ...(optNum(cal) !== undefined ? { calories: optNum(cal) } : {}),
-        ...(optNum(prot) !== undefined ? { proteinG: optNum(prot) } : {}),
-        ...(optNum(carb) !== undefined ? { carbsG: optNum(carb) } : {}),
-        ...(optNum(fat) !== undefined ? { fatG: optNum(fat) } : {}),
+        calories: amount(cal, 'Calories', 10000, true),
+        proteinG: amount(prot, 'Protein in grams', 500),
+        carbsG: amount(carb, 'Carbs in grams', 1000),
+        fatG: amount(fat, 'Fat in grams', 500),
         ...(dose.trim() ? { dose: dose.trim() } : {}),
-        ...(optNum(caff) !== undefined ? { caffeineMg: optNum(caff) } : {}),
-        ...(optNum(alc) !== undefined ? { alcoholDrinks: optNum(alc) } : {}),
+        caffeineMg: amount(caff, 'Caffeine in mg', 2000, true),
+        alcoholDrinks: amount(alc, 'Standard drinks', 40),
       })
-      toast('Logged')
+      setDate(logDate)
+      toast(`Logged · ${dayName(logDate, today)}`)
       setLogKind(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not log entry.')
+      setError(e instanceof EntryError ? e.message : 'Couldn’t log this entry. Please try again.')
+    } finally {
+      setSaving(false)
     }
   }
 
   async function saveTargets() {
+    if (saving) return
+    setSaving(true)
+    setError('')
     try {
       await setTargets({
-        calories: optTarget(tCal),
-        proteinG: optTarget(tProt),
-        carbsG: optTarget(tCarb),
-        fatG: optTarget(tFat),
-        caffeineMaxMg: optTarget(tCaff),
+        calories: amount(tCal, 'Daily calories', 15000, true, true) ?? null,
+        proteinG: amount(tProt, 'Protein in grams', 1000, false, true) ?? null,
+        carbsG: amount(tCarb, 'Carbs in grams', 2000, false, true) ?? null,
+        fatG: amount(tFat, 'Fat in grams', 1000, false, true) ?? null,
+        caffeineMaxMg: amount(tCaff, 'Caffeine cap in mg', 2000, true, true) ?? null,
       })
       toast('Targets saved')
       setTargetsOpen(false)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save targets.')
+      setError(e instanceof EntryError ? e.message : 'Couldn’t save targets. Please try again.')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -152,7 +224,13 @@ function NutritionPage() {
         back
         title="Nutrition"
         action={
-          <button type="button" onClick={openTargets} aria-label="Daily targets" className="icon-btn">
+          <button
+            type="button"
+            onClick={openTargets}
+            aria-label="Daily targets"
+            disabled={!day}
+            className="icon-btn size-12"
+          >
             <SlidersHorizontal className="size-5" />
           </button>
         }
@@ -163,22 +241,35 @@ function NutritionPage() {
           type="button"
           onClick={() => setDate(shiftDate(date, -1))}
           aria-label="Previous day"
-          className="icon-btn"
+          className="icon-btn size-12"
         >
           <ChevronLeft className="size-5" />
         </button>
-        <span className="num text-sm font-semibold text-ink">{date === today ? 'Today' : date}</span>
+        <div className="text-center">
+          <div aria-live="polite" className="num font-semibold text-ink">
+            {dayName(date, today)}
+          </div>
+          {(date === today || date === shiftDate(today, -1)) && (
+            <div className="text-xs text-muted">{fmtDate(fromDateKey(date))}</div>
+          )}
+        </div>
         <button
           type="button"
           disabled={date >= today}
           onClick={() => setDate(shiftDate(date, 1))}
           aria-label="Next day"
-          className="icon-btn disabled:opacity-30"
+          className="icon-btn size-12 disabled:opacity-30"
         >
           <ChevronRight className="size-5" />
         </button>
       </div>
 
+      {date < shiftDate(today, -1) && (
+        <button className="btn btn-secondary mb-4 w-full" onClick={() => setDate(today)}>
+          Back to today
+        </button>
+      )}
+      {!tot && <BlockSkeleton h={180} />}
       {tot && (
         <section className="space-y-4 rounded-2xl bg-surface p-5">
           <div className="flex items-baseline justify-between">
@@ -193,7 +284,7 @@ function NutritionPage() {
               type="button"
               onClick={openTargets}
               data-testid="web-nutrition-targets-btn"
-              className="press h-9 rounded-full bg-raised px-3.5 text-xs font-semibold text-ink"
+              className="press min-h-12 rounded-full bg-raised px-3.5 text-sm font-semibold text-ink"
             >
               {t ? 'Targets' : 'Set targets'}
             </button>
@@ -209,20 +300,20 @@ function NutritionPage() {
             </span>
             {tot.alcoholDrinks > 0 && (
               <span className="num rounded-full bg-raised px-3 py-1 text-warning">
-                Alcohol {tot.alcoholDrinks} drinks
+                Alcohol {tot.alcoholDrinks} {tot.alcoholDrinks === 1 ? 'drink' : 'drinks'}
               </span>
             )}
           </div>
         </section>
       )}
 
-      <div className="mt-4 grid grid-cols-4 gap-2">
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {(
           [
             ['meal', '+ Meal'],
-            ['supplement', '+ Supp'],
-            ['caffeine', '+ Caff'],
-            ['alcohol', '+ Alc'],
+            ['supplement', '+ Supplement'],
+            ['caffeine', '+ Caffeine'],
+            ['alcohol', '+ Alcohol'],
           ] as const
         ).map(([k, label]) => (
           <button
@@ -230,7 +321,7 @@ function NutritionPage() {
             type="button"
             onClick={() => openLog(k)}
             data-testid={`web-nutrition-add-${k}`}
-            className={`press h-10 rounded-xl text-xs font-semibold ${
+            className={`press min-h-12 rounded-xl text-sm font-semibold ${
               k === 'meal' ? 'bg-accent text-accent-ink' : 'bg-surface text-ink'
             }`}
           >
@@ -251,16 +342,18 @@ function NutritionPage() {
             {(day?.entries ?? []).map((e) => (
               <li key={e._id} className="flex items-center gap-3 py-3.5">
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-semibold text-ink">{e.name}</div>
-                  <div className="num text-xs text-muted">
+                  <div className="text-sm font-semibold text-ink [overflow-wrap:anywhere]">{e.name}</div>
+                  <div className="num text-xs text-muted [overflow-wrap:anywhere]">
                     {[
                       e.mealSlot ?? e.kind,
-                      e.proteinG !== undefined ? `${e.proteinG}g P` : null,
-                      e.carbsG !== undefined ? `${e.carbsG}g C` : null,
-                      e.fatG !== undefined ? `${e.fatG}g F` : null,
+                      e.proteinG !== undefined ? `${e.proteinG} g protein` : null,
+                      e.carbsG !== undefined ? `${e.carbsG} g carbs` : null,
+                      e.fatG !== undefined ? `${e.fatG} g fat` : null,
                       e.dose ?? null,
                       e.caffeineMg !== undefined ? `${e.caffeineMg} mg` : null,
-                      e.alcoholDrinks !== undefined ? `${e.alcoholDrinks} drinks` : null,
+                      e.alcoholDrinks !== undefined
+                        ? `${e.alcoholDrinks} ${e.alcoholDrinks === 1 ? 'drink' : 'drinks'}`
+                        : null,
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -272,8 +365,14 @@ function NutritionPage() {
                 <button
                   type="button"
                   aria-label={`Delete ${e.name}`}
-                  onClick={() => void removeEntry({ entryId: e._id })}
-                  className="icon-btn size-8"
+                  onClick={() =>
+                    setDeletion({
+                      title: `Delete this ${e.kind === 'meal' ? 'meal' : 'entry'}?`,
+                      detail: `${e.name} · ${dayName(date, today)}${e.mealSlot ? ' · ' + e.mealSlot : ''}`,
+                      remove: () => removeEntry({ entryId: e._id }),
+                    })
+                  }
+                  className="icon-btn -mr-2 size-12 shrink-0"
                 >
                   <Trash2 className="size-4 text-muted" />
                 </button>
@@ -283,9 +382,13 @@ function NutritionPage() {
         )}
       </section>
 
+      {deletion && <TrainingDelete selection={deletion} close={() => setDeletion(null)} />}
       <Sheet
+        aboveKeyboard
         open={logKind !== null}
-        onClose={() => setLogKind(null)}
+        onClose={() => {
+          if (!saving) setLogKind(null)
+        }}
         title={
           logKind === 'meal'
             ? 'Log meal'
@@ -296,15 +399,34 @@ function NutritionPage() {
                 : 'Log alcohol'
         }
       >
-        <div className="space-y-3 pb-2">
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Name"
-            data-testid="web-nutrition-name"
-            className="h-11 w-full rounded-xl bg-raised px-3 text-sm text-ink outline-none"
-          />
+        <form
+          className="space-y-3 pb-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void saveLog()
+          }}
+        >
+          <label className="block text-sm text-muted">
+            Name
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={160}
+              data-testid="web-nutrition-name"
+              className="field mt-1"
+            />
+          </label>
+          <label className="flex min-h-12 items-center justify-between gap-2 rounded-xl bg-raised px-3 text-sm text-muted">
+            {logDate ? dayName(logDate, today) : 'Date'}
+            <input
+              type="date"
+              aria-label="Entry date"
+              max={today}
+              value={logDate}
+              onChange={(e) => setLogDate(e.target.value)}
+              className="num min-h-12 min-w-0 bg-transparent text-base text-ink [color-scheme:dark]"
+            />
+          </label>
           {logKind === 'meal' && (
             <>
               <div className="grid grid-cols-4 gap-1.5">
@@ -313,142 +435,83 @@ function NutritionPage() {
                     key={s}
                     type="button"
                     onClick={() => setSlot(s)}
-                    className={`press h-9 rounded-lg text-xs font-semibold capitalize ${
-                      slot === s ? 'bg-accent-dim text-accent' : 'bg-raised text-ink'
-                    }`}
+                    aria-pressed={slot === s}
+                    className={`press min-h-12 rounded-xl text-xs font-semibold capitalize ${slot === s ? 'bg-accent-dim text-accent' : 'bg-raised text-ink'}`}
                   >
                     {s}
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="number"
-                  placeholder="Calories"
-                  value={cal}
-                  onChange={(e) => setCal(e.target.value)}
-                  data-testid="web-nutrition-cal"
-                  className="h-11 rounded-xl bg-raised px-3 text-sm text-ink outline-none"
-                />
-                <input
-                  type="number"
-                  placeholder="Protein (g)"
-                  value={prot}
-                  onChange={(e) => setProt(e.target.value)}
-                  data-testid="web-nutrition-prot"
-                  className="h-11 rounded-xl bg-raised px-3 text-sm text-ink outline-none"
-                />
-                <input
-                  type="number"
-                  placeholder="Carbs (g)"
-                  value={carb}
-                  onChange={(e) => setCarb(e.target.value)}
-                  className="h-11 rounded-xl bg-raised px-3 text-sm text-ink outline-none"
-                />
-                <input
-                  type="number"
-                  placeholder="Fat (g)"
-                  value={fat}
-                  onChange={(e) => setFat(e.target.value)}
-                  className="h-11 rounded-xl bg-raised px-3 text-sm text-ink outline-none"
-                />
+              <p className="text-sm text-muted">Add any nutrition details you know.</p>
+              <div className="grid grid-cols-2 gap-3">
+                <AmountField label="Calories (kcal)" value={cal} change={setCal} whole tid="web-nutrition-cal" />
+                <AmountField label="Protein (g)" value={prot} change={setProt} tid="web-nutrition-prot" />
+                <AmountField label="Carbs (g)" value={carb} change={setCarb} />
+                <AmountField label="Fat (g)" value={fat} change={setFat} />
               </div>
             </>
           )}
           {logKind === 'supplement' && (
-            <input
-              type="text"
-              placeholder="Dose (e.g. 5 g)"
-              value={dose}
-              onChange={(e) => setDose(e.target.value)}
-              className="h-11 w-full rounded-xl bg-raised px-3 text-sm text-ink outline-none"
-            />
+            <label className="block text-sm text-muted">
+              Dose (optional)
+              <input value={dose} onChange={(e) => setDose(e.target.value)} maxLength={80} className="field mt-1" />
+            </label>
           )}
-          {logKind === 'caffeine' && (
-            <input
-              type="number"
-              placeholder="Caffeine (mg)"
-              value={caff}
-              onChange={(e) => setCaff(e.target.value)}
-              className="h-11 w-full rounded-xl bg-raised px-3 text-sm text-ink outline-none"
-            />
-          )}
+          {logKind === 'caffeine' && <AmountField label="Caffeine (mg)" value={caff} change={setCaff} whole />}
           {logKind === 'alcohol' && (
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="number"
-                step="0.5"
-                placeholder="Standard drinks"
-                value={alc}
-                onChange={(e) => setAlc(e.target.value)}
-                className="h-11 rounded-xl bg-raised px-3 text-sm text-ink outline-none"
-              />
-              <input
-                type="number"
-                placeholder="Calories"
-                value={cal}
-                onChange={(e) => setCal(e.target.value)}
-                className="h-11 rounded-xl bg-raised px-3 text-sm text-ink outline-none"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <AmountField label="Standard drinks" value={alc} change={setAlc} />
+              <AmountField label="Calories (kcal)" value={cal} change={setCal} whole />
             </div>
           )}
-          {error && <p className="text-sm text-danger">{error}</p>}
+          {error && (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          )}
           <button
-            type="button"
-            disabled={!name.trim()}
-            onClick={() => void saveLog()}
+            type="submit"
+            disabled={saving || !name.trim()}
             data-testid="web-nutrition-save"
             className="btn btn-primary w-full"
           >
-            Save
+            {saving ? 'Saving…' : logKind === 'meal' ? 'Save meal' : 'Save entry'}
           </button>
-        </div>
+        </form>
       </Sheet>
 
-      <Sheet open={targetsOpen} onClose={() => setTargetsOpen(false)} title="Daily targets">
-        <div className="space-y-3 pb-2">
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="number"
-              placeholder="Calories (kcal)"
-              value={tCal}
-              onChange={(e) => setTCal(e.target.value)}
-              className="h-11 rounded-xl bg-raised px-3 text-sm text-ink outline-none"
-            />
-            <input
-              type="number"
-              placeholder="Protein (g)"
-              value={tProt}
-              onChange={(e) => setTProt(e.target.value)}
-              className="h-11 rounded-xl bg-raised px-3 text-sm text-ink outline-none"
-            />
-            <input
-              type="number"
-              placeholder="Carbs (g)"
-              value={tCarb}
-              onChange={(e) => setTCarb(e.target.value)}
-              className="h-11 rounded-xl bg-raised px-3 text-sm text-ink outline-none"
-            />
-            <input
-              type="number"
-              placeholder="Fat (g)"
-              value={tFat}
-              onChange={(e) => setTFat(e.target.value)}
-              className="h-11 rounded-xl bg-raised px-3 text-sm text-ink outline-none"
-            />
+      <Sheet
+        open={targetsOpen}
+        aboveKeyboard
+        onClose={() => {
+          if (!saving) setTargetsOpen(false)
+        }}
+        title="Daily targets"
+      >
+        <form
+          className="space-y-3 pb-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void saveTargets()
+          }}
+        >
+          <p className="text-sm text-muted">Targets apply to every day. Clear a field to remove that target.</p>
+          <div className="grid grid-cols-2 gap-3">
+            <AmountField label="Calories (kcal)" value={tCal} change={setTCal} whole />
+            <AmountField label="Protein (g)" value={tProt} change={setTProt} />
+            <AmountField label="Carbs (g)" value={tCarb} change={setTCarb} />
+            <AmountField label="Fat (g)" value={tFat} change={setTFat} />
           </div>
-          <input
-            type="number"
-            placeholder="Caffeine cap (mg)"
-            value={tCaff}
-            onChange={(e) => setTCaff(e.target.value)}
-            className="h-11 w-full rounded-xl bg-raised px-3 text-sm text-ink outline-none"
-          />
-          {error && <p className="text-sm text-danger">{error}</p>}
-          <button type="button" onClick={() => void saveTargets()} className="btn btn-primary w-full">
-            Save targets
+          <AmountField label="Caffeine cap (mg)" value={tCaff} change={setTCaff} whole />
+          {error && (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          )}
+          <button type="submit" disabled={saving} className="btn btn-primary w-full">
+            {saving ? 'Saving…' : 'Save targets'}
           </button>
-        </div>
+        </form>
       </Sheet>
     </main>
   )

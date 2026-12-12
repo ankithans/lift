@@ -9,7 +9,7 @@ How a person gets into Lift and out of it again, on the web (`src/`) and in the 
 |---|---|---|---|---|
 | Email and password, address proved by a 6-digit code | `/signin` | sign-in screen | sign-in screen | Convex Auth `password` with `verify` and `reset` (`convex/auth.ts`, `convex/accounts/email.ts`) |
 | Forgotten password, reset by a 6-digit code | `/signin` → Forgot password? | same | same | `password` flows `reset`, `reset-verification` |
-| Google | OAuth redirect (unchanged) | through the web: "Sign in with a code from the web" | Credential Manager's sheet, ID token | `google` (web) and `google-id` (native) providers, one account |
+| Google | OAuth redirect (unchanged) | “Sign in with your browser” | Credential Manager or “Sign in with your browser” | `google` (web) and `google-id` (native) providers, one account |
 | Sign in with Apple | Apple JS popup, when `VITE_APPLE_SERVICES_ID` is set | the system sheet | not offered | `apple` provider (`convex/signin.ts`) |
 | Pairing with a signed-in browser | `/pair` approves | kept | kept | `device` provider (`convex/pairing.ts`) |
 
@@ -33,21 +33,20 @@ provider's published keys, its issuer, audience (`APPLE_BUNDLE_ID`, `APPLE_SERVI
 - Apple's one-time `code` is exchanged for a refresh token (`appleGrants`), so deleting the account can
   revoke Lift's access at Apple, as App Review requires.
 
+If Android cannot complete Google sign-in, choose **Sign in with your browser**, continue with
+Google on Lift’s website, and approve the code. Return to Lift to finish. You can also enter the code
+on another device at [lift.ankithans.com/pair](https://lift.ankithans.com/pair). Lift only opens Google’s
+account picker when asked. The [Android troubleshooting guide](https://developer.android.com/identity/sign-in/credential-manager-troubleshooting-guide)
+explains why a cancellation can also indicate a setup issue.
+
 ## Onboarding
 
 After the first sign-in, a person with no program and no `onboardedAt` sees onboarding.
 
-- **Native** (`mobile/screens/onboarding.contract`): five steps.
-  1. Name.
-  2. Goal and unit.
-  3. What Lift does.
-  4. Connect your AI (the MCP address, to copy).
-  5. Choose a plan (`TrainChoose`).
-- Each step saves as it goes (`update_profile`'s `displayName`, `goal`, `unit`), and the step is kept on the
-  device, so onboarding resumes where it stopped.
-- **Skip** (any step) calls `finish_onboarding`, which sets `onboardedAt`, and opens Today. The program can be
-  chosen later in Train.
-- **Web**: `/welcome` keeps choosing a plan, and gains "Skip for now" (`finish_onboarding`).
+On a phone, enter an optional name and choose **Start with Today** to begin immediately. To set
+up training, choose a goal and weight unit, then pick a program or skip it. Lift saves the profile
+choices as you go and remembers the current step on the device. You can choose a program later in
+Train. The web app offers the same choice to skip the program from `/welcome`.
 
 ## Deleting an account
 

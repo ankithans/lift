@@ -28,8 +28,9 @@ theme
   // Exercise photos are shot on white; their tile stays white in both schemes.
   photo = #ffffff  scheme=fixed
   // The floating tab bar and its selected capsule.
-  bar = light-dark(#ffffff, #2a2a2c)
-  bar.selected = light-dark(#e9e9e4, #4a4a4d)
+  bar = light-dark(#ffffffed, #161a1aec)
+  daylight.glass = light-dark(#ffffffc9, #1a2222bf)
+  bar.selected = light-dark(#d9f4e5, #253a32)
   // What floats casts this (the tab bar, the action button, a sheet's card).
   shadow = light-dark(#0000002e, #00000066)
   danger.dim = light-dark(#c42b321f, #ff8e8e26)
