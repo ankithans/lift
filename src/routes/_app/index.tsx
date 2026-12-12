@@ -1,14 +1,15 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
-import { ChevronRight, Moon, Plus, RotateCcw, Sparkles, Sun, Zap } from 'lucide-react'
+import { ChevronRight, Moon, Plus, RotateCcw, Sparkles, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
-import { PageHeader } from '#/components/PageHeader'
+import { Avatar } from '#/components/Avatar'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { useCalendarReturnNotice } from '#/components/calendar/CalendarConnection'
 import { TodayHabits } from '#/components/habits/TodayHabits'
 import { TodayInbox } from '#/components/inbox/TodayInbox'
 import { TodayNotes } from '#/components/notes/TodayNotes'
+import { OpenDay } from '#/components/plan/OpenDay'
 import { Agenda } from '#/components/plan/Agenda'
 import {
   CheckIn,
@@ -36,7 +37,7 @@ export const Route = createFileRoute('/_app/')({
 })
 
 function greeting(h: number) {
-  return h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+  return h < 5 ? 'Hi' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 }
 
 /**
@@ -73,25 +74,30 @@ function Today() {
   const open = (key: string) => setSheet({ t: 'block', key })
 
   const header = (
-    <PageHeader
-      eyebrow={new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(now)}
-      title={
-        <span className="wrap-anywhere">{me.name ? `${greeting(new Date(now).getHours())}, ${me.name}` : 'Today'}</span>
-      }
-      compactTitle="Today"
-      size="medium"
-      action={
-        <div className="flex items-center">
-          <ScreenRemoteButton />
-          <SyncPill compact />
-          {areas.length > 0 && (
-            <button className="icon-btn" aria-label="Adjust the day" onClick={() => setSheet({ t: 'adjust' })}>
-              <Zap className="size-5" />
-            </button>
-          )}
-        </div>
-      }
-    />
+    <header className="mb-5 pt-[var(--safe-top)]">
+      <div className="flex min-h-14 items-center">
+        <time className="mr-auto text-caption font-medium text-muted" dateTime={today}>
+          {new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'long' }).format(now)}
+        </time>
+        <ScreenRemoteButton />
+        <SyncPill compact />
+        {areas.length > 0 && (
+          <button className="icon-btn" aria-label="Adjust the day" onClick={() => setSheet({ t: 'adjust' })}>
+            <Zap className="size-5" />
+          </button>
+        )}
+        <Link
+          to="/settings"
+          className="press grid size-12 shrink-0 place-items-center rounded-full lg:hidden"
+          aria-label="Settings"
+        >
+          <Avatar size={32} />
+        </Link>
+      </div>
+      <h1 className="text-3xl font-semibold tracking-tight wrap-anywhere">
+        {me.name ? `${greeting(new Date(now).getHours())}, ${me.name}` : 'Today'}
+      </h1>
+    </header>
   )
 
   if (rhythm === undefined || day === undefined) {
@@ -103,7 +109,7 @@ function Today() {
     )
   }
   const daily = (
-    <div className="min-w-0 wrap-anywhere">
+    <div className="min-w-0 divide-y divide-line wrap-anywhere">
       <TodayHabits today={today} />
       <TodayInbox />
       <TodayNotes date={today} />
@@ -113,31 +119,7 @@ function Today() {
     return (
       <main className="page">
         {header}
-        <section className="mb-7 rounded-panel bg-surface p-5 sm:p-6">
-          <div className="mb-5 flex items-center gap-3" aria-hidden>
-            <Sun className="size-4 text-accent" />
-            <div className="relative flex h-7 flex-1 items-center justify-between">
-              {Array.from({ length: 49 }, (_, i) => (
-                <span
-                  key={i}
-                  className={`w-px ${i % 6 === 0 ? 'h-4' : 'h-2'} ${i * 30 <= nowMin ? 'bg-accent/60' : 'bg-line-strong'}`}
-                />
-              ))}
-              <span
-                className="absolute h-7 w-0.5 rounded-full bg-accent"
-                style={{ left: `${(nowMin / 1440) * 100}%` }}
-              />
-            </div>
-            <Moon className="size-4 text-muted" />
-          </div>
-          <h2 className="text-[22px] font-[650] tracking-[-0.025em]">Plan your day</h2>
-          <p className="mt-1.5 max-w-md text-callout text-pretty text-muted">
-            Start with a blank calendar or a sample week. Your time blocks will appear here as the day unfolds.
-          </p>
-          <Link to="/plan" className="btn btn-primary btn-sm mt-5 h-11">
-            Set up my week <ChevronRight className="size-4" />
-          </Link>
-        </section>
+        <OpenDay />
         {daily}
       </main>
     )
@@ -209,7 +191,7 @@ function Today() {
 
   const clock = (
     <section aria-label="Clock" className="min-w-0">
-      <div className="-m-4 overflow-clip p-4">
+      <div className="-m-4 overflow-clip p-4 [background:radial-gradient(ellipse_at_center,var(--color-accent-dim),transparent_68%)]">
         <LiveClock day={day} size={size} onOpen={open} after={after} face={me.profile?.clockFace} />
       </div>
       <NowActions day={day} nowMin={nowMin} onOpen={open} onAdjust={() => setSheet({ t: 'adjust' })} />
@@ -217,7 +199,7 @@ function Today() {
         <button
           data-testid="today-next"
           onClick={() => open(next.key)}
-          className="press mt-4 flex w-full items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-left hover:bg-raised"
+          className="press mt-3 flex w-full items-center gap-3 border-t border-line px-1 py-4 text-left hover:bg-raised"
         >
           <span
             className="w-1 shrink-0 self-stretch rounded-full"

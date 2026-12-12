@@ -29,7 +29,7 @@ component PageTitle
     column gap=4 padding="8px 20px 20px 20px"
       if eyebrow != ""
         text eyebrow font="-exact-subheadline" font-weight=500 color="muted" font-variant-numeric="tabular-nums"
-      text title role="heading" aria-level=1 font="-exact-large-title" font-weight=700 letter-spacing="-0.03em" line-height=1.15 color="ink"
+      text title role="heading" aria-level=1 font="-exact-large-title" font-weight=700 letter-spacing="-0.03em" color="ink"
 
 // A pushed screen's bar: a round back button, a centred title, and an optional action.
 component TopBar
@@ -38,12 +38,12 @@ component TopBar
     back: action
   slot
   view
-    row align-items="center" gap=8 height=56 padding="0 12px" testId="topbar"
+    row align-items="center" gap=8 min-height=56 padding="4px 12px" testId="topbar"
       button id="back" appearance="none" press=back aria-label="Back" width=48 height=48 border-radius=24
         display="flex" background-color="raised" align-items="center" justify-content="center" testId="back"
-        image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
+        image "symbol:icon.chevron-left" color="ink" font-size="min(-exact-title2, 32px)"
       text title role="heading" aria-level=2 flex=1 min-width=0 font="-exact-body" font-weight=600 color="ink"
-        text-align="center" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        text-align="center" overflow-wrap="anywhere"
       row min-width=48 justify-content="flex-end" gap=8
         children
 
@@ -75,11 +75,11 @@ component PrimaryButton
     tid: string
   view
     button appearance="none" press=press disabled=disabled testId=tid
-      height=56 border-radius=28 background-color="accent.fill" opacity=(disabled ? 0.5 : 1)
-      display="flex" flex-direction="row" align-items="center" justify-content="center" gap=10 padding="0 24px"
+      min-height=56 border-radius=28 background-color="accent.fill" opacity=(disabled ? 0.5 : 1)
+      display="flex" flex-direction="row" align-items="center" justify-content="center" gap=10 padding="10px 18px"
       if icon != ""
-        image icon color="accent.ink" font-size="1.25rem"
-      text label color="accent.ink" font="-exact-body" font-weight=650
+        image icon color="accent.ink" font-size="min(-exact-title3, 28px)"
+      text label min-width=0 text-align="center" overflow-wrap="anywhere" color="accent.ink" font="-exact-body" font-weight=650
 
 // A compact mint pill (a row's Start, the bar's Finish).
 component SmallPrimary
@@ -95,7 +95,7 @@ component SmallPrimary
       display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6 padding="0 16px"
       if icon != ""
         image icon color="accent.ink" font-size="1rem"
-      text label color="accent.ink" font="-exact-subheadline" font-weight=650
+      text label min-width=0 text-align="center" overflow-wrap="anywhere" color="accent.ink" font="-exact-subheadline" font-weight=650
 
 // A secondary action: a raised pill.
 component SecondaryButton
@@ -107,11 +107,11 @@ component SecondaryButton
     tid: string
   view
     button appearance="none" press=press disabled=disabled testId=tid
-      height=52 border-radius=26 background-color="raised" opacity=(disabled ? 0.5 : 1)
-      display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8 padding="0 20px"
+      min-height=52 border-radius=26 background-color="raised" opacity=(disabled ? 0.5 : 1)
+      display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8 padding="10px 18px"
       if icon != ""
-        image icon color="ink" font-size="1.125rem"
-      text label color="ink" font="-exact-callout" font-weight=600
+        image icon color="ink" font-size="min(-exact-headline, 28px)"
+      text label min-width=0 text-align="center" overflow-wrap="anywhere" color="ink" font="-exact-callout" font-weight=600
 
 // A text button (Add set, Discard workout); `danger` reds it.
 component TextButton
@@ -126,7 +126,7 @@ component TextButton
       display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
       if icon != ""
         image icon color=(danger ? "danger" : "muted") font-size="1rem"
-      text label color=(danger ? "danger" : "muted") font="-exact-subheadline" font-weight=550
+      text label min-width=0 text-align="center" overflow-wrap="anywhere" color=(danger ? "danger" : "muted") font="-exact-subheadline" font-weight=550
 
 // A round icon button (the header's calendar, the menu's ⋯).
 component IconButton

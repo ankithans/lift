@@ -44,6 +44,54 @@ fn isLive(b: TodayBlock): bool = b.status != "skipped"
 fn isNowB(b: TodayBlock, n: number): bool = b.status != "done" and b.start <= n and b.end > n
 fn maxEnd(xs: TodayBlock[], floorAt: number): number = max(floorAt, match first(sortBy(xs, x => x.end, "desc")) { case some(x) => x.end, case none => -1 })
 
+// With no blocks yet, trace the day from midnight to midnight. Split the quadratic at
+// the current minute so the light and the elapsed stroke follow exactly the same curve.
+component TodayDaylight
+  props
+    n: number
+    busy: TodayBlock[]
+  derive u = n / 1440
+  derive x = 20 + 280 * u
+  derive y = 90 - 244 * u * (1 - u)
+  derive night = n < 300 or n >= 1200
+  derive light = night ? "sleep" : (n < 450 or n >= 1020 ? "pr" : "accent")
+  derive occupied = busy.filter(b => b.start <= n and b.end > n).length > 0
+  derive next = match first(sortBy(busy.filter(b => b.start > n), b => b.start)) { case some(b) => b.start, case none => -1 }
+  derive status = occupied ? "Busy now" : (next >= 0 ? `Free until ${tc(next)}` : (busy.length > 0 ? "Free now" : "Open day"))
+  view
+    column testId="today-daylight"
+      row padding="0 20px" column-gap=8 align-items="baseline" flex-wrap="wrap" font-size="min(-exact-body, 22px)"
+        text tc(n) font-size="3.875em" font-weight=650 letter-spacing="-0.055em" line-height=1.23 color="ink"
+          font-variant-numeric="tabular-nums" testId="today-time"
+        text status flex-grow=1 flex-basis="7.5em" min-width=0 text-align="right" font-size="min(-exact-subheadline, 24px)" font-weight=550 color="muted" testId="today-availability"
+      svg width="100%" height=182 viewBox="0 0 320 182" preserveAspectRatio="none" aria-hidden=true
+        defs
+          radialGradient id="daylight-glow"
+            stop offset=0 stop-color=light stop-opacity=0.44
+            stop offset=0.36 stop-color=light stop-opacity=0.15
+            stop offset=1 stop-color=light stop-opacity=0
+          linearGradient id="daylight-sky" x1=0 y1=0 x2=0 y2=1
+            stop offset=0 stop-color=light stop-opacity=0
+            stop offset=0.52 stop-color=light stop-opacity=0.14
+            stop offset=1 stop-color=light stop-opacity=0
+        path d="M0 0 H320 V182 H0 Z" fill="url(#daylight-sky)"
+        circle cx=x cy=y r=84 fill="url(#daylight-glow)"
+        path d="M20 90 Q160 -32 300 90" stroke="edge" stroke-width=1 stroke-dasharray="2 4" fill="none"
+        path d=`M20 90 Q${(20 + 140 * u).toFixed(2)} ${(90 - 122 * u).toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)}`
+          stroke="accent" stroke-width=2 stroke-linecap="round" fill="none"
+        line x1=x x2=x y1=y y2=90 stroke=light stroke-opacity=0.65 stroke-width=1
+        line x1=0 x2=320 y1=90 y2=90 stroke=light stroke-opacity=0.27 stroke-width=1
+        for h in range(25) key=h
+          line x1=(20 + h * 280 / 24) x2=(20 + h * 280 / 24) y1=90 y2=(h % 6 == 0 ? 97 : 94) stroke="edge" stroke-width=1
+        for h in [0, 6, 12, 18, 24] key=h
+          text pad2(h) x=(20 + h * 280 / 24) y=108 text-anchor="middle" dominant-baseline="central" fill="muted" font-size=10 font-weight=600
+        for b in busy key=b.key
+          line x1=(20 + 280 * b.start / 1440) x2=(20 + 280 * b.end / 1440) y1=90 y2=90 stroke="ink" stroke-opacity=0.7 stroke-width=4 stroke-linecap="round"
+        circle cx=x cy=y r=14 fill=light opacity=0.18
+        circle cx=x cy=y r=8 fill=light stroke="canvas" stroke-width=2
+        if night
+          circle cx=(x + 3) cy=(y - 3) r=6 fill="canvas"
+
 // --- The dial's geometry (DayDial.tsx): noon at the top, midnight at the bottom --------------
 
 fn dx(c: number, rad: number, m: number): number = c + rad * sin(m / 1440 * 6.283185307 + 3.141592654)
@@ -101,8 +149,13 @@ component TodayClassic
   derive nightFrom = max(lastEnd, 1320)
   derive nightTo = min(firstStart, 420)
   view
-    column position="relative" width=360 height=360 margin="0 auto" testId="face-classic"
-      svg width=360 height=360 viewBox="-10 -10 360 360" role="img" aria-label="Your day as a 24-hour clock"
+    column position="relative" width=312 height=312 margin="0 auto" testId="face-classic"
+      svg width=312 height=312 viewBox="-10 -10 360 360" role="img" aria-label="Your day as a 24-hour clock"
+        defs
+          radialGradient id="dial-light"
+            stop offset=0 stop-color="accent" stop-opacity=0.17
+            stop offset=1 stop-color="accent" stop-opacity=0
+        circle cx=dx(170, 92, n) cy=dy(170, 92, n) r=90 fill="url(#dial-light)"
         circle cx=170 cy=170 r=131.75 fill="none" stroke="raised" stroke-width=25.5
         if nightFrom < 1440 and nightTo > 0
           path d=arc(170, 131.75, nightFrom, 1440 + nightTo) fill="none" stroke="canvas" stroke-opacity=0.55 stroke-width=25.5
@@ -128,29 +181,29 @@ component TodayClassic
         line x1=dx(170, 102, n) y1=dy(170, 102, n) x2=dx(170, 162.5, n) y2=dy(170, 162.5, n) stroke="accent" stroke-width=2.7 stroke-linecap="round"
         circle cx=dx(170, 162.5, n) cy=dy(170, 162.5, n) r=4.4 fill="accent"
       column position="absolute" inset=0 align-items="center" justify-content="center" pointer-events="none"
-        column align-items="center" max-width=184
-          row align-items="baseline"
-            text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font-size=56 font-weight=640 letter-spacing="-0.04em" line-height=1.1
+        column align-items="center" width="52%"
+          row align-items="baseline" font-size="min(-exact-body, 17px)"
+            text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font-size="2.875em" font-weight=640 letter-spacing="-0.04em" line-height=1.23
               font-variant-numeric="tabular-nums" color="ink" testId="face-time"
-            text `:${pad2(wholeSec(n) % 60)}` font-size="1.1875rem" font-weight=640 color="subtle" font-variant-numeric="tabular-nums"
+            text `:${pad2(wholeSec(n) % 60)}` font-size="1.1875em" font-weight=640 color="subtle" font-variant-numeric="tabular-nums"
           for c in cur.slice(0, 1) key=c.key
-            text c.title margin-top=8 font="-exact-body" font-weight=620 color=c.tint white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
-            text `${dur(ceil(c.end - n))} left` font-size="0.7812rem" color="muted" font-variant-numeric="tabular-nums"
+            text c.title margin-top=4 font-size="min(-exact-body, 21px)" font-weight=620 color=c.tint white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width="100%"
+            text `${dur(ceil(c.end - n))} left` font-size="min(-exact-caption1, 18px)" color="muted" font-variant-numeric="tabular-nums"
           if cur.length == 0
             for x in next.slice(0, 1) key=x.key
-              text `Free · next in ${dur(ceil(x.start - n))}` margin-top=8 font-size="0.8438rem" color="muted"
-              text x.title font-size="0.9062rem" font-weight=600 color=x.tint white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
+              text `Free · next in ${dur(ceil(x.start - n))}` margin-top=4 text-align="center" font-size="min(-exact-footnote, 17px)" color="muted"
+              text x.title font-size="min(-exact-subheadline, 20px)" font-weight=600 color=x.tint white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width="100%"
             if next.length == 0
-              text "Day done" margin-top=8 font-size="0.9688rem" font-weight=600 color="ink"
+              text "Day done" margin-top=4 font-size="min(-exact-callout, 21px)" font-weight=600 color="ink"
               if after != ""
-                text after font="-exact-caption1" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=184
+                text after font-size="min(-exact-caption1, 18px)" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width="100%"
 
 // The faces below are drawn on a 320×320 canvas (as ClockFaces.tsx is) and scaled to the slot.
 component TodayCanvas
   slot
   view
-    column position="relative" width=340 height=340 margin="0 auto" overflow="hidden"
-      column position="absolute" left=0 top=0 width=320 height=320 scale=1.0625 transform-origin="top left"
+    column position="relative" width="100%" max-width=320 height=312 margin="0 auto" overflow="hidden"
+      column position="absolute" left=0 top=0 width="100%" height=320 scale=0.975 transform-origin="top center"
         children
 
 // The one-line status every face shares: in a block, free until the next, or the day done.
@@ -307,7 +360,7 @@ component TodayHorizon
   derive sun = min(s1, max(s0, n))
   view
     TodayCanvas()
-      column testId="face-horizon"
+      column testId="face-horizon" font-size="min(-exact-body, 17px)"
         svg width=320 height=196 viewBox="0 0 320 196" aria-hidden=true
           defs
             radialGradient id="today-sun"
@@ -322,12 +375,12 @@ component TodayHorizon
           circle cx=hzX(sun, s0, s1) cy=hzY(sun, s0, s1) r=7 fill="pr"
           text tc(s0) x=14 y=189 fill="subtle" font-size=10 font-weight=600
           text tc(s1) x=306 y=189 text-anchor="end" fill="subtle" font-size=10 font-weight=600
-        text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` margin-top=-4 text-align="center" font-size=66 font-weight=620 line-height=1.1
+        text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` margin-top=-4 text-align="center" font-size="3.625em" font-weight=620 line-height=1.23
           letter-spacing="-0.045em" color="ink" font-variant-numeric="tabular-nums"
-        column margin-top=8 padding="0 16px" align-items="center"
+        column margin-top=4 padding="0 16px" align-items="center"
           TodayStatus(cur=cur, next=next, n=n, after=after, size=14)
         if lastEnd > 0 and n < lastEnd
-          text `Your day ends ${tc(lastEnd)} · ${dur(ceil(lastEnd - n))} to go` margin-top=2 text-align="center" font="-exact-caption1" color="muted"
+          text `Your day ends ${tc(lastEnd)} · ${dur(ceil(lastEnd - n))} to go` margin-top=2 text-align="center" font-size="min(-exact-caption1, 16px)" color="muted"
 
 // Tape: the day slides under a fixed mint needle at now.
 component TodayTape
@@ -344,11 +397,11 @@ component TodayTape
   view
     TodayCanvas()
       column flex=1 padding="8px 8px 0 8px" testId="face-tape"
-        text dateLabel font="-exact-footnote" font-weight=600 color="muted"
-        row align-items="baseline" margin-top=4
-          text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font-size=92 font-weight=700 line-height=1.1 letter-spacing="-0.055em" color="ink"
+        text dateLabel font-size="min(-exact-footnote, 20px)" font-weight=600 color="muted"
+        row align-items="baseline" margin-top=4 font-size="min(-exact-body, 17px)"
+          text `${floor(n / 60) % 24}:${pad2(floor(n % 60))}` font-size="5.375em" font-weight=700 line-height=1.23 letter-spacing="-0.055em" color="ink"
             font-variant-numeric="tabular-nums"
-          text `:${pad2(wholeSec(n) % 60)}` font-size="1.875rem" font-weight=700 color="faint" font-variant-numeric="tabular-nums"
+          text `:${pad2(wholeSec(n) % 60)}` font-size="1.875em" font-weight=700 color="muted" font-variant-numeric="tabular-nums"
         column margin-top=8
           TodayStatus(cur=cur, next=next, n=n, after=after, size=14)
         column flex=1
@@ -359,12 +412,12 @@ component TodayTape
               width=max(4, (b.end - b.start) * 2.1 - 3) border-radius=12 overflow="hidden" text-align="left" padding="8px 10px"
               border-left-width=3 border-left-style="solid" border-left-color=b.tint display="flex" flex-direction="column"
               column position="absolute" inset=0 background-color=b.tint opacity=(b.end <= n ? 0.12 : 0.26) pointer-events="none"
-              text b.title position="relative" font="-exact-footnote" font-weight=620 color=(b.end <= n ? "subtle" : "ink") white-space="nowrap"
-              text tspan(b.start, b.end) position="relative" font="-exact-caption2" color="muted" white-space="nowrap" font-variant-numeric="tabular-nums"
+              text b.title position="relative" font-size="min(-exact-footnote, 20px)" font-weight=620 color=(b.end <= n ? "subtle" : "ink") white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              text tspan(b.start, b.end) position="relative" font-size="min(-exact-caption2, 16px)" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" font-variant-numeric="tabular-nums"
           for h in range(25).filter(h => 160 + (h * 60 - n) * 2.1 > -20 and 160 + (h * 60 - n) * 2.1 < 340) key=h
-            column position="absolute" top=72 left=(160 + (h * 60 - n) * 2.1) align-items="center" width=20 margin-left=-10
+            column position="absolute" top=72 left=(160 + (h * 60 - n) * 2.1) align-items="center" width="2em" margin-left="-1em" font-size="min(-exact-caption2, 16px)"
               column width=1 height=5 background-color="line.strong"
-              text `${h}` font-size="0.625rem" font-weight=600 color="faint" font-variant-numeric="tabular-nums"
+              text `${h}` font-size="1em" font-weight=600 color="muted" font-variant-numeric="tabular-nums"
           column position="absolute" top=-4 bottom=24 left=159 width=2 background-color="accent" box-shadow="0 0 12px var(--accent.glow)"
 
 // Focus: only what's happening now, as a countdown ring.
@@ -391,13 +444,13 @@ component TodayFocus
             circle cx=120 cy=120 r=104 fill="none" stroke=col stroke-opacity=0.15 stroke-width=14
             circle cx=120 cy=120 r=104 fill="none" stroke=col stroke-width=14 stroke-linecap="round" stroke-dasharray="653.45"
               stroke-dashoffset=(653.45 * prog) transform="rotate(-90 120 120)"
-          column position="absolute" inset=0 align-items="center" justify-content="center" padding="0 34px"
-            text label.toUpperCase() font-size="0.7812rem" font-weight=700 letter-spacing="0.14em" color=col white-space="nowrap" overflow="hidden"
-              text-overflow="ellipsis" max-width=172
-            text (cur.length > 0 or next.length > 0 ? hms(remaining) : `${floor(n / 60) % 24}:${pad2(floor(n % 60))}`) margin-top=4 font-size=44
-              font-weight=620 line-height=1.1 letter-spacing="-0.04em" color="ink" font-variant-numeric="tabular-nums"
+          column position="absolute" inset=0 align-items="center" justify-content="center" padding="0 34px" font-size="min(-exact-body, 17px)"
+            text label.toUpperCase() font-size="min(-exact-caption1, 18px)" font-weight=700 letter-spacing="0.14em" color=col white-space="nowrap" overflow="hidden"
+              text-overflow="ellipsis" max-width="100%"
+            text (cur.length > 0 or next.length > 0 ? hms(remaining) : `${floor(n / 60) % 24}:${pad2(floor(n % 60))}`) margin-top=4 font-size=(remaining >= 600 ? "2.125em" : "2.5em")
+              font-weight=620 line-height=1.23 letter-spacing="-0.04em" color="ink" font-variant-numeric="tabular-nums"
             text (match first(cur) { case some(c) => `left · ends ${tc(c.end)}`, case none => match first(next) { case some(x) => `starts ${tc(x.start)}`, case none => after } })
-              margin-top=4 font-size="0.7188rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width=172
+              margin-top=4 font-size="min(-exact-caption1, 18px)" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" max-width="100%"
         column position="relative" margin="4px 12px 0 12px" height=6 border-radius=3 background-color="raised" overflow="hidden"
           for b in live key=b.key
             column position="absolute" top=0 bottom=0 border-radius=2 background-color=b.tint opacity=(b.end <= n ? 0.3 : 0.85)

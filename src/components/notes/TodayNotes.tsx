@@ -60,23 +60,23 @@ export function TodayNotes({ date }: { date: string }) {
     )
 
   return (
-    <div data-testid="today-notes" className="mb-4 rounded-2xl border border-line bg-surface p-3.5">
+    <div data-testid="today-notes" className="py-3">
       <div className="flex items-center gap-3">
         <Link to="/notes" className="press flex min-w-0 flex-1 items-center gap-3 text-left">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-raised text-muted">
+          <span className="grid size-10 shrink-0 place-items-center text-accent">
             <NotebookPen className="size-5" />
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-callout font-[620] text-ink">Notes</span>
             <span className="mt-0.5 block truncate text-caption text-muted">
-              {notes.length > 0 ? notes.map((n) => n.heading).join(' · ') : 'All notes'}
+              {notes.length > 0 ? notes.map((n) => n.heading).join(' · ') : 'Browse all notes'}
             </span>
           </span>
         </Link>
         <Link
           to="/notes"
           aria-label="Search notes"
-          className="press grid size-11 shrink-0 place-items-center rounded-xl bg-raised text-ink hover:bg-pressed"
+          className="press grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-pressed"
         >
           <Search className="size-4" />
         </Link>
@@ -86,9 +86,9 @@ export function TodayNotes({ date }: { date: string }) {
           search={{ date }}
           aria-label="New note"
           data-testid="today-notes-new"
-          className="press grid size-11 shrink-0 place-items-center rounded-xl bg-raised text-ink hover:bg-pressed"
+          className="press grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-pressed"
         >
-          <Plus className="size-4" />
+          <Plus className="size-5 text-accent" />
         </Link>
       </div>
       {lastNight?.change && (

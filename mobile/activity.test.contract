@@ -118,6 +118,10 @@ test "what an agent made carries a by-Claude chip until it is undone"
   expect text "activity-undone-0-0" == "Undone"
   tap "back"
   clock settle
+  clock data
+  expect tree has "settings-search"
+  tap "back"
+  clock settle
   tap "tab-train"
   clock data
   clock settle

@@ -270,6 +270,42 @@ test "sign out returns to the sign-in screen, and the next launch is signed out"
   expect tree has "sign-in"
   expect tree missing "avatar"
 
+test "a new sign-in returns to Today instead of the previous account's open Settings"
+  request POST "/test/program" {} as ann
+  request POST "/test/program" {} as bob
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-signout"
+  clock settle
+  tap "settings-signout-confirm"
+  clock data
+  clock settle
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as bob
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock settle
+  clock data
+  expect tree has "avatar"
+  expect tree missing "settings-search"
+
 test "connecting music or WHOOP that Lift can't reach yet says why and stays put"
   request POST "/test/program" {} as ann
   clock data

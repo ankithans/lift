@@ -50,7 +50,7 @@ test "a first statement: Settings opens Money, the file is read, reviewed, one r
   expect tree has "money-search"
   expect text "money-month" == "November 2026"
   expect text "money-spent" == "₹7,836"
-  expect text "money-summary" == "spent · ₹52,000 in · 6 transactions"
+  expect text "money-summary" == "spent · Income ₹52,000 · 6 transactions"
   expect tree missing "today-money"
   tap "money-import"
   clock data
@@ -193,6 +193,10 @@ test "spend overview, category drill-down, budgets with safe-to-spend, and the D
   clock data
   clock settle
   expect tree has "money-budget-fun"
+  tap "back"
+  clock settle
+  clock data
+  expect tree has "settings-search"
   tap "back"
   clock data
   clock settle

@@ -1,7 +1,7 @@
 use LifeMenu from "./screens/menu.contract"
 // Lift, native: the same account and the same app as lift.ankithans.com, on iOS, Android and the
 // web, in one source. This root owns the Convex socket (`live`), this device's session, the clock,
-// the routes, the tab bar (Today, Plan, Train, Progress, History, as the web's AppShell) and the
+// the routes, the tab bar (Today, Plan, Train, Progress, Menu, as the web's AppShell) and the
 // button of a workout in progress. Each screen is a component in screens/<area>.contract that owns
 // its data; app.ts merges the data modules in data/<area>.ts, which ask Lift's Convex functions.
 //
@@ -239,6 +239,11 @@ component Mobile
   action open(url: string)
     let from = top(nav).name.startsWith("workout") ? back(nav) : nav
     nav = open(from, url)
+  action fromSettings(url: string)
+    if url == "/rhythm" or url == "/program"
+      nav = open(nav, url)
+    else
+      nav = push(nav, url)
   action back
     nav = back(nav)
   action pick(name: string)
@@ -341,16 +346,23 @@ component Mobile
   action resume
     if connected and not pending(resumed)
       send resumed = accountResume()
+  action clearSession
+    forgetting = true
+    forgetTags = forgetTags.concat(notifyTags)
+    notifyTags = []
+    notifySent = []
+    authed = false
+    captureDraft = ""
+    captureToast = ""
+    captureLink = "/inbox"
+    intent = ""
+    intentData = ""
+    nav = open(open(open(open(open(nav, "/plan"), "/train"), "/progress"), "/history"), "/")
   action afterResume
     match resumed
       case some(r)
         if not r.signedIn
-          forgetting = true
-          forgetTags = forgetTags.concat(notifyTags)
-          notifyTags = []
-          notifySent = []
-          authed = false
-          captureDraft = ""
+          clearSession()
           signinError = r.error
           signin = signin + 1
         else if r.error == ""
@@ -419,15 +431,9 @@ component Mobile
     match signedOut
       case some(r)
         if r.ended
-          forgetting = true
-          forgetTags = forgetTags.concat(notifyTags)
-          notifyTags = []
-          notifySent = []
-          authed = false
-          captureDraft = ""
+          clearSession()
           signinError = r.error
           signin = signin + 1
-          nav = select(nav, "today")
       case none
         signinError = signinError
   action retryClear
@@ -485,7 +491,7 @@ component Mobile
                     PartnerScreens(entry=e.id, me=me, now=now, rev=live.rev, back=back)
                   if (ready or closing) and e.name.startsWith("settings")
                     SettingsScreens(route=e.name, entry=e.id, me=me, now=now, rev=live.rev, appearance=appearance,
-                      open=open, back=back, setAppearance=setAppearance, signOut=signOut, signOutError=signOutError,
+                      open=fromSettings, back=back, setAppearance=setAppearance, signOut=signOut, signOutError=signOutError,
                       deleteAccount=deleteAccount, deleteError=deleteError, deleting=closing,
                       notify=notifyPrefs, setNotify=setNotify)
                   if ready and e.name == "activity"
@@ -517,12 +523,12 @@ component Mobile
       row testId="bottombar" position="absolute" left=8 right=8 bottom="calc(12px + var(--exact-safe-area-inset-bottom))"
         display=(ready and me.onboarded and isRoot(shownRoute) ? "flex" : "none") flex-direction="row" align-items="center" gap=6
         row role="tablist" appearance="none" testId="tabs" flex=1 min-width=0 height=64 border-radius=24 padding=4 gap=0
-          box-sizing="border-box" background-color="bar" box-shadow="0 10px 30px var(--shadow)"
+          box-sizing="border-box" background-color="bar" backdrop-filter="blur(18px) saturate(1.18)" border-width=1 border-style="solid" border-color="line" box-shadow="0 8px 22px var(--shadow)"
           display="flex" flex-direction="row" align-items="center"
           for t in nav.tabs key=t.name
             button role="tab" appearance="none" aria-controls=`panel-${t.name}` aria-selected=(nav.tab == t.name) press=pick(t.name)
               aria-label=tabLabel(t.name) testId=(t.name == "history" ? "tab-menu" : `tab-${t.name}`) flex=(t.name == "progress" ? 1.27 : 1) min-width=0 height=56 border-radius=20 padding=0
-              background-color=(nav.tab == t.name ? "bar.selected" : "bar") -exact-press-haptic="selection"
+              background-color=(nav.tab == t.name ? "bar.selected" : "transparent") -exact-press-haptic="selection"
               display="flex" flex-direction="column" gap=3 align-items="center" justify-content="center"
               image tabIcon(t.name) font-size="1.25rem" color=(nav.tab == t.name ? "accent" : "muted")
               text tabLabel(t.name) color=(nav.tab == t.name ? "ink" : "muted") font="-exact-caption2" font-weight=(nav.tab == t.name ? 700 : 500) white-space="nowrap" max-width="100%" overflow="hidden" text-overflow="ellipsis"
@@ -534,7 +540,7 @@ component Mobile
             text elapsed(now - active.startedAt) font="-exact-caption2" font-weight=650 color="accent.ink" font-variant-numeric="tabular-nums"
         else
           button appearance="none" press=openCapture testId="fab" aria-label="New"
-            width=56 height=56 border-radius=20 background-color="accent.fill"
+            width=56 height=56 border-radius=28 background-color="accent.fill"
             box-shadow="0 10px 30px var(--shadow)" display="flex" align-items="center" justify-content="center"
             image "symbol:icon.plus" color="accent.ink" font-size="1.625rem"
       if disconnected and live.status == "failed" and wait > 4 and not pending(live)

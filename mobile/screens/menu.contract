@@ -10,25 +10,37 @@ component LifeMenu
       margin=0 max-width="none" max-height="none" border-width=0 padding=0 box-sizing="border-box" background-color="transparent"
       display="flex" flex-direction="column" justify-content="flex-end"
       button appearance="none" press=dismiss aria-label="Dismiss menu" flex=1 min-height=44 tabindex=-1
-      column background-color="canvas" max-height="90%" border-top-left-radius=28 border-top-right-radius=28
+      column background-color="bar" backdrop-filter="blur(20px)" max-height="90%" border-top-left-radius=28 border-top-right-radius=28
         padding-bottom="calc(12px + var(--exact-safe-area-inset-bottom))"
         row padding="12px 12px 8px 20px" align-items="center"
           text "Menu" role="heading" aria-level=2 flex=1 font="-exact-title2" font-weight=700 color="ink"
           button press=dismiss appearance="none" aria-label="Close menu" testId="menu-close" width=48 height=48 border-radius=24
             display="flex" align-items="center" justify-content="center" background-color="raised"
-            image "symbol:icon.x" color="ink" font-size="1.125rem"
+            image "symbol:icon.x" color="ink" font-size="min(-exact-headline, 28px)"
         scroll flex-shrink=1 min-height=0
           column padding="4px 16px 16px 16px" gap=12
             row flex-wrap="wrap" gap=8
-              SettingsShortcut(label="Money", hint="Spending and accounts", icon="symbol:icon.wallet", tid="menu-money", press=go("/money"))
-              SettingsShortcut(label="Notes", hint="Notes and journal", icon="symbol:icon.notebook-pen", tid="menu-notes", press=go("/notes"))
+              SettingsShortcut(label="Money", hint="Banks & spending", icon="symbol:icon.wallet", tid="menu-money", press=go("/money"))
+              SettingsShortcut(label="Notes", hint="Notes & journal", icon="symbol:icon.notebook-pen", tid="menu-notes", press=go("/notes"))
             row flex-wrap="wrap" gap=8
-              SettingsShortcut(label="Inbox", hint="", icon="symbol:icon.inbox", tid="menu-inbox", press=go("/inbox"))
-              SettingsShortcut(label="Habits", hint="", icon="symbol:icon.list-checks", tid="menu-habits", press=go("/habits"))
-              SettingsShortcut(label="History", hint="", icon="symbol:icon.history", tid="tab-history", press=go("/history"))
-              SettingsShortcut(label="Exercises", hint="", icon="symbol:icon.dumbbell", tid="menu-library", press=go("/library"))
-              SettingsShortcut(label="Nutrition", hint="", icon="symbol:icon.coffee", tid="menu-nutrition", press=go("/nutrition"))
-              SettingsShortcut(label="Health records", hint="", icon="symbol:icon.heart", tid="menu-medical", press=go("/medical"))
-              SettingsShortcut(label="Partners", hint="", icon="symbol:icon.trophy", tid="menu-partners", press=go("/partners"))
-              SettingsShortcut(label="AI activity", hint="", icon="symbol:icon.sparkles", tid="menu-activity", press=go("/settings/activity"))
-            SettingsShortcut(label="Settings", hint="", icon="symbol:icon.settings", tid="menu-settings", press=go("/settings"))
+              MenuRow(label="Inbox", icon="symbol:icon.inbox", tid="menu-inbox", press=go("/inbox"))
+              MenuRow(label="Habits", icon="symbol:icon.list-checks", tid="menu-habits", press=go("/habits"))
+              MenuRow(label="History", icon="symbol:icon.history", tid="tab-history", press=go("/history"))
+              MenuRow(label="Exercises", icon="symbol:icon.dumbbell", tid="menu-library", press=go("/library"))
+              MenuRow(label="Nutrition", icon="symbol:icon.coffee", tid="menu-nutrition", press=go("/nutrition"))
+              MenuRow(label="Health records", icon="symbol:icon.heart", tid="menu-medical", press=go("/medical"))
+              MenuRow(label="Partners", icon="symbol:icon.trophy", tid="menu-partners", press=go("/partners"))
+              MenuRow(label="AI activity", icon="symbol:icon.sparkles", tid="menu-activity", press=go("/settings/activity"))
+            MenuRow(label="Settings", icon="symbol:icon.settings", tid="menu-settings", press=go("/settings"))
+
+component MenuRow
+  props
+    label: string
+    icon: string
+    tid: string
+    press: action
+  view
+    button appearance="none" testId=tid press=press flex-grow=1 flex-basis="max(45%, 8rem)" min-width=120 min-height=48 padding="4px 6px"
+      display="flex" flex-direction="row" align-items="center" gap=10 text-align="start"
+      image icon font-size="1.1875rem" color="accent"
+      text label flex=1 min-width=0 font="-exact-subheadline" font-weight=550 color="ink"

@@ -2,6 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import {
   ArrowLeftRight,
+  ArrowUpRight,
   ChevronLeft,
   ChevronRight,
   FileCheck,
@@ -11,13 +12,12 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
-  Wallet,
   X,
 } from 'lucide-react'
 import { useState } from 'react'
 import { isMonth } from '../../../../convex/money/dates'
 import { api } from '../../../../convex/_generated/api'
-import { PageHeader } from '#/components/PageHeader'
+import { Avatar } from '#/components/Avatar'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { MoneyAddSheet } from '#/components/money/MoneyAddSheet'
 import { MoneyBudgetsView } from '#/components/money/MoneyBudgetsView'
@@ -70,36 +70,43 @@ function MoneyPage() {
 
   const welcome = overview && !overview.hasData && !category && !search
   const header = (
-    <PageHeader
-      title="Money"
-      size="medium"
-      action={
-        overview &&
-        !welcome && (
-          <div className="flex items-center gap-2">
+    <header className="sticky top-0 z-30 flex items-center gap-1 min-[360px]:gap-2 border-b-2 border-accent bg-canvas pb-3 pt-[calc(var(--safe-top)+1rem)]">
+      <h1 className="flex-1 font-serif text-3xl leading-none tracking-tight min-[360px]:text-4xl sm:text-5xl">Money</h1>
+      {welcome ? (
+        <span className="text-caption font-medium text-accent">{monthLabel(shownMonth)}</span>
+      ) : (
+        overview && (
+          <>
             <Link
               to="/money/import"
               data-testid="money-import"
               aria-label="Import a statement"
-              className="btn btn-secondary btn-sm px-3"
+              className="btn btn-secondary btn-sm size-11 px-0 min-[380px]:w-auto min-[380px]:px-3"
             >
               <FileUp aria-hidden className="size-4" />
-              Import
+              <span className="hidden min-[380px]:inline">Import</span>
             </Link>
             <button
               type="button"
               data-testid="money-add"
               aria-label="Add a transaction"
               onClick={() => setAdding(true)}
-              className="btn btn-primary btn-sm px-3"
+              className="btn btn-primary btn-sm h-11 px-3"
             >
               <Plus aria-hidden className="size-4" />
               Add
             </button>
-          </div>
+          </>
         )
-      }
-    />
+      )}
+      <Link
+        to="/settings"
+        className="press -mr-1.5 grid size-11 place-items-center rounded-full lg:hidden"
+        aria-label="Settings"
+      >
+        <Avatar size={32} />
+      </Link>
+    </header>
   )
 
   if (overview === undefined) {
@@ -126,20 +133,35 @@ function MoneyPage() {
   )
 
   const sources = (
-    <div className="grid gap-2 sm:grid-cols-2 sm:gap-4">
+    <div
+      className={
+        welcome
+          ? 'divide-hair border-y border-line'
+          : 'flex flex-wrap items-center justify-between gap-x-3 border-b border-line sm:justify-start sm:gap-6'
+      }
+    >
+      <MoneyLinks compact={!welcome} />
       <Link
         to="/money/alerts"
         data-testid="money-alerts-open"
-        className="press card flex items-center gap-3 p-4 hover:bg-raised"
+        className="press group flex min-h-12 items-center gap-2 text-caption font-medium text-muted hover:text-ink"
       >
-        <MessageSquareText aria-hidden className="size-5 shrink-0 text-accent" />
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-ink">Bank alerts</span>
-          <span className="block text-caption text-muted">Log transactions from bank texts</span>
-        </span>
-        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted" />
+        <MessageSquareText
+          aria-hidden
+          className={welcome ? 'mr-1 size-5 shrink-0 text-accent' : 'size-4 text-accent'}
+        />
+        {welcome ? (
+          <>
+            <span className="min-w-0 flex-1 py-4">
+              <span className="block text-base font-semibold text-ink">Bank alerts</span>
+              <span className="block font-normal">Log transactions from bank texts</span>
+            </span>
+            <ChevronRight aria-hidden className="size-4 shrink-0 transition-transform group-hover:translate-x-1" />
+          </>
+        ) : (
+          'Bank alerts'
+        )}
       </Link>
-      <MoneyLinks />
     </div>
   )
 
@@ -147,41 +169,46 @@ function MoneyPage() {
     return (
       <main className="page">
         {header}
-        <div className="flex flex-col gap-5" data-testid="money-welcome">
-          <section className="card flex flex-col gap-3 p-5 sm:p-6">
-            <div className="grid size-12 place-items-center rounded-2xl bg-accent-dim text-accent">
-              <Wallet aria-hidden className="size-6" />
-            </div>
-            <h2 className="t-title text-ink">Track your first transaction</h2>
-            <p className="text-sm leading-relaxed text-muted">
-              Import a bank or UPI statement to see where your money goes. Lift sorts transactions into categories and
-              skips duplicates.
-            </p>
-            <div className="mt-1 flex flex-col gap-2.5 sm:flex-row">
-              <Link to="/money/import" data-testid="money-welcome-import" className="btn btn-primary sm:flex-1">
-                <FileUp aria-hidden className="size-4" /> Import statement
-              </Link>
-              <button
-                type="button"
-                data-testid="money-welcome-add"
-                onClick={() => setAdding(true)}
-                className="btn btn-secondary sm:flex-1"
-              >
-                <Plus aria-hidden className="size-4" /> Add by hand
-              </button>
-            </div>
-            {review}
-            <p className="text-caption leading-5 text-muted">
-              CSV, Excel or PDF from HDFC, ICICI, SBI, Axis, Kotak, PhonePe, Google Pay or Paytm.
-            </p>
-          </section>
-
-          {sources}
-
-          <p className="flex items-start gap-2 px-1 text-caption leading-5 text-muted">
-            <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
-            Lift uses your PDF password once and shows only the last four digits of account numbers.
+        <div data-testid="money-welcome">
+          {review}
+          <p className="max-w-lg py-5 text-base leading-6 text-muted sm:py-7 sm:text-lg">
+            <strong className="font-semibold text-ink">No transactions yet.</strong> Start with a bank or UPI statement.
+            Lift sorts payments by category and skips duplicates.
           </p>
+          <Link
+            to="/money/import"
+            data-testid="money-welcome-import"
+            className="press group flex items-center justify-between gap-2 rounded-2xl bg-accent px-5 py-5 text-accent-ink hover:bg-accent/90 sm:p-7"
+          >
+            <span>
+              <span className="block text-xl font-semibold leading-tight tracking-tight min-[360px]:text-2xl sm:text-3xl">
+                Import statement
+              </span>
+              <span className="mt-1 block text-sm">CSV, Excel or PDF</span>
+            </span>
+            <ArrowUpRight
+              aria-hidden
+              className="size-8 shrink-0 transition-transform group-hover:-translate-y-1 group-hover:translate-x-1"
+            />
+          </Link>
+          <button
+            type="button"
+            data-testid="money-welcome-add"
+            onClick={() => setAdding(true)}
+            className="press group flex min-h-16 w-full items-center gap-3 text-left font-semibold hover:text-accent"
+          >
+            <Plus aria-hidden className="size-5 text-accent" />
+            Add by hand
+            <ChevronRight
+              aria-hidden
+              className="ml-auto size-4 text-muted transition-transform group-hover:translate-x-1"
+            />
+          </button>
+          {sources}
+          <div className="mt-5 flex items-start gap-2.5 text-caption leading-5 text-muted">
+            <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <p>Lift uses your PDF password once and shows only the last four digits of account numbers.</p>
+          </div>
         </div>
         <MoneyAddSheet open={adding} today={today} onClose={() => setAdding(false)} />
       </main>
@@ -189,7 +216,7 @@ function MoneyPage() {
   }
 
   const emptyMonth = (
-    <div className="card flex flex-col items-center gap-3 p-5 text-center">
+    <div className="flex flex-col items-center gap-3 py-5 text-center">
       <p className="text-base font-semibold text-ink">No transactions in {monthLabel(shownMonth)}</p>
       {canNext && (
         <button type="button" onClick={() => setMonth('')} className="btn btn-secondary btn-sm">
@@ -202,8 +229,8 @@ function MoneyPage() {
     </div>
   )
 
-  const netPaise = breakdown ? breakdown.incomePaise - breakdown.spentPaise : overview.incomePaise - overview.spentPaise
-  const maxBar = Math.max(breakdown?.incomePaise ?? 0, breakdown?.spentPaise ?? 0, 1)
+  const netPaise = overview.incomePaise - overview.spentPaise
+  const spent = formatInr(overview.spentPaise)
   const vsLast = breakdown ? deltaLabel(breakdown.spentPaise, breakdown.prevSamePointPaise) : { text: '', tone: '' }
 
   const dayGroups: { date: string; label: string; spent: number; items: NonNullable<typeof list>['items'] }[] = []
@@ -221,49 +248,81 @@ function MoneyPage() {
     <main className="page page-wide">
       {header}
 
-      <div className="flex flex-col gap-5" data-testid="money">
-        <section className="card p-5">
+      <div className="flex flex-col pt-4" data-testid="money">
+        <section className="border-b border-line pb-5" data-testid="money-in-out">
           <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              data-testid="money-prev"
-              aria-label="Previous month"
-              onClick={() => setMonth(prevMonth(shownMonth))}
-              className="icon-btn"
-            >
-              <ChevronLeft className="size-5" />
-            </button>
-            <span data-testid="money-month" className="text-sm font-semibold text-muted">
+            <span data-testid="money-month" aria-live="polite" className="font-medium text-ink">
               {monthLabel(shownMonth)}
             </span>
-            <button
-              type="button"
-              data-testid="money-next"
-              aria-label="Next month"
-              disabled={!canNext}
-              onClick={() => canNext && setMonth(nextMonth(shownMonth))}
-              className="icon-btn disabled:opacity-30"
-            >
-              <ChevronRight className="size-5" />
-            </button>
-          </div>
-
-          <div className="mt-2 text-center">
-            <div data-testid="money-spent" className="num text-4xl font-bold tracking-tight text-ink">
-              {formatInr(overview.spentPaise)}
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                data-testid="money-prev"
+                aria-label="Previous month"
+                onClick={() => setMonth(prevMonth(shownMonth))}
+                className="icon-btn border border-line-strong text-ink"
+              >
+                <ChevronLeft aria-hidden className="size-5" />
+              </button>
+              <button
+                type="button"
+                data-testid="money-next"
+                aria-label="Next month"
+                disabled={!canNext}
+                onClick={() => canNext && setMonth(nextMonth(shownMonth))}
+                className="icon-btn border border-line-strong text-ink disabled:opacity-35"
+              >
+                <ChevronRight aria-hidden className="size-5" />
+              </button>
             </div>
-            <p data-testid="money-summary" className="num mt-1 text-xs text-muted">
-              spent · {formatInr(overview.incomePaise)} in · {overview.count}{' '}
-              {overview.count === 1 ? 'transaction' : 'transactions'}
-            </p>
           </div>
-
+          <div className="mt-3 grid items-end gap-4 lg:grid-cols-[3fr_2fr]">
+            <div className="min-w-0 [container-type:inline-size]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="t-eyebrow text-accent">Spent</span>
+                {vsLast.text && (
+                  <span data-testid="money-vs-last" className={`num text-xs font-medium ${vsLast.tone}`}>
+                    {vsLast.text}
+                  </span>
+                )}
+              </div>
+              <div
+                data-testid="money-spent"
+                className="num mt-1 font-[550] leading-none tracking-[-0.06em] text-accent wrap-anywhere"
+                style={{ fontSize: `clamp(1.25rem, ${Math.min(20, 155 / spent.length)}cqi, 5rem)` }}
+              >
+                {spent}
+              </div>
+            </div>
+            <div data-testid="money-summary" className="num min-w-0 text-sm text-muted">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                <span className="text-base font-semibold text-ink wrap-anywhere">
+                  {formatInr(overview.incomePaise)} in
+                </span>
+                <span>
+                  {overview.count} {overview.count === 1 ? 'transaction' : 'transactions'}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 border-t border-dashed border-line-strong pt-2">
+                Net cash flow
+                <span
+                  data-testid="money-ov-net"
+                  className={`text-xl font-semibold tracking-tight wrap-anywhere ${netPaise >= 0 ? 'text-success' : 'text-danger'}`}
+                >
+                  {formatInr(Math.abs(netPaise), netPaise >= 0 ? '+' : '−')}
+                </span>
+              </div>
+            </div>
+          </div>
           {review}
         </section>
-
         {sources}
 
-        <div role="tablist" aria-label="Money view" className="grid grid-cols-3 gap-1 rounded-2xl bg-surface p-1.5">
+        <div
+          role="tablist"
+          aria-label="Money view"
+          className="mb-5 flex justify-between border-b border-line sm:justify-start sm:gap-8"
+        >
           {(
             [
               ['overview', 'Overview'],
@@ -278,7 +337,7 @@ function MoneyPage() {
               aria-selected={tab === id}
               data-testid={`money-tab-${id}`}
               onClick={() => setTab(id)}
-              className={`min-h-12 rounded-xl text-sm font-semibold transition-colors ${tab === id ? 'bg-pressed text-ink' : 'text-muted hover:text-ink'}`}
+              className={`press min-h-12 border-b-2 text-caption font-semibold sm:text-sm ${tab === id ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-ink'}`}
             >
               {label}
             </button>
@@ -292,7 +351,7 @@ function MoneyPage() {
                 type="button"
                 data-testid="money-safe-pill"
                 onClick={() => setTab('budgets')}
-                className="press card flex items-center gap-3 p-4 text-left hover:bg-raised/60"
+                className="press flex items-center gap-3 border-b border-line pb-4 text-left hover:bg-raised/60"
               >
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-dim text-accent">
                   <SlidersHorizontal className="size-5" />
@@ -311,80 +370,28 @@ function MoneyPage() {
               <div data-testid="money-overview-empty">{emptyMonth}</div>
             ) : (
               <>
-                <div className="grid gap-4 lg:grid-cols-2">
-                  <section className="card flex flex-col justify-between gap-4 p-4" data-testid="money-in-out">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h2 className="t-eyebrow text-subtle">Income vs spend</h2>
-                      {vsLast.text && (
-                        <span data-testid="money-vs-last" className={`num text-xs font-semibold ${vsLast.tone}`}>
-                          {vsLast.text}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-col gap-3">
-                      <div className="flex flex-col gap-1.5">
-                        <div className="flex items-baseline justify-between text-xs">
-                          <span className="text-muted">Income</span>
-                          <span className="num font-semibold text-success">{formatInr(breakdown.incomePaise)}</span>
-                        </div>
-                        <div className="h-2 overflow-hidden rounded-full bg-raised">
-                          <div
-                            className="h-full rounded-full bg-success"
-                            style={{ width: `${Math.max(2, Math.round((breakdown.incomePaise / maxBar) * 100))}%` }}
-                          />
-                        </div>
-                      </div>
-                      <div className="flex flex-col gap-1.5">
-                        <div className="flex items-baseline justify-between text-xs">
-                          <span className="text-muted">Spent</span>
-                          <span className="num font-semibold text-ink">{formatInr(breakdown.spentPaise)}</span>
-                        </div>
-                        <div className="h-2 overflow-hidden rounded-full bg-raised">
-                          <div
-                            className="h-full rounded-full bg-accent"
-                            style={{ width: `${Math.max(2, Math.round((breakdown.spentPaise / maxBar) * 100))}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-baseline justify-between border-t border-line pt-3">
-                      <span className="text-xs font-semibold text-muted">Net cash flow</span>
-                      <span
-                        data-testid="money-ov-net"
-                        className={`num text-base font-bold ${netPaise >= 0 ? 'text-success' : 'text-danger'}`}
-                      >
-                        {formatInr(Math.abs(netPaise), netPaise >= 0 ? '+' : '−')}
-                      </span>
-                    </div>
-                  </section>
+                <MoneyFlowChart days={breakdown.days} monthName={monthLabel(shownMonth)} netPositive={netPaise >= 0} />
 
-                  <MoneyFlowChart
-                    days={breakdown.days}
-                    monthName={monthLabel(shownMonth)}
-                    netPositive={netPaise >= 0}
-                  />
-                </div>
-
-                <div className="grid gap-4 lg:grid-cols-3">
+                <div className="grid gap-6 lg:grid-cols-3">
                   <div className="lg:col-span-2">
                     <MoneyCategoryBars categories={breakdown.categories} month={shownMonth} />
                   </div>
                   <div className="flex flex-col gap-4">
                     {breakdown.merchants.length > 0 && (
-                      <section className="card overflow-hidden" data-testid="money-merchants-card">
-                        <div className="flex items-baseline justify-between px-4 pb-2 pt-4">
-                          <h2 className="t-eyebrow text-subtle">Top merchants</h2>
+                      <section className="border-t border-line-strong" data-testid="money-merchants-card">
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 pt-2">
+                          <h2 className="font-serif text-2xl tracking-tight">Top merchants</h2>
                           <button
                             type="button"
                             onClick={() => setTab('list')}
-                            className="text-xs font-semibold text-accent"
+                            className="press min-h-11 text-xs font-semibold text-accent"
                           >
                             All transactions
                           </button>
                         </div>
                         <div className="divide-hair">
                           {breakdown.merchants.map((m, i) => (
-                            <div key={m.name} className="flex items-center gap-3 px-4 py-3">
+                            <div key={m.name} className="flex items-center gap-3 py-3">
                               <span className="num w-5 text-center text-xs font-semibold text-subtle">{i + 1}</span>
                               <div className="min-w-0 flex-1">
                                 <div className="truncate text-sm font-semibold text-ink">{m.name}</div>
@@ -402,7 +409,7 @@ function MoneyPage() {
                     {breakdown.transferCount > 0 && (
                       <div
                         data-testid="money-transfers-note"
-                        className="card flex items-center gap-2.5 px-4 py-3 text-xs text-muted"
+                        className="flex items-center gap-2.5 border-t border-line py-3 text-xs text-muted"
                       >
                         <ArrowLeftRight className="size-4 shrink-0" />
                         <span className="num">
@@ -423,7 +430,7 @@ function MoneyPage() {
 
         {tab === 'list' && (
           <div className="flex flex-col gap-3" data-testid="money-list">
-            <div className="flex items-center gap-2 rounded-2xl bg-surface px-3.5">
+            <div className="flex items-center gap-2 rounded-xl bg-surface px-3.5 focus-within:ring-1 focus-within:ring-accent">
               <Search className="size-4 shrink-0 text-muted" />
               <input
                 type="search"
@@ -439,7 +446,7 @@ function MoneyPage() {
                   type="button"
                   aria-label="Clear search"
                   onClick={() => setSearch('')}
-                  className="p-1 text-muted"
+                  className="icon-btn -mr-3"
                 >
                   <X className="size-4" />
                 </button>
@@ -504,7 +511,7 @@ function MoneyPage() {
                     <h3 className="text-xs font-semibold text-muted">{g.label}</h3>
                     {g.spent > 0 && <span className="num text-xs text-muted">{formatInr(g.spent, '−')}</span>}
                   </div>
-                  <div className="card divide-hair overflow-hidden">
+                  <div className="divide-hair border-t border-line">
                     {g.items.map((t) => {
                       const acct = accountLabel(t.accountName, t.last4)
                       const tag = t.selfTransfer
@@ -519,7 +526,7 @@ function MoneyPage() {
                           to="/money/$id"
                           params={{ id: t.id }}
                           data-testid={`money-row-${t.id}`}
-                          className={`press flex items-center gap-3 px-4 py-3 hover:bg-raised/60 ${t.selfTransfer ? 'opacity-65' : ''}`}
+                          className={`press flex items-center gap-3 py-3 hover:bg-raised/60 ${t.selfTransfer ? 'opacity-65' : ''}`}
                         >
                           <span
                             className="grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold"
@@ -535,7 +542,7 @@ function MoneyPage() {
                             <div className="truncate text-xs text-muted">{sub}</div>
                           </div>
                           <span
-                            className={`num shrink-0 text-sm font-semibold ${t.selfTransfer ? 'text-muted line-through' : t.direction === 'credit' ? 'text-success' : 'text-ink'}`}
+                            className={`num max-w-[60%] shrink-0 text-right text-sm font-semibold wrap-anywhere ${t.selfTransfer ? 'text-muted line-through' : t.direction === 'credit' ? 'text-success' : 'text-ink'}`}
                           >
                             {formatInr(t.amountPaise, t.direction === 'credit' ? '+' : '−')}
                           </span>

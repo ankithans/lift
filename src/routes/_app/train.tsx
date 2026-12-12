@@ -1,16 +1,17 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { BookOpen, Check, ChevronLeft, ChevronRight, GripVertical, Loader2, Lock, Play, Plus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowUpRight, BookOpen, Check, ChevronLeft, ChevronRight, GripVertical, Lock, Play, Plus } from 'lucide-react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
-import { PageHeader } from '#/components/PageHeader'
+import { Avatar } from '#/components/Avatar'
 import { AgentChip } from '#/components/activity/AgentChip'
 import { Sheet } from '#/components/Sheet'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { announce } from '#/lib/announce'
-import { fmtDate, fmtDuration, WEEKDAYS, WEEKDAYS_LONG } from '#/lib/format'
+import { fmtDate, fmtDuration, fmtReps, WEEKDAYS, WEEKDAYS_LONG } from '#/lib/format'
+import { usePendingWorkout } from '#/lib/hooks/workoutSync'
 import { tap } from '#/lib/haptics'
 import { useMe } from '#/lib/me'
 import { startOfDay, weekBoundaries } from '#/lib/time'
@@ -19,7 +20,6 @@ import { useNow } from '#/lib/useNow'
 import { useWhoop, dayKey, type WhoopView } from '#/components/whoop/useWhoop'
 import { WhoopToday, WhoopWeekSummary, WhoopMetricLine, WhoopDayButton } from '#/components/whoop/WhoopCalendar'
 import { WhoopConnectRow } from '#/components/whoop/WhoopConnection'
-import type { WhoopDay } from '../../../convex/whoop/model'
 
 export const Route = createFileRoute('/_app/train')({
   head: () => ({ meta: [{ title: 'Train · Lift' }] }),
@@ -31,8 +31,8 @@ type ServerDay = Week['days'][number]
 /** 'before': a day that predates the account (shown plainly, never "missed"). */
 type Day = Omit<ServerDay, 'status'> & { status: ServerDay['status'] | 'before' }
 
-const ROW_H = 60
-const WHOOP_ROW_H = 76
+const ROW_H = 52
+const WHOOP_ROW_H = 68
 // The click that ends a drag must not also open the day.
 let lastDragEnd = 0
 
@@ -65,61 +65,57 @@ function Train() {
 
   const joined = startOfDay(me.profile?._creationTime ?? 0)
   const days = useMemo(() => weekDays(week, joined), [week, joined])
-  const currentDays = useMemo(
-    () => (offset === 0 ? days : weekDays(thisWeek, joined)),
-    [offset, days, thisWeek, joined],
-  )
+  const currentDays = offset === 0 ? days : weekDays(thisWeek, joined)
   const todayDay = currentDays?.find((d) => d.isToday)
 
   const planned = days?.filter((d) => d.planned?.kind === 'workout' && d.status !== 'before').length ?? 0
   const doneCount = days?.filter((d) => d.status === 'done').length ?? 0
 
   return (
-    <main className="page">
-      <PageHeader
-        eyebrow={fmtDate(now, { weekday: 'short', day: 'numeric', month: 'short' })}
-        title="Train"
-        action={
-          <Link to="/library" className="icon-btn lg:hidden" aria-label="Exercise library">
+    <main className="page page-wide">
+      <header className="sticky top-0 z-30 mb-5 flex items-center border-b border-line-strong bg-canvas pt-[var(--safe-top)] lg:mb-8">
+        <h1 className="flex h-14 items-center text-lg font-bold tracking-tight">Train</h1>
+        <span className="ml-3 border-l border-line-strong pl-3 text-caption font-medium text-muted">
+          {fmtDate(now)}
+        </span>
+        <div className="-mr-2 ml-auto flex lg:hidden">
+          <Link to="/library" className="icon-btn" aria-label="Exercise library">
             <BookOpen className="size-5" />
           </Link>
-        }
-      />
-
-      {week === undefined || !days ? (
-        <div className="space-y-3">
-          <BlockSkeleton h={150} />
-          <BlockSkeleton h={420} />
+          <Link to="/settings" className="icon-btn" aria-label="Settings">
+            <Avatar size={30} />
+          </Link>
         </div>
-      ) : !week.program ? (
-        <>
-          <NoProgram />
-          <WhoopConnectRow />
-        </>
+      </header>
+      {week === undefined || !days ? (
+        <BlockSkeleton h={300} />
       ) : (
-        <>
-          {todayDay && <TodayHero day={todayDay} days={currentDays!} whoop={whoop} />}
-          {whoop.data?.status === 'disconnected' && <WhoopConnectRow />}
-          <WeekSection
-            whoop={whoop}
-            key={offset}
-            days={days}
-            today={today}
-            title={offset === 0 ? 'This week' : offset === -1 ? 'Last week' : offset === 1 ? 'Next week' : 'Week'}
-            range={rangeLabel(boundaries[0], boundaries[7])}
-            summary={planned ? `${doneCount} of ${planned} sessions` : ''}
-            offset={offset}
-            setOffset={setOffset}
-          />
-          {offset === 0 && <LastSession />}
-        </>
+        <div className="lg:grid lg:grid-cols-[minmax(0,1.3fr)_minmax(19rem,1fr)] lg:items-start lg:gap-x-12 xl:gap-x-20">
+          {(!week.program || todayDay) && (
+            <TodayHero day={week.program ? todayDay : undefined} days={currentDays ?? []} whoop={whoop} />
+          )}
+          {week.program && (
+            <WeekSection
+              whoop={whoop}
+              key={offset}
+              days={days}
+              today={today}
+              title={offset === 0 ? 'This week' : offset === -1 ? 'Last week' : offset === 1 ? 'Next week' : 'Week'}
+              range={rangeLabel(boundaries[0], boundaries[7])}
+              summary={planned ? `${doneCount} of ${planned} sessions` : ''}
+              offset={offset}
+              setOffset={setOffset}
+            />
+          )}
+          <div className="lg:col-start-1">
+            {week.program && offset === 0 && <LastSession />}
+            {(!week.program || whoop.data?.status === 'disconnected') && <WhoopConnectRow />}
+          </div>
+        </div>
       )}
     </main>
   )
 }
-
-// ---------------------------------------------------------------------------
-// Today: one decision, one action.
 
 function useStartWorkout() {
   const startMut = useMutation(api.workouts.start)
@@ -150,93 +146,137 @@ function useStartWorkout() {
   }
 }
 
-function TodayHero({ day, days, whoop }: { day: Day; days: Day[]; whoop: WhoopView }) {
-  const me = useMe()
+function TodayHero({ day, days, whoop }: { day?: Day; days: Day[]; whoop: WhoopView }) {
+  const { activeWorkout: active, userId } = useMe()
   const start = useStartWorkout()
   const now = useNow(60_000)
-  const p = day.planned
-  const active = me.activeWorkout
-
-  let label = 'Today'
-  let title: string
+  const done = day?.status === 'done' ? day.workout : null
+  const planned = day?.planned?.kind === 'workout' ? day.planned : null
+  const next = day && !planned ? days.find((d) => d.start > day.start && d.planned?.kind === 'workout') : null
+  const preview = active || done ? null : (planned ?? next?.planned)
+  const plan = useQuery(api.programs.day, preview ? { dayId: preview._id } : 'skip')
+  const live = usePendingWorkout(userId, useQuery(api.workouts.active, active ? {} : 'skip'))
+  const title = active?.title ?? done?.title ?? planned?.title ?? (day ? 'Rest day' : 'Set up your week')
   let support: string
   let action: ReactNode
-  let titleLink: Id<'programDays'> | null = null
-
+  const primary = 'btn btn-primary h-14 w-full rounded-xl px-4 text-lg font-bold tracking-tight'
   if (active) {
-    label = 'In progress'
-    title = active.title
+    const sets = live?.exercises.flatMap((e) => e.sets)
     support = `Started ${Math.max(1, Math.round((now - active.startedAt) / 60000))} min ago`
+    if (sets?.length) support += ` · ${sets.filter((s) => s.done).length} of ${sets.length} sets`
     action = (
-      <Link to="/workout" className="btn btn-primary w-full">
-        <Play aria-hidden className="size-[18px] fill-current" /> Resume {active.title}
+      <Link to="/workout" className={primary}>
+        <Play aria-hidden className="size-4 shrink-0 fill-current" />
+        <span className="truncate">Resume {day ? active.title : 'workout'}</span>
       </Link>
     )
-  } else if (day.status === 'done' && day.workout) {
-    title = day.workout.title
-    support = day.workout.stats
-      ? `Done · ${fmtDuration(day.workout.stats.durationSec)} · ${day.workout.stats.sets} sets`
-      : 'Done'
+  } else if (done) {
+    support = done.stats ? `Done · ${fmtDuration(done.stats.durationSec)} · ${done.stats.sets} sets` : 'Done'
     action = (
-      <Link to="/history/$workoutId" params={{ workoutId: day.workout._id }} className="btn btn-secondary w-full">
+      <Link to="/history/$workoutId" params={{ workoutId: done._id }} className="btn btn-secondary w-full rounded-xl">
         <Check aria-hidden className="size-5 text-accent" strokeWidth={2.6} /> View session
       </Link>
     )
-  } else if (!p || p.kind === 'rest') {
-    const next = days.slice(days.indexOf(day) + 1).find((d) => d.planned?.kind === 'workout')
-    title = 'Rest day'
-    support = next
-      ? `Up next · ${next.planned!.title} · ${WEEKDAYS_LONG[next.weekday]}`
-      : 'No more workouts planned this week.'
-    action = next ? (
-      <Link to="/day/$dayId" params={{ dayId: next.planned!._id }} className="btn btn-secondary w-full">
-        Preview {next.planned!.title}
-      </Link>
-    ) : null
-  } else {
-    title = p.title
-    titleLink = p._id
-    support = `${p.exerciseCount} exercises · about ${p.estimatedMinutes} min${day.usual ? ' · just today' : ''}`
+  } else if (planned) {
+    const count = planned.exerciseCount
+    support = [
+      `${count} ${count === 1 ? 'exercise' : 'exercises'}`,
+      plan && `${plan.totalSets} ${plan.totalSets === 1 ? 'set' : 'sets'}`,
+      `~${planned.estimatedMinutes} min`,
+      day?.usual && 'just today',
+    ]
+      .filter(Boolean)
+      .join(' · ')
     action = (
-      <button disabled={start.busy} onClick={() => start.run(p._id)} className="btn btn-primary w-full">
-        {start.busy ? (
-          <Loader2 className="size-5 animate-spin" />
-        ) : (
-          <Play aria-hidden className="size-[18px] fill-current" />
-        )}
-        Start {p.title}
+      <button disabled={start.busy} onClick={() => start.run(planned._id)} className={primary}>
+        <Play aria-hidden className="size-4 shrink-0 fill-current" />
+        <span className="truncate">{start.busy ? 'Starting…' : `Start ${planned.title}`}</span>
       </button>
     )
+  } else if (next?.planned) {
+    support = `Up next · ${next.planned.title} · ${WEEKDAYS_LONG[next.weekday]}`
+    action = (
+      <Link to="/day/$dayId" params={{ dayId: next.planned._id }} className="btn btn-secondary w-full rounded-xl">
+        <span className="truncate">Preview {next.planned.title}</span>
+      </Link>
+    )
+  } else {
+    support = day ? 'No more workouts planned this week.' : 'Choose a weekly plan or add exercises as you go.'
   }
 
-  const titleClass = 'mt-1 block text-[28px] font-[600] leading-[34px] tracking-[-0.025em]'
   return (
-    <section aria-labelledby="today-title" className="animate-fade">
-      <div className={`text-[13px] leading-[18px] ${active ? 'text-accent' : 'text-muted'}`}>{label}</div>
-      {titleLink ? (
+    <section aria-labelledby="today-title" className="min-w-0">
+      {active && <p className="t-eyebrow mb-2 text-accent">In progress</p>}
+      <h2
+        id="today-title"
+        className="text-balance text-[clamp(2.75rem,14vw,5rem)] font-[780] leading-[1.02] tracking-[-0.07em] [overflow-wrap:anywhere]"
+      >
+        {planned && !active && !done ? (
+          <Link
+            to="/day/$dayId"
+            params={{ dayId: planned._id }}
+            className="flex items-center justify-between gap-2 hover:text-accent"
+          >
+            {title}
+            <ArrowUpRight aria-hidden className="size-7 shrink-0 text-accent sm:size-9" />
+          </Link>
+        ) : (
+          title
+        )}
+      </h2>
+      <p className="num mt-2 text-sm text-muted [overflow-wrap:anywhere]">{support}</p>
+      {preview && plan !== null && preview.exerciseCount > 0 && (
         <Link
           to="/day/$dayId"
-          params={{ dayId: titleLink }}
-          id="today-title"
-          className={`${titleClass} hover:text-ink/80`}
+          params={{ dayId: preview._id }}
+          aria-label={`Preview exercises for ${preview.title}`}
+          className="mt-5 block border-y border-line-strong hover:bg-surface"
         >
-          {title}
+          {plan ? (
+            <ol className="divide-y divide-line">
+              {plan.exercises.slice(0, 3).map((e, i) => {
+                const reps = fmtReps(e.repLow, e.repHigh)
+                return (
+                  <li key={e._id} className="flex min-h-11 items-center gap-3">
+                    <span className="num text-xs font-semibold text-accent">0{i + 1}</span>
+                    <span className="min-w-0 flex-1 truncate text-callout font-[550] tracking-tight">
+                      {e.exercise.name}
+                    </span>
+                    <span className="num shrink-0 text-caption text-muted">
+                      {e.sets}
+                      {reps ? ` × ${reps}` : ' sets'}
+                    </span>
+                  </li>
+                )
+              })}
+              {plan.exercises.length > 3 && (
+                <li className="py-2 text-caption text-muted">+{plan.exercises.length - 3} more</li>
+              )}
+            </ol>
+          ) : (
+            <BlockSkeleton h={Math.min(preview.exerciseCount, 3) * 45 + (preview.exerciseCount > 3 ? 35 : 0)} />
+          )}
         </Link>
-      ) : (
-        <h2 id="today-title" className={titleClass}>
-          {title}
-        </h2>
       )}
-      <p className="mt-1 text-[14px] leading-5 text-muted">{support}</p>
-      <WhoopToday view={whoop} />
-      {action && <div className="mt-4">{action}</div>}
-      {!active && <BlankWorkout start={start} />}
+      {day && <WhoopToday view={whoop} />}
+      {action && <div className="mt-5">{action}</div>}
+      {!active && (
+        <button
+          className={action ? 'btn btn-ghost h-11 w-full text-sm font-medium' : `${primary} mt-5`}
+          disabled={start.busy}
+          onClick={() => start.run()}
+        >
+          <Plus aria-hidden className="size-4" /> Start a blank workout
+        </button>
+      )}
+      {!day && (
+        <Link to="/welcome" className="btn btn-secondary mt-2 w-full rounded-xl">
+          Choose a plan
+        </Link>
+      )}
     </section>
   )
 }
-
-// ---------------------------------------------------------------------------
-// The week: dates fixed on the left; in Arrange mode, workouts swap between days.
 
 type DragState = { from: number; to: number; dy: number; pointerId: number }
 
@@ -260,23 +300,23 @@ function WeekSection({
   setOffset: (n: number) => void
 }) {
   const arrange = useMutation(api.programs.arrangeWeek)
-  const [order, setOrder] = useState<Day[]>(days)
-  useEffect(() => setOrder(days), [days])
+  const [pending, setPending] = useState<{ source: Day[]; order: Day[] } | null>(null)
+  const order = pending?.source === days ? pending.order : days
   const [editing, setEditing] = useState(false)
   const sensorConnected = Boolean(whoop.data && whoop.data.status !== 'disconnected')
   const rowHeight = sensorConnected ? WHOOP_ROW_H : ROW_H
   const [drag, setDrag] = useState<DragState | null>(null)
   const [moveFrom, setMoveFrom] = useState<number | null>(null)
-  const [settle, setSettle] = useState<{ key: number; offsets: Record<number, number> } | null>(null)
+  const [settle, setAnimation] = useState<{ key: number; offsets: Record<number, number> } | null>(null)
   const [changed, setChanged] = useState<{ key: number; rows: number[] } | null>(null)
+  const animateMove = (offsets: Record<number, number>, rows?: number[]) => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const key = Math.max(settle?.key ?? 0, changed?.key ?? 0) + 1
+    setAnimation({ key, offsets })
+    if (rows) setChanged({ key, rows })
+  }
   const startY = useRef(0)
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number; id: number } | null>(null)
-
-  useEffect(() => {
-    if (!changed) return
-    const t = setTimeout(() => setChanged(null), 1000)
-    return () => clearTimeout(t)
-  }, [changed])
 
   /** Done, in-progress and past days can't move: they already happened. One-off days belong to their date. */
   const movable = (i: number) => {
@@ -285,11 +325,11 @@ function WeekSection({
   }
 
   const commit = async (next: Day[], previous: Day[]) => {
-    setOrder(next)
+    setPending({ source: days, order: next })
     try {
       await arrange({ slots: days.map((d, i) => ({ weekday: d.weekday, dayId: next[i]?.planned?._id ?? null })) })
     } catch {
-      setOrder(previous)
+      setPending({ source: days, order: previous })
       toast('Couldn’t save. Week restored.', { tone: 'error' })
     }
   }
@@ -304,14 +344,13 @@ function WeekSection({
     const a = dayName(order[from])
     const b = dayName(order[to])
     // Both contents travel along their direct path; the dragged one from where it was let go.
-    setSettle({
-      key: Date.now(),
-      offsets: {
+    animateMove(
+      {
         [to]: releaseY !== undefined ? releaseY - (to - from) * rowHeight : (from - to) * rowHeight,
         [from]: (to - from) * rowHeight,
       },
-    })
-    setChanged({ key: Date.now(), rows: [from, to] })
+      [from, to],
+    )
     const outcome =
       b === 'Rest'
         ? `${a} moved to ${WEEKDAYS_LONG[days[to].weekday]}`
@@ -326,8 +365,7 @@ function WeekSection({
         label: 'Undo',
         run: () => {
           void commit(before, next)
-          setSettle({ key: Date.now(), offsets: { [from]: (to - from) * rowHeight, [to]: (from - to) * rowHeight } })
-          setChanged({ key: Date.now(), rows: [from, to] })
+          animateMove({ [from]: (to - from) * rowHeight, [to]: (from - to) * rowHeight }, [from, to])
           announce('Move undone.')
         },
       },
@@ -343,8 +381,8 @@ function WeekSection({
   }
 
   // While dragging, follow the pointer anywhere and stop touch scrolling.
-  useEffect(() => {
-    if (!drag) return
+  const trackDrag = (list: HTMLOListElement | null) => {
+    if (!list || !drag) return
     const prevent = (e: TouchEvent) => e.preventDefault()
     const onMove = (e: PointerEvent) => {
       if (e.pointerId !== drag.pointerId) return
@@ -362,7 +400,7 @@ function WeekSection({
       lastDragEnd = Date.now()
       if (Math.abs(drag.dy) < 6 && drag.from === drag.to) setMoveFrom(drag.from)
       else if (drag.to !== drag.from && movable(drag.to)) swap(drag.from, drag.to, drag.dy)
-      else setSettle({ key: Date.now(), offsets: { [drag.from]: drag.dy } }) // cancelled: glide home
+      else animateMove({ [drag.from]: drag.dy }) // cancelled: glide home
     }
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setDrag(null)
     document.addEventListener('touchmove', prevent, { passive: false })
@@ -377,7 +415,7 @@ function WeekSection({
       window.removeEventListener('pointercancel', onUp)
       window.removeEventListener('keydown', onKey)
     }
-  })
+  }
 
   const cancelPress = () => {
     if (press.current) clearTimeout(press.current.timer)
@@ -385,15 +423,16 @@ function WeekSection({
   }
 
   const target = drag && drag.to !== drag.from && movable(drag.to) ? drag.to : null
+  const destination = target === null ? null : dayName(order[target])
 
   return (
-    <section aria-labelledby="week-title" className="mt-10">
-      <div className="mb-2 flex items-end justify-between gap-3">
+    <section aria-labelledby="week-title" className="mt-6 min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0">
+      <div className="mb-3 flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <h2 id="week-title" className="text-[18px] font-[600] leading-6 tracking-[-0.01em]">
+          <h2 id="week-title" className="text-2xl font-bold leading-tight tracking-[-0.045em]">
             {title}
           </h2>
-          <div className="num mt-0.5 text-[13px] text-muted">
+          <div className="num mt-1 text-caption text-muted">
             {range}
             {summary && !editing ? ` · ${summary}` : ''}
           </div>
@@ -406,7 +445,7 @@ function WeekSection({
             Done
           </button>
         ) : (
-          <div className="-mr-3 flex items-center">
+          <div className="-mr-2 flex shrink-0 items-center">
             <button className="icon-btn" aria-label="Previous week" onClick={() => setOffset(offset - 1)}>
               <ChevronLeft className="size-5" />
             </button>
@@ -418,11 +457,17 @@ function WeekSection({
       </div>
       {sensorConnected && <WhoopWeekSummary view={whoop} dates={days.map((d) => d.start)} />}
       {editing && (
-        <p className="mb-2 text-[13px] text-muted animate-fade">Drag a workout onto another day to swap them.</p>
+        <p className="mb-2 text-[13px] text-muted motion-safe:animate-fade">
+          Drag a workout onto another day to swap them.
+        </p>
       )}
 
       <ol
-        className="relative select-none"
+        ref={drag ? trackDrag : undefined}
+        onAnimationEnd={(event) => {
+          if (event.animationName === 'swap-flash') setChanged(null)
+        }}
+        className="relative select-none border-b border-line"
         onPointerMove={(e) => {
           if (
             press.current &&
@@ -441,20 +486,24 @@ function WeekSection({
           const settling = settle && settle.offsets[i] !== undefined ? settle : null
           const locked = editing && !movable(i)
           return (
-            <li key={slot.start} className="relative flex items-stretch" style={{ height: rowHeight }}>
+            <li
+              key={slot.start}
+              className={`relative flex items-stretch border-t ${slot.isToday ? 'border-accent/60 bg-accent/[0.06]' : 'border-line'}`}
+              style={{ height: rowHeight }}
+            >
               <div
                 aria-hidden
-                className={`flex w-14 shrink-0 items-center gap-1 text-[13px] ${slot.isToday ? 'text-accent' : 'text-muted'}`}
+                className={`flex w-16 shrink-0 items-center gap-2 pl-1 text-caption ${slot.isToday ? 'text-accent' : 'text-muted'}`}
               >
-                <span className="font-[600]">{WEEKDAYS[slot.weekday]}</span>
-                <span className="num">{new Date(slot.start).getDate()}</span>
+                <span className="num w-5 text-right text-base font-bold">{new Date(slot.start).getDate()}</span>
+                <span className="text-xs font-medium">{WEEKDAYS[slot.weekday]}</span>
               </div>
 
               {/* Source ghost: the slot the workout is leaving. */}
               {isSource && (
                 <div
                   aria-hidden
-                  className="pointer-events-none absolute inset-y-1.5 left-14 right-0 flex items-center rounded-[14px] border border-dashed border-[#464646] pl-3 text-[16px] font-[550] text-ink/35"
+                  className="pointer-events-none absolute inset-y-0.5 left-16 right-0 flex items-center rounded-[14px] border border-dashed border-line-strong pl-3 text-base font-[550] text-ink/35 overflow-hidden"
                 >
                   {dayName(item)}
                 </div>
@@ -462,36 +511,28 @@ function WeekSection({
 
               <div
                 key={settling ? `${slot.start}-${settling.key}` : slot.start}
-                className={`relative min-w-0 flex-1 py-1.5 ${settling ? 'animate-[settle_220ms_cubic-bezier(0.22,1,0.36,1)_both]' : ''}`}
+                className={`relative min-w-0 flex-1 py-0.5 ${settling ? 'animate-[settle_220ms_cubic-bezier(0.22,1,0.36,1)_both]' : ''}`}
                 style={{
                   transform: isSource ? `translateY(${drag!.dy}px) scale(1.025)` : undefined,
                   transition: isSource ? 'none' : undefined,
                   zIndex: isSource ? 20 : settling ? 10 : undefined,
                   ['--settle-y' as string]: settling ? `${settling.offsets[i]}px` : undefined,
                 }}
-                onAnimationEnd={(e) => e.target === e.currentTarget && settling && setSettle(null)}
+                onAnimationEnd={(e) => e.target === e.currentTarget && settling && setAnimation(null)}
               >
                 <DayRow
                   slot={slot}
                   whoop={whoop}
-                  sensor={whoop.data?.days.find((d) => d.date === dayKey(slot.start, whoop.timezone))}
                   showSensor={sensorConnected && !editing && slot.start <= today}
                   item={item}
                   index={i}
                   editing={editing}
                   locked={locked}
                   dragging={isSource}
-                  target={isTarget ? dayName(order[i]) : null}
+                  destination={isTarget || isSource ? destination : null}
                   floating={
                     isSource && target !== null
                       ? `${dayName(item)} → ${WEEKDAYS[days[target].weekday]} ${new Date(days[target].start).getDate()}`
-                      : null
-                  }
-                  floatingSub={
-                    isSource && target !== null
-                      ? dayName(order[target]) === 'Rest'
-                        ? 'Move here (rest day)'
-                        : `Swap with ${dayName(order[target])}`
                       : null
                   }
                   changed={Boolean(changed?.rows.includes(i))}
@@ -531,9 +572,9 @@ function WeekSection({
       {!editing && (
         <button
           onClick={() => setEditing(true)}
-          className="mt-2 h-12 w-full rounded-2xl text-[14px] font-[600] text-muted hover:bg-surface hover:text-ink"
+          className="flex h-11 w-full items-center justify-center gap-1.5 text-sm font-medium text-muted hover:text-ink"
         >
-          Arrange week
+          <GripVertical aria-hidden className="size-4" /> Arrange week
         </button>
       )}
 
@@ -585,7 +626,6 @@ function WeekSection({
 
 function DayRow({
   whoop,
-  sensor,
   showSensor,
   slot,
   item,
@@ -593,9 +633,8 @@ function DayRow({
   editing,
   locked,
   dragging,
-  target,
+  destination,
   floating,
-  floatingSub,
   changed,
   changedKey,
   onHandleDown,
@@ -604,7 +643,6 @@ function DayRow({
   onOpenMove,
 }: {
   whoop: WhoopView
-  sensor?: WhoopDay
   showSensor: boolean
   slot: Day
   item: Day
@@ -612,9 +650,8 @@ function DayRow({
   editing: boolean
   locked: boolean
   dragging: boolean
-  target: string | null
+  destination: string | null
   floating: string | null
-  floatingSub: string | null
   changed: boolean
   changedKey: number
   onHandleDown: (e: React.PointerEvent) => void
@@ -623,6 +660,7 @@ function DayRow({
   onOpenMove: () => void
 }) {
   const navigate = useNavigate()
+  const sensor = whoop.data?.days.find((d) => d.date === dayKey(slot.start, whoop.timezone))
   const moved = item !== slot
   const planned = item.planned ?? null
   const isRest = !planned || planned.kind === 'rest'
@@ -640,13 +678,13 @@ function DayRow({
   return (
     <div
       key={changed ? changedKey : 'idle'}
-      className={`flex h-full items-center rounded-[14px] pl-3 transition-[background-color,box-shadow,opacity] duration-150 ${
+      className={`flex h-full items-center rounded-[14px] pl-2 motion-safe:transition-[background-color,box-shadow,opacity] duration-150 ${
         changed ? 'animate-[swap-flash_1000ms_ease-out_both]' : ''
       } ${
         dragging
-          ? 'bg-raised shadow-[0_8px_24px_#0008,0_0_0_1px_rgba(255,255,255,0.16)]'
-          : target !== null
-            ? 'bg-accent/[0.06] shadow-[inset_0_0_0_1px_rgba(184,244,208,0.65)]'
+          ? 'bg-raised shadow-xl ring-1 ring-line-strong'
+          : destination !== null
+            ? 'bg-accent/[0.06] ring-1 ring-accent/65'
             : ''
       } ${locked ? 'opacity-45' : ''}`}
     >
@@ -674,10 +712,9 @@ function DayRow({
             {!floating && !moved && slot.usual && <span className="font-[450] text-muted"> · this week only</span>}
           </span>
           {showSensor && <WhoopMetricLine day={sensor} today={slot.isToday} />}
-          {(floatingSub ??
-            (target !== null ? (target === 'Rest' ? 'Move here (rest day)' : `Swap with ${target}`) : null)) && (
-            <span className="block text-[13px] text-accent">
-              {floatingSub ?? (target === 'Rest' ? 'Move here (rest day)' : `Swap with ${target}`)}
+          {destination !== null && (
+            <span className="block truncate text-caption text-accent">
+              {destination === 'Rest' ? 'Move here (rest day)' : `Swap with ${destination}`}
             </span>
           )}
         </span>
@@ -724,7 +761,7 @@ function DayRow({
             }}
             aria-label={`Move ${title}, ${WEEKDAYS_LONG[slot.weekday]}`}
             aria-describedby="reorder-help"
-            className="grid h-full w-12 shrink-0 cursor-grab touch-none place-items-center rounded-r-[14px] text-muted animate-fade hover:text-ink active:cursor-grabbing"
+            className="grid h-full w-12 shrink-0 cursor-grab touch-none place-items-center rounded-r-[14px] text-muted motion-safe:animate-fade hover:text-ink active:cursor-grabbing"
           >
             <GripVertical className="size-[18px]" />
           </button>
@@ -739,50 +776,21 @@ function LastSession() {
   const w = results[0]
   if (!w) return null
   return (
-    <section className="mt-8">
-      <h2 className="text-[18px] font-[600] leading-6 tracking-[-0.01em]">Last session</h2>
+    <section className="mt-6 border-t border-line-strong pt-4">
+      <h2 className="t-eyebrow text-muted">Last session</h2>
       <Link
         to="/history/$workoutId"
         params={{ workoutId: w._id }}
         className="press -mx-2 mt-1 flex min-h-16 items-center gap-3 rounded-2xl px-2 hover:bg-surface"
       >
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[16px] font-[550]">{w.title}</span>
+          <span className="block truncate text-lg font-semibold tracking-tight">{w.title}</span>
           <span className="num block text-[13px] text-muted">
             {fmtDate(w.startedAt, { weekday: 'short', day: 'numeric', month: 'short' })}
             {w.stats ? ` · ${fmtDuration(w.stats.durationSec)}` : ''}
           </span>
         </span>
         <ChevronRight aria-hidden className="size-4 text-muted" />
-      </Link>
-    </section>
-  )
-}
-
-function BlankWorkout({ start }: { start: ReturnType<typeof useStartWorkout> }) {
-  return (
-    <button className="btn btn-ghost mt-1 w-full min-h-12" disabled={start.busy} onClick={() => start.run()}>
-      <Plus aria-hidden className="size-4" /> Start a blank workout
-    </button>
-  )
-}
-
-function NoProgram() {
-  const { activeWorkout } = useMe()
-  const start = useStartWorkout()
-  return (
-    <section className="py-10 text-center animate-fade">
-      <h2 className="text-[20px] font-[550]">Set up your week</h2>
-      <p className="mt-2 text-[14px] text-muted">Choose a weekly plan or add exercises as you go.</p>
-      {activeWorkout ? (
-        <Link to="/workout" className="btn btn-primary mt-6 w-full">
-          Resume workout
-        </Link>
-      ) : (
-        <BlankWorkout start={start} />
-      )}
-      <Link to="/welcome" className="btn btn-secondary mt-2 w-full">
-        Choose a plan
       </Link>
     </section>
   )

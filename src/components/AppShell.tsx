@@ -1,7 +1,9 @@
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import {
+  Activity,
   BookOpen,
+  HeartPulse,
   CalendarClock,
   ChartNoAxesColumn,
   CircleCheckBig,
@@ -17,7 +19,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react'
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, useState, type CSSProperties, type ReactNode } from 'react'
 import { api } from '../../convex/_generated/api'
 import { useMe } from '#/lib/me'
 import { useHotkey } from '#/lib/hooks/keyboard'
@@ -42,6 +44,8 @@ const DESTINATIONS = {
   '/partners': { label: 'Partners', icon: Users },
   '/money': { label: 'Money', icon: Wallet },
   '/habits': { label: 'Habits', icon: CircleCheckBig },
+  '/medical': { label: 'Health records', icon: HeartPulse },
+  '/activity': { label: 'AI activity', icon: Activity },
   '/nutrition': { label: 'Nutrition', icon: Utensils },
   '/settings': { label: 'Settings', icon: Settings },
 }
@@ -56,7 +60,9 @@ const SIDEBAR = [
   '/inbox',
   '/habits',
   '/nutrition',
+  '/medical',
   '/partners',
+  '/activity',
   '/history',
   '/library',
 ] as const
@@ -67,7 +73,9 @@ const MENU = [
   '/inbox',
   '/habits',
   '/nutrition',
+  '/medical',
   '/partners',
+  '/activity',
   '/history',
   '/library',
   '/settings',
@@ -78,6 +86,9 @@ function isActive(pathname: string, to: string) {
   if (to === '/train') return pathname.startsWith('/train') || pathname.startsWith('/day')
   return pathname.startsWith(to)
 }
+
+const QuickAddContext = createContext<() => void>(() => undefined)
+export const useQuickAdd = () => useContext(QuickAddContext)
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
@@ -92,7 +103,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const vars = {
     '--dock': dock ? '72px' : '0px',
-    '--tabbar-h': tabs ? '64px' : '0px',
+    '--tabbar-h': tabs ? '80px' : '0px',
     '--fab-clear': showFab && !tabs ? '48px' : '0px',
   } as CSSProperties
 
@@ -104,7 +115,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       aria-keyshortcuts="Q"
       onClick={() => setAdding('quick')}
       className={`press grid shrink-0 place-items-center rounded-2xl bg-accent text-accent-ink lg:hidden ${
-        tabs ? 'mx-1 size-12 self-center' : 'fixed right-4 z-40 size-14 shadow-lg'
+        tabs
+          ? 'ml-1 size-12 self-center rounded-full min-[375px]:ml-2 min-[375px]:size-14'
+          : 'fixed right-4 z-40 size-14 shadow-lg'
       }`}
       style={tabs ? undefined : { bottom: 'calc(var(--dock, 0px) + var(--safe-bottom) + 16px)' }}
     >
@@ -180,7 +193,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </aside>
       )}
 
-      <div className="min-w-0 flex-1">{children}</div>
+      <QuickAddContext.Provider value={() => setAdding('quick')}>
+        <div className="min-w-0 flex-1">{children}</div>
+      </QuickAddContext.Provider>
 
       {!tabs && capture}
 
@@ -195,9 +210,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <nav
               aria-label="Main"
               data-testid="tabbar"
-              className="border-t border-line bg-black pb-[var(--safe-bottom)]"
+              className="mx-auto flex max-w-[640px] items-center bg-linear-to-t from-black/80 to-transparent px-2 pb-[calc(var(--safe-bottom)+10px)]"
             >
-              <div className="mx-auto flex h-16 max-w-[640px] items-stretch">
+              <div className="flex h-16 min-w-0 flex-1 items-stretch rounded-[26px] border border-white/15 bg-surface/85 p-1 shadow-2xl backdrop-blur-2xl backdrop-saturate-150">
                 {TABS.map((to) => {
                   const { label, icon: Icon } = DESTINATIONS[to]
                   return (
@@ -207,14 +222,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                       activeOptions={{ exact: true, includeSearch: false }}
                       className={tabStyle(isActive(pathname, to))}
                     >
-                      <Icon aria-hidden className="size-6" strokeWidth={1.75} />
+                      <Icon aria-hidden className="size-5" strokeWidth={1.75} />
                       {label}
                     </Link>
                   )
                 })}
                 <MenuTab key={pathname} pathname={pathname} />
-                {capture}
               </div>
+              {capture}
             </nav>
           )}
         </div>
@@ -232,10 +247,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 function tabStyle(active: boolean) {
-  return `press relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-xs max-[350px]:tracking-tight focus-visible:-outline-offset-2 ${
-    active
-      ? 'font-semibold text-accent before:absolute before:top-0 before:h-0.5 before:w-8 before:rounded-full before:bg-current'
-      : 'font-medium text-muted'
+  return `press relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[21px] text-xs max-[350px]:text-[0.6875rem] max-[350px]:tracking-tight focus-visible:-outline-offset-2 ${
+    active ? 'bg-white/10 font-semibold text-accent' : 'font-medium text-muted'
   }`
 }
 
@@ -254,11 +267,11 @@ function MenuTab({ pathname }: { pathname: string }) {
         className={tabStyle(current)}
         onClick={() => setOpen(true)}
       >
-        <LayoutGrid aria-hidden className="size-6" strokeWidth={1.75} />
+        <LayoutGrid aria-hidden className="size-5" strokeWidth={1.75} />
         Menu
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Menu">
-        <nav aria-label="More destinations" className="grid grid-cols-2 gap-2 pb-1">
+        <nav aria-label="More destinations" className="grid grid-cols-2 gap-x-2 pb-1">
           {MENU.map((to) => {
             const { label, icon: Icon } = DESTINATIONS[to]
             const on = isActive(pathname, to)
@@ -266,18 +279,19 @@ function MenuTab({ pathname }: { pathname: string }) {
               <Link
                 key={to}
                 to={to}
-                replace
                 activeOptions={{ includeSearch: false }}
                 onClick={(event) => {
                   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
                   if (on) event.preventDefault()
                   setOpen(false)
                 }}
-                className={`press flex min-h-14 items-center gap-2 rounded-xl px-3 text-callout font-medium wrap-anywhere last:col-span-full ${
-                  on ? 'bg-accent-dim text-accent underline underline-offset-4' : 'bg-raised text-ink hover:bg-pressed'
-                }`}
+                className={`press flex min-h-14 items-center gap-2 rounded-xl px-1 text-callout font-medium wrap-anywhere last:col-span-full last:mt-1 last:border-t last:border-line ${
+                  to === '/money' || to === '/notes'
+                    ? 'mb-2 min-h-20 flex-col items-start justify-center bg-raised px-4 text-lg font-semibold'
+                    : ''
+                } ${on ? 'bg-accent-dim text-accent underline underline-offset-4' : 'text-ink hover:bg-pressed'}`}
               >
-                <Icon aria-hidden className="size-5 shrink-0" strokeWidth={1.75} />
+                <Icon aria-hidden className="size-5 shrink-0 text-accent" strokeWidth={1.75} />
                 {label}
               </Link>
             )

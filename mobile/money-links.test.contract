@@ -142,4 +142,4 @@ test "splitting a salary keeps the full deposit as income"
   tap "back"
   clock data
   clock settle
-  expect text "money-summary" == "spent · ₹1,000 in · 1 transaction"
+  expect text "money-summary" == "spent · Income ₹1,000 · 1 transaction"

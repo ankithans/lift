@@ -74,23 +74,24 @@ export function MoneyFlowChart({
     mode === 'spend' ? 'var(--color-accent)' : netPositive ? 'var(--color-success)' : 'var(--color-warning)'
 
   return (
-    <section className="card p-4" data-testid="money-flow-card">
+    <section className="min-w-0 pb-2" data-testid="money-flow-card">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="t-eyebrow text-subtle">{mode === 'net' ? 'Cash flow' : 'Spend pace'}</div>
-          <div className="num mt-0.5 text-xl font-bold text-ink">
+          <div className="num text-2xl font-semibold tracking-tight text-ink wrap-anywhere">
             {active.y < 0 ? formatInr(-active.y, '−') : formatInr(active.y, mode === 'net' && active.y > 0 ? '+' : '')}
-            <span className="ml-2 text-xs font-normal text-subtle">{shortDay(active.date)}</span>
+            <span className="ml-2 inline-block text-caption font-normal tracking-normal text-muted">
+              {shortDay(active.date)}
+            </span>
           </div>
         </div>
-        <div role="radiogroup" aria-label="Chart view" className="flex gap-1 rounded-xl bg-raised p-1">
+        <div role="radiogroup" aria-label="Chart view" className="flex gap-1 rounded-full bg-surface p-1">
           <button
             type="button"
             role="radio"
             aria-checked={mode === 'net'}
             data-testid="money-chart-net"
             onClick={() => setMode('net')}
-            className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${mode === 'net' ? 'bg-ink text-canvas' : 'text-muted'}`}
+            className={`press min-h-10 rounded-full px-3 text-caption font-semibold ${mode === 'net' ? 'bg-accent-dim text-accent' : 'text-muted'}`}
           >
             Cash flow
           </button>
@@ -100,9 +101,9 @@ export function MoneyFlowChart({
             aria-checked={mode === 'spend'}
             data-testid="money-chart-spend"
             onClick={() => setMode('spend')}
-            className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${mode === 'spend' ? 'bg-ink text-canvas' : 'text-muted'}`}
+            className={`press min-h-10 rounded-full px-3 text-caption font-semibold ${mode === 'spend' ? 'bg-accent-dim text-accent' : 'text-muted'}`}
           >
-            vs Last mo
+            Spending
           </button>
         </div>
       </div>
@@ -111,7 +112,7 @@ export function MoneyFlowChart({
         role="img"
         aria-label={`${mode === 'net' ? 'Cash flow' : 'Cumulative spend'} chart for ${monthName}`}
         viewBox={`0 0 ${w} ${h}`}
-        className="h-auto w-full touch-none select-none overflow-visible"
+        className="h-auto w-full touch-pan-y select-none overflow-visible"
         onPointerMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect()
           const x = ((e.clientX - rect.left) / rect.width) * w
@@ -190,10 +191,10 @@ export function MoneyFlowChart({
         )}
       </svg>
 
-      <div className="mt-1 flex items-center justify-between text-xs text-subtle">
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-xs text-muted">
         <span className="num">{shortDay(days[0].date)}</span>
         {mode === 'spend' && (
-          <div className="flex items-center gap-4">
+          <div className="order-last flex w-full flex-wrap items-center justify-center gap-4 sm:order-none sm:w-auto">
             <span className="flex items-center gap-1.5">
               <span className="inline-block h-0.5 w-3 bg-accent" /> {monthName}
             </span>
@@ -223,10 +224,9 @@ export function MoneyCategoryBars({ categories, month }: { categories: CategoryR
   const maxPaise = Math.max(...categories.map((c) => c.paise), 1)
 
   return (
-    <section className="card overflow-hidden" data-testid="money-cats-card">
-      <div className="flex items-baseline justify-between px-4 pb-2 pt-4">
-        <h2 className="t-eyebrow text-subtle">Spend by category</h2>
-        <span className="text-xs text-subtle">Click for details</span>
+    <section className="border-t border-line-strong" data-testid="money-cats-card">
+      <div className="flex min-h-13 items-center pt-2">
+        <h2 className="font-serif text-2xl tracking-tight">Spend by category</h2>
       </div>
       <div className="divide-hair">
         {categories.map((c) => {
@@ -238,7 +238,7 @@ export function MoneyCategoryBars({ categories, month }: { categories: CategoryR
                 ? `${formatInr(c.paise - c.budgetPaise)} over ${formatInr(c.budgetPaise)} budget`
                 : `${formatInr(c.budgetPaise - c.paise)} left of ${formatInr(c.budgetPaise)}`
               : `${c.count} ${c.count === 1 ? 'payment' : 'payments'}`
-          const pct = c.paise > 0 ? Math.max(3, Math.round((c.paise / maxPaise) * 100)) : 0
+          const pct = (c.paise / maxPaise) * 100
           return (
             <Link
               key={c.key}
@@ -246,7 +246,7 @@ export function MoneyCategoryBars({ categories, month }: { categories: CategoryR
               params={{ key: c.key }}
               search={{ month }}
               data-testid={`money-cat-bar-${c.key}`}
-              className="press flex flex-col gap-1.5 px-4 py-3 hover:bg-raised/60"
+              className="press flex flex-col gap-2 py-3 hover:bg-raised/60"
             >
               <div className="flex items-center gap-2">
                 <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: tintColor(c.tint) }} />
@@ -254,10 +254,10 @@ export function MoneyCategoryBars({ categories, month }: { categories: CategoryR
                 <span className="num text-sm font-semibold text-ink">{formatInr(c.paise)}</span>
                 <ChevronRight className="size-4 text-muted" />
               </div>
-              <div className="h-2 overflow-hidden rounded-full bg-raised">
+              <div className="h-1 overflow-hidden rounded-full bg-raised">
                 <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: tintColor(c.tint) }} />
               </div>
-              <div className="flex items-baseline justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs">
                 <span className={`num ${over ? 'text-danger' : 'text-muted'}`}>{budgetNote}</span>
                 {d.text && <span className={`num font-medium ${d.tone}`}>{d.text}</span>}
               </div>

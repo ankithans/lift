@@ -363,16 +363,16 @@ component PlanToast
     dismissError()
   view
     if shown and (problem != "" or showing)
-      row position="absolute" left=16 right=16 bottom=16 min-height=52 padding="6px 6px 6px 18px" border-radius=18
+      row margin="4px 16px 12px 16px" flex-shrink=0 min-height=56 padding="6px 6px 6px 18px" border-radius=18
         background-color="raised" border-width=1 border-style="solid" border-color="line.strong" align-items="center" gap=8
         box-shadow="0 8px 24px var(--shadow)" role="status" aria-live="polite" testId="plan-toast"
         image (problem != "" ? "symbol:icon.info" : "symbol:icon.check") font-size="1rem" color=(problem != "" ? "danger" : "accent")
         text (problem != "" ? problem : notice.message) flex=1 min-width=0 font-size="0.875rem" line-height=1.35
           color=(problem != "" ? "danger" : "ink") testId="plan-toast-text"
         if canUndo
-          button appearance="none" press=undo testId="plan-undo" height=36 padding="0 14px" border-radius=18 background-color="accent.dim"
+          button appearance="none" press=undo testId="plan-undo" min-height=44 padding="0 14px" border-radius=22 background-color="accent.dim"
             text "Undo" font-size="0.875rem" font-weight=650 color="accent"
-        button appearance="none" press=close aria-label="Dismiss" testId="plan-toast-close" width=40 height=40 border-radius=20
+        button appearance="none" press=close aria-label="Dismiss" testId="plan-toast-close" width=44 height=44 border-radius=22
           display="flex" align-items="center" justify-content="center"
           image "symbol:icon.x" font-size="0.9375rem" color="muted"
 

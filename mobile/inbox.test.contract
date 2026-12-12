@@ -148,6 +148,10 @@ test "an agent capture carries by-Claude chip in Inbox and can be undone in What
   expect text "activity-undone-0-0" == "Undone"
   tap "back"
   clock settle
+  clock data
+  expect tree has "settings-search"
+  tap "back"
+  clock settle
   tap "today-inbox"
   clock settle
   clock data

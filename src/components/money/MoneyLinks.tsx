@@ -1,20 +1,20 @@
 import { useAction, useMutation, useQuery } from 'convex/react'
-import { ChartNoAxesCombined, ChevronRight, ExternalLink, Landmark, ShieldCheck } from 'lucide-react'
+import { ArrowUpRight, ChartNoAxesCombined, ChevronRight, Landmark, ShieldAlert } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { Sheet } from '#/components/Sheet'
 import { useOnline } from '#/lib/convex'
 
 const providers = [
-  { provider: 'fold', name: 'Fold', kind: 'Bank accounts' },
-  { provider: 'groww', name: 'Groww', kind: 'Investments' },
-  { provider: 'kite', name: 'Zerodha Kite', kind: 'Investments' },
+  { provider: 'fold', name: 'Fold', kind: 'Bank balances' },
+  { provider: 'groww', name: 'Groww', kind: 'Holdings' },
+  { provider: 'kite', name: 'Zerodha Kite', kind: 'Holdings' },
 ] as const
 
 type Provider = (typeof providers)[number]
 type ProviderId = Provider['provider']
 
-export function MoneyLinks() {
+export function MoneyLinks({ compact = false }: { compact?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -23,16 +23,31 @@ export function MoneyLinks() {
         data-testid="money-links-open"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="press card flex w-full items-center gap-3 p-4 text-left hover:bg-raised"
+        className={`press group flex min-h-12 items-center gap-2 text-left text-caption font-medium text-muted hover:text-ink ${compact ? '' : 'w-full'}`}
       >
-        <Landmark aria-hidden className="size-5 shrink-0 text-accent" />
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-ink">Banks and investments</span>
-          <span className="block text-caption text-muted">Fold, Groww and Zerodha Kite</span>
-        </span>
-        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted" />
+        <Landmark aria-hidden className={compact ? 'size-4 text-accent' : 'mr-1 size-5 shrink-0 text-accent'} />
+        {compact ? (
+          'Banks & investments'
+        ) : (
+          <>
+            <span className="min-w-0 flex-1 py-4">
+              <span className="block text-base font-semibold text-ink">Banks and investments</span>
+              <span className="block font-normal">Fold, Groww and Zerodha Kite</span>
+            </span>
+            <ChevronRight aria-hidden className="size-4 shrink-0 transition-transform group-hover:translate-x-1" />
+          </>
+        )}
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Banks and investments">
+      <Sheet
+        open={open}
+        onClose={() => setOpen(false)}
+        title={
+          <span className="font-serif text-xl font-normal tracking-tight min-[360px]:text-2xl">
+            Banks and investments
+          </span>
+        }
+        label="Banks and investments"
+      >
         {open && <Connections />}
       </Sheet>
     </>
@@ -64,16 +79,19 @@ function Connections() {
   }
 
   return (
-    <div data-testid="money-links" className="flex flex-col gap-3 pb-2">
-      <p className="text-sm leading-relaxed text-muted">
-        Sign in with your provider in a new tab. Return here and enter the code you receive after approval.
-      </p>
-      <div className="mb-1 flex gap-2.5 rounded-2xl bg-accent-dim p-3 text-caption leading-5">
-        <ShieldCheck aria-hidden className="size-5 shrink-0 text-accent" />
-        <p>
-          <strong className="font-semibold text-accent">Check the permissions.</strong> Your broker may include trading
-          access. Lift only reads balances or holdings when you ask. It never places orders or adds these figures to
-          spending.
+    <div data-testid="money-links" className="pb-1">
+      <div id="money-permissions" className="border-t-2 border-accent pt-4 text-sm leading-5">
+        <p>Lift reads balances or holdings only when you ask. Snapshots stay out of your spending totals.</p>
+        <div className="mt-3 flex gap-2.5 border-l-2 border-warning bg-warning/10 p-3 text-caption leading-5">
+          <ShieldAlert aria-hidden className="size-5 shrink-0 text-warning" />
+          <p>
+            <strong className="font-semibold text-warning">Review the permissions before approving.</strong> Your
+            provider may grant wider access, including trading. Lift never places orders.
+          </p>
+        </div>
+        <p className="py-3 text-caption text-muted">
+          Sign-in opens in a new tab. Return here with your 8-digit code. Lift encrypts sign-in details. Sessions last
+          up to 24 hours.
         </p>
       </div>
       {!online && (
@@ -163,12 +181,16 @@ function Connection({
   }
 
   return (
-    <section aria-label={name} data-testid={`money-link-${provider}`} className="rounded-2xl border border-line p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section
+      aria-label={name}
+      data-testid={`money-link-${provider}`}
+      className="border-t border-line-strong py-3 last:pb-0"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <Icon aria-hidden className="size-5 shrink-0 text-muted" />
+          <Icon aria-hidden className="size-5 shrink-0 text-accent" />
           <div>
-            <h3 className="text-callout font-semibold">{name}</h3>
+            <h3 className="text-base font-semibold tracking-tight">{name}</h3>
             <p className={`text-caption ${connected ? 'text-success' : pending ? 'text-warning' : 'text-muted'}`}>
               {connected
                 ? 'Connected'
@@ -189,7 +211,7 @@ function Connection({
             aria-expanded={rows !== null}
             disabled={rows === null && (disabled || busy !== null)}
             onClick={() => (rows === null ? void read() : setRows(null))}
-            className="btn btn-secondary min-h-12"
+            className="btn btn-secondary btn-sm min-h-11 px-3 text-sm text-accent"
           >
             {busy === 'reading' ? 'Loading…' : rows === null ? 'Show snapshot' : 'Hide snapshot'}
             <span className="sr-only"> for {name}</span>
@@ -198,6 +220,7 @@ function Connection({
           <button
             type="button"
             data-testid={`money-connect-${provider}`}
+            aria-describedby={provider === 'fold' ? 'money-permissions money-fold-requirements' : 'money-permissions'}
             disabled={disabled || busy !== null}
             onClick={(e) => {
               setError('')
@@ -209,18 +232,18 @@ function Connection({
                 ),
               )
             }}
-            className="btn btn-primary min-h-12"
+            className="btn btn-sm min-h-11 gap-1 bg-accent-dim px-3 text-sm text-accent hover:bg-accent hover:text-accent-ink"
           >
             {opening ? 'Opening…' : pending ? 'Try again' : 'Connect'}
             <span className="sr-only"> {name}</span>
-            <ExternalLink aria-hidden className="size-4" />
+            <ArrowUpRight aria-hidden className="size-4" />
           </button>
         )}
       </div>
       {confirming && <ConfirmCode provider={provider} disabled={disabled || busy !== null} />}
       {provider === 'fold' && !connected && !confirming && (
-        <p className="mt-3 text-caption leading-5 text-muted">
-          Requires Fold Plus or Believer. In Fold, open Profile › MCP to enable access.
+        <p id="money-fold-requirements" className="mt-2 text-caption leading-5 text-muted">
+          Fold Plus or Believer required. Enable access in Fold under Profile › MCP.
         </p>
       )}
       <span role="status" className="sr-only">
@@ -236,11 +259,11 @@ function Connection({
             <p className="mt-3 text-caption text-muted">
               Preview of up to 12 items. See your provider for the full list.
             </p>
-            <dl className="divide-hair mt-3 rounded-xl bg-raised px-3 text-sm" data-testid={`money-values-${provider}`}>
+            <dl className="divide-hair mt-3 border-y border-line text-sm" data-testid={`money-values-${provider}`}>
               {rows.map(({ label, value }, i) => (
                 <div key={i} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2.5 wrap-anywhere">
                   <dt className="text-muted">{label}</dt>
-                  <dd className="num font-semibold">{value}</dd>
+                  <dd className="num text-lg font-semibold tracking-tight text-accent">{value}</dd>
                 </div>
               ))}
             </dl>
@@ -257,7 +280,7 @@ function Connection({
           data-testid={`money-disconnect-${provider}`}
           disabled={disabled || busy !== null}
           onClick={() => void remove()}
-          className="-mb-2 mt-1 min-h-12 text-caption font-semibold text-muted hover:text-danger"
+          className="press -mb-2 mt-1 min-h-12 text-caption font-semibold text-muted hover:text-danger"
         >
           {busy === 'removing' ? 'Removing…' : connected ? 'Disconnect' : 'Cancel connection'}
           <span className="sr-only"> {name}</span>
@@ -287,7 +310,7 @@ function ConfirmCode({ provider, disabled }: { provider: ProviderId; disabled: b
   }
   return (
     <form
-      className="mt-3 grid gap-3"
+      className="mt-3 grid grid-cols-1 gap-3"
       onSubmit={(e) => {
         e.preventDefault()
         void finish()
@@ -299,7 +322,7 @@ function ConfirmCode({ provider, disabled }: { provider: ProviderId; disabled: b
           data-testid={`money-code-${provider}`}
           inputMode="numeric"
           autoComplete="off"
-          className="mt-1 block min-h-12 w-full rounded-xl bg-raised px-3 text-base tracking-widest"
+          className="num mt-1 block min-h-12 w-full min-w-0 rounded-xl border border-edge bg-canvas px-3 text-xl tracking-widest"
           value={code}
           onChange={(e) => {
             setError('')

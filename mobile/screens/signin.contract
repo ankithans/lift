@@ -176,11 +176,11 @@ component SignIn
           if pairing
             column gap=16 background-color="surface" border-radius=20 padding=20 testId="pairing"
               text "Sign in to Lift in your browser, then approve this code." font="-exact-subheadline" color="muted"
-              text code font-size="2.5rem" font-weight=700 letter-spacing="0.12em" font-variant-numeric="tabular-nums" color="ink" testId="pair-code"
+              text code font-size="min(-exact-large-title, 40px)" font-weight=700 letter-spacing="0.12em" font-variant-numeric="tabular-nums" color="ink" testId="pair-code"
               row gap=10 align-items="center"
                 progress aria-label="Waiting for approval"
-                text "Waiting for approval…" font="-exact-subheadline" color="muted"
-              text "On another device, open lift.ankithans.com/pair and enter this code."
+                text "Waiting for approval…" flex=1 min-width=0 font="-exact-subheadline" color="muted"
+              text "On another device, open lift.ankithans.com/pair and enter this code." overflow-wrap="anywhere"
                 font="-exact-footnote" color="muted" line-height=1.45
               row gap=12 flex-wrap="wrap"
                 button appearance="none" press=reopen testId="pair-reopen" min-height=44 padding="0 16px" border-radius=22 background-color="raised"
@@ -201,7 +201,7 @@ component SignIn
                 else
                   exact-sign-in-button provider="google" press=withProvider("google") testId="signin-google" width="100%" height=52 flex-shrink=0
               PrimaryButton(label="Continue with email", icon="symbol:icon.mail", press=signIn, disabled=(not connected or working or busy), tid="signin-email-start")
-              SecondaryButton(label=(busy ? "Opening browser…" : "Sign in with your browser"), icon="symbol:icon.smartphone", press=pair,
+              SecondaryButton(label=(busy ? "Opening browser…" : "Use a browser"), icon="symbol:icon.smartphone", press=pair,
                 disabled=(busy or working or not connected), tid="sign-in")
               if working
                 row gap=10 align-items="center" justify-content="center" padding-top=4
@@ -215,7 +215,7 @@ component SignIn
                 text "Connecting to Lift…" font="-exact-footnote" color="muted" role="status" testId="signin-note"
               else
                 button appearance="none" press=createAccount disabled=(busy or working) testId="signin-create" min-height=48 padding="0 4px"
-                  text "New to Lift? Create an account" font="-exact-subheadline" font-weight=600 color="accent"
+                  text "Create an account" font="-exact-subheadline" font-weight=600 color="accent"
                 if platform == "web"
                   text "You’ll need to sign in again if you close or reload this page." font="-exact-footnote" color="muted" line-height=1.45 testId="signin-note"
         else
@@ -261,7 +261,7 @@ component SignIn
             if step == "email"
               row justify-content="space-between" align-items="center" flex-wrap="wrap" gap=8
                 button appearance="none" press=toggleMode disabled=working testId="signin-mode" min-height=44 padding="0 4px"
-                  text (mode == "signIn" ? "New to Lift? Create an account" : "Have an account? Sign in") font="-exact-subheadline" font-weight=600 color="accent"
+                  text (mode == "signIn" ? "Create an account" : "Have an account? Sign in") font="-exact-subheadline" font-weight=600 color="accent"
                 if mode == "signIn"
                   button appearance="none" press=toReset disabled=working testId="signin-forgot" min-height=44 padding="0 4px"
                     text "Forgot password?" font="-exact-subheadline" font-weight=550 color="muted"
@@ -271,7 +271,7 @@ component SignIn
                   text "Send a new code" font="-exact-subheadline" font-weight=600 color="accent"
                 button appearance="none" press=goBack disabled=working testId="signin-other-email" min-height=44 padding="0 4px"
                   text "Use another email" font="-exact-subheadline" font-weight=550 color="muted"
-        row justify-content="center" gap=8 padding-top=12
+        row flex-wrap="wrap" justify-content="center" gap=8 padding-top=12
           button appearance="none" press=privacy testId="signin-privacy" min-height=44 padding="0 8px"
             text "Privacy" font="-exact-footnote" color="muted"
           button appearance="none" press=terms testId="signin-terms" min-height=44 padding="0 8px"
@@ -292,6 +292,6 @@ component SignInField
       type=(kind == "password" ? "password" : (kind == "email" ? "email" : "text"))
       inputmode=(kind == "code" ? "numeric" : (kind == "email" ? "email" : "text"))
       autocapitalize=(kind == "text" ? "words" : "none") maxlength=(kind == "code" ? 12 : 256)
-      appearance="none" height=56 padding="0 16px" border-radius=16 background-color="surface" border-width=1 border-style="solid" border-color="line.strong"
+      appearance="none" min-height=56 height="max(56px, 1.6rem)" padding="0 16px" border-radius=16 background-color="surface" border-width=1 border-style="solid" border-color="line.strong"
       color="ink" font-size="1.0625rem" box-sizing="border-box" width="100%"
       letter-spacing=(kind == "code" ? 4 : 0) font-variant-numeric=(kind == "code" ? "tabular-nums" : "normal")

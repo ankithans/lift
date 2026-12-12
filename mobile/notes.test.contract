@@ -102,6 +102,10 @@ test "an agent's line in tonight's journal shows on Today, and Undo in What your
   tap "back"
   clock settle
   clock data
+  expect tree has "settings-search"
+  tap "back"
+  clock settle
+  clock data
   expect text "today-journal-win" == "Win: Morning walk"
   expect tree missing "today-journal-note"
 
