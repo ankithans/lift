@@ -71,6 +71,14 @@ function parts(date: string) {
   return { y, m, d };
 }
 
+export function quickTaskDue(at: number, now: number, offset: (ms: number) => number): number {
+  if (at >= now || now - at > 3 * 3600000) return at;
+  const before = offset(at);
+  const after = offset(at + 3 * 3600000);
+  const later = at + (before - after) * 60000;
+  return later >= now && offset(later) === after ? later : at;
+}
+
 export function quickAddDays(date: string, days: number) {
   const { y, m, d } = parts(date);
   const t = new Date(Date.UTC(y, m - 1, d + days));

@@ -379,6 +379,20 @@ describe('planner commands', () => {
     expect(await user.query(api.notes.list, { kind: 'journal' })).toHaveLength(1);
   });
 
+  test('closeout patches only edited journal answers, even when the draft is empty', async () => {
+    const { user } = await fixture();
+    const close = { date: MON, skipped: [] };
+    const journal = async () => (await user.query(api.notes.forDay, { date: MON })).journal;
+    const answers = { energy: 3, win: 'Walk', change: 'Rest' };
+    await user.mutation(api.planner.closeout, { ...close, journal: answers });
+    await user.mutation(api.planner.closeout, { ...close, journal: {} });
+    expect(await journal()).toMatchObject(answers);
+    await user.mutation(api.planner.closeout, { ...close, journal: { win: 'Swim' } });
+    expect(await journal()).toMatchObject({ ...answers, win: 'Swim' });
+    await user.mutation(api.planner.closeout, { ...close, journal: { energy: null, change: '' } });
+    expect(await journal()).toMatchObject({ energy: null, win: 'Swim', change: null });
+  });
+
   test('an edited first move can be cleared or corrected if its block disappeared', async () => {
     const { user } = await fixture();
     await user.mutation(api.planner.closeout, { date: MON, skipped: [], tomorrowIntent: '' });
@@ -574,4 +588,16 @@ describe('planner commands', () => {
     const week = await user.query(api.planner.week, { start: CLOCKS_FORWARD, today: CLOCKS_FORWARD, nowMin: 0 });
     expect(week!.days[0].busy).toEqual([{ title: 'Lunch with Sam', start: H(12, 30), end: H(13, 30) }]);
   });
+});
+
+test('first quick blocks create Personal once and a rejected block leaves no setup behind', async () => {
+  const { t } = await fixture();
+  const userId = await t.run((ctx) => ctx.db.insert('users', {}));
+  const user = t.withIdentity({ subject: `${userId}|session` });
+  const block = { date: MON, title: 'Walk', areaId: null, start: H(19), end: H(19, 30) };
+  await expect(user.mutation(api.planner.addBlock, { ...block, end: H(16) })).rejects.toThrow();
+  expect((await user.query(api.planner.rhythm, {})).areas).toHaveLength(0);
+  await user.mutation(api.planner.addBlock, block);
+  await user.mutation(api.planner.addBlock, { ...block, date: TUE });
+  expect((await user.query(api.planner.rhythm, {})).areas).toMatchObject([{ name: 'Personal' }]);
 });

@@ -8,6 +8,7 @@ import {
   quickDays,
   quickLength,
   quickSummary,
+  quickTaskDue,
   type QuickContext,
 } from './quickadd';
 
@@ -367,5 +368,20 @@ describe('labels and chips', () => {
       'Mon',
       'Tue 8 Dec',
     ]);
+  });
+});
+
+describe('task reminders during the repeated hour', () => {
+  const first = Date.parse('2027-11-07T05:30:00Z');
+  const second = Date.parse('2027-11-07T06:30:00Z');
+  const offset = (at: number) => (at < Date.parse('2027-11-07T06:00:00Z') ? -240 : -300);
+  it('uses the next 01:30 if the first already passed in New York', () => {
+    expect(quickTaskDue(first, second - 900000, offset)).toBe(second);
+    expect(quickTaskDue(first, first - 900000, offset)).toBe(first);
+  });
+  it('leaves ordinary past times alone and handles half-hour changes', () => {
+    expect(quickTaskDue(first, second + 900000, offset)).toBe(first);
+    expect(quickTaskDue(first, first + 60000, () => 330)).toBe(first);
+    expect(quickTaskDue(first, first + 900000, (at) => (at < first + 600000 ? 660 : 630))).toBe(first + 1800000);
   });
 });

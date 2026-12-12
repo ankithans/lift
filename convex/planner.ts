@@ -1,4 +1,5 @@
 import { v } from 'convex/values';
+import { fail } from './lib/util';
 import { writeJournal } from './core/notes';
 import * as c from './core/planner';
 import { userMutation, userQuery } from './lib/commands';
@@ -6,7 +7,20 @@ import { userMutation, userQuery } from './lib/commands';
 export const day = userQuery(c.getDay);
 export const week = userQuery(c.getWeek);
 export const rhythm = userQuery(c.getRhythm);
-export const addBlock = userMutation(c.addBlock);
+export const addBlock = userMutation({
+  ...c.addBlock,
+  args: { ...c.addBlock.args, areaId: v.union(c.addBlock.args.areaId, v.null()) },
+  run: async (ctx, caller, block) => {
+    let areaId = block.areaId;
+    if (areaId === null) {
+      const areas = await c.loadAreas(ctx, caller.userId);
+      const personal = areas.find((a) => a.name === 'Personal' && !a.archived);
+      if (areas.length && !personal) return fail('Your calendar changed. Pick an area for this block.');
+      areaId = personal?._id ?? (await c.upsertArea.run(ctx, caller, { name: 'Personal', colorId: '8' }));
+    }
+    return c.addBlock.run(ctx, caller, { ...block, areaId });
+  },
+});
 export const updateBlock = userMutation(c.updateBlock);
 export const removeBlock = userMutation(c.removeBlock);
 export const shiftDay = userMutation(c.shiftDay);

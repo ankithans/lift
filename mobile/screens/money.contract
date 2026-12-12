@@ -314,7 +314,7 @@ component MoneyAccountsRow
       column flex=1 min-width=0 gap=3
         text "Banks and investments" font-size=(detail ? "min(-exact-callout, 28px)" : "min(-exact-subheadline, 26px)") font-weight=600 color=(detail ? "ink" : "accent")
         if detail
-          text "Fold, Groww and Zerodha Kite" font="-exact-footnote" color="muted"
+          text "Check balances and investment holdings" font="-exact-footnote" color="muted"
       image "symbol:icon.chevron-right" font-size="min(-exact-callout, 22px)" color="muted"
 
 component MoneyWelcome

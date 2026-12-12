@@ -49,7 +49,7 @@ export function Keypad({
   onInput: (value: string, fresh: boolean) => void
   onField: (field: KeypadField) => void
   onNext: () => void
-  onDone: () => void
+  onDone: (draft: string) => void
   onClose: () => void
   step: number
   nextLabel: string
@@ -119,8 +119,10 @@ export function Keypad({
         else press(e.key)
       } else if (e.key === '.' || e.key === ',') press('.')
       else if (e.key === 'Backspace') press('back')
-      else if (e.key === 'Enter') (e.shiftKey ? onDone : onNext)()
-      else if (e.key === 'Escape') onClose()
+      else if (e.key === 'Enter') {
+        if (e.shiftKey) onDone(value)
+        else onNext()
+      } else if (e.key === 'Escape') onClose()
       else if (e.key === 'ArrowUp') bump(1)
       else if (e.key === 'ArrowDown') bump(-1)
       else return
@@ -229,6 +231,7 @@ export function Keypad({
                   <button
                     key={o.v}
                     role="radio"
+                    data-testid={`keypad-rir-${o.v}`}
                     aria-checked={on}
                     aria-label={o.v === 0 ? 'Zero reps left' : `${o.label} reps left`}
                     onClick={() => {
@@ -245,16 +248,13 @@ export function Keypad({
               })}
             </div>
             <button
-              onClick={() => {
-                onInput('', true)
-                onDone()
-              }}
+              onClick={() => onDone('')}
               className="press rounded-[14px] bg-raised text-[15px] font-[600] text-muted"
             >
               Skip
             </button>
             <button
-              onClick={onDone}
+              onClick={() => onDone(value)}
               className="press col-span-2 flex items-center justify-center gap-2 rounded-[14px] bg-ink text-[16px] font-[650] text-black"
             >
               <Check aria-hidden className="size-5" strokeWidth={2.6} /> Log set

@@ -438,9 +438,21 @@ function LiveWorkout() {
     return false
   }
 
-  function openKeypad(we: WorkoutExercise, set: WorkoutSet, index: number, field: KeypadField) {
+  function reselectField(previous: Editing | null, set: WorkoutSet, field: KeypadField) {
+    if (previous?.setId !== set._id || previous.field !== field) return false
+    setEditing({ ...previous, fresh: true })
+    return true
+  }
+
+  function openKeypad(
+    we: WorkoutExercise,
+    set: WorkoutSet,
+    index: number,
+    field: KeypadField,
+    previous: Editing | null = editing,
+  ) {
     tap()
-    if (editing && !commitEditing()) return
+    if (reselectField(previous, set, field) || !commitEditing(previous)) return
     const { text } = displayValue(we, set, index, field)
     setEditing({ setId: set._id, weId: we._id, field, draft: text, initial: text, fresh: true })
     requestAnimationFrame(() => {
@@ -473,8 +485,9 @@ function LiveWorkout() {
     if (own && !passes(own)) return
     const values: Record<string, number | null> = {}
     for (const f of tabsFor(we.exercise.tracking)) {
-      if (own && own.field === f && own.draft !== own.initial) values[argKey(f)] = toServer(we, f, own.draft)
-      else {
+      if (own && own.field === f && (f === 'rir' || own.draft !== own.initial)) {
+        values[argKey(f)] = toServer(we, f, own.draft)
+      } else {
         const v = serverValue(set, f)
         if (v !== undefined) values[argKey(f)] = v
         else if (f !== 'rir') {
@@ -494,8 +507,7 @@ function LiveWorkout() {
           ? 'reps'
           : null
     if (missing) {
-      setEditing(null)
-      openKeypad(we, set, index, missing)
+      openKeypad(we, set, index, missing, own)
       return
     }
     tap('success')
@@ -605,7 +617,8 @@ function LiveWorkout() {
       : []
 
   const switchField = (f: KeypadField) => {
-    if (!editing || !editingWe || !editingSet || !commitEditing()) return
+    if (!editing || !editingWe || !editingSet) return
+    if (reselectField(editing, editingSet, f) || !commitEditing()) return
     const { text } = displayValue(editingWe, editingSet, editingIndex, f)
     setEditing({ ...editing, field: f, draft: text, initial: text, fresh: true, warned: undefined })
   }
@@ -800,7 +813,7 @@ function LiveWorkout() {
           onInput={(draft, fresh) => setEditing({ ...editing, draft, fresh, auto: false })}
           onField={switchField}
           onNext={nextField}
-          onDone={() => void logSet(editingWe, editingSet, editingIndex, editing)}
+          onDone={(draft) => void logSet(editingWe, editingSet, editingIndex, { ...editing, draft })}
           onClose={() => {
             if (!commitEditing()) return
             focusAfter.current = `cell-${editing.setId}-${editing.field}`

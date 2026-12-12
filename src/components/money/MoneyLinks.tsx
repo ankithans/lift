@@ -32,7 +32,7 @@ export function MoneyLinks({ compact = false }: { compact?: boolean }) {
           <>
             <span className="min-w-0 flex-1 py-4">
               <span className="block text-base font-semibold text-ink">Banks and investments</span>
-              <span className="block font-normal">Fold, Groww and Zerodha Kite</span>
+              <span className="block font-normal">Check balances and investment holdings</span>
             </span>
             <ChevronRight aria-hidden className="size-4 shrink-0 transition-transform group-hover:translate-x-1" />
           </>

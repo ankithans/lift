@@ -20,6 +20,7 @@ import {
   quickDays,
   quickLength,
   quickSummary,
+  quickTaskDue,
   QUICK_LENGTHS,
   type QuickChip,
   type QuickFix,
@@ -35,6 +36,8 @@ import { areaColor, fromHHMM, hhmm } from './colors'
 import { minutesNow } from './parts'
 
 type ChipKind = QuickChip['kind']
+
+const DRAFT_PERSONAL = 'draft-personal'
 
 const CHIP_ICONS: Record<Exclude<ChipKind, 'what' | 'area'>, LucideIcon> = {
   date: CalendarDays,
@@ -80,10 +83,13 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
 
   const today = dateKey(now)
   const areas = rhythm?.areas ?? []
+  const emptyPlanner = rhythm?.areas.length === 0
   const ctx = {
     today,
     nowMin: minutesNow(now),
-    areas: areas.map((a) => ({ id: a._id, name: a.name, archived: a.archived })),
+    areas: emptyPlanner
+      ? [{ id: DRAFT_PERSONAL, name: 'Personal' }]
+      : areas.map((a) => ({ id: a._id, name: a.name, archived: a.archived })),
     ignore,
   }
   const parsed = parseQuickAdd(text, ctx)
@@ -91,16 +97,19 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
   const chips = quickChips(parsed, plan, ctx, fix)
   const block = plan.kind === 'block'
   const area = areas.find((a) => a._id === plan.areaId)
-  const needsSetup = block && rhythm !== undefined && areas.every((a) => a.archived)
-  const canSave = plan.title.trim() !== '' && !busy && (!block || (area !== undefined && !area.archived))
-  const startPlanner = async (mode: 'blank' | 'starter' | (typeof areas)[number]) => {
+  const createPersonal = emptyPlanner && plan.areaId === DRAFT_PERSONAL
+  const canSave =
+    plan.title.trim() !== '' && !busy && (!block || createPersonal || (area !== undefined && !area.archived))
+  const startPlanner = async (mode: 'starter' | (typeof areas)[number]) => {
     if (busy) return
     setBusy(true)
     setError('')
     try {
-      if (mode === 'blank') await addArea({ name: 'Personal', colorId: '8' })
-      else if (mode === 'starter') await setup({})
-      else await addArea({ id: mode._id, name: mode.name, colorId: mode.colorId, archived: false })
+      if (mode === 'starter') {
+        await setup({})
+        setFix({ ...fix, areaId: undefined })
+      } else await addArea({ id: mode._id, name: mode.name, colorId: mode.colorId, archived: false })
+      setPicker(null)
     } catch (e) {
       setError(captureErrorText(e))
     } finally {
@@ -136,10 +145,11 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
     setBusy(true)
     setError('')
     try {
-      if (block && area) {
+      if (block) {
+        if (!createPersonal && !area) return
         await addBlock({
           date: plan.date,
-          areaId: area._id,
+          areaId: area?._id ?? null,
           title: plan.title,
           start: plan.start,
           end: plan.end,
@@ -155,7 +165,11 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
         const res = await capture({
           text: plan.title,
           kind: 'task',
-          ...(plan.dueMin === null ? {} : { dueAt: dueEpoch(plan.date, plan.dueMin) }),
+          ...(plan.dueMin === null
+            ? {}
+            : {
+                dueAt: quickTaskDue(dueEpoch(plan.date, plan.dueMin), now, (ms) => -new Date(ms).getTimezoneOffset()),
+              }),
         })
         tap('success')
         onClose()
@@ -191,6 +205,7 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
           autoFocus
           autoComplete="off"
           enterKeyHint="done"
+          readOnly={busy}
           value={text}
           onChange={(e) => {
             setText(e.target.value)
@@ -259,6 +274,12 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
       {text.trim() !== '' && !plan.title.trim() && (
         <p role="status" data-testid="quick-name-hint" className="text-caption text-muted">
           Add a name, like Walk or Call Dad.
+        </p>
+      )}
+
+      {block && createPersonal && plan.title.trim() && !picker && (
+        <p className="text-caption text-muted">
+          Add will create your Personal area. Tap Personal for calendar options.
         </p>
       )}
 
@@ -334,7 +355,34 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
               ))}
             </Options>
           )}
-          {picker === 'area' && (
+          {picker === 'area' && emptyPlanner && (
+            <div data-testid="quick-setup-card" className="space-y-2">
+              <p className="text-caption text-muted">
+                Start blank with Personal, or add six areas and a weekday Gym block at 18:00.
+              </p>
+              <Options>
+                <button
+                  type="button"
+                  disabled={busy}
+                  data-testid="quick-blank"
+                  onClick={() => choose({ areaId: DRAFT_PERSONAL })}
+                  className="btn min-h-11 bg-raised px-4 text-caption"
+                >
+                  Start blank
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  data-testid="quick-setup"
+                  onClick={() => void startPlanner('starter')}
+                  className="btn min-h-11 bg-raised px-4 text-caption"
+                >
+                  Use starter week
+                </button>
+              </Options>
+            </div>
+          )}
+          {picker === 'area' && !emptyPlanner && (
             <Options>
               {areas
                 .filter((a) => !a.archived)
@@ -364,7 +412,7 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
         </div>
       )}
 
-      {needsSetup && areas.length > 0 && (
+      {block && areas.length > 0 && areas.every((a) => a.archived) && (
         <div data-testid="quick-restore" className="space-y-2 rounded-2xl bg-raised/60 p-3">
           <p className="text-caption text-muted">All your areas are archived. Restore one to schedule this block.</p>
           <Options>
@@ -380,33 +428,6 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
                 Restore {a.name}
               </button>
             ))}
-          </Options>
-        </div>
-      )}
-      {needsSetup && areas.length === 0 && (
-        <div data-testid="quick-setup-card" className="space-y-2 rounded-2xl bg-raised/60 p-3">
-          <p className="text-caption text-muted">
-            Start with a blank calendar or add six areas and a weekday Gym block at 18:00. Your draft stays here.
-          </p>
-          <Options>
-            <button
-              type="button"
-              disabled={busy}
-              data-testid="quick-blank"
-              onClick={() => void startPlanner('blank')}
-              className="btn btn-primary min-h-11 px-4 text-caption"
-            >
-              Start blank
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              data-testid="quick-setup"
-              onClick={() => void startPlanner('starter')}
-              className="btn min-h-11 bg-raised px-4 text-caption"
-            >
-              Use starter week
-            </button>
           </Options>
         </div>
       )}

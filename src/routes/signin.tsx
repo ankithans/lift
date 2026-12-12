@@ -281,7 +281,7 @@ function SignIn() {
           <div className="animate-rise">
             <Logo size={40} />
             <h1 className="mt-5 text-[40px] font-[650] leading-[44px] tracking-[-0.04em]">{BRAND}.</h1>
-            <p className="mt-3 text-[16px] leading-6 text-muted">Your next set starts here.</p>
+            <p className="mt-3 text-[16px] leading-6 text-muted">Plan your day, build habits and track workouts.</p>
           </div>
         ) : (
           <div className="animate-fade">

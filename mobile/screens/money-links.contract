@@ -92,7 +92,7 @@ component MoneyProviderCard
     if not pending(link)
       send link = moneyConnect(item.provider)
   action launch
-    if url != ""
+    if url != "" and not pending(browser) and not pending(removed)
       send browser = openBrowser(url=url)
   action disconnect
     if not pending(removed)
@@ -121,7 +121,11 @@ component MoneyProviderCard
         MoneyCode(item=item)
       else
         if item.waiting
-          text "Waiting for approval in your browser…" aria-live="polite" font="-exact-footnote" color="accent"
+          if url != "" and not pending(link)
+            text "If sign-in didn’t open, continue in your browser." aria-live="polite" font="-exact-footnote" color="muted" line-height=1.4
+            MoneyProviderAction(label="Continue sign-in", press=launch, disabled=(pending(browser) or pending(removed)), tid=`money-continue-${item.provider}`)
+          else
+            text "Waiting for approval in your browser…" aria-live="polite" font="-exact-footnote" color="accent"
         else if item.expired
           text "Your session ended. Connect again to view this account." aria-live="polite" font="-exact-footnote" color="muted"
         if item.provider == "fold"
