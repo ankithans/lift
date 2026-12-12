@@ -1373,9 +1373,9 @@ component SettingsRow
         row align-items="center" gap=8 flex-wrap="wrap"
           text label flex-grow=1 font="-exact-callout" font-weight=550 color="ink"
           if value != ""
-            text value font="-exact-subheadline" color=(value == "Reconnect" or value == "Needs attention" ? "warning" : "muted") font-variant-numeric="tabular-nums" overflow-wrap="anywhere"
+            text value font="-exact-subheadline" color=(value == "Reconnect" or value == "Needs attention" ? "warning" : "muted") font-variant-numeric="tabular-nums" overflow-wrap="break-word" hyphens="none"
         if sub != ""
-          text sub font="-exact-footnote" line-height=1.35 color="muted" overflow-wrap="anywhere"
+          text sub font="-exact-footnote" line-height=1.35 color="muted" overflow-wrap="break-word" hyphens="none"
       image "symbol:icon.chevron-right" color="muted" font-size="1rem"
 
 // A row holding a control at its end (a segmented choice).

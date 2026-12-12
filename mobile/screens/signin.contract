@@ -180,7 +180,7 @@ component SignIn
               row gap=10 align-items="center"
                 progress aria-label="Waiting for approval"
                 text "Waiting for approval…" flex=1 min-width=0 font="-exact-subheadline" color="muted"
-              text "On another device, open lift.ankithans.com/pair and enter this code." overflow-wrap="anywhere"
+              text "On another device, open lift.ankithans.com/pair and enter this code." overflow-wrap="break-word" hyphens="none"
                 font="-exact-footnote" color="muted" line-height=1.45
               row gap=12 flex-wrap="wrap"
                 button appearance="none" press=reopen testId="pair-reopen" min-height=44 padding="0 16px" border-radius=22 background-color="raised"

@@ -152,7 +152,7 @@ component PartnerLock
   view
     row align-items="center" gap=4 min-width=0
       image "symbol:icon.lock" font-size="0.75rem" color="subtle"
-      text "Not shared" font="-exact-caption1" color="muted" min-width=0 overflow-wrap="anywhere" testId=tid
+      text "Not shared" font="-exact-caption1" color="muted" min-width=0 overflow-wrap="break-word" hyphens="none" testId=tid
 
 component PartnerValue
   props
@@ -166,7 +166,7 @@ component PartnerValue
     row flex=1 min-width=0 align-items="center" justify-content=(right ? "flex-start" : "flex-end")
       if shared
         text value max-width="100%" padding="2px 8px" border-radius=8 font="-exact-callout" font-weight=650 font-variant-numeric="tabular-nums"
-          text-align=(right ? "left" : "right") overflow-wrap="anywhere" testId=tid background-color=(leads ? "accent.dim" : "transparent") color=(leads ? "accent" : (dim ? "subtle" : "ink"))
+          text-align=(right ? "left" : "right") overflow-wrap="break-word" hyphens="none" testId=tid background-color=(leads ? "accent.dim" : "transparent") color=(leads ? "accent" : (dim ? "subtle" : "ink"))
       else
         PartnerLock(tid=tid)
 
@@ -184,7 +184,7 @@ component PartnerItems
         for it, i in list.items key=it.id
           row align-items="flex-start" gap=6 min-width=0
             column flex=1 min-width=0
-              text it.text font="-exact-caption1" font-weight=550 overflow-wrap="anywhere" testId=`${tid}-${i}`
+              text it.text font="-exact-caption1" font-weight=550 overflow-wrap="break-word" hyphens="none" testId=`${tid}-${i}`
                 color=(it.state == "missed" ? "subtle" : (it.state == "now" ? "pr" : "ink")) text-decoration=(it.state == "missed" ? "line-through" : "none")
               text (it.at == "" ? it.state : `${it.at} · ${it.state}`) font="-exact-caption1" color=(it.state == "done" ? "accent" : "muted") font-variant-numeric="tabular-nums"
 
@@ -196,7 +196,7 @@ component PartnerNowBox
     column flex=1 min-width=0 gap=2 padding="8px 12px" border-radius=16 background-color="raised"
       text "Now" font="-exact-caption1" color="muted"
       if now.shared
-        text now.text font="-exact-subheadline" font-weight=650 color="ink" overflow-wrap="anywhere" testId=tid
+        text now.text font="-exact-subheadline" font-weight=650 color="ink" overflow-wrap="break-word" hyphens="none" testId=tid
       else
         PartnerLock(tid=tid)
 
@@ -274,7 +274,7 @@ component PartnerChip
     button appearance="none" role="tab" aria-selected=on press=press testId=tid min-height=44 max-width="100%" box-sizing="border-box" padding="4px 12px 4px 6px" border-radius=22
       display="flex" flex-direction="row" align-items="center" gap=8 background-color=(on ? "raised" : "surface") -exact-press-haptic="selection"
       PartnerMedal(rank=side.rank)
-      text side.name font="-exact-footnote" font-weight=650 color=(on ? "ink" : "muted") min-width=0 overflow-wrap="anywhere"
+      text side.name font="-exact-footnote" font-weight=650 color=(on ? "ink" : "muted") min-width=0 overflow-wrap="break-word" hyphens="none"
       text side.score font="-exact-footnote" font-weight=650 color="subtle" font-variant-numeric="tabular-nums"
 
 component PartnerDayCell
@@ -299,7 +299,7 @@ component PartnerWeekRow
       PartnerMedal(rank=card.weekRank)
       column flex=1 min-width=0 gap=8
         row align-items="center" gap=8 flex-wrap="wrap"
-          text card.name font="-exact-callout" font-weight=650 color="ink" min-width=0 overflow-wrap="anywhere"
+          text card.name font="-exact-callout" font-weight=650 color="ink" min-width=0 overflow-wrap="break-word" hyphens="none"
           if card.me
             text "You" font="-exact-caption1" color="muted" padding="1px 8px" border-radius=999 background-color="raised"
           if card.wins > 0
@@ -569,8 +569,8 @@ component PartnerScreens
                     column gap=12 padding=16 border-radius=20 background-color="surface"
                       row align-items="center" gap=12
                         column flex=1 min-width=0 gap=1
-                          text inv.name overflow-wrap="anywhere" font="-exact-callout" font-weight=650 color="ink" testId=`partners-from-${i}`
-                          text inv.sub font="-exact-footnote" color="muted" overflow-wrap="anywhere"
+                          text inv.name overflow-wrap="break-word" hyphens="none" font="-exact-callout" font-weight=650 color="ink" testId=`partners-from-${i}`
+                          text inv.sub font="-exact-footnote" color="muted" overflow-wrap="break-word" hyphens="none"
                       button appearance="none" press=ask(inv) testId=`partners-accept-${i}` min-height=44 border-radius=22 background-color="accent.fill"
                         display="flex" align-items="center" justify-content="center" aria-label=`Review invite from ${inv.name}`
                         text "Review invite" font="-exact-subheadline" font-weight=650 color="accent.ink"
@@ -613,7 +613,7 @@ component PartnerScreens
                       row align-items="center" gap=12 min-height=60 padding="8px 0"
                         border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
                         column flex=1 min-width=0 gap=1
-                          text o.name font="-exact-callout" font-weight=600 color="ink" overflow-wrap="anywhere" testId=`partners-sent-${i}`
+                          text o.name font="-exact-callout" font-weight=600 color="ink" overflow-wrap="break-word" hyphens="none" testId=`partners-sent-${i}`
                           text o.sub font="-exact-footnote" color="muted"
                         button appearance="none" press=takeBack(o.id) disabled=pending(cancelled) aria-label=`Cancel invite for ${o.name}` testId=`partners-cancel-${i}` min-height=44 padding="0 4px"
                           display="flex" align-items="center"
@@ -648,8 +648,8 @@ component PartnerScreens
             text "Or send a link" font="-exact-footnote" font-weight=650 color="muted"
             if linkCode != ""
               column gap=10 padding=16 border-radius=16 background-color="raised" testId="partner-link"
-                text linkCode overflow-wrap="anywhere" font="-exact-title2" font-weight=700 letter-spacing="0.06em" color="ink" text-align="center" font-variant-numeric="tabular-nums" testId="partner-code"
-                text linkUrl overflow-wrap="anywhere" font="-exact-footnote" color="muted" text-align="center"
+                text linkCode overflow-wrap="break-word" hyphens="none" font="-exact-title2" font-weight=700 letter-spacing="0.06em" color="ink" text-align="center" font-variant-numeric="tabular-nums" testId="partner-code"
+                text linkUrl overflow-wrap="break-word" hyphens="none" font="-exact-footnote" color="muted" text-align="center"
                 PartnerLinkActions(url=linkUrl, tid="partner-link")
                 text "Copy this link or code before closing. It works once and expires in 14 days." font="-exact-caption1" color="subtle" text-align="center"
             else
@@ -665,7 +665,7 @@ component PartnerScreens
               aria-label="Invite code" testId="partner-code-input" min-height=48 padding="0 14px" border-radius=14 background-color="raised"
               font="-exact-callout" color="ink" border-width=0 font-family="Inter"
             if checkedCode != "" and current(preview) and preview.name != "" and not failed(preview)
-              text `Invite from ${preview.name}` font="-exact-callout" font-weight=650 color="ink" overflow-wrap="anywhere" role="status" testId="partner-code-from"
+              text `Invite from ${preview.name}` font="-exact-callout" font-weight=650 color="ink" overflow-wrap="break-word" hyphens="none" role="status" testId="partner-code-from"
               text "They’ll see your name. You can choose categories to share later by tapping their name." font="-exact-footnote" color="muted"
               PrimaryButton(label=(pending(joined) ? "Joining…" : "Join as partners"), icon="", press=joinCode, disabled=inviteBusy, tid="partner-join")
             else
@@ -677,7 +677,7 @@ component PartnerScreens
 
       HistorySheet(sid=acceptSheet, title="Review invite", close=closeAccept)
         column gap=14 padding-bottom=8
-          text `What can ${askName} see?` role="heading" aria-level=3 font="-exact-headline" color="ink" overflow-wrap="anywhere"
+          text `What can ${askName} see?` role="heading" aria-level=3 font="-exact-headline" color="ink" overflow-wrap="break-word" hyphens="none"
           text "They’ll see your name and any categories you select here, in Partners and on big screens they set up. Anyone with a screen link can view it. You can change sharing later."
             font="-exact-subheadline" color="muted" testId="partner-consent"
           if current(guide)
@@ -705,7 +705,7 @@ component PartnerScreens
           text "You’re no longer partners." font="-exact-callout" color="muted" role="status"
         for p in selected key=p.id
           column gap=14 padding-bottom=8
-            text p.name font="-exact-headline" color="ink" overflow-wrap="anywhere"
+            text p.name font="-exact-headline" color="ink" overflow-wrap="break-word" hyphens="none"
             text p.since font="-exact-footnote" color="muted"
             column gap=4
               text "They share with you" font="-exact-footnote" font-weight=650 color="muted"
@@ -725,7 +725,7 @@ component PartnerScreens
               text removeErr font="-exact-footnote" color="danger" role="alert" testId="partner-remove-error"
             if confirm
               column gap=12 padding=12 border-radius=16 background-color="raised"
-                text `Remove ${p.name}? You both stop seeing each other’s day at once.` overflow-wrap="anywhere" font="-exact-callout" color="ink"
+                text `Remove ${p.name}? You both stop seeing each other’s day at once.` overflow-wrap="break-word" hyphens="none" font="-exact-callout" color="ink"
                 row gap=8
                   button appearance="none" press=keep disabled=shareBusy testId="partner-remove-keep" flex=1 min-width=0 min-height=44 border-radius=22 background-color="pressed"
                     display="flex" align-items="center" justify-content="center"
@@ -767,7 +767,7 @@ component PartnerScreens
             column gap=10 padding=16 border-radius=16 background-color="raised" testId="partners-display-made"
               text "Your big screen is ready" font="-exact-callout" font-weight=650 color="ink"
               text "Copy the link before closing. Open it on the TV. Turn it off below to stop access." font="-exact-footnote" color="muted"
-              text screenUrl overflow-wrap="anywhere" font="-exact-footnote" color="ink" testId="partners-display-url"
+              text screenUrl overflow-wrap="break-word" hyphens="none" font="-exact-footnote" color="ink" testId="partners-display-url"
               PartnerLinkActions(url=screenUrl, tid="partners-display")
           if current(over) and over.displays.length > 0
             column gap=8
@@ -777,8 +777,8 @@ component PartnerScreens
                   row align-items="center" gap=12 min-height=56
                     border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
                     column flex=1 min-width=0 gap=1
-                      text d.name font="-exact-callout" font-weight=600 color="ink" overflow-wrap="anywhere" testId=`partners-display-name-${i}`
-                      text d.sub font="-exact-footnote" color="muted" overflow-wrap="anywhere" testId=`partners-display-status-${i}`
+                      text d.name font="-exact-callout" font-weight=600 color="ink" overflow-wrap="break-word" hyphens="none" testId=`partners-display-name-${i}`
+                      text d.sub font="-exact-footnote" color="muted" overflow-wrap="break-word" hyphens="none" testId=`partners-display-status-${i}`
                     button appearance="none" press=turnOff(d.id) disabled=pending(revoked) aria-label=`Turn off ${d.name}` testId=`partners-display-off-${i}` min-height=44 padding="0 4px"
                       display="flex" align-items="center"
                       text "Turn off" font="-exact-footnote" font-weight=650 color="danger"

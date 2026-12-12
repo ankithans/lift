@@ -175,7 +175,7 @@ component QuickAddScreen
               else
                 image quickIcon(c.kind, block) font-size="0.875rem" color=(c.warn ? "warning" : (c.parsed ? "accent" : "muted"))
               text c.label font="-exact-footnote" font-weight=600 color=(c.warn ? "warning" : (c.parsed ? "accent" : "ink"))
-                flex-shrink=1 overflow-wrap="anywhere" font-variant-numeric="tabular-nums" testId=`quick-chip-${c.kind}-label`
+                flex-shrink=1 overflow-wrap="break-word" hyphens="none" font-variant-numeric="tabular-nums" testId=`quick-chip-${c.kind}-label`
         if current(q) and q.title.trim() == ""
           text "Add a name, like Walk or Call Dad." font="-exact-footnote" role="status" color="muted" testId="quick-name-hint"
         if picker != "" and q.chips.filter(c => c.kind == picker).length > 0
@@ -223,7 +223,7 @@ component QuickAddScreen
           row gap=8 flex-wrap="wrap"
             for a in rhythm.areas key=a.id
               button appearance="none" press=restore(a) disabled=busy testId=`quick-restore-${a.id}` min-height=48 padding="0 12px" border-radius=24 background-color="raised"
-                text `Restore ${a.name}` font="-exact-footnote" font-weight=650 color="ink" overflow-wrap="anywhere"
+                text `Restore ${a.name}` font="-exact-footnote" font-weight=650 color="ink" overflow-wrap="break-word" hyphens="none"
       if err != ""
         text err role="alert" font="-exact-footnote" color="danger" testId="quick-error"
       button appearance="none" press=otherKinds disabled=busy testId="quick-more" align-self="flex-start" min-height=44

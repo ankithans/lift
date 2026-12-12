@@ -116,7 +116,7 @@ component ActivityScreen
         row position="absolute" left=16 right=16 bottom=16 min-height=52 padding="12px 18px" box-sizing="border-box"
           border-radius=18 background-color="raised" border-width=1 border-style="solid" border-color="line.strong"
           box-shadow="0 8px 28px var(--shadow)" align-items="center" aria-live="polite" role="status" testId="activity-toast"
-          text toast flex=1 min-width=0 font="-exact-subheadline" font-weight=500 color="ink" overflow-wrap="anywhere" testId="activity-toast-text"
+          text toast flex=1 min-width=0 font="-exact-subheadline" font-weight=500 color="ink" overflow-wrap="break-word" hyphens="none" testId="activity-toast-text"
 
 component ActivityRow
   props
@@ -132,7 +132,7 @@ component ActivityRow
   view
     column testId=`activity-${tid}` min-height=56 padding="12px 16px" gap=6
       border-bottom-width=(last ? 0 : 1) border-bottom-style="solid" border-bottom-color="line"
-      text i.sentence font="-exact-callout" line-height=1.35 overflow-wrap="anywhere" color=(i.read or i.undo == "done" ? "muted" : "ink") testId=`activity-sentence-${tid}`
+      text i.sentence font="-exact-callout" line-height=1.35 overflow-wrap="break-word" hyphens="none" color=(i.read or i.undo == "done" ? "muted" : "ink") testId=`activity-sentence-${tid}`
       row gap=8 align-items="center" flex-wrap="wrap"
         column flex=1 min-width=0 gap=4
           text i.time font="-exact-footnote" color="subtle" font-variant-numeric="tabular-nums"
@@ -141,10 +141,10 @@ component ActivityRow
           else if activityCanUndo(i, now)
             text `${dur(min(1440, ceil((i.undoUntil - now) / 60000)))} left to undo` font="-exact-footnote" color="muted" testId=`activity-window-${tid}`
           else if note != ""
-            text note font="-exact-footnote" line-height=1.4 color="muted" overflow-wrap="anywhere" testId=`activity-note-${tid}`
+            text note font="-exact-footnote" line-height=1.4 color="muted" overflow-wrap="break-word" hyphens="none" testId=`activity-note-${tid}`
         if activityCanUndo(i, now) or busy
           button appearance="none" press=undo disabled=locked aria-label=`Undo: ${i.sentence}` testId=`activity-undo-${tid}`
             min-height=44 padding="6px 16px" border-radius=22 background-color="raised" opacity=(locked and not busy ? 0.5 : 1)
             text (busy ? "Undoing…" : "Undo") font="-exact-subheadline" font-weight=650 color="accent"
       if error != "" and activityCanUndo(i, now)
-        text error role="alert" font="-exact-footnote" color="danger" overflow-wrap="anywhere" testId=`activity-error-${tid}`
+        text error role="alert" font="-exact-footnote" color="danger" overflow-wrap="break-word" hyphens="none" testId=`activity-error-${tid}`
