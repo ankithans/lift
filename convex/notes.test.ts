@@ -149,7 +149,7 @@ describe('notes', () => {
 });
 
 describe('the 60-second journal', () => {
-  test('closing the day writes energy, a win and a change; Today shows it; writing again replaces them', async () => {
+  test('writing again changes only supplied answers and explicit clears update search', async () => {
     const { user, raw, search } = await fixture();
     expect(await user.query(api.notes.forDay, {})).toEqual({ date: TUE, journal: null, notes: [], lastNight: null });
     expect(await user.mutation(api.notes.writeJournal, { date: TUE })).toEqual({ id: null });
@@ -175,11 +175,11 @@ describe('the 60-second journal', () => {
     expect((await user.query(api.notes.forDay, { date: TUE })).journal).toMatchObject({
       _id: id,
       energy: 2,
-      win: null,
+      win: 'Hit a squat PR',
       change: 'Phone out of the bedroom',
       body: 'Slept badly.',
     });
-    expect(await search('squat ')).toEqual([]);
+    expect((await search('squat ')).map((n) => n._id)).toEqual([id]);
     expect((await search('bedroom')).map((n) => n._id)).toEqual([id]);
     expect((await user.query(api.notes.list, { kind: 'journal' })).map((n) => n._id)).toEqual([id]);
     expect((await user.query(api.notes.forDay, { date: '2026-12-02' })).lastNight).toEqual({
@@ -187,6 +187,23 @@ describe('the 60-second journal', () => {
       change: 'Phone out of the bedroom',
       energy: 2,
     });
+    await user.mutation(api.notes.writeJournal, { date: TUE, energy: null, win: '' });
+    expect((await user.query(api.notes.forDay, { date: TUE })).journal).toMatchObject({
+      energy: null,
+      win: null,
+      change: 'Phone out of the bedroom',
+      body: 'Slept badly.',
+    });
+    expect(await search('squat ')).toEqual([]);
+  });
+
+  test('a planner token cannot use close_day to rewrite personal journal answers', async () => {
+    const { user, mcp } = await fixture();
+    await user.mutation(api.notes.writeJournal, { date: TUE, win: 'Walk' });
+    await expect(
+      mcp('close_day', { date: TUE, skipped: [], journal: { win: 'Overwrite' } }, TOKENS.plan),
+    ).rejects.toThrow(/journal/);
+    expect((await user.query(api.notes.forDay, { date: TUE })).journal?.win).toBe('Walk');
   });
 
   test('an inbox item becomes a note linked to it, and the item is done', async () => {

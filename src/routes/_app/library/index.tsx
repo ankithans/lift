@@ -87,14 +87,14 @@ function Library() {
             onChange={(e) => set({ q: e.target.value || undefined })}
             placeholder="Search exercises"
             aria-label="Search exercises"
-            className="field pl-11 pr-11"
+            className="field pl-11 pr-12"
             enterKeyHint="search"
             autoComplete="off"
           />
           {q && (
             <button
               onClick={() => set({ q: undefined })}
-              className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center text-muted"
+              className="absolute right-0 top-1/2 grid size-12 -translate-y-1/2 place-items-center text-muted"
               aria-label="Clear search"
             >
               <X className="size-[18px]" />
@@ -142,14 +142,18 @@ function Library() {
           <p className="text-[16px] font-[550]">
             {scope === 'recent' && !q && !group ? 'Nothing logged yet' : `No exercises match${q ? ` “${q}”` : ''}`}
           </p>
-          {(q || group) && (
+          {group || scope === 'recent' ? (
             <button
-              className="mt-3 h-11 text-[14px] font-[600] text-accent"
-              onClick={() => set({ q: undefined, group: undefined })}
+              className="btn btn-secondary mt-4 min-h-12"
+              onClick={() => set({ scope: undefined, group: undefined })}
             >
-              Clear search and filters
+              {q ? 'Search all exercises' : 'Browse all exercises'}
             </button>
-          )}
+          ) : q ? (
+            <button className="btn btn-secondary mt-4 min-h-12" onClick={() => set({ q: undefined })}>
+              Clear search
+            </button>
+          ) : null}
         </div>
       ) : (
         <div>

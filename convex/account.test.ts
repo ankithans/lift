@@ -365,6 +365,7 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
       at: 1,
     }),
   );
+  add(await ctx.db.insert('moneyLinks', { userId, provider: 'fold', expiresAt: 1, accessToken: 'enc1:a:b' }));
   add(await ctx.db.insert('userKeys', { userId, wrapped: 'mk1:a:b', createdAt: 1 }));
   add(
     await ctx.db.insert('appleGrants', {

@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { Check, ChevronDown, Ellipsis, Flame, Plus } from 'lucide-react'
+import { Check, ChevronDown, Ellipsis, Flame } from 'lucide-react'
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react'
 import { ConvexError } from 'convex/values'
 import { useState } from 'react'
@@ -256,9 +256,9 @@ export function TodayHabits({ today }: { today: string }) {
   const finished = due.filter((h) => h.done)
   const resting = week.habits.filter((h) => !h.due)
   const has = week.habits.length > 0
-  const title = !has ? 'Daily non-negotiables' : week.allDone ? 'All done' : due.length === 0 ? 'Rest day' : 'Habits'
+  const title = has && week.allDone ? 'All done' : has && due.length === 0 ? 'Rest day' : 'Habits'
   const subtitle = !has
-    ? `Pick up to ${week.max} things you do every day`
+    ? `Choose up to ${week.max} routines`
     : week.allDone
       ? 'See you tomorrow'
       : due.length === 0
@@ -319,14 +319,16 @@ export function TodayHabits({ today }: { today: string }) {
               </motion.span>
             </AnimatePresence>
           )}
-          <Link
-            to="/habits"
-            aria-label="Edit habits"
-            data-testid="habit-manage"
-            className="icon-btn grid size-10 place-items-center"
-          >
-            {has ? <Ellipsis className="size-5" /> : <Plus className="size-5" />}
-          </Link>
+          {has && (
+            <Link
+              to="/habits"
+              aria-label="Edit habits"
+              data-testid="habit-manage"
+              className="icon-btn grid size-11 place-items-center"
+            >
+              <Ellipsis className="size-5" />
+            </Link>
+          )}
         </div>
 
         {!has ? (

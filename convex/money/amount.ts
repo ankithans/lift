@@ -11,8 +11,8 @@ export function parseAmount(input: string | number | null | undefined): Signed |
   if (s === '' || s === '-' || s === '--') return null;
   let sign: 1 | -1 | 0 = 0;
   const lower = s.toLowerCase();
-  if (/\b(dr|debit)\.?$/.test(lower)) sign = -1;
-  else if (/\b(cr|credit)\.?$/.test(lower)) sign = 1;
+  if (/(dr|debit)\.?$/.test(lower)) sign = -1;
+  else if (/(cr|credit)\.?$/.test(lower)) sign = 1;
   s = s.replace(/\s*(dr|cr|debit|credit)\.?\s*$/i, '');
   if (/^\(.*\)$/.test(s)) {
     sign = -1;

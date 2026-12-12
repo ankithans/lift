@@ -25,15 +25,16 @@ const SLOT_LABELS: Record<Slot, string> = {
 
 function numOrUndef(raw: string): number | undefined | 'bad' {
   if (raw.trim() === '') return undefined;
+  if (!/^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(raw.trim())) return 'bad';
   const n = parseNumber(raw);
   if (n === null || n === 'bad' || n < 0) return 'bad';
   return n;
 }
 
-function numOrNull(raw: string): number | null | 'bad' {
-  if (raw.trim() === '') return null;
-  const n = parseNumber(raw);
-  if (n === null || n === 'bad' || n <= 0) return 'bad';
+function target(raw: string, whole = false): number | null | 'bad' {
+  const n = numOrUndef(raw);
+  if (n === undefined) return null;
+  if (n === 'bad' || Math.round(n * (whole ? 1 : 10)) === 0) return 'bad';
   return n;
 }
 
@@ -80,12 +81,13 @@ export const sources: Pick<Sources, 'nutritionDay' | 'nutritionLog' | 'nutrition
         summaryLine,
         entries: d.entries.map((e) => {
           const parts: string[] = [];
-          if (e.proteinG !== undefined) parts.push(`${e.proteinG}g P`);
-          if (e.carbsG !== undefined) parts.push(`${e.carbsG}g C`);
-          if (e.fatG !== undefined) parts.push(`${e.fatG}g F`);
+          if (e.proteinG !== undefined) parts.push(`${e.proteinG} g protein`);
+          if (e.carbsG !== undefined) parts.push(`${e.carbsG} g carbs`);
+          if (e.fatG !== undefined) parts.push(`${e.fatG} g fat`);
           if (e.dose) parts.push(e.dose);
           if (e.caffeineMg !== undefined) parts.push(`${e.caffeineMg} mg`);
-          if (e.alcoholDrinks !== undefined) parts.push(`${e.alcoholDrinks} drinks`);
+          if (e.alcoholDrinks !== undefined)
+            parts.push(`${e.alcoholDrinks} ${e.alcoholDrinks === 1 ? 'drink' : 'drinks'}`);
           return {
             id: e._id,
             kind: e.kind,
@@ -101,15 +103,22 @@ export const sources: Pick<Sources, 'nutritionDay' | 'nutritionLog' | 'nutrition
 
   nutritionLog: async ([date, kind, name, slot, cal, prot, carb, fat, dose, caff, alc]) => {
     if (!isKind(kind)) return refusal('Pick meal, supplement, caffeine or alcohol.');
+    if (name.length > 160) return refusal('Shorten the name to 160 characters or fewer.');
+    if (dose.trim().length > 80) return refusal('Shorten the dose to 80 characters or fewer.');
     const calories = numOrUndef(cal);
     const proteinG = numOrUndef(prot);
     const carbsG = numOrUndef(carb);
     const fatG = numOrUndef(fat);
     const caffeineMg = numOrUndef(caff);
     const alcoholDrinks = numOrUndef(alc);
-    if ([calories, proteinG, carbsG, fatG, caffeineMg, alcoholDrinks].includes('bad')) {
-      return refusal('Enter valid non-negative numbers.');
-    }
+    if (calories === 'bad') return refusal('Enter calories as zero or a positive number.');
+    if (proteinG === 'bad') return refusal('Enter protein in grams as zero or a positive number.');
+    if (carbsG === 'bad') return refusal('Enter carbs in grams as zero or a positive number.');
+    if (fatG === 'bad') return refusal('Enter fat in grams as zero or a positive number.');
+    if (kind === 'caffeine' && (caffeineMg === undefined || caffeineMg === 'bad'))
+      return refusal('Enter the caffeine amount in mg, using zero or a positive number.');
+    if (kind === 'alcohol' && (alcoholDrinks === undefined || alcoholDrinks === 'bad'))
+      return refusal('Enter the number of standard drinks, using zero or a positive number.');
     return write(api.nutrition.log, {
       date,
       kind,
@@ -126,21 +135,17 @@ export const sources: Pick<Sources, 'nutritionDay' | 'nutritionLog' | 'nutrition
   },
 
   nutritionSetTargets: async ([cal, prot, carb, fat, caff]) => {
-    const calories = numOrNull(cal);
-    const proteinG = numOrNull(prot);
-    const carbsG = numOrNull(carb);
-    const fatG = numOrNull(fat);
-    const caffeineMaxMg = numOrNull(caff);
-    if ([calories, proteinG, carbsG, fatG, caffeineMaxMg].includes('bad')) {
-      return refusal('Targets must be positive numbers (or left blank to clear).');
-    }
-    return write(api.nutrition.setTargets, {
-      calories: calories === 'bad' ? null : calories,
-      proteinG: proteinG === 'bad' ? null : proteinG,
-      carbsG: carbsG === 'bad' ? null : carbsG,
-      fatG: fatG === 'bad' ? null : fatG,
-      caffeineMaxMg: caffeineMaxMg === 'bad' ? null : caffeineMaxMg,
-    });
+    const calories = target(cal, true);
+    const proteinG = target(prot);
+    const carbsG = target(carb);
+    const fatG = target(fat);
+    const caffeineMaxMg = target(caff, true);
+    if (calories === 'bad') return refusal('Enter a positive calorie target in whole kcal or leave it blank.');
+    if (proteinG === 'bad') return refusal('Enter a positive protein target in grams or leave it blank.');
+    if (carbsG === 'bad') return refusal('Enter a positive carb target in grams or leave it blank.');
+    if (fatG === 'bad') return refusal('Enter a positive fat target in grams or leave it blank.');
+    if (caffeineMaxMg === 'bad') return refusal('Enter a positive caffeine cap in whole mg or leave it blank.');
+    return write(api.nutrition.setTargets, { calories, proteinG, carbsG, fatG, caffeineMaxMg });
   },
 
   nutritionDelete: async ([id]) =>

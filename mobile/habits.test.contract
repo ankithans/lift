@@ -62,7 +62,7 @@ test "habits are added from the card, six at most, and past four the circle is a
   clock data
   clock +100
   clock data
-  expect text "habit-title" == "Daily non-negotiables"
+  expect text "habit-title" == "Habits"
   tap "habit-add-first"
   clock settle
   clock data
@@ -76,6 +76,26 @@ test "habits are added from the card, six at most, and past four the circle is a
   clock data
   clock settle
   expect text "habits-name-0" == "Meditate"
+  tap "habits-row-0"
+  clock settle
+  tap "habit-delete"
+  expect tree has "habit-delete-confirm"
+  tap "habit-keep"
+  tap "habit-day-toggle-0"
+  tap "habit-day-toggle-1"
+  tap "habit-day-toggle-2"
+  tap "habit-day-toggle-3"
+  tap "habit-day-toggle-4"
+  expect tree has "habit-days-error"
+  expect disabled "habit-save"
+  tap "habit-day-toggle-0"
+  tap "habit-day-toggle-1"
+  tap "habit-day-toggle-2"
+  tap "habit-day-toggle-3"
+  tap "habit-day-toggle-4"
+  tap "habit-save"
+  clock data
+  clock settle
   request POST "/test/expect" {"path": "habits:list", "args": {}, "has": {"0": {"name": "Meditate", "icon": "sparkles", "days": [1, 2, 3, 4, 5]}}} as ann
   request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Read", "today": "2026-12-02"}} as ann
   request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Walk", "today": "2026-12-02"}} as ann

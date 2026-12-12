@@ -1,4 +1,4 @@
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import {
   CalendarClock,
@@ -67,6 +67,8 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
   const navigate = useNavigate()
   const rhythm = useQuery(api.planner.rhythm)
   const addBlock = useMutation(api.planner.addBlock)
+  const setup = useMutation(api.planner.setup)
+  const addArea = useMutation(api.planner.setArea)
   const capture = useMutation(api.inbox.capture)
   const now = useNow(30_000)
   const [text, setText] = useState('')
@@ -90,7 +92,21 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
   const block = plan.kind === 'block'
   const area = areas.find((a) => a._id === plan.areaId)
   const needsSetup = block && rhythm !== undefined && areas.every((a) => a.archived)
-  const canSave = plan.title.trim() !== '' && !busy && (!block || area !== undefined)
+  const canSave = plan.title.trim() !== '' && !busy && (!block || (area !== undefined && !area.archived))
+  const startPlanner = async (mode: 'blank' | 'starter' | (typeof areas)[number]) => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      if (mode === 'blank') await addArea({ name: 'Personal', colorId: '8' })
+      else if (mode === 'starter') await setup({})
+      else await addArea({ id: mode._id, name: mode.name, colorId: mode.colorId, archived: false })
+    } catch (e) {
+      setError(captureErrorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
   const read = new Set(parsed.tokens.map((t) => t.kind))
 
   const patch = (next: QuickFix) => {
@@ -178,9 +194,14 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
           value={text}
           onChange={(e) => {
             setText(e.target.value)
+            if (!e.target.value.trim()) {
+              setFix({})
+              setIgnore([])
+              setPicker(null)
+            }
             setError('')
           }}
-          placeholder="gym tomorrow 7am 1h #health"
+          placeholder="Walk tomorrow at 7am"
           className="h-12 min-w-0 flex-1 rounded-2xl bg-raised px-4 text-base text-ink placeholder:text-subtle focus:outline-none focus:ring-1 focus:ring-accent"
         />
         <button
@@ -195,7 +216,7 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
 
       {text.trim() === '' ? (
         <p data-testid="quick-hint" className="text-caption text-muted">
-          Type it the way you’d say it: a time makes it a block on your day, no time makes it a task in your Inbox.
+          Include a time to add a block. Leave it out to save a task in your Inbox.
         </p>
       ) : (
         <div data-testid="quick-chips" role="group" aria-label="What Lift understood" className="flex flex-wrap gap-2">
@@ -214,7 +235,7 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
                 data-testid={`quick-chip-${c.kind}`}
                 aria-expanded={picker === c.kind}
                 onClick={() => setPicker(picker === c.kind ? null : c.kind)}
-                className={`press num relative inline-flex h-9 items-center before:absolute before:inset-x-0 before:-inset-y-1.5 gap-1.5 whitespace-nowrap rounded-full px-3 text-caption font-[600] ${tone} ${
+                className={`press num relative inline-flex min-h-10 max-w-full items-center before:absolute before:inset-x-0 before:-inset-y-1.5 gap-1.5 rounded-full px-3 text-caption font-[600] ${tone} ${
                   picker === c.kind ? 'ring-1 ring-ink' : ''
                 }`}
               >
@@ -226,14 +247,22 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
                     style={c.warn ? undefined : { background: areaColor(area?.colorId) }}
                   />
                 )}
-                <span data-testid={`quick-chip-${c.kind}-label`}>{c.label}</span>
+                <span className="wrap-anywhere" data-testid={`quick-chip-${c.kind}-label`}>
+                  {c.label}
+                </span>
               </button>
             )
           })}
         </div>
       )}
 
-      {picker && text.trim() !== '' && (
+      {text.trim() !== '' && !plan.title.trim() && (
+        <p role="status" data-testid="quick-name-hint" className="text-caption text-muted">
+          Add a name, like Walk or Call Dad.
+        </p>
+      )}
+
+      {picker && text.trim() !== '' && chips.some((c) => c.kind === picker) && (
         <div data-testid="quick-picker" className="space-y-2 rounded-2xl bg-raised/60 p-3">
           {picker === 'what' && (
             <Options>
@@ -327,7 +356,7 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
               type="button"
               data-testid="quick-keep-text"
               onClick={() => keepAsText(picker)}
-              className="flex min-h-8 items-center gap-1.5 text-caption text-muted hover:text-ink"
+              className="flex min-h-12 items-center gap-1.5 text-caption text-muted hover:text-ink"
             >
               <RotateCcw className="size-3.5" /> Keep those words in the title
             </button>
@@ -335,19 +364,50 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
         </div>
       )}
 
-      {needsSetup && (
-        <div data-testid="quick-setup-card" className="flex items-center gap-3 rounded-2xl bg-raised/60 p-3">
-          <p className="flex-1 text-caption text-muted">
-            A block goes in an area of your week. Set up your week once to add blocks.
+      {needsSetup && areas.length > 0 && (
+        <div data-testid="quick-restore" className="space-y-2 rounded-2xl bg-raised/60 p-3">
+          <p className="text-caption text-muted">All your areas are archived. Restore one to schedule this block.</p>
+          <Options>
+            {areas.map((a) => (
+              <button
+                key={a._id}
+                type="button"
+                disabled={busy}
+                data-testid={`quick-restore-${a._id}`}
+                onClick={() => void startPlanner(a)}
+                className="btn min-h-12 max-w-full bg-raised px-4 text-caption wrap-anywhere"
+              >
+                Restore {a.name}
+              </button>
+            ))}
+          </Options>
+        </div>
+      )}
+      {needsSetup && areas.length === 0 && (
+        <div data-testid="quick-setup-card" className="space-y-2 rounded-2xl bg-raised/60 p-3">
+          <p className="text-caption text-muted">
+            Start with a blank calendar or add six areas and a weekday Gym block at 18:00. Your draft stays here.
           </p>
-          <Link
-            to="/plan"
-            data-testid="quick-setup"
-            onClick={onClose}
-            className="btn btn-primary h-9 px-3 text-caption"
-          >
-            Set up
-          </Link>
+          <Options>
+            <button
+              type="button"
+              disabled={busy}
+              data-testid="quick-blank"
+              onClick={() => void startPlanner('blank')}
+              className="btn btn-primary min-h-11 px-4 text-caption"
+            >
+              Start blank
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              data-testid="quick-setup"
+              onClick={() => void startPlanner('starter')}
+              className="btn min-h-11 bg-raised px-4 text-caption"
+            >
+              Use starter week
+            </button>
+          </Options>
         </div>
       )}
       {error && (
@@ -358,10 +418,11 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
       <button
         type="button"
         data-testid="quick-more"
+        disabled={busy}
         onClick={() => onMore(text)}
-        className="flex min-h-8 items-center text-caption text-subtle hover:text-ink"
+        className="flex min-h-11 items-center text-caption font-semibold text-accent hover:text-ink"
       >
-        A note, link or reminder instead
+        Save a note, link or reminder
       </button>
     </form>
   )
@@ -388,7 +449,7 @@ function Option({
       data-testid={testId}
       aria-pressed={on}
       onClick={onClick}
-      className={`press relative inline-flex h-9 items-center before:absolute before:inset-x-0 before:-inset-y-1.5 gap-1.5 whitespace-nowrap rounded-full px-3 text-caption font-[600] ${
+      className={`press relative inline-flex h-9 items-center before:absolute before:inset-x-0 before:-inset-y-1.5 gap-1.5 rounded-full px-3 text-caption font-[600] ${
         on ? 'bg-ink text-canvas' : 'bg-raised text-ink'
       }`}
     >

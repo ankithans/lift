@@ -620,20 +620,19 @@ export const sources: Pick<Sources, PlanSources> = {
   },
 
   planClose: ([date, skipped, intent, energy, win, change, note]) =>
-    plain('Day closed. Tomorrow is set.', async () => {
-      await mutate(api.notes.writeJournal, {
-        date,
-        ...(energy >= 1 && energy <= 5 ? { energy } : {}),
-        ...(win.trim() ? { win: win.trim() } : {}),
-        ...(change.trim() ? { change: change.trim() } : {}),
-        ...(note.trim() ? { note: note.trim() } : {}),
-      });
-      return mutate(api.planner.closeout, {
+    plain('Day closed. Tomorrow is set.', () =>
+      mutate(api.planner.closeout, {
         date,
         skipped,
-        ...(intent.trim() ? { tomorrowIntent: intent.trim() } : {}),
-      });
-    }),
+        ...(intent !== null ? { tomorrowIntent: intent.trim() } : {}),
+        journal: {
+          ...(energy >= 0 ? { energy: energy || null } : {}),
+          ...(win !== null ? { win: win.trim() } : {}),
+          ...(change !== null ? { change: change.trim() } : {}),
+          ...(note.trim() ? { note: note.trim() } : {}),
+        },
+      }),
+    ),
 
   // --- The usual week ---
   planSaveRhythm: ([id, variant, weekdays, start, end, areaId, title, kind, fixed, intent, remindMin]) =>

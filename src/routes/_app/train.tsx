@@ -1,7 +1,7 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { BookOpen, Check, ChevronLeft, ChevronRight, GripVertical, Loader2, Lock, Play } from 'lucide-react'
+import { BookOpen, Check, ChevronLeft, ChevronRight, GripVertical, Loader2, Lock, Play, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -46,6 +46,11 @@ function rangeLabel(start: number, end: number) {
     : `${fmtDate(start, { day: 'numeric', month: 'short' })} – ${fmtDate(b.getTime(), { day: 'numeric', month: 'short' })}`
 }
 
+// Days before the account existed aren't missed.
+function weekDays(w: Week | undefined, joined: number): Day[] | undefined {
+  return w?.days.map((d): Day => (d.start < joined && d.status !== 'done' ? { ...d, status: 'before' } : d))
+}
+
 function Train() {
   const me = useMe()
   const weekStartsOn = me.profile?.weekStartsOn ?? 0
@@ -58,13 +63,12 @@ function Train() {
   const thisWeekBounds = useMemo(() => weekBoundaries(today, weekStartsOn, 0), [today, weekStartsOn])
   const thisWeek = useQuery(api.programs.week, offset === 0 ? 'skip' : { boundaries: thisWeekBounds, now: today })
 
-  // Days before the account existed aren't "missed".
   const joined = startOfDay(me.profile?._creationTime ?? 0)
-  // Days before the account existed are plain, neither "missed" nor "upcoming".
-  const fix = (w: Week | undefined): Day[] | undefined =>
-    w?.days.map((d): Day => (d.start < joined && d.status !== 'done' ? { ...d, status: 'before' } : d))
-  const days = useMemo(() => fix(week), [week, joined])
-  const currentDays = useMemo(() => (offset === 0 ? days : fix(thisWeek)), [offset, days, thisWeek, joined])
+  const days = useMemo(() => weekDays(week, joined), [week, joined])
+  const currentDays = useMemo(
+    () => (offset === 0 ? days : weekDays(thisWeek, joined)),
+    [offset, days, thisWeek, joined],
+  )
   const todayDay = currentDays?.find((d) => d.isToday)
 
   const planned = days?.filter((d) => d.planned?.kind === 'workout' && d.status !== 'before').length ?? 0
@@ -100,6 +104,7 @@ function Train() {
             whoop={whoop}
             key={offset}
             days={days}
+            today={today}
             title={offset === 0 ? 'This week' : offset === -1 ? 'Last week' : offset === 1 ? 'Next week' : 'Week'}
             range={rangeLabel(boundaries[0], boundaries[7])}
             summary={planned ? `${doneCount} of ${planned} sessions` : ''}
@@ -124,12 +129,13 @@ function useStartWorkout() {
   return {
     busy,
     run: async (programDayId?: Id<'programDays'>) => {
+      if (busy) return
       setBusy(true)
-      tap('success')
       // Workouts left open for 6h+ are closed out by the server; say so.
       const stale = me.activeWorkout && Date.now() - me.activeWorkout.startedAt > 6 * 3600_000 ? me.activeWorkout : null
       try {
         await startMut(programDayId ? { programDayId } : {})
+        tap('success')
         if (stale)
           toast(`Saved your unfinished ${stale.title} from ${fmtDate(stale.startedAt, { weekday: 'long' })}.`, {
             ms: 5000,
@@ -179,23 +185,14 @@ function TodayHero({ day, days, whoop }: { day: Day; days: Day[]; whoop: WhoopVi
   } else if (!p || p.kind === 'rest') {
     const next = days.slice(days.indexOf(day) + 1).find((d) => d.planned?.kind === 'workout')
     title = 'Rest day'
-    support = next ? `Next: ${next.planned!.title} · ${WEEKDAYS_LONG[next.weekday]}` : 'Recovery is where you grow.'
-    action = (
-      <div className="flex gap-2">
-        {next && (
-          <Link to="/day/$dayId" params={{ dayId: next.planned!._id }} className="btn btn-secondary flex-1">
-            Preview {next.planned!.title}
-          </Link>
-        )}
-        <button
-          disabled={start.busy}
-          onClick={() => start.run()}
-          className="btn btn-ghost flex-1 border border-line-strong text-ink"
-        >
-          Train anyway
-        </button>
-      </div>
-    )
+    support = next
+      ? `Up next · ${next.planned!.title} · ${WEEKDAYS_LONG[next.weekday]}`
+      : 'No more workouts planned this week.'
+    action = next ? (
+      <Link to="/day/$dayId" params={{ dayId: next.planned!._id }} className="btn btn-secondary w-full">
+        Preview {next.planned!.title}
+      </Link>
+    ) : null
   } else {
     title = p.title
     titleLink = p._id
@@ -232,7 +229,8 @@ function TodayHero({ day, days, whoop }: { day: Day; days: Day[]; whoop: WhoopVi
       )}
       <p className="mt-1 text-[14px] leading-5 text-muted">{support}</p>
       <WhoopToday view={whoop} />
-      <div className="mt-4">{action}</div>
+      {action && <div className="mt-4">{action}</div>}
+      {!active && <BlankWorkout start={start} />}
     </section>
   )
 }
@@ -245,6 +243,7 @@ type DragState = { from: number; to: number; dy: number; pointerId: number }
 function WeekSection({
   whoop,
   days,
+  today,
   title,
   range,
   summary,
@@ -253,6 +252,7 @@ function WeekSection({
 }: {
   whoop: WhoopView
   days: Day[]
+  today: number
   title: string
   range: string
   summary: string
@@ -271,7 +271,6 @@ function WeekSection({
   const [changed, setChanged] = useState<{ key: number; rows: number[] } | null>(null)
   const startY = useRef(0)
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number; id: number } | null>(null)
-  const today = startOfDay(Date.now())
 
   useEffect(() => {
     if (!changed) return
@@ -760,12 +759,29 @@ function LastSession() {
   )
 }
 
+function BlankWorkout({ start }: { start: ReturnType<typeof useStartWorkout> }) {
+  return (
+    <button className="btn btn-ghost mt-1 w-full min-h-12" disabled={start.busy} onClick={() => start.run()}>
+      <Plus aria-hidden className="size-4" /> Start a blank workout
+    </button>
+  )
+}
+
 function NoProgram() {
+  const { activeWorkout } = useMe()
+  const start = useStartWorkout()
   return (
     <section className="py-10 text-center animate-fade">
       <h2 className="text-[20px] font-[550]">Set up your week</h2>
-      <p className="mt-2 text-[14px] text-muted">Pick a plan and your days fill themselves in.</p>
-      <Link to="/welcome" className="btn btn-primary mt-6">
+      <p className="mt-2 text-[14px] text-muted">Choose a weekly plan or add exercises as you go.</p>
+      {activeWorkout ? (
+        <Link to="/workout" className="btn btn-primary mt-6 w-full">
+          Resume workout
+        </Link>
+      ) : (
+        <BlankWorkout start={start} />
+      )}
+      <Link to="/welcome" className="btn btn-secondary mt-2 w-full">
         Choose a plan
       </Link>
     </section>

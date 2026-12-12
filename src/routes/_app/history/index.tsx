@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { usePaginatedQuery } from 'convex/react'
-import { ChevronRight, History as HistoryIcon, Medal } from 'lucide-react'
+import { ChevronRight, History as HistoryIcon, Medal, Search, X } from 'lucide-react'
+import { useState } from 'react'
 import { api } from '../../../../convex/_generated/api'
 import { Empty } from '#/components/Empty'
 import { AgentChip } from '#/components/activity/AgentChip'
@@ -16,9 +17,12 @@ export const Route = createFileRoute('/_app/history/')({
 function HistoryList() {
   const { results, status, loadMore } = usePaginatedQuery(api.workouts.list, {}, { initialNumItems: 20 })
 
+  const [search, setSearch] = useState('')
+  const q = search.trim().toLowerCase()
   const groups: { label: string; items: typeof results }[] = []
   for (const w of results) {
     const label = fmtDate(w.startedAt, { month: 'long', year: 'numeric' })
+    if (q && !label.toLowerCase().includes(q) && !w.title.toLowerCase().includes(q)) continue
     const g = groups[groups.length - 1]
     if (g && g.label === label) g.items.push(w)
     else groups.push({ label, items: [w] })
@@ -42,6 +46,36 @@ function HistoryList() {
         />
       ) : (
         <div className="space-y-7">
+          <div className="relative">
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-muted"
+            />
+            <input
+              className="field pl-11 pr-12"
+              aria-label="Search by workout or month"
+              placeholder="Search by workout or month"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              enterKeyHint="search"
+            />
+            {search && (
+              <button
+                className="absolute right-0 top-1/2 grid size-12 -translate-y-1/2 place-items-center text-muted"
+                aria-label="Clear search"
+                onClick={() => setSearch('')}
+              >
+                <X aria-hidden className="size-5" />
+              </button>
+            )}
+          </div>
+          {!groups.length && (
+            <p role="status" className="text-center text-muted">
+              {status === 'Exhausted'
+                ? 'No workouts match your search.'
+                : `No matches in the latest ${results.length} workouts.`}
+            </p>
+          )}
           {groups.map((g) => (
             <section key={g.label} aria-label={`${g.label}, ${g.items.length} workouts`} className="animate-fade">
               <h2 className="sticky top-[calc(var(--safe-top)+56px)] z-10 -mx-5 bg-black px-5 py-2 text-[18px] font-[600] leading-6">
@@ -87,7 +121,7 @@ function HistoryList() {
           ))}
           {status === 'CanLoadMore' && (
             <button className="btn btn-secondary w-full" onClick={() => loadMore(30)}>
-              Load more
+              {q ? 'Search older workouts' : 'Load more'}
             </button>
           )}
           {status === 'LoadingMore' && <ListSkeleton rows={2} />}

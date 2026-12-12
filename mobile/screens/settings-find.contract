@@ -1,0 +1,36 @@
+fn settingsMatch(query: string, words: string): bool = query == "" or query.split(" ").filter(w => w != "" and not ` ${words}`.includes(` ${w}`)).length == 0
+
+component SettingsSearch
+  props
+    query: string
+    edit: action
+  view
+    row margin="8px 16px 0 16px" padding="0 4px 0 16px" border-radius=16 background-color="surface" align-items="center" gap=10
+      image "symbol:icon.search" font-size="1.125rem" color="muted"
+      input appearance="none" type="search" value=query input=edit placeholder="Find tools and settings"
+        enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck=false
+        aria-label="Find tools and settings" testId="settings-search" flex=1 min-width=0 height=50 border="none" padding=0
+        background-color="transparent" font-size="1rem" color="ink"
+      if query != ""
+        button appearance="none" press=edit("") aria-label="Clear search" testId="settings-search-clear"
+          width=44 height=44 border-radius=22 display="flex" align-items="center" justify-content="center"
+          image "symbol:icon.x" font-size="1.125rem" color="muted"
+
+component SettingsShortcut
+  props
+    label: string
+    hint: string
+    icon: string
+    press: action
+    tid: string
+  view
+    button appearance="none" press=press testId=tid flex-grow=1 flex-basis="45%" min-width=128 min-height=56
+      box-sizing="border-box" padding=12 border-radius=16 background-color="surface" text-align="start"
+      display="flex" flex-direction=(hint == "" ? "row" : "column") align-items=(hint == "" ? "center" : "flex-start") gap=8
+      image icon font-size="1.25rem" color="accent"
+      if hint != ""
+        column gap=3
+          text label font="-exact-body" font-weight=650 color="ink"
+          text hint font="-exact-footnote" color="muted" line-height=1.35
+      else
+        text label flex=1 min-width=0 font="-exact-subheadline" font-weight=600 color="ink"

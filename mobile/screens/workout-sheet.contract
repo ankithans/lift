@@ -52,6 +52,7 @@ component WorkoutSheet
     finishing: bool
     slow: bool
     discarding: bool
+    editing: bool
     // Why the sheet's last change was refused.
     error: string
     rev: number
@@ -78,7 +79,9 @@ component WorkoutSheet
     discard: action
   derive name = match x.at(0) { case some(e) => e.name, case none => "" }
   derive tall = kind == "info" or kind == "add" or kind == "swap"
-  derive title = kind == "exercise" ? name : (kind == "set" ? (match s.at(0) { case some(t) => `Set ${wLabel(echo, t)}`, case none => "Set" }) : (kind == "rest" ? "Rest timer" : (kind == "rir" ? "Reps in reserve" : (kind == "notes" ? "Note" : (kind == "info" ? name : (kind == "finish" ? "Finish workout?" : (kind == "discard" ? "Discard this workout?" : "")))))))
+  derive logged = x.map(e => e.sets).flat().filter(t => wDone(echo, t)).length
+  derive title = kind == "removeSet" ? "Delete this set?" : (kind == "removeExercise" ? "Remove exercise?" : menuTitle)
+  derive menuTitle = kind == "exercise" ? name : (kind == "set" ? (match s.at(0) { case some(t) => `Set ${wLabel(echo, t)}`, case none => "Set" }) : (kind == "rest" ? "Rest timer" : (kind == "rir" ? "Reps in reserve" : (kind == "notes" ? "Note" : (kind == "info" ? name : (kind == "finish" ? "Finish workout?" : (kind == "discard" ? "Discard this workout?" : "")))))))
   view
     column background-color="surface" border-top-left-radius=26 border-top-right-radius=26 testId=`sheet-${kind}`
       height=(tall ? "88%" : "auto") max-height="88%" box-sizing="border-box" overflow="hidden"
@@ -92,7 +95,7 @@ component WorkoutSheet
         row align-items="center" gap=8 min-height=48
           text title role="heading" aria-level=2 flex=1 min-width=0 font="-exact-title2" font-weight=650 letter-spacing="-0.02em" color="ink"
             white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-          button appearance="none" press=close aria-label="Close" testId="sheet-close" width=40 height=40 border-radius=20
+          button appearance="none" press=close aria-label="Close" testId="sheet-close" width=48 height=48 border-radius=24
             display="flex" align-items="center" justify-content="center" margin-right=-8
             :active
               background-color="raised"
@@ -114,7 +117,19 @@ component WorkoutSheet
                 if not e.isLast
                   WorkoutAction(icon="symbol:icon.arrow-down", label="Move down", detail="", value="", checked=false, danger=false, tid="menu-down", press=move(e.position + 1))
                 column height=1 background-color="line" margin="6px 0"
-                WorkoutAction(icon="symbol:icon.trash-2", label="Remove exercise", detail="", value="", checked=false, danger=true, tid="menu-remove", press=removeExercise)
+                WorkoutAction(icon="symbol:icon.trash-2", label="Remove exercise", detail="", value="", checked=false, danger=true, tid="menu-remove", press=to("removeExercise"))
+            if kind == "removeExercise" or kind == "removeSet"
+              column gap=16 padding-bottom=8
+                text (kind == "removeSet" ? `This will delete one logged set of ${name}.` : (logged > 0 ? `This will remove ${name} and ${plural(logged, "logged set", "logged sets")} from this workout.` : `This will remove ${name} from this workout.`)) font="-exact-subheadline" color="muted" line-height=1.45
+                row gap=8
+                  button appearance="none" press=close testId="remove-cancel" flex=1 height=52 border-radius=26 background-color="raised"
+                    text "Cancel" font="-exact-callout" font-weight=600 color="ink"
+                  if kind == "removeSet"
+                    button appearance="none" press=removeSet testId="remove-confirm" flex=1 height=52 border-radius=26 background-color="danger.dim"
+                      text "Delete set" font="-exact-callout" font-weight=600 color="danger"
+                  else
+                    button appearance="none" press=removeExercise disabled=editing testId="remove-confirm" flex=1 height=52 border-radius=26 background-color="danger.dim"
+                      text (editing ? "Removing…" : "Remove") font="-exact-callout" font-weight=600 color="danger"
             if kind == "set"
               for e in x key=e.id
                 for t in s key=t.id
@@ -136,7 +151,10 @@ component WorkoutSheet
                   if wDone(echo, t)
                     WorkoutAction(icon="symbol:icon.x", label="Mark not done", detail="", value="", checked=false, danger=false, tid="set-unlog", press=unlog)
                   column height=1 background-color="line" margin="6px 0"
-                  WorkoutAction(icon="symbol:icon.trash-2", label="Delete set", detail="", value="", checked=false, danger=true, tid="set-delete", press=removeSet)
+                  if wDone(echo, t)
+                    WorkoutAction(icon="symbol:icon.trash-2", label="Delete set", detail="", value="", checked=false, danger=true, tid="set-delete", press=to("removeSet"))
+                  else
+                    WorkoutAction(icon="symbol:icon.trash-2", label="Delete set", detail="", value="", checked=false, danger=true, tid="set-delete", press=removeSet)
             if kind == "rest"
               for e in x key=e.id
                 text `After each set of ${e.name}.` font-size="0.875rem" color="muted"

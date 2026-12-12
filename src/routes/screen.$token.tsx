@@ -33,6 +33,7 @@ import {
   useViewport,
   useWakeLock,
 } from '#/lib/hooks/screen'
+import { useOnline } from '#/lib/convex'
 import { useNow } from '#/lib/useNow'
 
 declare const __BUILD_ID__: string
@@ -53,6 +54,7 @@ function Screen() {
   const search = Route.useSearch()
   const meta = useQuery(api.screenView.meta, { token })
   const now = useNow(1000)
+  const online = useOnline()
   const vp = useViewport()
   const full = useFullscreen()
   const pointer = usePointerActive(3500)
@@ -106,7 +108,14 @@ function Screen() {
   const health = useQuery(api.screenView.health, meta && BODY.includes(mode) ? { token, date: t.date } : 'skip')
   const training = useQuery(api.screenView.training, meta && mode === 'training' ? { token, at: quarter } : 'skip')
 
-  if (meta === null) {
+  if (meta === undefined) {
+    return (
+      <main className="screen-dark grid h-dvh place-items-center bg-black text-[3vmin] text-scr-ink-2" role="status">
+        {online ? 'Connecting…' : 'Waiting for a connection…'}
+      </main>
+    )
+  }
+  if (meta === null || data === null || training === null || health === null) {
     return (
       <main className="screen-dark grid h-dvh place-items-center bg-scr-bg p-8 text-center text-scr-ink">
         <div>
@@ -118,15 +127,15 @@ function Screen() {
   }
 
   const theme = control?.theme ?? 'dark'
-  const night = theme === 'auto' && meta !== undefined && isNight(t, data)
-  const light = meta !== undefined && (theme === 'light' || (theme === 'auto' && t.h >= 7 && t.h < 19))
+  const night = theme === 'auto' && isNight(t, data)
+  const light = theme === 'light' || (theme === 'auto' && t.h >= 7 && t.h < 19)
   const note = control && noteActive(control, now) ? control : null
   const minute = Math.floor(now / 60_000)
   const drift = { x: ((minute * 7) % 9) - 4, y: ((minute * 5) % 7) - 3 }
   const shade = screenShade(search.host === true, control, now)
   const classic = !night && (mode === 'clock' || mode === 'day' || mode === 'week')
   const bandH = Math.round(Math.max(84, Math.min(150, vp.h * 0.12)))
-  const area = { w: vp.w, h: vp.h - (note ? bandH : 0) }
+  const area = { w: vp.w, h: vp.h - (note && !night ? bandH : 0) }
   const pad = Math.round(Math.min(vp.w, vp.h) * 0.05)
   const face = isFace(meta?.face) ? meta.face : 'classic'
 
@@ -169,29 +178,36 @@ function Screen() {
           </div>
         </div>
       )}
+      {!online && !night && (
+        <div role="status" className="absolute inset-x-0 bottom-0 text-center text-[2.2vmin] text-scr-ink-2">
+          Offline · reconnecting…
+        </div>
+      )}
       {shade > 0 && <div className="pointer-events-none absolute inset-0 bg-black" style={{ opacity: shade }} />}
-      {control?.fullscreen && !full && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[10vh] flex justify-center">
-          <div className="text-xl text-scr-ink-2">Tap or press any key for full screen</div>
+      {control?.fullscreen && !full && pointer && (
+        <div className="pointer-events-none absolute inset-x-0 top-[10vh] flex justify-center">
+          <div className="rounded-xl bg-scr-bg px-4 py-2 text-[2.5vmin] text-scr-ink-2">
+            Tap or press any key for full screen
+          </div>
         </div>
       )}
       <nav
         aria-label="Screen view"
-        className={`absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-1 bg-scr-bg p-1.5 transition-opacity duration-500 ${pointer ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+        className={`absolute bottom-6 left-1/2 flex w-max max-w-[96vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-2xl bg-scr-bg p-1.5 transition-opacity duration-500 has-[:focus-visible]:opacity-100 ${pointer ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
       >
         {SCREEN_MODES.map(({ id, label }) => (
           <button
             key={id}
             onClick={() => pick(id)}
             aria-pressed={mode === id}
-            className={`h-11 px-4 text-sm font-[600] ${mode === id ? 'text-scr-ink' : 'text-scr-ink-3 hover:text-scr-ink-2'}`}
+            className={`h-11 rounded-xl px-3 text-sm font-[600] ${mode === id ? 'bg-scr-rule text-scr-ink' : 'text-scr-ink-2 hover:text-scr-ink'}`}
           >
             {label}
           </button>
         ))}
         <button
           onClick={toggleFullscreen}
-          className="grid size-11 place-items-center text-scr-ink-3 hover:text-scr-ink"
+          className="grid size-11 place-items-center text-scr-ink-2 hover:text-scr-ink"
           aria-label={full ? 'Exit full screen' : 'Full screen'}
         >
           {full ? <Minimize className="size-4" /> : <Maximize className="size-4" />}
@@ -215,8 +231,9 @@ function View({
   t: Zoned
 }) {
   if (mode === 'focus') return <FocusView data={data} t={t} />
-  if (mode === 'training') return training ? <TrainingView tr={training} data={data} t={t} /> : null
-  if (!health) return null
+  if (mode === 'training')
+    return training ? <TrainingView tr={training} data={data} t={t} /> : <NightView t={t} data={undefined} />
+  if (!health) return <NightView t={t} data={undefined} />
   if (mode === 'recovery') return <RecoveryView h={health} t={t} />
   if (mode === 'sleep') return <SleepView h={health} t={t} />
   if (mode === 'strain') return <StrainView h={health} t={t} />

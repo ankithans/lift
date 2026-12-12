@@ -1,7 +1,6 @@
 import type { OptimisticLocalStore } from 'convex/browser'
-import type { FunctionReturnType } from 'convex/server'
+import type { FunctionArgs, FunctionReturnType } from 'convex/server'
 import { api } from '../../convex/_generated/api'
-import type { Id } from '../../convex/_generated/dataModel'
 
 export type ActiveWorkout = NonNullable<FunctionReturnType<typeof api.workouts.active>>
 export type WorkoutExercise = ActiveWorkout['exercises'][number]
@@ -77,22 +76,45 @@ export function needsWeight(t: Tracking) {
   return t === 'weight_reps'
 }
 
-/** Optimistically patch one set of the active workout. */
-export function patchActiveSet(
-  store: OptimisticLocalStore,
-  setId: Id<'sets'>,
-  patch: Partial<WorkoutSet>,
-  workoutPatch?: (w: ActiveWorkout, we: WorkoutExercise) => Partial<ActiveWorkout>,
-) {
-  const cur = store.getQuery(api.workouts.active, {})
-  if (!cur) return
-  let extra: Partial<ActiveWorkout> = {}
-  const exercises = cur.exercises.map((we) => {
-    if (!we.sets.some((s) => s._id === setId)) return we
-    if (workoutPatch) extra = workoutPatch(cur, we)
-    return { ...we, sets: we.sets.map((s) => (s._id === setId ? { ...s, ...patch } : s)) }
-  })
-  store.setQuery(api.workouts.active, {}, { ...cur, ...extra, exercises })
+type SetAction = 'updateSet' | 'completeSet' | 'uncompleteSet'
+type Edit = FunctionArgs<typeof api.workouts.updateSet>
+
+export function applySetEdit(cur: ActiveWorkout, action: SetAction, args: Edit, at: number): ActiveWorkout {
+  const we = cur.exercises.find((e) => e.sets.some((s) => s._id === args.setId))
+  const set = we?.sets.find((s) => s._id === args.setId)
+  if (!we || !set) return cur
+  const patch: Partial<WorkoutSet> = {}
+  for (const k of ['weightKg', 'reps', 'rir', 'durationSec'] as const) {
+    if (args[k] !== undefined) patch[k] = args[k] ?? undefined
+  }
+  if (args.kind) patch.kind = args.kind
+  const extra: Partial<ActiveWorkout> = {}
+  if (action === 'completeSet') {
+    patch.done = true
+    patch.doneAt = at
+    const rest = restAfter(cur, we)
+    if (rest > 0) {
+      extra.restEndsAt = at + rest * 1000
+      extra.restTotalSec = rest
+    }
+  } else if (action === 'uncompleteSet') {
+    patch.done = false
+    patch.doneAt = undefined
+    patch.isPr = false
+    const restStart = cur.restEndsAt ? cur.restEndsAt - (cur.restTotalSec ?? 0) * 1000 : null
+    if (restStart !== null && set.doneAt !== undefined && Math.abs(set.doneAt - restStart) < 3000) {
+      extra.restEndsAt = undefined
+    }
+  }
+  const sets = we.sets.map((s) => (s === set ? { ...s, ...patch } : s))
+  return { ...cur, ...extra, exercises: cur.exercises.map((e) => (e === we ? { ...e, sets } : e)) }
+}
+
+export function optimisticSet(action: SetAction) {
+  return (store: OptimisticLocalStore, args: Edit) => {
+    const cur = store.getQuery(api.workouts.active, {})
+    if (cur) store.setQuery(api.workouts.active, {}, applySetEdit(cur, action, args, Date.now()))
+  }
 }
 
 /** Supersets are adjacent exercises sharing a group: no rest until the round's last one. */

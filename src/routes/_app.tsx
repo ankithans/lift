@@ -8,7 +8,7 @@ import { Splash } from '#/components/Splash'
 import { MeProvider } from '#/lib/me'
 import { Toaster } from '#/lib/toast'
 import { Announcer } from '#/lib/announce'
-import { replayOutbox } from '#/lib/outbox'
+import { useWorkoutSync } from '#/lib/hooks/workoutSync'
 import { useOnline } from '#/lib/convex'
 import { OfflineWorkout } from '#/components/OfflineWorkout'
 
@@ -24,11 +24,13 @@ function AppLayout() {
   const { isAuthenticated, isLoading } = useConvexAuth()
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const me = useQuery(api.profile.me, isAuthenticated ? {} : 'skip')
+  const profile = useQuery(api.profile.me, isAuthenticated ? {} : 'skip')
+  const online = useOnline()
+  const matches = useWorkoutSync(isAuthenticated && !isLoading ? profile?.userId : undefined, online)
+  const me = matches ? profile : undefined
   const ensure = useMutation(api.profile.ensure)
   const update = useMutation(api.profile.update)
 
-  const online = useOnline()
   useEffect(() => {
     if (!isLoading && !isAuthenticated && online) {
       // A device-pairing link opened signed out comes back here after Google sign-in (which returns to '/').
@@ -45,16 +47,6 @@ function AppLayout() {
     if (back !== pathname && RETURNS.some((r) => back.startsWith(r))) navigate({ to: back, replace: true })
     else if (back.startsWith('/oauth/authorize?')) window.location.replace(back)
   }, [isAuthenticated, me?.profile, pathname, navigate])
-
-  // Remember the unit so the offline screen can format weights without the server.
-  useEffect(() => {
-    if (me?.profile?.unit) localStorage.setItem('lift:unit', me.profile.unit)
-  }, [me?.profile?.unit])
-
-  // Replay set changes a previous session couldn't deliver (offline reload, killed tab).
-  useEffect(() => {
-    if (isAuthenticated) void replayOutbox()
-  }, [isAuthenticated])
 
   useEffect(() => {
     if (me && !me.profile && !accountClosing.now) {
@@ -74,19 +66,18 @@ function AppLayout() {
     }
   }, [me, pathname, navigate])
 
-  // No signal and no session yet (app reopened in a basement gym): show what we have locally.
   if (!online && (isLoading || !me)) return <OfflineWorkout />
   if (isLoading || !isAuthenticated || !me || !me.profile) return <Splash />
   // Decide onboarding before rendering, so new accounts never flash an empty Train screen.
   if (!me.profile.activeProgramId && !me.profile.onboardedAt && pathname !== '/welcome') return <Splash />
 
   return (
-    <MeProvider value={me}>
+    <MeProvider key={me.userId} value={me}>
       <AppShell>
         <Outlet />
       </AppShell>
-      <Toaster />
-      <Announcer />
+      <Toaster owner={me.userId} />
+      <Announcer owner={me.userId} />
     </MeProvider>
   )
 }

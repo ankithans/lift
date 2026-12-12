@@ -33,6 +33,10 @@ test "a first statement: Settings opens Money, the file is read, reviewed, one r
   expect text "money-statement-title" == "Axis Bank ••5566"
   expect text "money-stat-rows" == "7"
   expect text "money-stat-new" == "7"
+  tap "money-discard"
+  clock settle
+  tap "money-discard-cancel"
+  clock settle
   tap "money-line-toggle-1"
   clock data
   expect text "money-confirm" == "Add 6 transactions"
@@ -43,6 +47,8 @@ test "a first statement: Settings opens Money, the file is read, reviewed, one r
   tap "money-see-all"
   clock data
   clock settle
+  expect tree has "money-search"
+  expect text "money-month" == "November 2026"
   expect text "money-spent" == "₹7,836"
   expect text "money-summary" == "spent · ₹52,000 in · 6 transactions"
   expect tree missing "today-money"

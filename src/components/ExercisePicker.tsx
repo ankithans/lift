@@ -65,7 +65,7 @@ export function ExercisePicker({
   const [group, setGroup] = useState<string | null>(null)
   const [selected, setSelected] = useState<PickedExercise[]>([])
   const [creating, setCreating] = useState(false)
-  const query = useDeferredValue(q)
+  const query = useDeferredValue(q.trim())
   const results = useQuery(
     api.library.search,
     open ? { query: query || undefined, group: group ?? undefined, limit: 120 } : 'skip',
@@ -113,23 +113,23 @@ export function ExercisePicker({
         ) : undefined
       }
     >
-      <div className="sticky top-0 z-10 -mx-5 bg-[#0c0c0d] px-5 pb-2">
+      <div className="sticky top-0 z-10 -mx-5 bg-surface px-5 pb-2">
         <label className="relative block">
           <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-subtle" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search 326 exercises"
+            placeholder="Search exercises"
             aria-label="Search exercises"
-            className="field pl-11 pr-10"
+            className="field pl-11 pr-12"
             autoComplete="off"
             enterKeyHint="search"
           />
           {q && (
             <button
               onClick={() => setQ('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-subtle"
-              aria-label="Clear"
+              className="absolute right-0 top-1/2 grid size-12 -translate-y-1/2 place-items-center text-subtle"
+              aria-label="Clear search"
             >
               <X className="size-[18px]" />
             </button>
@@ -139,19 +139,38 @@ export function ExercisePicker({
           <MuscleChips value={group} onChange={setGroup} />
         </div>
       </div>
-      {results === undefined ? (
+      {results === undefined || query !== q.trim() ? (
         <div className="pt-4">
           <ListSkeleton rows={8} />
         </div>
       ) : results.length === 0 ? (
         <div className="py-10 text-center">
-          <p className="text-muted">No exercise called “{q}”.</p>
-          <button className="btn btn-secondary mt-4" onClick={() => setCreating(true)}>
-            <Plus className="size-5" /> Create “{q.trim()}”
-          </button>
+          <p className="text-muted" role="status">
+            {group
+              ? `No matches for the ${group} filter.`
+              : query
+                ? `No exercises match “${query}”.`
+                : 'No exercises found.'}
+          </p>
+          {group ? (
+            <button className="btn btn-secondary mt-4" onClick={() => setGroup(null)}>
+              {query ? 'Search all exercises' : 'Browse all exercises'}
+            </button>
+          ) : query ? (
+            <button className="btn btn-secondary mt-4" onClick={() => setCreating(true)}>
+              <Plus aria-hidden className="size-5" /> Create “{query}”
+            </button>
+          ) : null}
         </div>
       ) : (
         <ul className="pt-1">
+          {group && query && !results.some((e) => e.name.toLowerCase().includes(query.toLowerCase())) && (
+            <li>
+              <button className="btn btn-secondary mb-2 min-h-12 w-full" onClick={() => setGroup(null)}>
+                Search all exercises
+              </button>
+            </li>
+          )}
           {results.map((e) => {
             const on = selected.some((s) => s._id === e._id)
             return (
@@ -188,7 +207,7 @@ export function ExercisePicker({
               </li>
             )
           })}
-          {q.trim() && !results.some((e) => e.name.toLowerCase() === q.trim().toLowerCase()) && (
+          {!group && q.trim() && !results.some((e) => e.name.toLowerCase() === q.trim().toLowerCase()) && (
             <li>
               <button
                 onClick={() => setCreating(true)}
@@ -230,16 +249,20 @@ function CreateExercise({
   const [groups, setGroups] = useState<string[]>([])
   const [tracking, setTracking] = useState<(typeof TRACKING)[number]['value']>('weight_reps')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   return (
     <form
       className="space-y-5 pb-2"
       onSubmit={async (e) => {
         e.preventDefault()
-        if (!name.trim()) return
+        if (busy || !name.trim()) return
         setBusy(true)
+        setError('')
         try {
           const id = await create({ name: name.trim(), primaryGroups: groups, tracking })
           onCreated({ _id: id, name: name.trim() })
+        } catch {
+          setError('Couldn’t create this exercise. Check the name and try again.')
         } finally {
           setBusy(false)
         }
@@ -297,6 +320,11 @@ function CreateExercise({
           ))}
         </div>
       </fieldset>
+      {error && (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="btn btn-secondary" onClick={onCancel}>
           Back

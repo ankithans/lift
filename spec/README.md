@@ -88,9 +88,9 @@ whose blocks do not run backwards (`start ≤ end`):
 | `moved_clear_of_anchors`  | a moved block overlaps nothing that stays                                   |
 | `shift_exact`             | with no overlaps, nothing in the way and room before 23:30, every block after the cutoff moves by exactly `delta` |
 
-What the code does not promise, the proofs do not either: a block is kept from 23:30 on, but its
-start is bounded only by the cutoff, so `shift_day` with a negative `fromMin` moves a block before
-midnight (`convex/planner.test.ts`, `test.fails`).
+The proof bounds the start by the cutoff. The `shift_day` command checks the cutoff is within
+the day before calling the engine. A regression test in `convex/planner.test.ts` covers a
+negative cutoff that previously put a block before midnight.
 
 The build fails on any `sorry` or warning. `lean/agree.test.ts` runs the model (built as
 `pushrest`) and the TypeScript on 5,000 generated days and requires the same answer, so the proofs

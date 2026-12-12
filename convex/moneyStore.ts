@@ -1,9 +1,8 @@
 import { v } from 'convex/values';
 import { internalMutation, internalQuery } from './_generated/server';
-import { accountFor, ensureCategories, isDuplicate, RAW_RETENTION_MS, rulesOf } from './money/store';
+import { accountFor, ensureCategories, exactTransaction, RAW_RETENTION_MS, rulesOf } from './money/store';
 import { isPaise } from './money/amount';
 import { fail } from './lib/util';
-import type { Id } from './_generated/dataModel';
 import { findTwin } from './money/match';
 import { channel, direction, statementFormat } from './money/model';
 
@@ -95,29 +94,32 @@ export const stageStatement = internalMutation({
     });
     let fresh = 0;
     let duplicates = 0;
-    const claimed = new Set<string>();
+    // Reserve alerts with exact bank references before matching less specific rows.
+    const exact = [];
+    for (const line of a.lines) exact.push(await exactTransaction(ctx, a.userId, line));
+    const claimed = new Set<string>(exact.flatMap((t) => (t ? [t._id] : [])));
     for (const [order, l] of a.lines.entries()) {
       if (!isPaise(l.amountPaise) || (l.balancePaise !== undefined && !Number.isSafeInteger(l.balancePaise))) {
         fail('Lift read an amount it couldn’t keep exactly. Nothing was imported.');
       }
-      const twin = await findTwin(
-        ctx,
-        a.userId,
-        {
-          date: l.date,
-          amountPaise: l.amountPaise,
-          direction: l.direction,
-          accountId,
-          ...(l.upiRef ? { upiRef: l.upiRef } : {}),
-        },
-        { sources: ['sms', 'email'], exclude: claimed },
-      );
-      const confirmsId: Id<'moneyTransactions'> | undefined =
-        twin && (twin.strength !== 'weak' || twin.txn.date === l.date) && twin.txn.statementId === undefined
-          ? twin.txn._id
-          : undefined;
-      if (confirmsId) claimed.add(confirmsId);
-      const duplicate = confirmsId !== undefined || (await isDuplicate(ctx, a.userId, l));
+      const original = exact[order];
+      const suggested = original
+        ? null
+        : await findTwin(
+            ctx,
+            a.userId,
+            { ...l, accountId },
+            {
+              sources: ['sms', 'email', 'manual'],
+              exclude: claimed,
+            },
+          );
+      if (suggested) claimed.add(suggested.txn._id);
+      const duplicate = original !== null;
+      const confirmsId =
+        original && (original.source === 'sms' || original.source === 'email') && !original.statementId
+          ? original._id
+          : suggested?.txn._id;
       if (duplicate) duplicates++;
       else fresh++;
       await ctx.db.insert('moneyStatementLines', {
@@ -125,8 +127,9 @@ export const stageStatement = internalMutation({
         statementId,
         order,
         ...l,
+        accountId,
         duplicate,
-        skip: false,
+        skip: suggested !== null,
         ...(confirmsId ? { confirmsId } : {}),
       });
     }

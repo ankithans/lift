@@ -31,6 +31,7 @@ function SplitSheetForm({
   id,
   amountPaise,
   initialParts,
+  credit,
   cats,
   hasExisting,
   onClose,
@@ -38,6 +39,7 @@ function SplitSheetForm({
   id: string
   amountPaise: number
   initialParts: SplitDraft[]
+  credit: boolean
   cats: { key: string; name: string; kind: string; tint: string }[]
   hasExisting: boolean
   onClose: () => void
@@ -46,7 +48,7 @@ function SplitSheetForm({
   const [rows, setRows] = useState<SplitDraft[]>(initialParts)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const spendCats = cats.filter((c) => c.kind === 'spend' || c.kind === 'invest')
+  const splitCats = cats.filter((c) => (credit ? c.kind === 'income' : c.kind === 'spend' || c.kind === 'invest'))
 
   let sum = 0
   let bad = false
@@ -143,7 +145,7 @@ function SplitSheetForm({
               }
               className="field h-11 text-sm"
             >
-              {spendCats.map((c) => (
+              {splitCats.map((c) => (
                 <option key={c.key} value={c.key}>
                   {c.name}
                 </option>
@@ -166,7 +168,9 @@ function SplitSheetForm({
         <button
           type="button"
           data-testid="money-split-add"
-          onClick={() => setRows((prev) => [...prev, { categoryKey: 'other', amount: '', note: '' }])}
+          onClick={() =>
+            setRows((prev) => [...prev, { categoryKey: credit ? 'income' : 'other', amount: '', note: '' }])
+          }
           className="btn btn-secondary btn-sm w-full"
         >
           <Plus className="size-4" /> Add another part
@@ -324,9 +328,20 @@ function MoneyDetailPage() {
     t.splits.length >= 2
       ? t.splits.map((p) => ({ categoryKey: p.categoryKey, amount: paiseToInput(p.amountPaise), note: p.note }))
       : [
-          { categoryKey: t.categoryKey, amount: paiseToInput(Math.floor(t.amountPaise / 2)), note: '' },
           {
-            categoryKey: t.categoryKey === 'other' ? 'shopping' : 'other',
+            categoryKey: cats.some(
+              (c) =>
+                c.key === t.categoryKey && (credit ? c.kind === 'income' : c.kind === 'spend' || c.kind === 'invest'),
+            )
+              ? t.categoryKey
+              : credit
+                ? 'income'
+                : 'other',
+            amount: paiseToInput(Math.floor(t.amountPaise / 2)),
+            note: '',
+          },
+          {
+            categoryKey: credit ? 'income' : t.categoryKey === 'other' ? 'shopping' : 'other',
             amount: paiseToInput(t.amountPaise - Math.floor(t.amountPaise / 2)),
             note: '',
           },
@@ -597,6 +612,7 @@ function MoneyDetailPage() {
             id={id}
             amountPaise={t.amountPaise}
             initialParts={splitInitial}
+            credit={credit}
             cats={cats}
             hasExisting={t.splits.length > 0}
             onClose={() => setSheet(null)}
@@ -606,7 +622,7 @@ function MoneyDetailPage() {
 
       <Sheet open={sheet === 'delete'} onClose={() => setSheet(null)} title="Delete this transaction?">
         <div className="flex flex-col gap-4 pb-4">
-          <p className="text-sm text-muted">It leaves your totals. Importing the same statement again adds it back.</p>
+          <p className="text-sm text-muted">This removes it from your totals. You can add it again by hand.</p>
           <button
             type="button"
             disabled={busy}

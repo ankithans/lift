@@ -163,7 +163,7 @@ non-affiliation line in the description. Don't put these names in the keyword fi
 | Declaration | Answer |
 |---|---|
 | Play: Government apps | No. Lift isn't developed by or on behalf of a government. |
-| Play: Financial features | "My app doesn't provide any financial features." The finance module isn't in this build; update this declaration **and** both privacy labels in the release that adds it. |
+| Play: Financial features | This build includes spending, budgets, statement imports, optional bank alerts and read-only bank and investment views. Review the financial features declaration against this build before submission. |
 | Play: News app | No |
 | Play: COVID-19 contact tracing and status | No |
 | Play: Health apps | See `data-safety.md` (Activity and Fitness; Nutrition and Weight Management; Sleep Management) |

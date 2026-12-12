@@ -54,6 +54,7 @@ export const OWNED = {
   activityChanges: (db, u) => db.query('activityChanges').withIndex('by_userId_and_at', (q) => q.eq('userId', u)),
   authSessions: (db, u) => db.query('authSessions').withIndex('userId', (q) => q.eq('userId', u)),
   authAccounts: (db, u) => db.query('authAccounts').withIndex('userIdAndProvider', (q) => q.eq('userId', u)),
+  moneyLinks: (db, u) => db.query('moneyLinks').withIndex('by_userId_and_provider', (q) => q.eq('userId', u)),
   userKeys: (db, u) => db.query('userKeys').withIndex('by_userId', (q) => q.eq('userId', u)),
   oauthTokens: (db, u) => db.query('oauthTokens').withIndex('by_userId', (q) => q.eq('userId', u)),
   oauthGrants: (db, u) => db.query('oauthGrants').withIndex('by_userId', (q) => q.eq('userId', u)),
@@ -88,6 +89,7 @@ export const CHILD_TABLES = {
 } as const satisfies Partial<Record<TableNames, TableNames>>;
 
 export const NOT_EXPORTED: ReadonlySet<TableNames> = new Set<TableNames>([
+  'moneyLinks',
   'userKeys',
   'oauthTokens',
   'authRefreshTokens',

@@ -32,7 +32,44 @@ test "closing the day is a 60-second journal: four taps, no typing, and Today sh
   expect tree missing "today-closeout"
   expect tree has "today-journal"
   expect text "today-journal-win" == "Win: Reading"
+  expect tree has "today-notes-new"
+  expect tree has "today-notes-search"
   expect tree has "today-journal-energy"
+
+test "closing offline keeps the draft and retries without losing the earlier journal"
+  epoch "2026-01-05T15:30:00Z"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  request POST "/test/call" {"path": "notes:writeJournal", "kind": "mutation", "args": {"date": "2026-01-05", "energy": 3, "win": "Walk"}} as ann
+  clock data
+  tap "today-closeout"
+  clock data
+  expect text "close-win" == "Walk"
+  type "close-note" "Back before sunset"
+  type "close-change" "Earlier to bed"
+  drop stream "ws://127.0.0.1"
+  tap "close-save"
+  clock data
+  expect tree has "close-save-error"
+  expect text "close-note" == "Back before sunset"
+  request POST "/test/expect" {"path": "planner:day", "args": {"date": "2026-01-05"}, "has": {"closedAt": null}} as ann
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  tap "close-save"
+  clock data
+  expect tree missing "closeout"
+  request POST "/test/expect" {"path": "notes:forDay", "args": {"date": "2026-01-05"}, "has": {"journal": {"energy": 3, "win": "Walk", "change": "Earlier to bed", "body": "Back before sunset"}}} as ann
 
 test "an agent's line in tonight's journal shows on Today, and Undo in What your AI did takes it back"
   request POST "/test/program" {} as ann
@@ -241,6 +278,13 @@ test "the list shows what an agent wrote in Markdown; a long press pins, deletes
   tap "notes-trash"
   clock data
   expect text "notes-title" == "Recently deleted"
+  expect text "notes-heading-0-0" == "Groceries"
+  tap "notes-row-0-0" contextmenu
+  clock settle
+  tap "notes-menu-purge"
+  expect tree has "notes-purge-confirm"
+  tap "notes-purge-cancel"
+  clock settle
   expect text "notes-heading-0-0" == "Groceries"
   tap "notes-row-0-0" contextmenu
   clock settle

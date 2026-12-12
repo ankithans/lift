@@ -65,8 +65,8 @@ type Ctx = {
 }
 function ctx(blocks: FaceBlock[], n: number): Ctx {
   const live = blocks.filter((b) => b.status !== 'skipped').sort((a, b) => a.start - b.start)
-  const cur = live.find((b) => b.start <= n && b.end > n) ?? null
-  const next = live.find((b) => b.start > n) ?? null
+  const cur = live.find((b) => b.status === 'planned' && b.start <= n && b.end > n) ?? null
+  const next = live.find((b) => b.status === 'planned' && b.start > n) ?? null
   return {
     live,
     cur,
@@ -157,11 +157,13 @@ function Status({ c, n, after, size = 14 }: { c: Ctx; n: number; after?: string 
         Free · <span style={{ color: c.next.color }}>{c.next.title}</span> in {duration(Math.ceil(c.next.start - n))}
       </span>
     )
-  return <span className="text-muted">Day done{after ? ` · ${after}` : ''}</span>
+  return (
+    <span className="text-muted">
+      {c.live.length ? 'Day done' : 'Free time'}
+      {after ? ` · ${after}` : ''}
+    </span>
+  )
 }
-
-// ---------------------------------------------------------------------------
-// Classic: the 24-hour dial
 
 function Classic({ blocks, busy, nowMin, size, after, onOpen }: FaceProps) {
   const c = ctx(blocks, nowMin)
@@ -216,7 +218,7 @@ function Classic({ blocks, busy, nowMin, size, after, onOpen }: FaceProps) {
           ) : (
             <>
               <div className="mt-2 font-[600] text-ink/90" style={{ fontSize: Math.max(13, size * 0.045) }}>
-                Day done
+                {c.live.length ? 'Day done' : 'Free time'}
               </div>
               {after && (
                 <div className="truncate text-muted" style={{ fontSize: Math.max(11, size * 0.035) }}>
@@ -230,9 +232,6 @@ function Classic({ blocks, busy, nowMin, size, after, onOpen }: FaceProps) {
     />
   )
 }
-
-// ---------------------------------------------------------------------------
-// Halo: thin ring, the current block glows
 
 function polar(r: number, min: number) {
   const a = ((min - 720) / 1440) * Math.PI * 2 // noon at the top
@@ -309,9 +308,6 @@ function Halo({ blocks, nowMin, size, after, onOpen }: FaceProps) {
   )
 }
 
-// ---------------------------------------------------------------------------
-// Island: lock-screen numerals with a live activity card
-
 function Island({ blocks, nowMin, size, dateLabel, after, onOpen }: FaceProps) {
   const c = ctx(blocks, nowMin)
   const b = c.cur ?? c.next
@@ -370,7 +366,7 @@ function Island({ blocks, nowMin, size, dateLabel, after, onOpen }: FaceProps) {
             </div>
           ) : (
             <div>
-              <div className="text-[16px] font-[620]">Day done</div>
+              <div className="text-[16px] font-[620]">{c.live.length ? 'Day done' : 'Free time'}</div>
               {after && <div className="truncate text-[12.5px] text-muted">{after}</div>}
             </div>
           )}
@@ -379,9 +375,6 @@ function Island({ blocks, nowMin, size, dateLabel, after, onOpen }: FaceProps) {
     </Canvas>
   )
 }
-
-// ---------------------------------------------------------------------------
-// Origin: bold stacked numerals, the day as a slim column
 
 function Origin({ blocks, nowMin, size, dateLabel, after }: FaceProps) {
   const c = ctx(blocks, nowMin)
@@ -428,9 +421,6 @@ function Origin({ blocks, nowMin, size, dateLabel, after }: FaceProps) {
     </Canvas>
   )
 }
-
-// ---------------------------------------------------------------------------
-// Horizon: the waking day as a sun arc
 
 function Horizon({ blocks, nowMin, size, after }: FaceProps) {
   const c = ctx(blocks, nowMin)
@@ -494,9 +484,6 @@ function Horizon({ blocks, nowMin, size, after }: FaceProps) {
   )
 }
 
-// ---------------------------------------------------------------------------
-// Tape: the day slides under a fixed needle
-
 function Tape({ blocks, nowMin, size, dateLabel, after, onOpen }: FaceProps) {
   const c = ctx(blocks, nowMin)
   const pxm = 2.1,
@@ -557,21 +544,18 @@ function Tape({ blocks, nowMin, size, dateLabel, after, onOpen }: FaceProps) {
   )
 }
 
-// ---------------------------------------------------------------------------
-// Focus: only what's happening now, as a countdown
-
 function Focus({ blocks, nowMin, after, size }: FaceProps) {
   const c = ctx(blocks, nowMin)
   const col = c.cur?.color ?? c.next?.color ?? MINT
   const r = 104,
     C = 2 * Math.PI * r
-  const label = c.cur ? c.cur.title : c.next ? `Until ${c.next.title}` : 'Day done'
+  const label = c.cur ? c.cur.title : c.next ? `Until ${c.next.title}` : c.live.length ? 'Day done' : 'Free time'
   const remaining = c.cur ? c.cur.end - nowMin : c.next ? c.next.start - nowMin : 0
   const prog = c.cur ? c.progress : 0
   return (
     <Canvas size={size}>
       <div className="flex items-center justify-between px-2 pt-1 text-[13px] font-[600]">
-        <span className="text-muted">{c.cur ? 'Now' : c.next ? 'Free' : 'Tonight'}</span>
+        <span className="text-muted">{c.cur ? 'Now' : c.next ? 'Free' : 'Today'}</span>
         <span className="num">
           {c.h}:{pad(c.m)}
         </span>
@@ -631,9 +615,6 @@ function Focus({ blocks, nowMin, after, size }: FaceProps) {
   )
 }
 
-// ---------------------------------------------------------------------------
-// Sentence: the day in words
-
 function Sentence({ blocks, nowMin, size, dateLabel, after }: FaceProps) {
   const c = ctx(blocks, nowMin)
   const done = c.live.filter((b) => b.end <= nowMin).length
@@ -661,7 +642,7 @@ function Sentence({ blocks, nowMin, size, dateLabel, after }: FaceProps) {
           ) : c.next ? (
             <>Nothing's booked right now. </>
           ) : (
-            <>The day is done. </>
+            <>{c.live.length ? 'The day is done. ' : 'Nothing is booked today. '}</>
           )}
           {c.next ? (
             <span className="text-subtle">
@@ -693,9 +674,6 @@ function Sentence({ blocks, nowMin, size, dateLabel, after }: FaceProps) {
     </Canvas>
   )
 }
-
-// ---------------------------------------------------------------------------
-// Matrix: dot numerals, the day as quarter-hour dots
 
 const GLYPHS: Record<string, string[]> = {
   '0': ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
@@ -749,7 +727,7 @@ function Matrix({ blocks, nowMin, size, after }: FaceProps) {
             ? `${c.cur.title} · ${duration(Math.ceil(c.cur.end - nowMin))}`
             : c.next
               ? `Free · ${c.next.title} ${clock(c.next.start)}`
-              : `Done${after ? ` · ${after}` : ''}`}
+              : `${c.live.length ? 'Done' : 'Free time'}${after ? ` · ${after}` : ''}`}
         </div>
         <div
           className="mt-4 grid justify-between gap-[4px]"

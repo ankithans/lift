@@ -10,27 +10,17 @@ component SettingsBasicsScreen
     initGoal: string
     initGoalDescription: string
     back: action
-  state seeded = false
-  state birthDate = ""
-  state heightCm = ""
-  state sex = ""
-  state goal = ""
-  state goalDescription = ""
+  // Mounted once the profile arrives. Later live updates must not reset an edit.
+  state birthDate = initBirthDate
+  state heightCm = initHeightCm
+  state sex = initSex
+  state goal = initGoal
+  state goalDescription = initGoalDescription
   state tried = false
   state savedNote = ""
   mutation saved as shape Reply then afterSave
   derive saveError = (tried and not pending(saved)) ? (match saved { case some(r) => r.error, case none => "" }) : ""
 
-  task seed when not seeded
-    after(1, fill)
-
-  action fill
-    seeded = true
-    birthDate = initBirthDate
-    heightCm = initHeightCm
-    sex = initSex
-    goal = initGoal
-    goalDescription = initGoalDescription
   action typeBirth(v: string)
     birthDate = v
     savedNote = ""
@@ -86,7 +76,7 @@ component SettingsBasicsScreen
               row gap=6 role="radiogroup" aria-label="Sex"
                 for opt in ["male", "female", "other"] key=opt
                   button appearance="none" role="radio" aria-checked=(sex == opt) press=pickSex(opt) testId=`basics-sex-${opt}`
-                    flex=1 height=40 border-radius=12 background-color=(sex == opt ? "accent.dim" : "raised")
+                    flex=1 min-height=48 border-radius=12 background-color=(sex == opt ? "accent.dim" : "raised")
                     display="flex" align-items="center" justify-content="center"
                     text (opt == "male" ? "Male" : (opt == "female" ? "Female" : "Other")) font="-exact-subheadline" font-weight=600
                       color=(sex == opt ? "accent" : "ink")
@@ -95,7 +85,7 @@ component SettingsBasicsScreen
               row gap=6 flex-wrap="wrap" role="radiogroup" aria-label="Training goal"
                 for g in ["strength", "muscle", "fitness", "habit"] key=g
                   button appearance="none" role="radio" aria-checked=(goal == g) press=pickGoal(g) testId=`basics-goal-${g}`
-                    flex=1 min-width=72 height=40 border-radius=12 background-color=(goal == g ? "accent.dim" : "raised")
+                    flex-grow=1 flex-basis="45%" min-width=100 min-height=48 border-radius=12 background-color=(goal == g ? "accent.dim" : "raised")
                     display="flex" align-items="center" justify-content="center"
                     text (g == "strength" ? "Strength" : (g == "muscle" ? "Muscle" : (g == "fitness" ? "Fitness" : "Habit")))
                       font="-exact-subheadline" font-weight=600 color=(goal == g ? "accent" : "ink")

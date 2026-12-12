@@ -1,5 +1,5 @@
 use Reply from "../shapes.contract"
-use TopBar, PrimaryButton, TextButton, plural from "../parts.contract"
+use TopBar, PrimaryButton, TextButton, ErrorLine, plural from "../parts.contract"
 
 shape MoneyImported
   status: string
@@ -30,10 +30,12 @@ shape MoneyLine
   categoryName: string
   tint: string
   duplicate: bool
+  possibleMatch: bool
   skip: bool
 
 shape MoneyStatement
   found: bool
+  lastAddedMonth: string
   id: string
   title: string
   period: string
@@ -114,6 +116,8 @@ component MoneyImportScreen
   derive locked = status == "password" or status == "wrong-password"
   action choose
     showPicker(fileId)
+  action retryStatements
+    refresh statements
   action picked(files: Picked[])
     match files.at(0)
       case some(f)
@@ -171,13 +175,14 @@ component MoneyImportScreen
               if status == "wrong-password"
                 text importError font-size="0.875rem" color="danger" role="alert" testId="money-password-error"
               PrimaryButton(label="Open", icon="symbol:icon.key-round", press=unlock, disabled=(password == ""), tid="money-unlock")
+              TextButton(label="Choose another file", icon="", press=choose, danger=false, tid="money-choose")
           else
             column gap=10
               PrimaryButton(label=(status == "" ? "Choose a file" : "Choose another file"), icon="symbol:icon.file-up", press=choose, disabled=false, tid="money-choose")
               if status == "already"
                 row padding="12px 14px" border-radius=16 background-color="raised" gap=10 align-items="center" testId="money-already"
                   image "symbol:icon.file-check" font-size="1.125rem" color="accent"
-                  text "You’ve imported this file already." flex=1 font="-exact-subheadline" color="ink"
+                  text "This file is already in Lift. Open it to check its status." flex=1 font="-exact-subheadline" color="ink"
                   button appearance="none" press=seeAlready testId="money-already-open" min-height=36 padding="0 4px"
                     text "Open" font="-exact-subheadline" font-weight=650 color="accent"
               if status == "failed"
@@ -200,6 +205,8 @@ component MoneyImportScreen
               text "Or add from bank alerts" font="-exact-callout" font-weight=600 color="ink"
               text "Lift can turn the SMS your bank sends into transactions as they arrive." font="-exact-footnote" color="muted" line-height=1.4
             image "symbol:icon.chevron-right" font-size="1rem" color="muted"
+          if failed(statements)
+            ErrorLine(message=(match failure(statements) { case some(f) => f.message, case none => "" }), retry=retryStatements)
           if statements.length > 0
             column gap=8
               text "Recent imports" font="-exact-footnote" font-weight=600 letter-spacing="0.04em" color="muted" padding-left=4
@@ -228,19 +235,28 @@ component MoneyStatementScreen
     open: action
     back: action
   state keep = false
+  state confirmDiscard = false
   state lineOrder = -1
   state chosenKey = ""
   resource s = moneyStatement(id, today, rev) as shape MoneyStatement else empty(found=false, lines=[])
   resource cats = moneyCategories(rev) as shape MoneyCategory[] else empty()
   mutation lined as shape Reply
+  mutation categorized as shape Reply then afterCategory
   mutation confirmed as shape MoneyConfirmed then afterConfirm
   mutation discarded as shape Reply then afterDiscard
   derive catSheet = `money-line-cat-${entry}`
   derive lineError = match lined { case some(r) => r.error, case none => "" }
+  derive categoryError = match categorized { case some(r) => r.error, case none => "" }
   derive confirmError = match confirmed { case some(r) => r.error, case none => "" }
+  derive discardError = match discarded { case some(r) => r.error, case none => "" }
+  derive busy = pending(confirmed) or pending(discarded) or pending(lined) or pending(categorized)
+  derive allDuplicates = s.rows > 0 and s.duplicates == s.rows
+  action retryStatement
+    refresh s
   action toggle(order: number, skip: bool)
-    haptic("selection")
-    send lined = moneyLine(id, order, "", not skip)
+    if not busy
+      haptic("selection")
+      send lined = moneyLine(id, order, "", not skip)
   action pickFor(order: number, key: string)
     lineOrder = order
     chosenKey = key
@@ -248,27 +264,38 @@ component MoneyStatementScreen
   action closeCategory
     close(catSheet)
   action choose(key: string)
-    haptic("selection")
-    send lined = moneyLine(id, lineOrder, key, false)
-    close(catSheet)
+    if not busy
+      haptic("selection")
+      send categorized = moneyLine(id, lineOrder, key, false)
+  action afterCategory
+    if categoryError == ""
+      close(catSheet)
   action toggleKeep
     keep = not keep
   action confirm
-    if not pending(confirmed)
+    if not busy and (s.adding > 0 or allDuplicates)
       send confirmed = moneyConfirm(id, keep)
   action afterConfirm
     if confirmError == ""
       haptic("success")
+  action askDiscard
+    confirmDiscard = true
+  action keepReviewing
+    confirmDiscard = false
   action discard
-    send discarded = moneyDiscard(id)
+    if not busy and confirmDiscard
+      send discarded = moneyDiscard(id)
   action afterDiscard
-    back()
+    if discardError == ""
+      back()
   action seeAll
-    open("/money")
+    open(s.lastAddedMonth == "" ? "/money" : `/money?month=${s.lastAddedMonth}`)
   view
     column flex=1 min-height=0 position="relative"
       TopBar(title=(s.status == "review" ? "Review import" : "Statement"), back=back)
-      if not current(s) and not s.found
+      if failed(s) and not s.found
+        ErrorLine(message=(match failure(s) { case some(f) => f.message, case none => "" }), retry=retryStatement)
+      else if not current(s) and not s.found
         column flex=1 align-items="center" justify-content="center"
           progress aria-label="Loading"
       else if not s.found
@@ -291,7 +318,11 @@ component MoneyStatementScreen
                   MoneyStat(value=`${s.rows}`, label="rows", tid="money-stat-rows")
                   MoneyStat(value=`${s.status == "imported" ? s.added : s.fresh}`, label=(s.status == "imported" ? "added" : "new"), tid="money-stat-new")
                   MoneyStat(value=`${s.duplicates}`, label="already in Lift", tid="money-stat-dups")
-                text `${s.coverage}% of rows named a merchant` font="-exact-footnote" color="muted"
+                if s.format != "ALERTS"
+                  if s.status == "review" and s.lines.filter(l => l.possibleMatch).length > 0
+                    text "Possible matches start unchecked. Check a row to add it as a separate purchase." font="-exact-footnote" color="muted"
+                else if s.status == "review"
+                  text "Check the amounts and merchants. Possible repeats start unchecked. Only checked alerts will be added." font="-exact-footnote" color="muted"
             if s.status == "imported"
               column align-items="center" gap=10 padding="24px 16px" background-color="surface" border-radius=20 testId="money-imported"
                 column width=56 height=56 border-radius=28 background-color="accent.dim" align-items="center" justify-content="center"
@@ -324,10 +355,19 @@ component MoneyStatementScreen
             background-color="canvas" border-top-width=1 border-top-style="solid" border-top-color="line"
             if confirmError != "" and not pending(confirmed)
               text confirmError font-size="0.875rem" color="danger" role="alert" text-align="center"
-            PrimaryButton(label=(pending(confirmed) ? "Adding…" : (s.adding == 0 ? "Nothing new to add" : `Add ${plural(s.adding, "transaction", "transactions")}`)),
-              icon="", press=confirm, disabled=(pending(confirmed) or s.adding == 0), tid="money-confirm")
-            TextButton(label="Discard this import", icon="", press=discard, danger=true, tid="money-discard")
+            if discardError != "" and not pending(discarded)
+              text discardError font-size="0.875rem" color="danger" role="alert" text-align="center"
+            if confirmDiscard
+              text "Discard this import and its unsaved changes?" font="-exact-subheadline" color="ink" text-align="center"
+              PrimaryButton(label="Keep reviewing", icon="", press=keepReviewing, disabled=busy, tid="money-discard-cancel")
+              TextButton(label="Confirm discard", icon="", press=discard, danger=true, tid="money-discard-confirm")
+            else
+              PrimaryButton(label=(pending(confirmed) ? "Saving…" : (allDuplicates ? "Finish review · all already in Lift" : (s.adding == 0 ? "Select transactions to add" : `Add ${plural(s.adding, "transaction", "transactions")}`))),
+                icon="", press=confirm, disabled=(busy or (s.adding == 0 and not allDuplicates)), tid="money-confirm")
+              TextButton(label="Discard this import", icon="", press=askDiscard, danger=true, tid="money-discard")
       MoneySheet(sid=catSheet, title="Category", close=closeCategory)
+        if categoryError != "" and not pending(categorized)
+          text categoryError font-size="0.875rem" color="danger" role="alert"
         row flex-wrap="wrap" gap=8 padding-bottom=8 role="radiogroup" aria-label="Category"
           for c in cats key=c.key
             button appearance="none" role="radio" aria-checked=(chosenKey == c.key) press=choose(c.key) testId=`money-line-pick-${c.key}`
@@ -353,28 +393,28 @@ component MoneyLineView
     toggle: action
     pick: action
   view
-    row gap=10 align-items="center" padding="10px 12px 10px 8px" opacity=(l.duplicate or l.skip ? 0.5 : 1) testId=`money-line-${l.order}`
+    row gap=10 align-items="center" padding="10px 12px 10px 8px" opacity=(l.duplicate ? 0.75 : 1) testId=`money-line-${l.order}`
       border-top-width=(first ? 0 : 1) border-top-style="solid" border-top-color="line"
       if l.duplicate
         column width=36 height=36 align-items="center" justify-content="center" flex-shrink=0
           image "symbol:icon.copy" font-size="1rem" color="muted"
       else
         button appearance="none" role="checkbox" aria-checked=(not l.skip) press=toggle aria-label=`Add ${l.merchant}` testId=`money-line-toggle-${l.order}`
-          width=36 height=36 flex-shrink=0 display="flex" align-items="center" justify-content="center"
+          width=48 height=48 flex-shrink=0 display="flex" align-items="center" justify-content="center"
           column width=22 height=22 border-radius=7 align-items="center" justify-content="center"
             background-color=(l.skip ? "transparent" : "accent.fill") border-width=(l.skip ? 1.5 : 0) border-style="solid" border-color="edge"
             if not l.skip
               image "symbol:icon.check" font-size="0.875rem" color="accent.ink"
-      MoneyAvatar(initial=l.initial, tint=l.tint, size=36)
       column flex=1 min-width=0 gap=3
-        text l.merchant font="-exact-subheadline" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-        row gap=6 align-items="center"
-          text l.date font="-exact-caption1" color="muted" flex-shrink=0
-          if l.duplicate
-            text "Already in Lift" font="-exact-caption1" font-weight=600 color="muted"
-          else
-            button appearance="none" press=pick testId=`money-line-cat-${l.order}` padding="2px 8px" border-radius=999 background-color="raised"
-              display="flex" flex-direction="row" align-items="center" gap=5 min-width=0
-              column width=6 height=6 border-radius=3 background-color=l.tint
-              text l.categoryName font="-exact-caption1" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        text l.merchant font="-exact-subheadline" font-weight=600 color="ink" overflow-wrap="anywhere"
+        text l.date font="-exact-caption1" color="muted"
+        if l.duplicate
+          text "Already in Lift" font="-exact-caption1" font-weight=600 color="muted"
+        else if l.skip
+          text (l.possibleMatch ? "Possible match · left out" : "Left out") font="-exact-caption1" color="muted" testId=`money-line-excluded-${l.order}`
+        else
+          button appearance="none" press=pick testId=`money-line-cat-${l.order}` padding="4px 10px" min-height=44 border-radius=14 background-color="raised"
+            display="flex" flex-direction="row" align-items="center" gap=5 min-width=0
+            column width=6 height=6 border-radius=3 background-color=l.tint
+            text l.categoryName flex=1 min-width=0 font="-exact-caption1" font-weight=600 color="ink"
       text l.amount font="-exact-subheadline" font-weight=650 color=(l.credit ? "success" : "ink") font-variant-numeric="tabular-nums" flex-shrink=0

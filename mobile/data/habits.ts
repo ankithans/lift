@@ -102,11 +102,10 @@ function weekOf(w: Week): Result<'habitsWeek'> {
     done: h.done,
     d: ring ? segment(i, due.length) : wedge(i, due.length),
   }));
-  const title =
-    w.habits.length === 0 ? 'Daily non-negotiables' : w.allDone ? 'All done' : due.length === 0 ? 'Rest day' : 'Habits';
+  const title = w.habits.length === 0 ? 'Habits' : w.allDone ? 'All done' : due.length === 0 ? 'Rest day' : 'Habits';
   const subtitle =
     w.habits.length === 0
-      ? `Pick up to ${w.max} things you do every day`
+      ? `Track up to ${w.max} habits`
       : w.allDone
         ? 'See you tomorrow'
         : due.length === 0

@@ -22,7 +22,7 @@ export function TodayInbox({ onCapture }: { onCapture?: () => void }) {
           {summary.waiting > 0 ? <Inbox className="size-5" /> : <Sparkles className="size-5 text-accent" />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2">
             <span className="text-callout font-[620] text-ink">{summary.waiting > 0 ? 'Inbox' : 'Inbox clear'}</span>
             {count && (
               <span
@@ -43,7 +43,7 @@ export function TodayInbox({ onCapture }: { onCapture?: () => void }) {
               ? summary.newest.map((n) => n.title).join(' · ')
               : summary.kept > 0
                 ? `${summary.kept} kept for later`
-                : 'Capture a note, task or reminder from anywhere.'}
+                : 'Use + to add a task'}
           </span>
         </span>
         <ChevronRight className="size-4 shrink-0 text-subtle" />

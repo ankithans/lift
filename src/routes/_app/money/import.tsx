@@ -20,13 +20,15 @@ function StatementReview({ statementId, today, onDone }: { statementId: string; 
   const setLine = useMutation(api.money.setLine)
   const confirm = useMutation(api.money.confirm)
   const discard = useMutation(api.money.discard)
-  const [keepOriginal, setKeepOriginal] = useState(true)
+  const [discarding, setDiscarding] = useState(false)
+  const [keepOriginal, setKeepOriginal] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [doneCount, setDoneCount] = useState<number | null>(null)
 
   if (raw === undefined) return <div className="skeleton h-48 w-full" />
   const s = raw.statement
+  const allDuplicates = raw.lines.length > 0 && raw.lines.every((l) => l.duplicate)
   const adding = raw.lines.filter((l) => !l.duplicate && !l.skip).length
 
   if (doneCount !== null || s.status === 'imported') {
@@ -43,7 +45,11 @@ function StatementReview({ statementId, today, onDone }: { statementId: string; 
           {s.format === 'alerts' ? s.fileName : `${s.bank} ${s.last4 ? `••${s.last4}` : ''}`}
         </p>
         <div className="mt-2 flex gap-2">
-          <Link to="/money" className="btn btn-primary btn-sm">
+          <Link
+            to="/money"
+            search={raw.lastAddedMonth ? { month: raw.lastAddedMonth } : {}}
+            className="btn btn-primary min-h-12"
+          >
             Open Money
           </Link>
           <button type="button" onClick={onDone} className="btn btn-secondary btn-sm">
@@ -54,13 +60,27 @@ function StatementReview({ statementId, today, onDone }: { statementId: string; 
     )
   }
 
+  const editLine = async (order: number, patch: { skip: boolean } | { categoryKey: string }) => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    setDiscarding(false)
+    try {
+      await setLine({ statementId, order, ...patch })
+    } catch (e) {
+      setError(formatError(e))
+      toast('Change didn’t save. Please try again.', { tone: 'error' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const doConfirm = async () => {
     setBusy(true)
     setError('')
     try {
       const r = await confirm({ statementId, keepOriginal })
       setDoneCount(r.added)
-      toast(`Added ${r.added} transactions`)
     } catch (e) {
       setError(formatError(e))
     } finally {
@@ -69,6 +89,10 @@ function StatementReview({ statementId, today, onDone }: { statementId: string; 
   }
 
   const doDiscard = async () => {
+    if (!discarding) {
+      setDiscarding(true)
+      return
+    }
     setBusy(true)
     try {
       await discard({ statementId })
@@ -110,7 +134,12 @@ function StatementReview({ statementId, today, onDone }: { statementId: string; 
           </div>
         </div>
 
-        {s.keptOriginal && (
+        {raw.lines.some((l) => l.possibleMatch) && (
+          <p className="mt-3 text-sm text-muted">
+            Possible matches start unchecked. Check a row to add it as a separate transaction.
+          </p>
+        )}
+        {s.originalUntil > 0 && (
           <button
             type="button"
             role="switch"
@@ -119,8 +148,15 @@ function StatementReview({ statementId, today, onDone }: { statementId: string; 
             className="mt-4 flex w-full items-center justify-between gap-3 rounded-xl bg-raised px-3.5 py-2.5 text-left"
           >
             <div>
-              <div className="text-sm font-medium text-ink">Keep encrypted original (30 days)</div>
-              <div className="text-xs text-muted">Deleted automatically unless kept.</div>
+              <div className="text-sm font-medium text-ink">Keep the original file</div>
+              <div className="text-xs text-muted">
+                {' '}
+                {keepOriginal
+                  ? 'Stored encrypted until you delete it.'
+                  : 'Encrypted and deleted automatically on ' +
+                    new Date(s.originalUntil).toISOString().slice(0, 10) +
+                    '.'}
+              </div>
             </div>
             <span
               className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 ${keepOriginal ? 'justify-end bg-accent' : 'justify-start bg-pressed'}`}
@@ -136,24 +172,44 @@ function StatementReview({ statementId, today, onDone }: { statementId: string; 
           </p>
         )}
 
+        {discarding && (
+          <p role="alert" className="mt-3 text-sm text-ink">
+            Discard this statement and its unsaved changes? Your existing transactions will stay.
+          </p>
+        )}
         <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            data-testid="money-confirm"
-            disabled={busy || adding === 0}
-            onClick={() => void doConfirm()}
-            className="btn btn-primary btn-sm flex-1"
-          >
-            {busy ? 'Adding…' : `Add ${adding} ${adding === 1 ? 'transaction' : 'transactions'}`}
-          </button>
+          {discarding ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setDiscarding(false)}
+              className="btn btn-secondary min-h-12 flex-1"
+            >
+              Keep reviewing
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="money-confirm"
+              disabled={busy || (adding === 0 && !allDuplicates)}
+              onClick={() => void doConfirm()}
+              className="btn btn-primary min-h-12 flex-1"
+            >
+              {busy
+                ? 'Saving…'
+                : allDuplicates
+                  ? 'Finish review'
+                  : `Add ${adding} ${adding === 1 ? 'transaction' : 'transactions'}`}
+            </button>
+          )}
           <button
             type="button"
             data-testid="money-discard"
             disabled={busy}
             onClick={() => void doDiscard()}
-            className="btn btn-secondary btn-sm text-danger"
+            className="btn btn-secondary min-h-12 text-danger"
           >
-            <Trash2 className="size-4" /> Discard
+            <Trash2 className="size-4" /> {discarding ? 'Confirm discard' : 'Discard'}
           </button>
         </div>
       </section>
@@ -162,47 +218,58 @@ function StatementReview({ statementId, today, onDone }: { statementId: string; 
         {raw.lines.map((l) => (
           <div
             key={l.order}
-            className={`flex flex-wrap items-center gap-3 px-4 py-3 ${l.duplicate || l.skip ? 'opacity-50' : ''}`}
+            className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 px-2 py-2 pr-4 ${l.duplicate ? 'opacity-75' : ''}`}
           >
-            <input
-              type="checkbox"
-              aria-label={`Include ${l.merchant}`}
-              disabled={l.duplicate}
-              checked={!l.duplicate && !l.skip}
-              onChange={() => void setLine({ statementId, order: l.order, skip: !l.skip })}
-              className="size-4 accent-accent"
-            />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold text-ink">{l.merchant}</div>
+            <label className="grid min-h-12 min-w-12 place-items-center">
+              <input
+                type="checkbox"
+                aria-label={`Include ${l.merchant}`}
+                disabled={busy || l.duplicate}
+                checked={!l.duplicate && !l.skip}
+                onChange={() => void editLine(l.order, { skip: !l.skip })}
+                className="size-5 accent-accent"
+              />
+            </label>
+            <div className="min-w-0">
+              <div className="wrap-anywhere text-sm font-semibold text-ink">{l.merchant}</div>
               <div className="text-xs text-muted">
                 {dayLabel(l.date, today)}
-                {l.duplicate ? ' · Already in Lift' : ''}
+                {l.duplicate
+                  ? ' · Already in Lift'
+                  : l.possibleMatch
+                    ? ' · Possible match · left out'
+                    : l.skip
+                      ? ' · Left out'
+                      : ''}
               </div>
             </div>
-            {!l.duplicate && (
-              <select
-                aria-label={`Category for ${l.merchant}`}
-                value={l.categoryKey}
-                onChange={(e) => void setLine({ statementId, order: l.order, categoryKey: e.target.value })}
-                className="rounded-lg border border-line bg-raised px-2 py-1 text-xs font-medium text-ink"
-              >
-                {cats.map((c) => (
-                  <option key={c.key} value={c.key}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            )}
             <span
-              className="size-2 shrink-0 rounded-full"
-              style={{ backgroundColor: tintColor(l.tint) }}
-              aria-hidden="true"
-            />
-            <span
-              className={`num w-24 text-right text-sm font-semibold ${l.direction === 'credit' ? 'text-success' : 'text-ink'}`}
+              className={`num text-right text-sm font-semibold ${l.direction === 'credit' ? 'text-success' : 'text-ink'}`}
             >
               {formatInr(l.amountPaise, l.direction === 'credit' ? '+' : '−')}
             </span>
+            {!l.duplicate && !l.skip && (
+              <div className="col-span-2 col-start-2 flex min-w-0 items-center gap-2">
+                <span
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: tintColor(l.tint) }}
+                  aria-hidden="true"
+                />
+                <select
+                  aria-label={`Category for ${l.merchant}`}
+                  disabled={busy}
+                  value={l.categoryKey}
+                  onChange={(e) => void editLine(l.order, { categoryKey: e.target.value })}
+                  className="min-h-12 min-w-0 flex-1 rounded-lg border border-line bg-raised px-3 text-sm font-medium text-ink"
+                >
+                  {cats.map((c) => (
+                    <option key={c.key} value={c.key}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         ))}
       </section>
@@ -259,9 +326,14 @@ function MoneyImportPage() {
   }
 
   const handleFile = async (file: File | undefined) => {
-    if (!file) return
-    const bytes = await file.arrayBuffer()
-    await upload(file.name, bytes)
+    if (!file || busy) return
+    setBusy(true)
+    try {
+      await upload(file.name, await file.arrayBuffer())
+    } catch {
+      setError('Couldn’t open the file. Download it to this device and try again.')
+      setBusy(false)
+    }
   }
 
   return (
@@ -302,7 +374,7 @@ function MoneyImportPage() {
                 data-testid="money-unlock"
                 disabled={busy || !password}
                 onClick={() => void upload(lockedFile.name, lockedFile.bytes, password)}
-                className="btn btn-primary btn-sm flex-1"
+                className="btn btn-primary min-h-12 flex-1"
               >
                 {busy ? 'Opening…' : 'Open PDF'}
               </button>

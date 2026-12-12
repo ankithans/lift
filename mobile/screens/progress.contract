@@ -4,7 +4,7 @@
 // (/history/:id, History's screen, pushed on this tab).
 use Account, ActiveBrief, Reply from "../shapes.contract"
 use PageTitle, TopBar, SectionLabel, PrimaryButton, SecondaryButton, IconButton, Thumb, Avatar, Empty, ErrorLine, plural from "../parts.contract"
-use HistoryChart, HistoryChartView, HistorySheet, HistorySkeleton from "./history.contract"
+use HistoryChart, HistoryChartView, HistorySheet, HistorySkeleton, RecordConnection from "./history.contract"
 use ProgressTargetsCard, ProgressPhotosPanel from "./progress-coaching.contract"
 
 shape ProgressWeekBar
@@ -96,11 +96,13 @@ component ProgressScreens
     today: string
     rev: number
     shown: bool
+    connected: bool
+    reconnect: action
     open: action
     back: action
   view
     if route == "progress"
-      ProgressHome(entry=entry, me=me, now=now, today=today, rev=rev, shown=shown, open=open)
+      ProgressHome(entry=entry, me=me, now=now, today=today, rev=rev, shown=(shown and connected), connected=connected, reconnect=reconnect, open=open)
     else if route == "progressExercise"
       ProgressExerciseScreen(slug=slug, me=me, rev=rev, open=open, back=back)
     else if route == "progressWeigh"
@@ -117,7 +119,7 @@ component ProgressSegment
     press: action
     tid: string
   view
-    button role="tab" appearance="none" aria-selected=selected press=press testId=tid flex=1 height=40 border-radius=11
+    button role="tab" appearance="none" aria-selected=selected press=press testId=tid flex=1 height=48 border-radius=12
       background-color=(selected ? "pressed" : "surface") display="flex" align-items="center" justify-content="center"
       text label font-size="0.875rem" font-weight=600 color=(selected ? "ink" : "muted")
 
@@ -129,6 +131,8 @@ component ProgressHome
     today: string
     rev: number
     shown: bool
+    connected: bool
+    reconnect: action
     open: action
   state view = "training"
   action training
@@ -144,6 +148,8 @@ component ProgressHome
       row height=56 padding="0 16px" align-items="center" justify-content="flex-end"
         Avatar(initial=me.firstName.slice(0, 1), press=settings)
       PageTitle(eyebrow="", title="Progress")
+      if not connected
+        RecordConnection(reconnect=reconnect, tid="progress-reconnect")
       row role="tablist" aria-label="Progress view" gap=4 padding=4 margin="0 16px" border-radius=14 background-color="surface"
         ProgressSegment(label="Training", selected=(view == "training"), press=training, tid="progress-training")
         ProgressSegment(label="Body", selected=(view == "weight"), press=weight, tid="progress-weight")
@@ -229,6 +235,8 @@ component ProgressTraining
     offset = offset - 1
   action later
     offset = min(0, offset + 1)
+  action thisWeek
+    offset = 0
   action toggleMuscles
     allMuscles = not allMuscles
   action showMethod
@@ -250,21 +258,21 @@ component ProgressTraining
     open("/train")
   view
     column gap=12 padding-top=12
-      if not current(summary) and failed(summary)
+      if shown and not current(summary) and failed(summary)
         ErrorLine(message=(match failure(summary) { case some(f) => f.message, case none => "" }), retry=retry)
-      else if not current(summary)
+      else if not current(summary) and (shown or summary.total == 0)
         HistorySkeleton(rows=4)
       else if summary.total == 0
         Empty(icon="symbol:icon.chart-no-axes-column", title="No workouts yet", message="Coverage and records appear after your first session.")
           column padding-top=16 align-self="stretch"
-            PrimaryButton(label="Go train", icon="symbol:icon.dumbbell", press=train, disabled=false, tid="progress-train")
+            PrimaryButton(label="Start training", icon="symbol:icon.dumbbell", press=train, disabled=false, tid="progress-train")
       else
         // Consistency: the streak, the recent rate, every session, and twelve weeks of bars.
         column margin="0 16px" padding=20 gap=18 border-radius=20 background-color="surface" role="region" aria-label="Consistency" testId="consistency"
-          ProgressCardHead(title="Consistency", detail="")
+          ProgressCardHead(title="Consistency", detail="Weekly average over the last 4 weeks")
           row gap=12
             ProgressFigure(value=`${summary.streak}`, label="week streak", icon="symbol:icon.flame", tone="warning")
-            ProgressFigure(value=summary.perWeek, label="per week, 4 wk", icon="", tone="muted")
+            ProgressFigure(value=summary.perWeek, label="weekly average", icon="", tone="muted")
             ProgressFigure(value=`${summary.total}`, label="all time", icon="", tone="muted")
           column gap=8
             row height=112 align-items="flex-end" gap=6 role="img" aria-label=summary.weeks.map(w => w.label).join(". ")
@@ -280,23 +288,28 @@ component ProgressTraining
           ProgressCardHead(title=(current(week) ? week.title : "This week"), detail=(current(week) ? week.range : ""))
             row margin-right=-8
               IconButton(icon="symbol:icon.chevron-left", label="Previous week", press=earlier, tid="week-prev")
-              button appearance="none" press=later disabled=(offset >= 0) aria-label="Next week" testId="week-next" width=44 height=44
+              button appearance="none" press=later disabled=(offset >= 0) aria-label="Next week" testId="week-next" width=48 height=48
                 border-radius=22 display="flex" align-items="center" justify-content="center" opacity=(offset >= 0 ? 0.3 : 1)
                 image "symbol:icon.chevron-right" color="ink" font-size="1.375rem"
-          if not current(week)
+          if shown and not current(week) and failed(week)
+            ErrorLine(message="Couldn’t load this week’s sets.", retry=retry)
+          else if not current(week)
             column height=160 border-radius=14 background-color="raised"
           else
+            if offset < 0
+              button appearance="none" press=thisWeek testId="week-current" min-height=48 border-radius=14 background-color="raised"
+                text "Back to this week" font="-exact-subheadline" font-weight=600 color="ink"
             row gap=12
               ProgressFigure(value=`${week.workouts}`, label=(week.workouts == 1 ? "session" : "sessions"), icon="", tone="muted")
               ProgressFigure(value=week.sets, label="working sets", icon="", tone="muted")
             row height=1 background-color="line"
             row align-items="center"
               text "MUSCLE COVERAGE" flex=1 font="-exact-footnote" font-weight=600 letter-spacing="0.08em" color="muted"
-              button appearance="none" press=showMethod aria-label="How sets are counted" testId="method" width=36 height=36 margin-right=-8
+              button appearance="none" press=showMethod aria-label="How sets are counted" testId="method" width=48 height=48 margin-right=-8
                 display="flex" align-items="center" justify-content="center"
                 image "symbol:icon.info" color="muted" font-size="1.125rem"
             if week.groups.length == 0
-              text "Nothing logged this week yet." font="-exact-subheadline" color="muted" testId="week-empty"
+              text (week.workouts > 0 ? "No working sets counted for this week." : (offset == 0 ? "No workouts yet this week." : "No workouts logged that week.")) font="-exact-subheadline" color="muted" testId="week-empty"
             else
               column gap=2
                 for g in shownGroups key=g.group
@@ -314,9 +327,11 @@ component ProgressTraining
         column margin="0 16px" padding="20px 20px 8px 20px" gap=4 border-radius=20 background-color="surface" role="region" aria-label="Recent records" testId="records"
           ProgressCardHead(title="Recent records", detail="")
             if records.length > 3
-              button appearance="none" press=showRecords testId="records-all" height=36 padding="0 12px" margin-right=-8 border-radius=18 background-color="raised"
+              button appearance="none" press=showRecords testId="records-all" height=48 padding="0 12px" margin-right=-8 border-radius=18 background-color="raised"
                 text "See all" font="-exact-footnote" font-weight=600 color="ink"
-          if not current(records)
+          if shown and not current(records) and failed(records)
+            ErrorLine(message="Couldn’t load recent records.", retry=retry)
+          else if not current(records)
             column height=150 border-radius=14 background-color="raised" margin-bottom=12
           else if records.length == 0
             text "Records appear from your second session of an exercise." font="-exact-subheadline" color="muted" padding-bottom=12
@@ -349,10 +364,13 @@ component ProgressBodyWeight
   // Whether the sheet has sent since it opened, so it opens again without the last reason.
   state logTried = false
   state removeError = ""
+  state removeId = ""
+  state removeLabel = ""
   resource weights = progressWeights(me.unit, today, rev) when shown and today != "" as shape ProgressWeights
   mutation logged as shape Reply then afterLog
   mutation removed as shape Reply queue then afterRemove
   derive logId = `progress-log-${entry}`
+  derive removeSheet = `progress-remove-${entry}`
   derive logError = (logTried and not pending(logged)) ? (match logged { case some(r) => r.error, case none => "" }) : ""
   task askNow when logNow and not asked and current(weights)
     after(1, openLog)
@@ -377,13 +395,24 @@ component ProgressBodyWeight
   action afterLog
     if match logged { case some(r) => r.ok, case none => false }
       close(logId)
-  action remove(id: string)
+  action askRemove(id: string, label: string)
     removeError = ""
-    send removed = progressDeleteWeight(id)
+    removeId = id
+    removeLabel = label
+    showModal(removeSheet)
+  action cancelRemove
+    close(removeSheet)
+  action remove
+    if not pending(removed)
+      removeError = ""
+      send removed = progressDeleteWeight(removeId)
   action afterRemove
     match removed
       case some(r)
-        removeError = r.ok ? "" : r.error
+        if r.ok
+          close(removeSheet)
+        else
+          removeError = r.error
       case none
         removeError = removeError
   action retry
@@ -411,17 +440,25 @@ component ProgressBodyWeight
           if weights.chart.has
             HistoryChartView(chart=weights.chart, unit="", tone="ink", readout=false, tid="weight-chart")
           PrimaryButton(label="Log weight", icon="symbol:icon.plus", press=openLog, disabled=false, tid="weight-log")
-        if removeError != ""
-          text removeError padding="0 20px" font-size="0.875rem" color="danger" role="alert" testId="weight-delete-error"
         column margin="0 16px" padding="4px 8px 4px 20px" border-radius=20 background-color="surface" role="list" aria-label="Weigh-ins"
           for r, i in weights.rows key=r.id
             row role="listitem" min-height=52 align-items="center" gap=8 border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-top-color="line"
               text r.date flex=1 font="-exact-subheadline" color="muted" font-variant-numeric="tabular-nums"
               text r.value font="-exact-callout" font-weight=550 color="ink" font-variant-numeric="tabular-nums"
-              button appearance="none" press=remove(r.id) aria-label=`Delete weigh-in ${r.value}, ${r.when}` testId=`weight-delete-${r.id}` width=44 height=44
+              button appearance="none" press=askRemove(r.id, `${r.value} · ${r.date}`) disabled=pending(removed) aria-label=`Delete weigh-in ${r.value}, ${r.when}` testId=`weight-delete-${r.id}` width=48 height=48
                 border-radius=22 display="flex" align-items="center" justify-content="center" opacity=(pending(removed) ? 0.4 : 1)
                 image "symbol:icon.trash-2" color="muted" font-size="1rem"
       ProgressTargetsCard(entry=entry, me=me, now=now, today=today, rev=rev, shown=shown)
+      HistorySheet(sid=removeSheet, title="Delete this weigh-in?", close=cancelRemove)
+        column gap=16 padding-bottom=8
+          text removeLabel font="-exact-body" color="muted"
+          if removeError != ""
+            text removeError font="-exact-subheadline" color="danger" role="alert" testId="weight-delete-error"
+          row gap=8
+            button appearance="none" press=cancelRemove testId="weight-delete-cancel" flex=1 height=52 border-radius=26 background-color="raised"
+              text "Cancel" font="-exact-callout" font-weight=600 color="ink"
+            button appearance="none" press=remove disabled=pending(removed) testId="weight-delete-confirm" flex=1 height=52 border-radius=26 background-color="danger.dim"
+              text (pending(removed) ? "Deleting…" : "Delete") font="-exact-callout" font-weight=600 color="danger"
       HistorySheet(sid=logId, title="Log weight", close=closeLog)
         column gap=12 padding-bottom=8
           row align-items="baseline" gap=8 padding="14px 20px" border-radius=18 background-color="raised"
@@ -434,7 +471,7 @@ component ProgressBodyWeight
             IconButton(icon="symbol:icon.chevron-left", label="Day before", press=dayBefore, tid="weight-day-before")
             text (dayOffset == 0 ? "Today" : (dayOffset == -1 ? "Yesterday" : formatDate(now + dayOffset * 86400000, me.offset, "medium"))) min-width=110 text-align="center" font="-exact-callout" color="muted"
               font-variant-numeric="tabular-nums" testId="weight-date"
-            button appearance="none" press=dayAfter disabled=(dayOffset >= 0) aria-label="Day after" testId="weight-day-after" width=44 height=44
+            button appearance="none" press=dayAfter disabled=(dayOffset >= 0) aria-label="Day after" testId="weight-day-after" width=48 height=48
               border-radius=22 display="flex" align-items="center" justify-content="center" opacity=(dayOffset >= 0 ? 0.3 : 1)
               image "symbol:icon.chevron-right" color="ink" font-size="1.375rem"
           if logError != ""

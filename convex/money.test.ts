@@ -61,6 +61,27 @@ const transactions = (t: T, userId: Id<'users'>) =>
   );
 
 describe('statement import', () => {
+  test('CSV imports keep compact Dr/Cr suffixes and ISO timestamps, including refunds', async () => {
+    const { user } = await setup();
+    const csv = [
+      'Transaction Date,Description,Amount',
+      '2026-11-01T08:20:00+05:30,Swiggy,125.50DR',
+      '2026-11-02,Amazon,80.00Cr',
+      '2026-11-02,Starbucks,20.00 Dr',
+    ].join('\n');
+    const staged = await user.action(api.money.importStatement, {
+      fileName: 'bank.csv',
+      bytes: new TextEncoder().encode(csv).buffer,
+    });
+    expect(staged.status).toBe('review');
+    const { lines } = await user.query(api.money.statement, { id: staged.statementId });
+    expect(lines.map((l) => [l.date, l.direction, l.amountPaise])).toEqual([
+      ['2026-11-01', 'debit', 12550],
+      ['2026-11-02', 'credit', 8000],
+      ['2026-11-02', 'debit', 2000],
+    ]);
+  });
+
   test('a statement is staged, reviewed and confirmed; importing it again adds nothing', async () => {
     const { t, user, userId, upload } = await setup();
     const first = await upload('hdfc-nov-2026.pdf');
@@ -83,6 +104,8 @@ describe('statement import', () => {
       added: 24,
       duplicates: 0,
     });
+    const reviewed = await user.query(api.money.statement, { id: first.statementId });
+    expect(reviewed.lastAddedMonth).toBe('2026-11');
     let rows = await transactions(t, userId);
     expect(rows).toHaveLength(24);
     expect(rows.find((r) => r.merchant === 'Rahul Sharma')?.categoryKey).toBe('dining');
@@ -191,6 +214,22 @@ describe('the original file', () => {
 });
 
 describe('by hand, and the person’s own rules', () => {
+  test('remembering a spending category does not hide later income, or vice versa', async () => {
+    const { user } = await setup();
+    const purchase = { date: '2026-11-01', amountPaise: 20000, merchant: 'Amazon', direction: 'debit' as const };
+    const first = await user.mutation(api.money.add, purchase);
+    await user.mutation(api.money.update, { id: first.id, categoryKey: 'groceries', remember: true });
+    const refund = await user.mutation(api.money.add, { ...purchase, direction: 'credit' });
+    expect(refund.categoryKey).toBe('refund');
+    await user.mutation(api.money.update, { id: refund.id, categoryKey: 'income', remember: true });
+    const next = await user.mutation(api.money.add, purchase);
+    expect(next.categoryKey).toBe('shopping');
+    expect(await user.query(api.money.overview, { month: '2026-11', today: purchase.date })).toMatchObject({
+      spentPaise: 40000,
+      incomePaise: 20000,
+    });
+  });
+
   test('a manual entry; "always" makes a merchant’s category stick for the next import', async () => {
     const { t, user, userId, upload } = await setup();
     const { id, categoryKey } = await user.mutation(api.money.add, {
@@ -382,6 +421,8 @@ describe('spend, budgets, splits and transfers', () => {
     });
     const rolled = await user.query(api.money.budgets, { month: '2026-11', today: '2026-11-21' });
     expect(rolled.lines[0]).toMatchObject({ key: 'food', carryPaise: 600000, availablePaise: 1600000, rollover: true });
+    const breakdown = await user.query(api.money.breakdown, { month: '2026-11', today: '2026-11-21' });
+    expect(breakdown.categories.find((c) => c.key === 'food')?.budgetPaise).toBe(1600000);
 
     await expect(
       user.mutation(api.money.setBudget, { categoryKey: 'salary', month: '2026-11', monthlyPaise: 100 }),
@@ -492,4 +533,26 @@ describe('spend, budgets, splits and transfers', () => {
       /other way/,
     );
   });
+});
+
+test('a salary split cannot make part of the deposit disappear from income', async () => {
+  const { user } = await setup();
+  const { id } = await user.mutation(api.money.add, {
+    date: '2026-11-02',
+    amountPaise: 100000,
+    direction: 'credit',
+    merchant: 'Employer',
+    categoryKey: 'salary',
+  });
+  const split = (categoryKey: string) =>
+    user.mutation(api.money.split, {
+      id,
+      parts: [
+        { amountPaise: 50000, categoryKey: 'salary' },
+        { amountPaise: 50000, categoryKey },
+      ],
+    });
+  await expect(split('other')).rejects.toThrow(/income/);
+  await split('income');
+  expect((await user.query(api.money.overview, { month: '2026-11', today: '2026-11-02' })).incomePaise).toBe(100000);
 });

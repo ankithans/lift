@@ -42,6 +42,11 @@ test "a new person creates an account with an emailed code and lands in onboardi
   clock data
   expect tree missing "signin"
   expect tree has "onboarding-name"
+  tap "onboarding-today"
+  clock data
+  clock settle
+  expect tree has "tab-today"
+  expect tree missing "onboarding-bar"
 
 test "onboarding saves the goal and unit, and Skip opens Today"
   clock data
@@ -64,7 +69,7 @@ test "onboarding saves the goal and unit, and Skip opens Today"
   request POST "/test/expect" {"path": "profile:me", "args": {}, "has": {"profile": {"goal": "strength", "unit": "lb", "displayName": "Omar"}}} as omar
   tap "onboarding-next"
   clock data
-  expect text "onboarding-title" == "What Lift does"
+  expect tree has "choose"
   tap "onboarding-skip"
   clock data
   clock +100
@@ -81,7 +86,11 @@ test "a forgotten password is reset with a code, then the person is signed in"
   tap "signin-reset-send"
   clock data
   expect text "signin-title" == "Choose a new password"
-  type "signin-code" "123456"
+  tap "signin-resend"
+  clock data
+  expect text "signin-resent" == "A new code is on its way."
+  type "signin-code" "123-456"
+  expect text "signin-code" == "123456"
   type "signin-new-password" "a-new-password"
   tap "signin-reset-finish"
   clock data

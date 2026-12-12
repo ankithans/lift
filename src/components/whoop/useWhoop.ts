@@ -45,7 +45,7 @@ export function useWhoop(start: number, end: number): WhoopView {
     }
     try {
       localStorage.setItem(key, JSON.stringify(data))
-      localStorage.setItem(`${PREFIX}latest`, JSON.stringify(data))
+      localStorage.setItem(`${PREFIX}${me.userId}:latest`, JSON.stringify(data))
       // Keep a bounded cache (8 weeks), with no tokens or provider identifiers.
       const keys = Object.keys(localStorage)
         .filter((k) => k.startsWith(PREFIX) && !k.includes('dismiss') && !k.endsWith(':latest'))
@@ -55,7 +55,7 @@ export function useWhoop(start: number, end: number): WhoopView {
       /* Display live data even when the browser cannot cache it. */
     }
     setCached(data)
-  }, [data, key])
+  }, [data, key, me.userId])
   useEffect(() => {
     const url = new URL(location.href)
     const outcome = url.searchParams.get('whoop')

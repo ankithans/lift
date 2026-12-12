@@ -49,16 +49,17 @@ import {
   toDisplayWeight,
   type Unit,
 } from '#/lib/format'
-import { useUnit } from '#/lib/me'
+import { useMe, useUnit } from '#/lib/me'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
-import { track } from '#/lib/outbox'
+import { usePendingWorkout, useWorkoutCurrent } from '#/lib/hooks/workoutSync'
+import { afterSetsSynced, saveWorkout, track } from '#/lib/outbox'
 import { OfflineWorkout } from '#/components/OfflineWorkout'
 import {
   type ActiveWorkout,
   type WorkoutExercise,
   type WorkoutSet,
-  patchActiveSet,
+  optimisticSet,
   previousFor,
   restAfter,
   setLabel,
@@ -257,11 +258,16 @@ function nextTarget(w: ActiveWorkout, we: WorkoutExercise, setIndex: number) {
 }
 
 function LiveWorkout() {
-  const workout = useQuery(api.workouts.active)
+  const { userId: owner } = useMe()
+  const active = useQuery(api.workouts.active)
+  const workout = usePendingWorkout(owner, active)
+  const current = useWorkoutCurrent(owner)
   const navigate = useNavigate()
   const unit = useUnit()
   const [editing, setEditing] = useState<Editing | null>(null)
   const [menu, setMenu] = useState<Menu>(null)
+  const confirmed = useWorkoutCurrent(menu)
+  const [discarding, setDiscarding] = useState(false)
   const [musicHeight, setMusicHeight] = useState(0)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [prFlash, setPrFlash] = useState(0)
@@ -294,39 +300,15 @@ function LiveWorkout() {
   useEffect(() => {
     if (wasOnline.current === online) return
     wasOnline.current = online
-    announce(online ? 'Back online. Everything is saved.' : 'Offline. Sets will save when you are back online.')
+    announce(online ? 'Back online. Syncing sets.' : 'Offline. Sets will save when you are back online.')
   }, [online])
 
   // PR/info toasts sit below the workout header instead of covering Finish.
 
   // Mutations with optimistic updates for instant feel.
-  const updateSetMut = useMutation(api.workouts.updateSet).withOptimisticUpdate((store, args) => {
-    const patch: Partial<WorkoutSet> = {}
-    for (const k of ['weightKg', 'reps', 'rir', 'durationSec'] as const) {
-      if (args[k] !== undefined) patch[k] = args[k] ?? undefined
-    }
-    if (args.kind) patch.kind = args.kind
-    patchActiveSet(store, args.setId, patch)
-  })
-  const completeSetMut = useMutation(api.workouts.completeSet).withOptimisticUpdate((store, args) => {
-    const patch: Partial<WorkoutSet> = { done: true, doneAt: Date.now() }
-    for (const k of ['weightKg', 'reps', 'rir', 'durationSec'] as const) {
-      if (args[k] !== undefined) patch[k] = args[k] ?? undefined
-    }
-    patchActiveSet(store, args.setId, patch, (w, we) => {
-      const r = restAfter(w, we)
-      return r > 0 ? { restEndsAt: Date.now() + r * 1000, restTotalSec: r } : {}
-    })
-  })
-  const uncompleteSetMut = useMutation(api.workouts.uncompleteSet).withOptimisticUpdate((store, args) => {
-    const cur = store.getQuery(api.workouts.active, {})
-    const set = cur?.exercises.flatMap((x) => x.sets).find((s) => s._id === args.setId)
-    const restStart = cur?.restEndsAt ? cur.restEndsAt - (cur.restTotalSec ?? 0) * 1000 : null
-    const startedRest = restStart !== null && set?.doneAt !== undefined && Math.abs(set.doneAt - restStart) < 3000
-    patchActiveSet(store, args.setId, { done: false, doneAt: undefined, isPr: false }, () =>
-      startedRest ? { restEndsAt: undefined } : {},
-    )
-  })
+  const updateSetMut = useMutation(api.workouts.updateSet).withOptimisticUpdate(optimisticSet('updateSet'))
+  const completeSetMut = useMutation(api.workouts.completeSet).withOptimisticUpdate(optimisticSet('completeSet'))
+  const uncompleteSetMut = useMutation(api.workouts.uncompleteSet).withOptimisticUpdate(optimisticSet('uncompleteSet'))
   const restMut = useMutation(api.workouts.rest).withOptimisticUpdate((store, args) => {
     const cur = store.getQuery(api.workouts.active, {})
     if (!cur) return
@@ -342,11 +324,14 @@ function LiveWorkout() {
         },
       )
   })
-  // Every set change is also written to a durable outbox until the server confirms it.
-  const updateSet = (args: Parameters<typeof updateSetMut>[0]) => track('updateSet', args, updateSetMut(args))
-  const completeSet = (args: Parameters<typeof completeSetMut>[0]) => track('completeSet', args, completeSetMut(args))
+  const saveError = (err: unknown) =>
+    toast(errorText(err, 'Could not save that set. Check your connection.'), { tone: 'error', owner })
+  const updateSet = (args: Parameters<typeof updateSetMut>[0]) =>
+    track(owner, 'updateSet', args, () => updateSetMut(args), current).catch(saveError)
+  const completeSet = (args: Parameters<typeof completeSetMut>[0]) =>
+    track(owner, 'completeSet', args, () => completeSetMut(args), current)
   const uncompleteSet = (args: Parameters<typeof uncompleteSetMut>[0]) =>
-    track('uncompleteSet', args, uncompleteSetMut(args))
+    track(owner, 'uncompleteSet', args, () => uncompleteSetMut(args), current).catch(saveError)
   const addSet = useMutation(api.workouts.addSet)
   const removeSet = useMutation(api.workouts.removeSet)
   const addExercise = useMutation(api.workouts.addExercise)
@@ -356,20 +341,12 @@ function LiveWorkout() {
   const finish = useMutation(api.workouts.finish)
   const discard = useMutation(api.workouts.remove)
 
-  // Keep a copy of the live workout so it can be shown if the app reopens without signal.
-  useEffect(() => {
-    try {
-      if (workout) localStorage.setItem('lift:last-workout', JSON.stringify(workout))
-      else if (workout === null) localStorage.removeItem('lift:last-workout')
-    } catch {
-      // ignore
-    }
-  }, [workout])
+  useEffect(() => saveWorkout(owner, workout), [owner, workout])
 
   const blocks = useMemo(() => (workout ? toBlocks(workout.exercises) : []), [workout])
   const weById = useMemo(() => new Map(workout?.exercises.map((we) => [we._id, we]) ?? []), [workout])
 
-  if (workout === undefined && !online) return <OfflineWorkout />
+  if (workout === undefined && !online) return <OfflineWorkout owner={owner} unit={unit} />
   if (workout === undefined) {
     return (
       <main className="page space-y-4 pt-16">
@@ -483,9 +460,7 @@ function LiveWorkout() {
     if (!passes(e)) return false
     const value = toServer(we, e.field, e.draft)
     if ((value ?? undefined) !== serverValue(set, e.field)) {
-      updateSet({ setId: set._id, [argKey(e.field)]: value }).catch((err: unknown) =>
-        toast(errorText(err, 'Could not save that value.'), { tone: 'error' }),
-      )
+      void updateSet({ setId: set._id, [argKey(e.field)]: value })
     }
     return true
   }
@@ -565,15 +540,16 @@ function LiveWorkout() {
         focusAfter.current = `tick-${set._id}`
       }
     } else if (e?.setId === set._id) setEditing(null)
-    announce(said.filter(Boolean).join(' '))
+    announce(said.filter(Boolean).join(' '), owner)
 
     try {
       const res = await completeSet({ setId: set._id, ...values })
-      if (res.isPr) {
+      if (res?.isPr) {
         tap('heavy')
         setPrFlash(Date.now())
         toast(`New PR · ${we.exercise.name}`, {
           tone: 'pr',
+          owner,
           ms: 5000,
           action: {
             label: 'Undo',
@@ -590,7 +566,7 @@ function LiveWorkout() {
         })
       }
     } catch (err) {
-      toast(errorText(err, 'Could not save that set. Check your connection.'), { tone: 'error' })
+      saveError(err)
     }
   }
 
@@ -602,7 +578,7 @@ function LiveWorkout() {
     if (set.done) {
       tap()
       void uncompleteSet({ setId: set._id })
-      announce(`Set ${index + 1} marked not done.`)
+      announce(`Set ${index + 1} marked not done.`, owner)
       return
     }
     void logSet(we, set, index, editing)
@@ -850,7 +826,7 @@ function LiveWorkout() {
             remove={async () => {
               setMenu(null)
               await removeExercise({ workoutExerciseId: menu.we._id })
-              toast(`Removed ${menu.we.exercise.name}`)
+              toast(`Removed ${menu.we.exercise.name}`, { owner })
             }}
           />
         )}
@@ -1002,7 +978,7 @@ function LiveWorkout() {
           setMenu(null)
           for (const p of picked) await addExercise({ workoutId: workout._id, exerciseId: p._id })
           tap('success')
-          announce(`Added ${picked.map((p) => p.name).join(', ')}.`)
+          announce(`Added ${picked.map((p) => p.name).join(', ')}.`, owner)
           requestAnimationFrame(() =>
             window.scrollTo({ top: document.body.scrollHeight, behavior: reducedMotion() ? 'auto' : 'smooth' }),
           )
@@ -1017,7 +993,7 @@ function LiveWorkout() {
           const from = menu.we.exercise.name
           setMenu(null)
           await swapExercise({ workoutExerciseId: menu.we._id, exerciseId: p._id })
-          toast(`Swapped ${from} → ${p.name}`)
+          toast(`Swapped ${from} → ${p.name}`, { owner })
         }}
       />
 
@@ -1031,11 +1007,18 @@ function LiveWorkout() {
             onFinish={async (notes) => {
               let id: Id<'workouts'>
               try {
-                id = await finish({ workoutId: workout._id, notes: notes || undefined })
+                id = await afterSetsSynced(owner, confirmed, () =>
+                  finish({ workoutId: workout._id, notes: notes || undefined }),
+                )
               } catch (err) {
-                toast(errorText(err, 'Could not finish — check your connection and try again.'), { tone: 'error' })
+                if (confirmed())
+                  toast(errorText(err, 'Could not finish — check your connection and try again.'), {
+                    tone: 'error',
+                    owner,
+                  })
                 return
               }
+              if (!current()) return
               tap('success')
               setMenu(null)
               navigate({ to: '/history/$workoutId', params: { workoutId: id }, search: { done: 1 }, replace: true })
@@ -1057,13 +1040,24 @@ function LiveWorkout() {
           </button>
           <button
             className="btn bg-danger/15 text-danger"
+            disabled={discarding}
             onClick={async () => {
-              setMenu(null)
-              await discard({ workoutId: workout._id })
-              navigate({ to: '/', replace: true })
+              setDiscarding(true)
+              try {
+                await afterSetsSynced(owner, confirmed, () => discard({ workoutId: workout._id }))
+                if (current()) navigate({ to: '/', replace: true })
+              } catch (error) {
+                if (confirmed())
+                  toast(errorText(error, 'Could not discard. Check your connection and try again.'), {
+                    tone: 'error',
+                    owner,
+                  })
+              } finally {
+                setDiscarding(false)
+              }
             }}
           >
-            Discard
+            {discarding ? 'Discarding…' : 'Discard'}
           </button>
         </div>
       </Sheet>
@@ -1554,7 +1548,7 @@ function ExerciseMenu({
           onClick={async () => {
             close()
             await update({ workoutExerciseId: we._id, linkNext: true })
-            announce(`${we.exercise.name} and ${next.exercise.name} are now a superset.`)
+            announce(`${we.exercise.name} and ${next.exercise.name} are now a superset.`, we.userId)
           }}
         />
       ) : null}

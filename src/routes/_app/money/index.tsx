@@ -6,23 +6,23 @@ import {
   ChevronRight,
   FileCheck,
   FileUp,
-  MessageSquareText,
-  Landmark,
   Lock,
+  MessageSquareText,
   Plus,
   Search,
   SlidersHorizontal,
-  Sparkles,
   Wallet,
   X,
 } from 'lucide-react'
 import { useState } from 'react'
+import { isMonth } from '../../../../convex/money/dates'
 import { api } from '../../../../convex/_generated/api'
 import { PageHeader } from '#/components/PageHeader'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { MoneyAddSheet } from '#/components/money/MoneyAddSheet'
 import { MoneyBudgetsView } from '#/components/money/MoneyBudgetsView'
 import { MoneyCategoryBars, MoneyFlowChart } from '#/components/money/MoneyCharts'
+import { MoneyLinks } from '#/components/money/MoneyLinks'
 import {
   accountLabel,
   dayLabel,
@@ -39,6 +39,8 @@ import { useNow } from '#/lib/useNow'
 
 export const Route = createFileRoute('/_app/money/')({
   head: () => ({ meta: [{ title: 'Money · Lift' }] }),
+  validateSearch: (s: Record<string, unknown>): { month?: string } =>
+    typeof s.month === 'string' && isMonth(s.month) ? { month: s.month } : {},
   component: MoneyPage,
 })
 
@@ -46,8 +48,9 @@ function MoneyPage() {
   const now = useNow(60_000)
   const today = dateKey(now)
   const thisMonth = today.slice(0, 7)
-  const [month, setMonth] = useState('')
-  const [tab, setTab] = useState<'overview' | 'budgets' | 'list'>('overview')
+  const { month: initialMonth } = Route.useSearch()
+  const [month, setMonth] = useState(initialMonth ?? '')
+  const [tab, setTab] = useState<'overview' | 'budgets' | 'list'>(initialMonth ? 'list' : 'overview')
   const [category, setCategory] = useState('')
   const [search, setSearch] = useState('')
   const [adding, setAdding] = useState(false)
@@ -65,41 +68,36 @@ function MoneyPage() {
   const chips = cats.filter((c) => c.kind === 'spend' || c.kind === 'income' || c.key === 'upi')
   const canNext = shownMonth < thisMonth
 
+  const welcome = overview && !overview.hasData && !category && !search
   const header = (
     <PageHeader
       title="Money"
       size="medium"
       action={
-        <div className="flex items-center gap-2">
-          <Link
-            to="/money/alerts"
-            data-testid="money-alerts-open"
-            aria-label="Bank alerts"
-            className="btn btn-secondary btn-sm"
-          >
-            <MessageSquareText className="size-4" />
-            <span className="hidden sm:inline">Alerts</span>
-          </Link>
-          <Link
-            to="/money/import"
-            data-testid="money-import"
-            aria-label="Import a statement"
-            className="btn btn-secondary btn-sm"
-          >
-            <FileUp className="size-4" />
-            <span className="hidden sm:inline">Import</span>
-          </Link>
-          <button
-            type="button"
-            data-testid="money-add"
-            aria-label="Add a transaction"
-            onClick={() => setAdding(true)}
-            className="btn btn-primary btn-sm"
-          >
-            <Plus className="size-4" />
-            <span className="hidden sm:inline">Add</span>
-          </button>
-        </div>
+        overview &&
+        !welcome && (
+          <div className="flex items-center gap-2">
+            <Link
+              to="/money/import"
+              data-testid="money-import"
+              aria-label="Import a statement"
+              className="btn btn-secondary btn-sm px-3"
+            >
+              <FileUp aria-hidden className="size-4" />
+              Import
+            </Link>
+            <button
+              type="button"
+              data-testid="money-add"
+              aria-label="Add a transaction"
+              onClick={() => setAdding(true)}
+              className="btn btn-primary btn-sm px-3"
+            >
+              <Plus aria-hidden className="size-4" />
+              Add
+            </button>
+          </div>
+        )
       }
     />
   )
@@ -113,69 +111,96 @@ function MoneyPage() {
     )
   }
 
-  if (!overview.hasData && !category && !search) {
+  const review = overview.reviewCount > 0 && (
+    <Link
+      to="/money/import"
+      data-testid="money-review"
+      className="press mt-4 flex w-full items-center gap-2.5 rounded-xl bg-accent-dim px-3.5 py-2.5 text-left text-sm font-semibold text-ink"
+    >
+      <FileCheck aria-hidden className="size-4 text-accent" />
+      <span className="flex-1">
+        {overview.reviewCount} {overview.reviewCount === 1 ? 'statement' : 'statements'} waiting for review
+      </span>
+      <ChevronRight aria-hidden className="size-4 text-muted" />
+    </Link>
+  )
+
+  const sources = (
+    <div className="grid gap-2 sm:grid-cols-2 sm:gap-4">
+      <Link
+        to="/money/alerts"
+        data-testid="money-alerts-open"
+        className="press card flex items-center gap-3 p-4 hover:bg-raised"
+      >
+        <MessageSquareText aria-hidden className="size-5 shrink-0 text-accent" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-ink">Bank alerts</span>
+          <span className="block text-caption text-muted">Log transactions from bank texts</span>
+        </span>
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted" />
+      </Link>
+      <MoneyLinks />
+    </div>
+  )
+
+  if (welcome) {
     return (
       <main className="page">
         {header}
-        <div className="flex flex-col gap-5 py-4" data-testid="money-welcome">
-          <section className="flex flex-col items-center gap-3 px-2 py-4 text-center">
-            <div className="grid size-16 place-items-center rounded-3xl bg-accent-dim text-accent">
-              <Wallet className="size-8" />
+        <div className="flex flex-col gap-5" data-testid="money-welcome">
+          <section className="card flex flex-col gap-3 p-5 sm:p-6">
+            <div className="grid size-12 place-items-center rounded-2xl bg-accent-dim text-accent">
+              <Wallet aria-hidden className="size-6" />
             </div>
-            <h2 className="t-screen text-ink">Your money, in one place</h2>
-            <p className="max-w-md text-sm leading-relaxed text-muted">
-              Import a statement from your bank or UPI app. Lift names every merchant, sorts spending into categories
-              and skips anything it already has.
+            <h2 className="t-title text-ink">Track your first transaction</h2>
+            <p className="text-sm leading-relaxed text-muted">
+              Import a bank or UPI statement to see where your money goes. Lift sorts transactions into categories and
+              skips duplicates.
             </p>
-            <div className="mt-2 flex w-full max-w-sm flex-col gap-2.5 sm:flex-row">
-              <Link to="/money/import" data-testid="money-welcome-import" className="btn btn-primary flex-1">
-                <FileUp className="size-4" /> Import statement
+            <div className="mt-1 flex flex-col gap-2.5 sm:flex-row">
+              <Link to="/money/import" data-testid="money-welcome-import" className="btn btn-primary sm:flex-1">
+                <FileUp aria-hidden className="size-4" /> Import statement
               </Link>
               <button
                 type="button"
                 data-testid="money-welcome-add"
                 onClick={() => setAdding(true)}
-                className="btn btn-secondary flex-1"
+                className="btn btn-secondary sm:flex-1"
               >
-                <Plus className="size-4" /> Add by hand
+                <Plus aria-hidden className="size-4" /> Add by hand
               </button>
             </div>
+            {review}
+            <p className="text-caption leading-5 text-muted">
+              CSV, Excel or PDF from HDFC, ICICI, SBI, Axis, Kotak, PhonePe, Google Pay or Paytm.
+            </p>
           </section>
 
-          <section className="card flex flex-col gap-4 p-5">
-            <div className="flex items-start gap-3">
-              <Landmark className="mt-0.5 size-5 shrink-0 text-accent" />
-              <div>
-                <div className="text-sm font-semibold text-ink">HDFC, ICICI, SBI, Axis and Kotak</div>
-                <div className="text-xs text-muted">
-                  CSV, Excel or PDF statements, plus PhonePe, Google Pay and Paytm exports.
-                </div>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <Lock className="mt-0.5 size-5 shrink-0 text-accent" />
-              <div>
-                <div className="text-sm font-semibold text-ink">Private by default</div>
-                <div className="text-xs text-muted">
-                  PDF passwords open the file once and are never kept. Account numbers show only their last four digits.
-                </div>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <Sparkles className="mt-0.5 size-5 shrink-0 text-accent" />
-              <div>
-                <div className="text-sm font-semibold text-ink">Agents can look, not touch</div>
-                <div className="text-xs text-muted">
-                  AI tools may read your money with your token; every read is logged, and they cannot edit or delete it.
-                </div>
-              </div>
-            </div>
-          </section>
+          {sources}
+
+          <p className="flex items-start gap-2 px-1 text-caption leading-5 text-muted">
+            <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
+            Lift uses your PDF password once and shows only the last four digits of account numbers.
+          </p>
         </div>
         <MoneyAddSheet open={adding} today={today} onClose={() => setAdding(false)} />
       </main>
     )
   }
+
+  const emptyMonth = (
+    <div className="card flex flex-col items-center gap-3 p-5 text-center">
+      <p className="text-base font-semibold text-ink">No transactions in {monthLabel(shownMonth)}</p>
+      {canNext && (
+        <button type="button" onClick={() => setMonth('')} className="btn btn-secondary btn-sm">
+          Back to this month
+        </button>
+      )}
+      <Link to="/money/import" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent">
+        <FileUp aria-hidden className="size-4" /> Import a statement
+      </Link>
+    </div>
+  )
 
   const netPaise = breakdown ? breakdown.incomePaise - breakdown.spentPaise : overview.incomePaise - overview.spentPaise
   const maxBar = Math.max(breakdown?.incomePaise ?? 0, breakdown?.spentPaise ?? 0, 1)
@@ -233,20 +258,10 @@ function MoneyPage() {
             </p>
           </div>
 
-          {overview.reviewCount > 0 && (
-            <Link
-              to="/money/import"
-              data-testid="money-review"
-              className="press mt-4 flex items-center gap-2.5 rounded-xl bg-accent-dim px-3.5 py-2.5 text-sm font-semibold text-ink"
-            >
-              <FileCheck className="size-4 text-accent" />
-              <span className="flex-1">
-                {overview.reviewCount} {overview.reviewCount === 1 ? 'statement' : 'statements'} waiting for review
-              </span>
-              <ChevronRight className="size-4 text-muted" />
-            </Link>
-          )}
+          {review}
         </section>
+
+        {sources}
 
         <div role="tablist" aria-label="Money view" className="grid grid-cols-3 gap-1 rounded-2xl bg-surface p-1.5">
           {(
@@ -263,7 +278,7 @@ function MoneyPage() {
               aria-selected={tab === id}
               data-testid={`money-tab-${id}`}
               onClick={() => setTab(id)}
-              className={`h-10 rounded-xl text-sm font-semibold transition-colors ${tab === id ? 'bg-pressed text-ink' : 'text-muted hover:text-ink'}`}
+              className={`min-h-12 rounded-xl text-sm font-semibold transition-colors ${tab === id ? 'bg-pressed text-ink' : 'text-muted hover:text-ink'}`}
             >
               {label}
             </button>
@@ -293,10 +308,7 @@ function MoneyPage() {
             {breakdown === undefined ? (
               <BlockSkeleton h={200} />
             ) : breakdown.count === 0 && breakdown.categories.length === 0 ? (
-              <section className="card p-8 text-center" data-testid="money-overview-empty">
-                <p className="text-base font-semibold text-ink">Nothing in {monthLabel(shownMonth)}</p>
-                <p className="mt-1 text-sm text-muted">Import that month’s statement, or add a transaction by hand.</p>
-              </section>
+              <div data-testid="money-overview-empty">{emptyMonth}</div>
             ) : (
               <>
                 <div className="grid gap-4 lg:grid-cols-2">
@@ -464,13 +476,26 @@ function MoneyPage() {
             {list === undefined ? (
               <BlockSkeleton h={220} />
             ) : dayGroups.length === 0 ? (
-              <div className="card p-8 text-center" data-testid="money-none">
-                <p className="text-base font-semibold text-ink">
-                  {search ? `Nothing matches “${search}”` : `Nothing in ${monthLabel(shownMonth)}`}
-                </p>
-                <p className="mt-1 text-sm text-muted">
-                  {search || category ? 'Try another word or category.' : 'Import a statement or add one by hand.'}
-                </p>
+              <div data-testid="money-none">
+                {search.trim() || category ? (
+                  <div className="card p-6 text-center">
+                    <p className="text-base font-semibold text-ink wrap-anywhere">
+                      {search.trim() ? `Nothing matches “${search.trim()}”` : 'No transactions in this category'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearch('')
+                        setCategory('')
+                      }}
+                      className="btn btn-secondary btn-sm mt-3"
+                    >
+                      Clear filters
+                    </button>
+                  </div>
+                ) : (
+                  emptyMonth
+                )}
               </div>
             ) : (
               dayGroups.map((g) => (

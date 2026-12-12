@@ -1,6 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
+import { ConvexError } from 'convex/values'
 import {
   ArrowLeftRight,
   CalendarRange,
@@ -701,11 +702,11 @@ export function CloseoutSheet({
   tomorrow: DayData | undefined
 }) {
   const close = useMutation(api.planner.closeout)
-  const writeJournal = useMutation(api.notes.writeJournal)
   const money = useQuery(api.money.overview, open && date ? { month: date.slice(0, 7), today: date } : 'skip')
   const notes = useQuery(api.notes.forDay, open && date ? { date } : 'skip')
+  const ready = open && notes?.date === date && day?.date === date && tomorrow !== undefined
   const [skipped, setSkipped] = useState<Set<string>>(new Set())
-  const [intent, setIntent] = useState('')
+  const [intent, setIntent] = useState<string>()
   const [note, setNote] = useState('')
   const [draft, setDraft] = useState<{ energy?: number | null; win?: string; change?: string }>({})
   const [saving, setSaving] = useState(false)
@@ -721,11 +722,10 @@ export function CloseoutSheet({
   useEffect(() => {
     if (!open) return
     setSkipped(new Set())
-    setIntent(first?.intent ?? '')
+    setIntent(undefined)
     setNote('')
     setDraft({})
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+  }, [open, date])
 
   const doneMin = blocks.filter((b) => !skipped.has(b.key)).reduce((n, b) => n + (b.end - b.start), 0)
   const plannedMin = blocks.reduce((n, b) => n + (b.end - b.start), 0)
@@ -739,23 +739,24 @@ export function CloseoutSheet({
   const changes = [...new Set([...missed.slice(0, 2), ...CHANGE_IDEAS])].slice(0, 4)
 
   const finish = async () => {
+    if (!ready || saving) return
     setSaving(true)
     try {
-      await Promise.all([
-        close({ date, skipped: [...skipped], tomorrowIntent: intent || undefined }),
-        writeJournal({
-          date,
-          energy: energy ?? undefined,
-          win: win.trim() || undefined,
-          change: change.trim() || undefined,
-          note: note.trim() || undefined,
-        }),
-      ])
+      await close({
+        date,
+        skipped: [...skipped],
+        tomorrowIntent: intent,
+        journal: { ...draft, note: note.trim() || undefined },
+      })
       tap('success')
       toast('Day closed. Tomorrow is set. 🌙')
       onClose()
-    } catch {
-      toast('Could not close the day. Try again.', { tone: 'error' })
+    } catch (error) {
+      const message =
+        error instanceof ConvexError && typeof error.data === 'string'
+          ? error.data
+          : 'Could not close the day. Try again.'
+      toast(message, { tone: 'error' })
     } finally {
       setSaving(false)
     }
@@ -771,14 +772,14 @@ export function CloseoutSheet({
         <button
           className="btn btn-primary w-full"
           data-testid="close-day"
-          disabled={saving}
+          disabled={!ready || saving}
           onClick={() => void finish()}
         >
-          Close the day
+          {saving ? 'Closing…' : ready ? 'Close the day' : 'Loading…'}
         </button>
       }
     >
-      <div className="pb-4" data-testid="closeout">
+      <div className="pb-4" data-testid="closeout" inert={!ready || saving} aria-busy={!ready || saving}>
         <p className="text-callout text-muted">Sixty seconds: how it went, one win, one thing to change.</p>
         <div className="mt-4 space-y-5">
           <EnergyPicker value={energy} onChange={(v) => setDraft((d) => ({ ...d, energy: v }))} />
@@ -867,17 +868,21 @@ export function CloseoutSheet({
             )
           })}
         </div>
-        <Label htmlFor="tomorrow-first">
-          Tomorrow's first move{first ? ` · ${first.title} at ${span(first.start, first.end).split('–')[0]}` : ''}
-        </Label>
-        <textarea
-          id="tomorrow-first"
-          className="field h-auto min-h-[76px] resize-none py-3 leading-6"
-          value={intent}
-          onChange={(e) => setIntent(e.target.value)}
-          placeholder="Exactly what you'll start with, so the morning has no decisions"
-          rows={2}
-        />
+        {(first || intent) && (
+          <>
+            <Label htmlFor="tomorrow-first">
+              Tomorrow's first move{first ? ` · ${first.title} at ${span(first.start, first.end).split('–')[0]}` : ''}
+            </Label>
+            <textarea
+              id="tomorrow-first"
+              className="field h-auto min-h-[76px] resize-none py-3 leading-6"
+              value={intent ?? first?.intent ?? ''}
+              onChange={(e) => setIntent(e.target.value)}
+              placeholder="Exactly what you'll start with, so the morning has no decisions"
+              rows={2}
+            />
+          </>
+        )}
       </div>
     </Sheet>
   )

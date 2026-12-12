@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { Empty } from '#/components/Empty'
 import { LineChart } from '#/components/LineChart'
+import { TrainingDelete, type TrainingDeletion } from '#/components/TrainingDelete'
 import { PageHeader } from '#/components/PageHeader'
 import { Sheet } from '#/components/Sheet'
 import { BlockSkeleton } from '#/components/Skeletons'
@@ -20,7 +21,7 @@ import {
   toDisplayWeight,
 } from '#/lib/format'
 import { useMe, useUnit } from '#/lib/me'
-import { weekBoundaries } from '#/lib/time'
+import { dateKey, fromDateKey, weekBoundaries } from '#/lib/time'
 import { useNow } from '#/lib/useNow'
 
 type Search = { view?: 'weight' | 'photos' }
@@ -67,7 +68,7 @@ function Progress() {
                 viewTransition: false,
               })
             }
-            className={`press h-10 rounded-[9px] text-[14px] font-[550] transition-colors ${tab === v ? 'bg-pressed text-ink' : 'text-muted'}`}
+            className={`press h-12 rounded-[9px] text-[14px] font-[550] transition-colors ${tab === v ? 'bg-pressed text-ink' : 'text-muted'}`}
           >
             {label}
           </button>
@@ -124,11 +125,11 @@ function Training() {
             <div className="num mt-0.5 text-[13px] text-muted">{rangeLabel(b[0], b[7])}</div>
           </div>
           <div className="-mr-3 flex">
-            <button className="icon-btn" onClick={() => setOffset(offset - 1)} aria-label="Previous week">
+            <button className="icon-btn size-12" onClick={() => setOffset(offset - 1)} aria-label="Previous week">
               <ChevronLeft className="size-5" />
             </button>
             <button
-              className="icon-btn"
+              className="icon-btn size-12 disabled:opacity-30"
               disabled={offset >= 0}
               onClick={() => setOffset(Math.min(0, offset + 1))}
               aria-label="Next week"
@@ -137,6 +138,11 @@ function Training() {
             </button>
           </div>
         </div>
+        {offset < 0 && (
+          <button className="btn btn-secondary mt-3 w-full" onClick={() => setOffset(0)}>
+            Back to this week
+          </button>
+        )}
         <dl className="mt-4 flex gap-10">
           <div>
             <dd className="num text-[24px] font-[550] leading-7">{data?.workouts ?? '–'}</dd>
@@ -161,7 +167,13 @@ function Training() {
         {data === undefined ? (
           <BlockSkeleton h={200} />
         ) : groups.length === 0 ? (
-          <p className="mt-2 text-[15px] text-muted">Nothing logged this week yet.</p>
+          <p className="mt-2 text-[15px] text-muted">
+            {data.workouts > 0
+              ? 'No working sets counted for this week.'
+              : offset === 0
+                ? 'No workouts yet this week.'
+                : 'No workouts logged that week.'}
+          </p>
         ) : (
           <>
             <ul className="mt-2">
@@ -345,9 +357,13 @@ function BodyWeight() {
   const rows = useQuery(api.progress.bodyMetrics, { kind: 'weight', limit: 200 })
   const log = useMutation(api.progress.logBodyMetric)
   const del = useMutation(api.progress.deleteBodyMetric)
+  const [deletion, setDeletion] = useState<TrainingDeletion | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const today = dateKey(useNow(60_000))
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(today)
   const points = (rows ?? [])
     .slice()
     .reverse()
@@ -356,7 +372,8 @@ function BodyWeight() {
 
   const openLog = () => {
     setText(latest ? fmtNum(toDisplayWeight(latest.value, unit)) : '')
-    setDate(new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10))
+    setDate(today)
+    setError('')
     setOpen(true)
   }
 
@@ -397,8 +414,14 @@ function BodyWeight() {
                     {fmtWeight(r.value, unit)} {unit}
                   </span>
                   <button
-                    className="icon-btn -mr-3 text-muted"
-                    onClick={() => del({ metricId: r._id })}
+                    className="icon-btn -mr-3 size-12 text-muted"
+                    onClick={() =>
+                      setDeletion({
+                        title: 'Delete this weigh-in?',
+                        detail: `${fmtWeight(r.value, unit)} ${unit} · ${fmtDate(r.measuredAt, { month: 'short', day: 'numeric', year: 'numeric' })}`,
+                        remove: () => del({ metricId: r._id }),
+                      })
+                    }
                     aria-label={`Delete weigh-in ${fmtWeight(r.value, unit)} ${unit}, ${fmtRelativeDay(r.measuredAt)}`}
                   >
                     <Trash2 className="size-4" />
@@ -410,22 +433,38 @@ function BodyWeight() {
         </>
       )}
       <BodyTargetsSection />
+      {deletion && <TrainingDelete selection={deletion} close={() => setDeletion(null)} />}
       <Sheet open={open} onClose={() => setOpen(false)} title="Log weight">
         <form
           className="pb-2"
           onSubmit={async (e) => {
             e.preventDefault()
-            const n = Number.parseFloat(text.replace(',', '.'))
-            if (!Number.isFinite(n) || n <= 0) return
-            // Midday local time on the chosen date keeps it on that calendar day everywhere.
-            const [y, m, d] = date.split('-').map(Number)
-            const measuredAt = new Date(y, m - 1, d, 12).getTime()
-            await log({
-              kind: 'weight',
-              value: fromDisplayWeight(n, unit),
-              measuredAt: Math.min(measuredAt, Date.now()),
-            })
-            setOpen(false)
+            if (saving) return
+            const raw = text.trim().replace(',', '.')
+            const n = Number(raw)
+            if (!/^\d+(?:\.\d+)?$/.test(raw) || !Number.isFinite(n) || n <= 0) {
+              setError('Enter a weight like 72.5.')
+              return
+            }
+            const measuredAt = fromDateKey(date)
+            if (!Number.isFinite(measuredAt) || date > dateKey(Date.now())) {
+              setError('Choose today or an earlier date.')
+              return
+            }
+            setSaving(true)
+            setError('')
+            try {
+              await log({
+                kind: 'weight',
+                value: fromDisplayWeight(n, unit),
+                measuredAt: Math.min(measuredAt, Date.now()),
+              })
+              setOpen(false)
+            } catch {
+              setError('Couldn’t save your weight. Check the entry and try again.')
+            } finally {
+              setSaving(false)
+            }
           }}
         >
           <label className="flex items-baseline gap-2 rounded-[18px] bg-raised px-5 py-4">
@@ -445,13 +484,18 @@ function BodyWeight() {
             <input
               type="date"
               value={date}
-              max={new Date().toISOString().slice(0, 10)}
+              max={today}
               onChange={(e) => setDate(e.target.value)}
               className="num bg-transparent text-right text-[16px] text-muted outline-none [color-scheme:dark]"
             />
           </label>
-          <button type="submit" className="btn btn-primary mt-4 w-full">
-            Save
+          {error && (
+            <p role="alert" className="mt-3 text-danger">
+              {error}
+            </p>
+          )}
+          <button type="submit" disabled={saving} className="btn btn-primary mt-4 w-full">
+            {saving ? 'Saving…' : 'Save weight'}
           </button>
         </form>
       </Sheet>

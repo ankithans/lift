@@ -3,15 +3,21 @@ import { createPortal } from 'react-dom'
 import { Medal } from 'lucide-react'
 import { overlayCount, subscribeOverlays } from './overlays'
 
-type Toast = { id: number; text: string; tone: 'default' | 'pr' | 'error'; action?: { label: string; run: () => void } }
+type Toast = {
+  id: number
+  owner?: string
+  text: string
+  tone: 'default' | 'pr' | 'error'
+  action?: { label: string; run: () => void }
+}
 
 let toasts: Toast[] = []
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 let nextId = 1
 
-export function toast(text: string, opts: { tone?: Toast['tone']; action?: Toast['action']; ms?: number } = {}) {
-  const t: Toast = { id: nextId++, text, tone: opts.tone ?? 'default', action: opts.action }
+export function toast(text: string, opts: Partial<Pick<Toast, 'tone' | 'action' | 'owner'>> & { ms?: number } = {}) {
+  const t: Toast = { id: nextId++, text, owner: opts.owner, tone: opts.tone ?? 'default', action: opts.action }
   // One toast at a time: the latest outcome replaces the previous one.
   toasts = [t]
   emit()
@@ -24,7 +30,7 @@ export function toast(text: string, opts: { tone?: Toast['tone']; action?: Toast
   )
 }
 
-export function Toaster() {
+export function Toaster({ owner }: { owner?: string }) {
   // With a sheet or the keypad open, toasts move to the top so they never cover it.
   const overlays = useSyncExternalStore(subscribeOverlays, overlayCount, () => 0)
   const list = useSyncExternalStore(
@@ -36,6 +42,7 @@ export function Toaster() {
     () => toasts,
   )
   if (typeof document === 'undefined') return null
+  const visible = list.filter((t) => !t.owner || t.owner === owner)
   return createPortal(
     <div
       className="pointer-events-none fixed inset-x-0 z-[80] flex flex-col items-center gap-2 px-4"
@@ -48,7 +55,7 @@ export function Toaster() {
             }
       }
     >
-      {list.map((t) => (
+      {visible.map((t) => (
         <div
           key={t.id}
           role={t.tone === 'error' ? 'alert' : 'status'}

@@ -26,3 +26,13 @@ describe('kinds the schema names', () => {
     expect(kinds).toHaveLength(exercises.length);
   });
 });
+
+test('measurement percentages cannot exceed 100 or round to zero', async () => {
+  const t = convexTest(schema, modules);
+  const userId = await t.run(async (ctx) => await ctx.db.insert('users', {}));
+  const me = t.withIdentity({ subject: `${userId}|session` });
+  for (const value of [150, 0.01])
+    await expect(me.mutation(api.progress.logBodyMetric, { kind: 'bodyFat', value })).rejects.toThrow(/body fat/i);
+  await me.mutation(api.progress.logBodyMetric, { kind: 'bodyFat', value: 19.62 });
+  expect((await me.query(api.progress.bodyMetrics, { kind: 'bodyFat' })).map((r) => r.value)).toEqual([19.6]);
+});

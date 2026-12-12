@@ -41,12 +41,12 @@ const NOTES_WRITE_OPT_IN =
 type Sealed = 'title' | 'body' | 'win' | 'change' | 'snippet' | 'image';
 
 const oneLine = (s: string | undefined | null, max: number) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
-const cleanBody = (s: string | undefined | null) =>
+const normalizedBody = (s: string | undefined | null) =>
   (s ?? '')
     .replace(/\r\n?/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
-    .trim()
-    .slice(0, BODY_MAX);
+    .trim();
+const cleanBody = (s: string | undefined | null) => normalizedBody(s).slice(0, BODY_MAX);
 
 function checkEnergy(energy: number | undefined | null) {
   if (energy === undefined || energy === null) return undefined;
@@ -703,10 +703,10 @@ export async function purgeDeletedNotes(ctx: MutationCtx, before: number, max: n
 export const writeJournal = defineMutation(access('notes', 'none'), {
   name: 'write_journal',
   description:
-    "The 60-second close of a day: energy 1–5, one win, one thing to change, and an optional note added to the day's journal. Writing again for the same day replaces energy, win and change. With nothing to write, no journal is started (id null).",
+    "Save answers and an optional note in the day's journal. Omitted answers stay as written. Clear energy with null or a text answer with an empty string. With nothing to write, no journal is started (id null).",
   args: {
     date: v.string(),
-    energy: v.optional(v.number()),
+    energy: v.optional(v.union(v.number(), v.null())),
     win: v.optional(v.string()),
     change: v.optional(v.string()),
     note: v.optional(v.string()),
@@ -716,7 +716,10 @@ export const writeJournal = defineMutation(access('notes', 'none'), {
     const date = checkDate(a.date) ?? fail('date must be YYYY-MM-DD');
     const energy = checkEnergy(a.energy);
     const existing = await journalOn(ctx, userId, date);
-    const note = cleanBody(a.note);
+    const note = normalizedBody(a.note);
+    if (note.length > BODY_MAX) fail('Shorten the note to fit in this journal.');
+    if ([a.win, a.change].some((s) => oneLine(s, LINE_MAX + 1).length > LINE_MAX))
+      fail(`Shorten the win and change to ${LINE_MAX} characters each.`);
     if (!existing && energy === undefined && !oneLine(a.win, LINE_MAX) && !oneLine(a.change, LINE_MAX) && !note)
       return { id: null };
     if (!existing) {
@@ -730,12 +733,20 @@ export const writeJournal = defineMutation(access('notes', 'none'), {
       });
       return { id: made._id };
     }
-    const o = await openNote(ctx, existing);
+    let body: string | undefined;
+    if (note) {
+      const before = (await openNote(ctx, existing)).body;
+      // A retry can repeat a whole entry. A phrase inside another paragraph is still a new note.
+      if (!`\n\n${before}\n\n`.includes(`\n\n${note}\n\n`)) {
+        body = before ? `${before}\n\n${note}` : note;
+        if (body.length > BODY_MAX) fail('Shorten the note to fit in this journal.');
+      }
+    }
     await changeNote(ctx, existing, {
-      energy: energy ?? null,
-      win: a.win ?? null,
-      change: a.change ?? null,
-      ...(note && !o.body.includes(note) ? { body: appended(o.body, note) } : {}),
+      energy: a.energy === null ? null : energy,
+      win: a.win,
+      change: a.change,
+      body,
     });
     return { id: existing._id };
   },

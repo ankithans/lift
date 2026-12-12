@@ -141,6 +141,7 @@ export const sources: Pick<
         p?.goal ? p.goal.charAt(0).toUpperCase() + p.goal.slice(1) : '',
       ].filter(Boolean);
       return {
+        loaded: true,
         name: p?.displayName || me?.name || '',
         email: me?.email ?? '',
         image: me?.image ?? '',

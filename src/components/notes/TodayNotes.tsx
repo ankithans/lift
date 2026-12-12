@@ -69,16 +69,14 @@ export function TodayNotes({ date }: { date: string }) {
           <span className="min-w-0 flex-1">
             <span className="block text-callout font-[620] text-ink">Notes</span>
             <span className="mt-0.5 block truncate text-caption text-muted">
-              {notes.length > 0
-                ? notes.map((n) => n.heading).join(' · ')
-                : 'Jot something down; tonight, close the day in a minute.'}
+              {notes.length > 0 ? notes.map((n) => n.heading).join(' · ') : 'All notes'}
             </span>
           </span>
         </Link>
         <Link
           to="/notes"
           aria-label="Search notes"
-          className="press grid size-10 shrink-0 place-items-center rounded-xl bg-raised text-ink hover:bg-pressed"
+          className="press grid size-11 shrink-0 place-items-center rounded-xl bg-raised text-ink hover:bg-pressed"
         >
           <Search className="size-4" />
         </Link>
@@ -88,7 +86,7 @@ export function TodayNotes({ date }: { date: string }) {
           search={{ date }}
           aria-label="New note"
           data-testid="today-notes-new"
-          className="press grid size-10 shrink-0 place-items-center rounded-xl bg-raised text-ink hover:bg-pressed"
+          className="press grid size-11 shrink-0 place-items-center rounded-xl bg-raised text-ink hover:bg-pressed"
         >
           <Plus className="size-4" />
         </Link>

@@ -93,13 +93,18 @@ test "what I share is switched per category on a partner's card, and removing th
   tap "h2h-open-right"
   clock settle
   expect text "partner-they-share" == "Habits"
+  expect text "partner-you-share" == "You share · Habits"
+  request POST "/test/partner" {"with": "bob", "share": ["plan", "habits"], "theirs": ["tasks"]} as ann
+  clock data
+  expect text "partner-they-share" == "Tasks"
+  expect text "partner-you-share" == "You share · Plan, Habits"
   expect tree has "partner-share-nutrition"
   tap "partner-share-sleep"
   clock data
-  request POST "/test/expect" {"path": "partners:overview", "args": {}, "has": {"partners": {"0": {"name": "Bob", "youShare": ["sleep", "habits"], "theyShare": ["habits"]}}}} as ann
+  request POST "/test/expect" {"path": "partners:overview", "args": {}, "has": {"partners": {"0": {"name": "Bob", "youShare": ["plan", "sleep", "habits"], "theyShare": ["tasks"]}}}} as ann
   tap "partner-share-habits"
   clock data
-  request POST "/test/expect" {"path": "partners:overview", "args": {}, "has": {"partners": {"0": {"youShare": ["sleep"]}}}} as ann
+  request POST "/test/expect" {"path": "partners:overview", "args": {}, "has": {"partners": {"0": {"youShare": ["plan", "sleep"]}}}} as ann
   tap "partner-remove"
   tap "partner-remove-confirm"
   clock data
@@ -132,8 +137,18 @@ test "an invite is answered on the screen, sharing only what was switched on; in
   expect text "partners-from-0" == "Bob"
   tap "partners-accept-0"
   clock settle
+  expect tree has "partner-consent"
+  expect text "partner-selected" == "Selected to share · No categories"
+  tap "partner-accept-sleep"
+  tap "partner-not-now"
+  clock settle
+  expect text "partners-from-0" == "Bob"
+  tap "partners-accept-0"
+  clock settle
+  expect text "partner-selected" == "Selected to share · No categories"
   tap "partner-share-basics"
   tap "partner-accept-habits"
+  expect text "partner-selected" == "Selected to share · Plan, Workout, Tasks"
   tap "partner-accept"
   clock data
   clock settle
@@ -148,6 +163,11 @@ test "an invite is answered on the screen, sharing only what was switched on; in
   clock data
   expect text "partner-sent" == "If they have a Lift account, they'll see your invite."
   expect text "partners-sent-0" == "nobody@example.com"
+  type "partner-code-input" "ABCD"
+  tap "partner-check-code"
+  clock data
+  expect text "partner-code-error" == "A code is 12 letters and numbers, like ABCD-EFGH-2345."
+  expect tree missing "partner-join"
   tap "partner-make-link"
   clock data
   expect tree has "partner-code"
@@ -196,8 +216,92 @@ test "with two partners a chip or a swipe left switches the split; a big screen 
   clock data
   expect tree has "partners-display-url"
   expect text "partners-display-name-0" == "Living room TV"
+  expect text "partners-display-status-0" == "No activity reported · Up to 3 partners"
   request POST "/test/expect" {"path": "partners:overview", "args": {}, "has": {"displays": {"0": {"name": "Living room TV", "seenAt": null, "partnerIds": null}}}} as ann
+  drop stream "ws://127.0.0.1"
   tap "partners-display-off-0"
   clock data
+  expect text "partners-display-revoke-error" == "Can’t reach Lift. Check your connection and try again."
+  expect tree has "partners-display-url"
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  tap "partners-display-off-0"
+  clock data
+  expect tree missing "partners-display-revoke-error"
   expect tree missing "partners-display-list"
+  expect tree missing "partners-display-url"
+  expect tree missing "partners-display-copy"
+  expect tree has "partners-display-create"
   request POST "/test/expect" {"path": "partners:overview", "args": {}, "has": {"displays": []}} as ann
+
+test "a failed privacy change leaves the confirmed selection intact and cannot leak into the next change"
+  request POST "/test/clock" {"at": 2209269600000} as ann
+  request POST "/test/program" {} as ann
+  request POST "/test/partner" {"with": "bob", "share": ["habits"], "theirs": []} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-partners"
+  clock settle
+  clock data
+  tap "h2h-open-right"
+  clock settle
+  drop stream "ws://127.0.0.1"
+  tap "partner-share-sleep"
+  clock data
+  expect text "partner-share-error" == "Can’t reach Lift. Check your connection and try again."
+  expect text "partner-you-share" == "You share · Habits"
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  tap "partner-share-habits"
+  clock data
+  expect tree missing "partner-share-error"
+  expect text "partner-you-share" == "You share · No categories"
+  request POST "/test/expect" {"path": "partners:overview", "args": {}, "has": {"partners": {"0": {"youShare": []}}}} as ann
+
+test "declining an invite creates no partnership and keeps the decision private"
+  request POST "/test/clock" {"at": 2209269600000} as ann
+  request POST "/test/program" {} as ann
+  request POST "/test/verified" {} as ann
+  request POST "/test/call" {"path": "partners:invite", "kind": "mutation", "args": {"email": "ann@example.com"}} as bob
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-partners"
+  clock settle
+  clock data
+  tap "partners-accept-0"
+  clock settle
+  tap "partner-accept-habits"
+  tap "partner-decline"
+  clock data
+  clock settle
+  expect tree has "partners-empty-invite"
+  request POST "/test/expect" {"path": "partners:overview", "args": {}, "has": {"incoming": [], "partners": []}} as ann
+  request POST "/test/expect" {"path": "partners:overview", "args": {}, "has": {"outgoing": {"0": {"to": "ann@example.com"}}, "partners": []}} as bob

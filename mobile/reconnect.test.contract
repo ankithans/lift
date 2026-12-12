@@ -1,0 +1,76 @@
+test "resuming after a dropped connection opens History and Progress without waiting for backoff"
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  request POST "/test/program" {} as ann
+  clock data
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Push Day", "startedAt": 1767960000000, "finishedAt": 1767963600000, "exercises": []}}} as ann
+  clock data
+  drop stream "ws://127.0.0.1"
+  clock data
+  prefer frozen true
+  prefer frozen false
+  clock data
+  clock +100
+  clock data
+  tap "tab-menu"
+  clock settle
+  tap "tab-history"
+  clock data
+  expect tree missing "retry"
+  tap "Push Day"
+  clock data
+  expect text "session-title" == "Push Day"
+  tap "back"
+  clock settle
+  tap "tab-progress"
+  clock data
+  expect tree has "consistency"
+  drop stream "ws://127.0.0.1"
+  clock data
+  expect tree has "consistency"
+  expect tree has "progress-reconnect"
+  tap "tab-menu"
+  clock settle
+  tap "tab-history"
+  clock data
+  expect tree has "history-reconnect"
+  expect tree missing "retry"
+  tap "history-reconnect"
+  clock data
+  expect tree missing "history-reconnect"
+  tap "tab-progress"
+  clock data
+  expect tree missing "progress-reconnect"
+  expect tree has "consistency"
+
+test "a failed code resend keeps the code field and says what went wrong"
+  clock data
+  tap "signin-create"
+  expect text "signin-title" == "Create your account"
+  type "signin-email" "nia@example.com"
+  type "signin-password" "lifting-123"
+  tap "signin-submit"
+  clock data
+  type "signin-code" "123456"
+  drop stream "ws://127.0.0.1"
+  clock data
+  tap "signin-resend"
+  clock data
+  expect text "signin-error" == "Can’t reach Lift. Check your connection and try again."
+  expect text "signin-code" == "123456"
+  clock +1200
+  clock data
+  tap "signin-resend"
+  clock data
+  expect text "signin-resent" == "A new code is on its way."
+  expect text "signin-code" == ""
+  expect tree missing "signin-error"

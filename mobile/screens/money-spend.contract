@@ -282,13 +282,13 @@ component MoneyOverviewPanel
                 text "Income" font="-exact-footnote" color="muted"
                 text b.income font="-exact-subheadline" font-weight=650 color="success" font-variant-numeric="tabular-nums" testId="money-ov-income"
               row height=8 border-radius=4 background-color="raised" overflow="hidden"
-                column width=`${max(2, round(b.incomeFrac * 100))}%` background-color="success" border-radius=4
+                column width=`${b.incomeFrac > 0 ? max(2, round(b.incomeFrac * 100)) : 0}%` background-color="success" border-radius=4
             column gap=4
               row justify-content="space-between" align-items="baseline"
                 text "Spent" font="-exact-footnote" color="muted"
                 text b.spent font="-exact-subheadline" font-weight=650 color="ink" font-variant-numeric="tabular-nums" testId="money-ov-spent"
               row height=8 border-radius=4 background-color="raised" overflow="hidden"
-                column width=`${max(2, round(b.spentFrac * 100))}%` background-color="accent" border-radius=4
+                column width=`${b.spentFrac > 0 ? max(2, round(b.spentFrac * 100)) : 0}%` background-color="accent" border-radius=4
           row padding-top=10 border-top-width=1 border-top-style="solid" border-top-color="line" justify-content="space-between" align-items="baseline"
             text "Net cash flow" font="-exact-footnote" font-weight=600 color="muted"
             text b.net font="-exact-callout" font-weight=700 color=(b.netPositive ? "success" : "danger") font-variant-numeric="tabular-nums" testId="money-ov-net"
@@ -510,7 +510,7 @@ component MoneyBudgetRow
             text "Rollover" font="-exact-caption1" font-weight=600 color="muted"
         text l.leftLabel font="-exact-subheadline" font-weight=650 color=(l.status == "over" ? "danger" : (l.status == "near" ? "warning" : "ink")) font-variant-numeric="tabular-nums"
       row height=8 border-radius=4 background-color="raised" overflow="hidden"
-        column width=`${min(100, max(2, round(l.frac * 100)))}%` background-color=l.barTone border-radius=4
+        column width=`${l.frac > 0 ? min(100, max(2, round(l.frac * 100))) : 0}%` background-color=l.barTone border-radius=4
       row justify-content="space-between" align-items="baseline" gap=8
         text `${l.spent} of ${l.available}` font="-exact-caption1" color="muted" font-variant-numeric="tabular-nums"
         if l.carryNote != ""
@@ -556,10 +556,16 @@ component MoneyCategoryScreen
       close(sheetId)
   action openTxn(id: string)
     go(`/money/txn/${id}`)
+  action retryCategory
+    refresh d
+  action retryList
+    refresh list
   view
     column flex=1 min-height=0 position="relative" testId="money-category-screen"
       TopBar(title=(d.found ? d.name : "Category"), back=back)
-      if not current(d) and not d.found
+      if failed(d) and not d.found
+        ErrorLine(message=(match failure(d) { case some(f) => f.message, case none => "" }), retry=retryCategory)
+      else if not current(d) and not d.found
         column flex=1 align-items="center" justify-content="center"
           progress aria-label="Loading"
       else if not d.found
@@ -604,6 +610,8 @@ component MoneyCategoryScreen
                       text m.name font="-exact-callout" font-weight=600 color="ink"
                       text plural(m.count, "payment", "payments") font="-exact-caption1" color="muted"
                     text m.amount font="-exact-callout" font-weight=650 color="ink" font-variant-numeric="tabular-nums"
+            if failed(list)
+              ErrorLine(message=(match failure(list) { case some(f) => f.message, case none => "" }), retry=retryList)
             if list.days.length > 0
               column gap=4
                 text "TRANSACTIONS" padding="4px 4px 0 4px" font="-exact-caption1" font-weight=650 letter-spacing="0.06em" color="subtle"

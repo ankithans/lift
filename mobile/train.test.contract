@@ -18,8 +18,6 @@ test "Welcome: a new person goes through onboarding, picks a plan, and Train sho
   tap "onboarding-next"
   clock data
   tap "onboarding-next"
-  tap "onboarding-next"
-  tap "onboarding-next"
   clock data
   tap "template-ulppl"
   tap "choose-go"
@@ -141,3 +139,40 @@ test "the Move sheet swaps two days and closes once the swap is saved"
   expect layout "move-to-5" width == 0
   expect tree has "train-toast-action"
   expect tree missing "move-error"
+
+test "start a workout without changing the program, then find a lift outside Recent"
+  request POST "/test/program" {} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "tab-train"
+  clock data
+  tap "train-free"
+  clock data
+  clock settle
+  expect tree has "workout-empty"
+  tap "add-exercise"
+  clock settle
+  tap "picker-recent"
+  type "picker-search" "barbell bench"
+  clock data
+  expect tree has "picker-empty"
+  tap "picker-search-all"
+  clock data
+  expect text "picker-search" == "barbell bench"
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  expect tree missing "workout-empty"
+  tap "minimize"
+  clock data
+  clock settle
+  expect text "program-link-name" == "5-Day ULPPL"
+  tap "hero-resume"
+  clock data
+  clock settle
+  expect tree has "workout-header"

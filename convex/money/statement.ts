@@ -31,7 +31,10 @@ export function roleOf(header: string): Role | null {
   const h = header.toLowerCase().replace(/\s+/g, ' ').trim();
   if (h === '') return null;
   if (/value d(ate|t)/.test(h)) return null;
-  if (/^(dr ?\/ ?cr|cr ?\/ ?dr|debit ?\/ ?credit|type|txn type|transaction type)$/.test(h)) return 'drcr';
+  if (
+    /^(dr\/cr|cr\/dr|d\/c|c\/d|debit\/credit|credit\/debit|type|txntype|transactiontype)$/.test(h.replace(/[ .]/g, ''))
+  )
+    return 'drcr';
   if (/upi id|a\/c no|other transaction details/.test(h)) return 'vpa';
   if (/^time$/.test(h)) return 'time';
   if (/date/.test(h) || h === 'tran dt' || h === 'txn dt') return 'date';
@@ -122,8 +125,8 @@ function joinWrapped(first: string, more: string): string {
 
 function directionFrom(drcr: string, narration: string): 'debit' | 'credit' | null {
   const d = drcr.toLowerCase();
-  if (/^(dr|debit|withdrawal|paid|sent)\b|^d$|\b(withdrawal|debit)$/.test(d)) return 'debit';
-  if (/^(cr|credit|deposit|received)\b|^c$|\b(deposit|credit)$/.test(d)) return 'credit';
+  if (/^(dr|debit|debited|withdrawal|paid|sent)\b|^d$|\b(withdrawal|debit)$/.test(d)) return 'debit';
+  if (/^(cr|credit|credited|deposit|received)\b|^c$|\b(deposit|credit)$/.test(d)) return 'credit';
   const n = narration.toLowerCase();
   if (/^(paid to|paid for|money sent|sent to|transfer to)/.test(n)) return 'debit';
   if (/^(received from|money received|refund|cashback)/.test(n)) return 'credit';

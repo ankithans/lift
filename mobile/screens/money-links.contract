@@ -1,0 +1,148 @@
+use TopBar, PrimaryButton, SecondaryButton, TextButton, ErrorLine from "../parts.contract"
+use Reply from "../shapes.contract"
+use openBrowser, BrowserResult from "@exact/in-app-browser"
+
+shape MoneyProvider
+  provider: string
+  name: string
+  detail: string
+  connected: bool
+  waiting: bool
+  confirming: bool
+  expired: bool
+
+shape MoneyProviders
+  fold: MoneyProvider
+  groww: MoneyProvider
+  kite: MoneyProvider
+
+shape MoneyAuth
+  url: string
+  error: string
+
+shape MoneyBalance
+  id: string
+  label: string
+  value: string
+
+shape MoneySnapshot
+  rows: MoneyBalance[]
+  error: string
+
+component MoneyLinksScreen
+  props
+    rev: number
+    back: action
+  resource links = moneyLinks(rev) as shape MoneyProviders
+  action retry
+    refresh links
+  view
+    column flex=1 min-height=0
+      TopBar(title="Accounts", back=back)
+      scroll flex=1 min-height=0 testId="money-links"
+        column padding="8px 16px 40px 16px" gap=14
+          column gap=6 padding="0 4px 6px 4px"
+            text "Banks and investments" role="heading" aria-level=1 font="-exact-title2" font-weight=700 color="ink"
+            text "Sign in with your provider, then enter the code here. Your broker may include trading access. Lift only reads balances or holdings when you ask. It never places orders." font="-exact-subheadline" color="muted" line-height=1.4
+          if failed(links)
+            ErrorLine(message="Couldn’t load your accounts.", retry=retry)
+          else if not current(links)
+            progress aria-label="Loading accounts"
+          else
+            MoneyProviderCard(item=links.fold)
+            MoneyProviderCard(item=links.groww)
+            MoneyProviderCard(item=links.kite)
+          row gap=10 align-items="flex-start" padding="4px 6px"
+            image "symbol:icon.lock" color="muted" font-size="1rem"
+            text "Snapshots don’t change your spending totals. Disconnect to delete the saved sign-in from Lift. You can also revoke access with your provider." flex=1 min-width=0 color="muted" font="-exact-footnote" line-height=1.45
+
+component MoneyProviderCard
+  props
+    item: MoneyProvider
+  mutation link as shape MoneyAuth then launch
+  mutation browser as shape BrowserResult
+  mutation removed as shape Reply
+  derive url = match link { case some(r) => r.url, case none => "" }
+  derive problem = match link { case some(r) => r.error, case none => "" }
+  derive removeProblem = match removed { case some(r) => r.error, case none => "" }
+  action start
+    if not pending(link)
+      send link = moneyConnect(item.provider)
+  action launch
+    if url != ""
+      send browser = openBrowser(url=url)
+  action disconnect
+    if not pending(removed)
+      send removed = moneyDisconnect(item.provider)
+  view
+    column gap=12 padding=16 background-color="surface" border-radius=20 testId=`money-provider-${item.provider}`
+      row gap=12 align-items="center"
+        column width=44 height=44 border-radius=14 align-items="center" justify-content="center" background-color=(item.connected ? "accent.dim" : "raised")
+          image (item.provider == "fold" ? "symbol:icon.landmark" : "symbol:icon.chart-no-axes-column") font-size="1.25rem" color=(item.connected ? "accent" : "ink")
+        column flex=1 min-width=0 gap=3
+          text item.name role="heading" aria-level=2 font="-exact-headline" color="ink"
+          text (item.connected ? "Connected" : (item.confirming ? "Ready to confirm" : (item.waiting ? "Waiting for approval" : (item.expired ? "Session ended. Connect again." : item.detail)))) font="-exact-footnote" color=(item.connected ? "accent" : "muted") aria-live="polite"
+      if item.connected
+        MoneyReadout(item=item)
+      else if item.confirming
+        MoneyCode(item=item)
+      else
+        if item.provider == "fold"
+          text "Requires Fold Plus or Believer. In Fold, open Profile → MCP to enable access." font="-exact-footnote" color="muted" line-height=1.4
+        if problem != "" and not pending(link)
+          text problem font="-exact-footnote" color="danger" role="alert"
+        SecondaryButton(label=(pending(link) ? "Opening…" : (item.waiting ? "Start again" : `Connect ${item.name}`)), icon="symbol:icon.external-link", press=start, disabled=(pending(link) or pending(removed)), tid=`money-connect-${item.provider}`)
+      if item.connected or item.waiting
+        if removeProblem != ""
+          text removeProblem font="-exact-footnote" color="danger" role="alert"
+        TextButton(label=(pending(removed) ? "Removing…" : (item.connected ? `Disconnect ${item.name}` : "Cancel sign-in")), icon="", press=disconnect, danger=false, tid=`money-disconnect-${item.provider}`)
+
+component MoneyCode
+  props
+    item: MoneyProvider
+  state code = ""
+  mutation checked as shape Reply
+  derive problem = match checked { case some(r) => r.error, case none => "" }
+  action edit(v: string)
+    code = v
+    checked = none
+  action finish
+    if code.trim() != "" and not pending(checked)
+      send checked = moneyConfirmProvider(item.provider, code)
+  view
+    column gap=10
+      text "Enter the 8-digit code from your browser within 5 minutes. Only use a code from a sign-in you started." font="-exact-footnote" color="muted" line-height=1.4
+      input appearance="none" value=code input=edit inputmode="numeric" disabled=pending(checked) placeholder="8-digit code" maxlength=16
+        aria-label="8-digit code" testId=`money-code-${item.provider}` min-height=48 padding="0 14px" border-radius=14 background-color="raised"
+        font="-exact-callout" color="ink" border-width=0 font-family="Inter"
+      if problem != ""
+        text problem font="-exact-footnote" color="danger" role="alert" testId=`money-code-error-${item.provider}`
+      PrimaryButton(label=(pending(checked) ? "Checking…" : "Confirm connection"), icon="", press=finish, disabled=(code.trim() == "" or pending(checked)), tid=`money-confirm-${item.provider}`)
+
+component MoneyReadout
+  props
+    item: MoneyProvider
+  state visible = false
+  mutation loaded as shape MoneySnapshot
+  derive result = match loaded { case some(r) => r, case none => MoneySnapshot(rows=[], error="") }
+  action fetchRows
+    if not pending(loaded)
+      visible = true
+      send loaded = moneySnapshot(item.provider)
+  action hide
+    visible = false
+  view
+    column gap=10
+      if visible and not pending(loaded)
+        if result.error != ""
+          text result.error font="-exact-footnote" color="danger" role="alert"
+        else if result.rows.length == 0
+          text "No balances or holdings to show." font="-exact-subheadline" color="muted"
+        else
+          text "Preview of up to 12 items. See your provider for the full list." font="-exact-footnote" color="muted"
+          for balance in result.rows key=balance.id
+            row align-items="baseline" gap=8 padding="8px 0"
+              text balance.label flex=1 min-width=0 font="-exact-subheadline" color="muted" overflow-wrap="anywhere"
+              text balance.value flex=1 min-width=0 text-align="right" overflow-wrap="anywhere" font="-exact-callout" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
+          TextButton(label="Hide amounts", icon="symbol:icon.lock", press=hide, danger=false, tid=`money-hide-${item.provider}`)
+      PrimaryButton(label=(pending(loaded) ? "Loading…" : (visible ? "Refresh" : (item.provider == "fold" ? "View balances" : "View holdings"))), icon="", press=fetchRows, disabled=pending(loaded), tid=`money-snapshot-${item.provider}`)

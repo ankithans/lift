@@ -126,7 +126,7 @@ component MusicControl
   state deviceOpen = false
   state deviceAsk = 0
   state error = ""
-  state waiting = false
+  state waiting = ""
   // Spotify: when playback was last asked, a re-ask a moment after a command lands, the choice
   // still on its way, the last command.
   state askedAt = 0
@@ -136,7 +136,7 @@ component MusicControl
   state localPlaying = false
   state localAt = 0
   state command = ""
-  state queueUris = []
+  state queueUris: string[] = []
   state contextUri = ""
   state chosenDevice = ""
   state noDevice = false
@@ -144,7 +144,7 @@ component MusicControl
   state probeRound = 0
   state probeAsk = 0
   // YouTube: the queue, where it is, what the player reports.
-  state ytQueue = []
+  state ytQueue: MusicItem[] = []
   state ytIndex = -1
   state ytSrcId = ""
   state ytStart = 0
@@ -186,7 +186,8 @@ component MusicControl
     every(3000, probeAgain)
   task probeEnd when probing key=probeRound
     after(20000, endProbe)
-  derive found = match probe.devices.filter(d => not d.restricted).at(0) { case some(d) => d.name, case none => "" }
+  derive available = probe.devices.filter(d => not d.restricted and d.id != "")
+  derive found = match first(available) { case some(d) => d.name, case none => "" }
 
   mutation acted as shape MusicAct then afterAct
   mutation moved as shape MusicAct then afterMove
@@ -211,11 +212,18 @@ component MusicControl
   derive nextOff = controlsOff or (src == "youtube" and ytIndex >= ytQueue.length - 1)
   derive prevOff = controlsOff or (src == "youtube" and ytIndex <= 0)
   derive collections = src == "spotify" ? ["liked", "top", "playlists", "recent", "queue"] : ["liked", "playlists", "queue"]
-  derive rows = src == "youtube" and collection == "queue" ? ytQueue.slice(ytIndex + 1) : lib.items
-  derive loading = pending(lib) and not current(lib)
-  derive shownError = error != "" ? error : (lib.error != "" ? lib.error : (pb.error != "" and not pb.noDevice ? pb.error : ""))
-  derive deviceLost = src == "spotify" and (noDevice or pb.noDevice)
+  derive localQueue = src == "youtube" and collection == "queue"
+  derive rows = localQueue ? ytQueue.slice(ytIndex + 1) : (current(lib) ? lib.items : [])
+  derive loading = not localQueue and pending(lib) and not current(lib)
+  derive shownError = error != "" ? error : (src == "spotify" and connected ? pb.error : "")
+  derive deviceLost = src == "spotify" and connected and noDevice
   derive stuck = deviceLost and found == ""
+  task pauseHidden when video and ytPlaying and (not shown or screen.visibilityState == "hidden")
+    after(1, pauseVideo)
+  task clearSpotify when links.loaded and not spotifyOn and (pickedAt > 0 or chosenDevice != "" or localAt > 0 or noDevice)
+    after(1, clearSpotify)
+  task clearVideo when links.loaded and not youtubeOn and ytSrcId != ""
+    after(1, clearVideo)
 
   action ask
     askedAt = max(now, askedAt + 1)
@@ -228,7 +236,7 @@ component MusicControl
     ytReady = false
     postMessage(`{"event":"listening","id":"lift","channel":"widget"}`, "music-yt")
   action ytHello
-    if ytSrcId != "" and not ytReady
+    if video and ytSrcId != "" and not ytReady
       postMessage(`{"event":"listening","id":"lift","channel":"widget"}`, "music-yt")
 
   // The sheet.
@@ -241,14 +249,22 @@ component MusicControl
   action sheetClosed
     sheetOpen = false
     deviceOpen = false
+    waiting = ""
 
   action selectSource(p: string)
     if p != src
       if src == "spotify" and spPlaying and connected
         spSend("pause")
-      if src == "youtube" and ytPlaying
-        postMessage(musicYT("pauseVideo", ""), "music-yt")
-      ytPlaying = false
+      if video
+        pauseVideo()
+        ytReady = false
+        ytSwitching = false
+        ytAuto = false
+        ytStart = ytTime
+        ytSrcId = ytItem.id
+      waiting = ""
+      probing = false
+      noDevice = false
       chosen = p
       collection = "liked"
       playlistId = ""
@@ -272,14 +288,13 @@ component MusicControl
   action more
     pages = pages + 1
   action retryLoad
-    error = ""
     refresh lib
-    ask()
   action tryAgain
-    if src == "spotify" and hasItem
+    if error != "" and command == "play"
       retry()
     else
-      retryLoad()
+      error = ""
+      ask()
 
   // Choosing from the list: a playlist opens; a track plays, with what follows it queued.
   action choose(t: MusicItem)
@@ -289,13 +304,15 @@ component MusicControl
       playlistTitle = t.title
       playlistUri = t.uri
       pages = 1
+    else if src == "spotify" and not premium
+      openURL(t.url)
     else if src == "spotify"
       let at = max(0, rows.map(x => x.id).indexOf(t.id))
       picked = t
       pickedAt = now
       queueUris = rows.slice(at, at + 50).filter(x => x.uri != "").map(x => x.uri)
       contextUri = ""
-      spPlay(rows.slice(at, at + 50).filter(x => x.uri != "").map(x => x.uri), "")
+      spPlay(rows.slice(at, at + 50).filter(x => x.uri != "").map(x => x.uri), "", chosenDevice)
     else
       let tracks = rows.filter(x => x.kind == "track")
       ytQueue = tracks
@@ -308,7 +325,7 @@ component MusicControl
     pickedAt = now
     queueUris = musicNoUris()
     contextUri = playlistUri
-    spPlay(musicNoUris(), playlistUri)
+    spPlay(musicNoUris(), playlistUri, chosenDevice)
 
   // Transport, for either source.
   action toggle
@@ -320,7 +337,7 @@ component MusicControl
     ytHello()
     if src == "spotify"
       if c == "play"
-        spPlay(queueUris, contextUri)
+        spPlay(queueUris, contextUri, chosenDevice)
       else
         spSend(c)
     else if c == "next"
@@ -335,11 +352,22 @@ component MusicControl
       ytPlaying = false
 
   // Spotify: play what's chosen (or resume) on the best device; other commands where it plays.
-  action spPlay(uris: string[], context: string)
+  action clearSpotify
+    picked = musicNone()
+    pickedAt = 0
+    localAt = 0
+    queueUris = []
+    contextUri = ""
+    chosenDevice = ""
+    command = ""
+    noDevice = false
+    probing = false
+    deviceOpen = false
+  action spPlay(uris: string[], context: string, target: string)
     if not pending(acted)
       error = ""
       command = "play"
-      send acted = musicAct("play", uris, context, screen.platform, chosenDevice, pb.deviceId)
+      send acted = musicAct("play", uris, context, screen.platform, target, pb.deviceId)
   action spSend(c: string)
     if not pending(acted)
       error = ""
@@ -350,6 +378,7 @@ component MusicControl
       case some(r)
         if r.ok
           noDevice = false
+          probing = false
           if command == "play" or command == "pause"
             localPlaying = command == "play"
             localAt = now
@@ -357,36 +386,48 @@ component MusicControl
             queueUris = musicNoUris()
             contextUri = ""
           settles = settles + 1
-        else
+        else if src == "spotify" and spotifyOn
           error = r.error
-          if r.noDevice
+          if r.noDevice and command == "play"
             noDevice = true
             probing = true
             probeRound = probeRound + 1
       case none
         error = error
   action retry
-    error = ""
     noDevice = false
-    spPlay(queueUris, contextUri)
+    spPlay(queueUris, contextUri, chosenDevice)
+  action playThere
+    match first(available)
+      case some(d)
+        chosenDevice = d.id
+        noDevice = false
+        spPlay(queueUris, contextUri, d.id)
+      case none
+        probeAgain()
 
   // Devices.
   action toggleDevices
     deviceOpen = not deviceOpen
     deviceAsk = deviceAsk + 1
+  action retryDevices
+    refresh devs
   action chooseDevice(d: MusicDevice)
     if not busy
       error = ""
-      chosenDevice = d.id
+      command = ""
       deviceOpen = false
       send moved = musicChoose(d.id, d.name)
   action afterMove
     match moved
       case some(r)
         if r.ok
+          chosenDevice = r.deviceId
           noDevice = false
+          probing = false
           settles = settles + 1
         else
+          deviceOpen = true
           error = r.error
       case none
         error = error
@@ -396,6 +437,16 @@ component MusicControl
     openURL(item.url)
 
   // YouTube: load a track (by the API once the player answers, else a fresh player), skip, hear.
+  action pauseVideo
+    postMessage(musicYT("pauseVideo", ""), "music-yt")
+    ytPlaying = false
+  action clearVideo
+    ytSrcId = ""
+    ytQueue = []
+    ytIndex = -1
+    ytReady = false
+    ytPlaying = false
+    ytSwitching = false
   action ytLoad(id: string, start: number, ready: bool)
     error = ""
     ytPlaying = true
@@ -428,25 +479,25 @@ component MusicControl
     if event == "onReady" or event == "initialDelivery" or event == "infoDelivery"
       ytReady = true
     // YouTube allows no hidden player: a page in the background pauses it.
-    if screen.visibilityState == "hidden" and state == 1
+    if (not shown or screen.visibilityState == "hidden") and state == 1
       postMessage(musicYT("pauseVideo", ""), "music-yt")
     if time >= 0
       ytTime = time
     if length > 0
       ytDuration = length
     if state == 1
-      ytPlaying = true
+      ytPlaying = shown and screen.visibilityState != "hidden"
       ytSwitching = false
       if error == gesture
         error = ""
     else if state == 2 and not ytSwitching
       ytPlaying = false
-    else if state == 0 and not ytSwitching
+    else if state == 0 and not ytSwitching and shown and screen.visibilityState != "hidden"
       ytGo(1, true)
     if event == "onError"
       ytSwitching = false
       ytPlaying = false
-      error = `This video cannot play in Lift. Choose another track. (YouTube ${musicField(text, "info")})`
+      error = "This video can’t play in Lift. Choose another track or open it in YouTube Music."
     if event == "onAutoplayBlocked"
       ytSwitching = false
       ytPlaying = false
@@ -455,19 +506,20 @@ component MusicControl
   // Connecting from the sheet: the link opens in the browser; Lift looks until it lands.
   action connect
     error = ""
+    waiting = src
     send linked = musicConnect(src)
   action afterLink
     match linked
       case some(r)
-        if r.ok
-          waiting = true
+        if r.ok and waiting == src and sheetOpen
           send browsed = openBrowser(url=r.url)
-        else
+        else if waiting == src
+          waiting = ""
           error = r.error
       case none
         error = error
   action stopWaiting
-    waiting = false
+    waiting = ""
 
   view
     row testId="music-control" align-items="center" flex-shrink=1 min-width=0
@@ -506,7 +558,7 @@ component MusicControl
           image "symbol:icon.music-2" color="ink" font-size="1.25rem"
 
       // YouTube's player, written once: the chip's cover, or the sheet's stage on a phone.
-      if ytSrcId != ""
+      if video and ytSrcId != ""
         iframe id="music-yt" src=musicEmbed(ytSrcId, ytStart, ytAuto) message=heard load=ytLoaded testId="music-yt"
           portal=(sheetOpen and stageOn ? "music-stage" : "music-chip-video") title="YouTube video player"
           width="100%" height="100%" border="none" background-color="video"
@@ -527,10 +579,17 @@ component MusicControl
             // Source: Spotify or YouTube Music.
             row role="group" aria-label="Music source" gap=4 padding=4 border-radius=14 background-color="raised"
               for p in ["spotify", "youtube"] key=p
-                button appearance="none" press=selectSource(p) aria-pressed=(src == p) testId=`music-source-${p}`
+                button appearance="none" press=selectSource(p) disabled=busy aria-pressed=(src == p) testId=`music-source-${p}`
                   flex=1 min-height=40 border-radius=10 padding="0 8px" display="flex" align-items="center" justify-content="center"
                   background-color=(src == p ? "surface" : "raised")
                   text musicProvider(p) font-size="0.875rem" font-weight=600 color=(src == p ? "ink" : "muted")
+
+            if shownError != "" and shownError != gesture and not deviceLost
+              column gap=4 margin-top=16 padding=14 border-radius=16 border-width=1 border-style="solid" border-color="line" testId="music-error"
+                text shownError font="-exact-footnote" color="muted" line-height=1.45 role="alert"
+                if connected and src == "spotify"
+                  button appearance="none" press=tryAgain disabled=busy testId="music-try-again" min-height=44 align-self="flex-start" padding=0
+                    text (error != "" and command == "play" ? "Retry playback" : "Check playback") font-size="0.875rem" font-weight=600 color="accent"
 
             if not links.loaded and pending(links)
               column align-items="center" padding=32
@@ -543,11 +602,14 @@ component MusicControl
                 text (src == "spotify" ? "Connect to play favourites in Lift. Spotify Premium is required." : "Connect to play your YouTube favourites. A small video stays visible while you train.")
                   font-size="0.9375rem" color="muted" line-height=1.45
                 column margin-top=16 gap=10
-                  if waiting
-                    row gap=10 align-items="center" padding="12px 0"
-                      progress aria-label="Waiting for approval"
-                      text `Waiting for ${musicProvider(src)}… Approve access in the browser.` flex=1 font-size="0.875rem" color="muted"
-                    row gap=12
+                  if waiting == src and not pending(linked)
+                    if failed(browsed)
+                      text "Couldn’t open the approval page. Check your browser and try again." role="alert" font="-exact-footnote" color="danger"
+                    else
+                      row gap=10 align-items="center" padding="12px 0"
+                        progress aria-label="Waiting for approval"
+                        text `Waiting for ${musicProvider(src)}… Approve access in the browser.` flex=1 font-size="0.875rem" color="muted"
+                    row gap=12 flex-wrap="wrap"
                       button appearance="none" press=connect testId="music-connect-again" height=44 padding="0 16px" border-radius=22 background-color="raised"
                         text "Open the page again" font="-exact-subheadline" font-weight=600 color="ink"
                       button appearance="none" press=stopWaiting testId="music-connect-cancel" height=44 padding="0 12px"
@@ -607,12 +669,12 @@ component MusicControl
               if src == "spotify"
                 column gap=8 margin-top=8
                   if not premium
-                    text "Spotify Premium is needed for playback in Lift." font="-exact-footnote" color="muted" line-height=1.4
+                    text "Tap a track to open it in Spotify. Playback in Lift needs Premium." font="-exact-footnote" color="muted" line-height=1.4
                   if deviceLost
                     column gap=8 padding=14 border-radius=16 border-width=1 border-style="solid" border-color="line" testId="music-no-device"
                       if found != ""
                         text `Spotify is ready on ${found}.` font="-exact-footnote" color="muted" line-height=1.45
-                        button appearance="none" press=retry disabled=busy testId="music-retry" min-height=40 align-self="flex-start" padding=0
+                        button appearance="none" press=playThere disabled=busy testId="music-retry" min-height=44 align-self="flex-start" padding=0
                           text "Play there" font-size="0.875rem" font-weight=600 color="accent"
                       else
                         text (error != "" ? error : "No Spotify device available. Open Spotify on this phone once, then tap Retry.") font="-exact-footnote" color="muted" line-height=1.45
@@ -634,8 +696,14 @@ component MusicControl
                           progress aria-label="Finding devices"
                       else if devs.error != ""
                         text devs.error font="-exact-footnote" color="muted" padding=14
-                      else if devs.devices.length == 0
-                        text "No active devices. Open Spotify once, then Retry." font="-exact-footnote" color="muted" padding=14 line-height=1.45
+                      else if devs.devices.filter(d => not d.restricted).length == 0
+                        text "Open Spotify on the device you want to use, then check again." font="-exact-footnote" color="muted" padding=14 line-height=1.45
+                      if not pending(devs) and (devs.error != "" or devs.devices.filter(d => not d.restricted).length == 0)
+                        row gap=16 padding="0 14px" flex-wrap="wrap"
+                          button appearance="none" press=retryDevices testId="music-devices-retry" min-height=44 padding=0
+                            text "Check again" font="-exact-footnote" font-weight=600 color="accent"
+                          button appearance="none" press=openSpotify testId="music-devices-open" min-height=44 padding=0
+                            text "Open Spotify" font="-exact-footnote" font-weight=600 color="accent"
                       for d in devs.devices key=d.id
                         button appearance="none" press=chooseDevice(d) disabled=(d.restricted or busy) testId=`music-device-${d.id}`
                           min-height=52 padding="0 14px" display="flex" flex-direction="row" align-items="center" gap=12 opacity=(d.restricted ? 0.45 : 1)
@@ -670,13 +738,13 @@ component MusicControl
                       height=48 border-radius=24 background-color="raised" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
                       image "symbol:icon.play" color="ink" font-size="1rem"
                       text "Play playlist" font="-exact-subheadline" font-weight=600 color="ink"
-              if lib.notice != "" and not (src == "youtube" and collection == "queue")
+              if current(lib) and lib.notice != "" and not localQueue
                 text lib.notice font="-exact-footnote" color="muted" line-height=1.45 margin-top=12
               if loading
                 row gap=10 align-items="center" padding="24px 0" role="status"
                   progress aria-label="Loading favourites"
                   text "Loading favourites…" font-size="0.875rem" color="muted"
-              else if rows.length == 0 and (lib.loaded or (src == "youtube" and collection == "queue")) and lib.error == ""
+              else if rows.length == 0 and (localQueue or (current(lib) and lib.loaded and lib.error == ""))
                 column align-items="center" gap=8 padding="36px 0" testId="music-empty"
                   image "symbol:icon.list-music" color="muted" font-size="1.625rem"
                   text (collection == "queue" ? "Nothing queued yet." : "No favourites in this list yet.") font-size="0.875rem" color="muted"
@@ -684,8 +752,8 @@ component MusicControl
                 // A queue can hold a track twice, so its place is part of the key.
                 // exact-accept lower-key-position
                 for t, i in rows key=`${t.id}-${i}`
-                  button appearance="none" press=choose(t) disabled=(busy or (t.kind == "track" and src == "spotify" and not premium)) testId=`music-row-${i}`
-                    aria-label=`${t.kind == "playlist" ? "Open playlist" : "Play"} ${t.title}, ${t.subtitle}`
+                  button appearance="none" press=choose(t) disabled=(busy or (t.kind == "track" and not premium and t.url == "")) testId=`music-row-${i}`
+                    aria-label=`${t.kind == "playlist" ? "Open playlist" : (premium ? "Play" : "Open in Spotify")} ${t.title}, ${t.subtitle}`
                     min-height=64 padding="8px 0" display="flex" flex-direction="row" align-items="center" gap=12
                     border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
                     if t.image != ""
@@ -699,9 +767,16 @@ component MusicControl
                       text t.subtitle font="-exact-footnote" color="muted" text-align="left" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
                     if hasItem and t.id == item.id
                       image "symbol:icon.audio-lines" color="accent" font-size="1.125rem" aria-label="Now playing"
+                    else if not premium and t.kind == "track"
+                      image "symbol:icon.external-link" color="muted" font-size="1rem"
                     else if t.kind == "playlist"
                       image "symbol:icon.chevron-right" color="muted" font-size="1rem"
-              if lib.next and not (src == "youtube" and collection == "queue")
+              if not localQueue and current(lib) and lib.error != ""
+                column margin-top=12 gap=4 testId="music-library-error"
+                  text lib.error role="alert" font="-exact-footnote" color="muted" line-height=1.45
+                  button appearance="none" press=retryLoad disabled=pending(lib) testId="music-library-retry" min-height=44 align-self="flex-start" padding=0
+                    text (pending(lib) ? "Loading…" : "Retry loading") font="-exact-footnote" font-weight=600 color="accent"
+              else if current(lib) and lib.next and not localQueue
                 button appearance="none" press=more disabled=pending(lib) testId="music-more"
                   height=48 margin-top=16 border-radius=24 background-color="raised" display="flex" align-items="center" justify-content="center"
                   text (pending(lib) ? "Loading…" : "Load more") font="-exact-subheadline" font-weight=600 color="ink"
@@ -711,11 +786,6 @@ component MusicControl
                 display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6
                 text `Open in ${musicProvider(src)}` font="-exact-footnote" color="muted"
                 image "symbol:icon.external-link" color="muted" font-size="0.8125rem"
-            if shownError != "" and shownError != gesture and not deviceLost
-              column gap=4 margin-top=16 padding=14 border-radius=16 border-width=1 border-style="solid" border-color="line" testId="music-error"
-                text shownError font="-exact-footnote" color="muted" line-height=1.45 role="alert"
-                button appearance="none" press=tryAgain disabled=busy testId="music-try-again" min-height=40 align-self="flex-start" padding=0
-                  text "Try again" font-size="0.875rem" font-weight=600 color="accent"
 
 // Settings → Connections: Spotify and YouTube Music, each opening a sheet to connect,
 // reconnect or disconnect, with where to manage the provider's own access.
@@ -731,6 +801,7 @@ component MusicConnections
   resource links = musicLinks(rev) as shape MusicLinks else empty(loaded=false)
   derive link = shown == "spotify" ? links.spotify : links.youtube
   mutation linked as shape MusicOpen then afterLink
+  state unlinking = ""
   mutation unlinked as shape Reply then afterUnlink
   // The links are live: a connection made in the browser shows here as it lands.
   mutation browsed as shape BrowserResult
@@ -745,19 +816,21 @@ component MusicConnections
   action closeSheet
     close("music-connection")
   action sheetClosed
-    shown = shown
+    shown = ""
   action connect
     error = ""
     notice = ""
+    waiting = shown
     send linked = musicConnect(shown)
   action afterLink
     match linked
       case some(r)
-        if r.ok
-          waiting = shown
-          send browsed = openBrowser(url=r.url)
-        else
-          error = r.error
+        if waiting == shown and shown != ""
+          if r.ok
+            send browsed = openBrowser(url=r.url)
+          else
+            waiting = ""
+            error = r.error
       case none
         error = error
   action check
@@ -765,13 +838,15 @@ component MusicConnections
   action stopWaiting
     waiting = ""
   action disconnect
+    waiting = ""
     error = ""
+    unlinking = shown
     send unlinked = musicDisconnect(shown)
   action afterUnlink
     match unlinked
       case some(r)
         if r.ok
-          notice = `Disconnected ${musicProvider(shown)}`
+          notice = `Disconnected ${musicProvider(unlinking)}`
           close("music-connection")
         else
           error = r.error
@@ -787,7 +862,7 @@ component MusicConnections
       // A grouped card of two rows, as Settings draws its other connections.
       column margin="0 16px" border-radius=20 background-color="surface" overflow="hidden"
         for p in ["spotify", "youtube"] key=p
-          button appearance="none" press=openRow(p) testId=`music-link-${p}`
+          button appearance="none" press=openRow(p) disabled=pending(unlinked) testId=`music-link-${p}`
             min-height=56 padding="10px 14px 10px 16px" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start"
             border-bottom-width=(p == "spotify" ? 1 : 0) border-bottom-style="solid" border-bottom-color="line"
             column flex=1 min-width=0 gap=2
@@ -824,10 +899,13 @@ component MusicConnections
           text "Music authorization is separate from Lift sign-in. Tokens stay on Lift’s server. Disconnect deletes the connection and cached favourites."
             font-size="0.8125rem" color="muted" line-height=1.45
           column gap=10 margin-top=12
-            if waiting == shown and shown != "" and link.status != "connected"
-              row gap=10 align-items="center" padding="8px 0" testId="music-link-waiting"
-                progress aria-label="Waiting for approval"
-                text `Waiting for ${musicProvider(shown)}… Approve access in the browser, then come back.` flex=1 font-size="0.875rem" color="muted"
+            if waiting == shown and shown != "" and not pending(linked) and link.status != "connected"
+              if failed(browsed)
+                text "Couldn’t open the approval page. Check your browser and try again." role="alert" font="-exact-footnote" color="danger"
+              else
+                row gap=10 align-items="center" padding="8px 0" testId="music-link-waiting"
+                  progress aria-label="Waiting for approval"
+                  text `Waiting for ${musicProvider(shown)}… Approve access in the browser, then come back.` flex=1 font-size="0.875rem" color="muted"
               row gap=12 flex-wrap="wrap"
                 button appearance="none" press=check testId="music-link-check" height=44 padding="0 16px" border-radius=22 background-color="accent.fill"
                   text "Check now" font="-exact-subheadline" font-weight=650 color="accent.ink"
@@ -836,13 +914,13 @@ component MusicConnections
                 button appearance="none" press=stopWaiting testId="music-link-cancel" height=44 padding="0 12px"
                   text "Cancel" font="-exact-subheadline" font-weight=600 color="muted"
             else if link.status != "connected"
-              button appearance="none" press=connect disabled=pending(linked) testId="music-link-connect"
+              button appearance="none" press=connect disabled=(pending(linked) or pending(unlinked)) testId="music-link-connect"
                 height=52 border-radius=26 background-color="accent.fill" opacity=(pending(linked) ? 0.5 : 1)
                 display="flex" align-items="center" justify-content="center" padding="0 24px"
                 text (pending(linked) ? "Opening…" : (link.status == "reconnect" ? `Reconnect ${musicProvider(shown)}` : `Connect ${musicProvider(shown)}`))
                   color="accent.ink" font-size="1rem" font-weight=650
             if link.status != "none"
-              button appearance="none" press=disconnect disabled=pending(unlinked) testId="music-link-disconnect"
+              button appearance="none" press=disconnect disabled=(pending(unlinked) or pending(linked)) testId="music-link-disconnect"
                 height=52 border-radius=26 background-color="raised" opacity=(pending(unlinked) ? 0.5 : 1)
                 display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8 padding="0 24px"
                 image "symbol:icon.unplug" color="danger" font-size="1.125rem"

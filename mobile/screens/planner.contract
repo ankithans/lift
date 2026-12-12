@@ -138,6 +138,7 @@ fn planNum(s: string): number = match parseNumber(s) { case some(n) => n, case n
 fn planHM(h: number, m: number, n: number): number = n == 2 ? (h >= 0 and h <= 24 and m >= 0 and m < 60 ? floor(h) * 60 + floor(m) : -1) : (n == 1 and h >= 0 ? (h <= 24 ? floor(h) * 60 : (floor(h / 100) <= 24 and h % 100 < 60 ? floor(h / 100) * 60 + floor(h % 100) : -1)) : -1)
 // "07:30", "7:30", "730" or "7" typed → minutes, or -1.
 fn planParseTime(s: string): number = min(1440, planHM(planNum(planPart(s, ":", 0)), planNum(planPart(s, ":", 1)), s.split(":").length))
+fn planNextSlot(m: number): number = m > 1425 ? min(1435, ceil(m / 5) * 5) : ceil(m / 15) * 15
 fn planClamp(v: number, lo: number, hi: number): number = max(lo, min(hi, v))
 
 // --- Pieces ------------------------------------------------------------------------------------
@@ -395,7 +396,7 @@ component PlanBlockScreen
   mutation bent as shape Reply then afterBend
   mutation started as shape Reply then afterStart
   derive creating = bkey.startsWith("new-")
-  derive draftStart = creating ? (match parseNumber(bkey.slice(4)) { case some(n) => planClamp(n, 0, 1380), case none => 540 }) : 0
+  derive draftStart = creating ? (match parseNumber(bkey.slice(4)) { case some(n) => planClamp(n, 0, 1435), case none => 540 }) : 0
   // exact-accept lower-row-lookup
   derive firstArea = match first(rhythm.areas.filter(a => not a.archived)) { case some(a) => a.id, case none => "" }
   derive saveError = pending(saved) ? "" : match saved { case some(r) => r.error, case none => "" }
@@ -543,8 +544,9 @@ component PlanBlockEditor
     else
       startText = none
   action commitEnd(v: string)
-    if planParseTime(v) > from
-      setTimes(from, planParseTime(v))
+    let m = planParseTime(v)
+    if m == 0 or m > from
+      setTimes(from, m == 0 ? 1440 : m)
     else
       endText = none
   action editIntent(v: string)

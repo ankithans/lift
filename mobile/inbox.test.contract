@@ -152,3 +152,36 @@ test "an agent capture carries by-Claude chip in Inbox and can be undone in What
   clock settle
   clock data
   expect tree has "inbox-zero"
+
+test "switching from Quick add to a link keeps the original line as its title"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "fab"
+  clock settle
+  type "quick-text" "Read tomorrow #books & ideas"
+  clock data
+  tap "quick-more"
+  clock data
+  clock settle
+  expect text "capture-text" == "Read tomorrow #books & ideas"
+  tap "capture-kind-link"
+  type "capture-url" "https://example.com/books"
+  expect text "capture-text" == "Read tomorrow #books & ideas"
+  tap "capture-save"
+  clock data
+  clock settle
+  tap "today-inbox"
+  clock data
+  clock settle
+  expect text "inbox-title-0" == "Read tomorrow #books & ideas"
+  expect tree has "inbox-link-0"

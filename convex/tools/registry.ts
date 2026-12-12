@@ -14,6 +14,7 @@ import * as inbox from '../core/inbox';
 import * as library from '../core/library';
 import * as medical from '../core/medical';
 import * as money from '../core/money';
+import * as moneyLinks from '../core/moneyLinks';
 import * as music from '../core/music';
 import * as notes from '../core/notes';
 import * as partners from '../core/partners';
@@ -41,6 +42,7 @@ export const CORE_MODULES = {
   library,
   medical,
   money,
+  moneyLinks,
   music,
   notes,
   nutrition,

@@ -21,6 +21,8 @@ test "a finished workout shows in History, opens to its detail, and a new title 
   clock data
   request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Push Day", "startedAt": 1767960000000, "finishedAt": 1767963600000, "exercises": []}}} as ann
   clock data
+  tap "tab-menu"
+  clock settle
   tap "tab-history"
   clock data
   expect tree has "history"
@@ -60,6 +62,8 @@ test "a title and notes saved back to back both keep: neither save sends the oth
   clock data
   request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Push Day", "startedAt": 1767960000000, "finishedAt": 1767963600000, "exercises": []}}} as ann
   clock data
+  tap "tab-menu"
+  clock settle
   tap "tab-history"
   clock data
   tap "Push Day"
@@ -97,6 +101,8 @@ test "a refused edit keeps what was typed and says why; delete returns to the li
   clock data
   request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Pull Day", "startedAt": 1767960000000, "finishedAt": 1767963600000, "exercises": []}}} as ann
   clock data
+  tap "tab-menu"
+  clock settle
   tap "tab-history"
   clock data
   tap "Pull Day"
@@ -140,12 +146,20 @@ test "a workout logged elsewhere while History is open appears there"
   clock data
   request POST "/test/program" {} as ann
   clock data
+  tap "tab-menu"
+  clock settle
   tap "tab-history"
   clock data
   expect tree has "history-train"
   request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Leg Day", "startedAt": 1767960000000, "finishedAt": 1767963600000, "exercises": []}}} as ann
   clock data
   expect tree missing "history-train"
+  type "history-search" "push"
+  expect tree has "history-no-match"
+  type "history-search" "january"
+  expect tree missing "history-no-match"
+  type "history-search" "LEG"
+  expect tree missing "history-no-match"
   tap "Leg Day"
   clock data
   expect text "session-title" == "Leg Day"
@@ -186,6 +200,8 @@ test "History loads the next page as the end scrolls near, keeping the first"
   request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 02", "startedAt": 1766318400000, "finishedAt": 1766322000000, "exercises": []}}} as ann
   request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Session 01", "startedAt": 1766232000000, "finishedAt": 1766235600000, "exercises": []}}} as ann
   clock data
+  tap "tab-menu"
+  clock settle
   tap "tab-history"
   clock data
   expect tree has "history-more"
@@ -237,6 +253,13 @@ test "a body weight logs and shows on Progress; a bad value is refused with its 
   clock settle
   expect text "weight-latest-value" == "72.5"
   tap "Delete weigh-in 72.5 kg, Today"
+  clock settle
+  tap "weight-delete-cancel"
+  clock settle
+  expect text "weight-latest-value" == "72.5"
+  tap "Delete weigh-in 72.5 kg, Today"
+  clock settle
+  tap "weight-delete-confirm"
   clock data
   expect tree has "weight-empty"
 
@@ -260,3 +283,9 @@ test "Progress counts a finished workout"
   clock data
   expect tree has "consistency"
   expect tree missing "progress-train"
+  tap "week-prev"
+  clock data
+  expect text "week-empty" == "No workouts logged that week."
+  tap "week-current"
+  clock data
+  expect tree missing "week-current"

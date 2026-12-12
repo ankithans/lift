@@ -1,7 +1,10 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, RotateCcw, Sparkles, Zap } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
+import { quickNextSlot } from '../../../shared/quickadd'
+import { useHotkey } from '#/lib/hooks/keyboard'
+import { overlayCount, subscribeOverlays } from '#/lib/overlays'
 import { api } from '../../../convex/_generated/api'
 import { PageHeader } from '#/components/PageHeader'
 import { BlockSkeleton } from '#/components/Skeletons'
@@ -40,6 +43,11 @@ import {
   WeekPulse,
   type Week,
 } from '#/components/plan/parts'
+
+function newBlockTimes(minutes: number) {
+  const start = Math.max(0, Math.min(1435, minutes))
+  return { start, end: Math.min(1440, start + 60) }
+}
 
 type View = 'day' | 'week' | 'rhythm'
 
@@ -83,31 +91,18 @@ function Plan() {
   const go = (patch: { date?: string; view?: View }) =>
     navigate({ search: (s: { date?: string; view?: View }) => ({ ...s, ...patch }), replace: true })
 
-  // Keyboard (desktop): t today, ←/→ move, n new, a adjust.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement
-      if (
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey ||
-        el.closest('input, textarea, [contenteditable="true"], [role="dialog"]')
-      )
-        return
-      const step = view === 'week' ? 7 : 1
-      if (e.key === 't') go({ date: today })
-      else if (e.key === 'ArrowRight' || e.key === 'k') go({ date: shiftDate(date, step) })
-      else if (e.key === 'ArrowLeft' || e.key === 'j') go({ date: shiftDate(date, -step) })
-      else if (e.key === 'a') setSheet({ t: 'adjust' })
-      else if (e.key === 'n') {
-        const s = date === today ? Math.ceil(nowMin / 15) * 15 : 9 * 60
-        setSheet({ t: 'new', date, start: s, end: s + 60 })
-      } else return
-      e.preventDefault()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
+  const overlays = useSyncExternalStore(subscribeOverlays, overlayCount, () => 0)
+  const shortcuts = areas.length > 0 && overlays === 0 && !sheet && view !== 'rhythm'
+  const moveDay = (delta: number) => go({ date: shiftDate(date, delta * (view === 'week' ? 7 : 1)) })
+  useHotkey('t', shortcuts, () => go({ date: today }))
+  useHotkey('arrowright', shortcuts, () => moveDay(1))
+  useHotkey('k', shortcuts, () => moveDay(1))
+  useHotkey('arrowleft', shortcuts, () => moveDay(-1))
+  useHotkey('j', shortcuts, () => moveDay(-1))
+  useHotkey('a', shortcuts, () => setSheet({ t: 'adjust' }))
+  useHotkey('n', shortcuts && date >= today, () =>
+    setSheet({ t: 'new', date, ...newBlockTimes(date === today ? quickNextSlot(nowMin) : 9 * 60) }),
+  )
 
   if (rhythm === undefined) {
     return (
@@ -204,7 +199,7 @@ function Plan() {
             }
             onEmpty={(d, m) => {
               go({ date: d })
-              setSheet({ t: 'new', date: d, start: m, end: m + 60 })
+              setSheet({ t: 'new', date: d, ...newBlockTimes(m) })
             }}
           />
         </div>
@@ -219,7 +214,7 @@ function Plan() {
             desktop={desktop}
             week={week}
             onOpen={(key) => setSheet({ t: 'block', date, key })}
-            onNew={(start) => setSheet({ t: 'new', date, start, end: start + 60 })}
+            onNew={(start) => setSheet({ t: 'new', date, ...newBlockTimes(start) })}
             onAdjust={() => setSheet({ t: 'adjust' })}
           />
         </div>
@@ -286,7 +281,7 @@ function DayView({
   const spans = [...live, ...day.busy]
   const first = spans.length ? Math.min(...spans.map((b) => b.start)) : 9 * 60
   const last = spans.length ? Math.max(...spans.map((b) => b.end)) : 18 * 60
-  const current = isToday ? live.find((b) => b.start <= nowMin && b.end > nowMin) : undefined
+  const current = isToday ? live.find((b) => b.status !== 'done' && b.start <= nowMin && b.end > nowMin) : undefined
 
   const calendar = (
     <>
@@ -304,8 +299,25 @@ function DayView({
       {live.length === 0 && (
         <div className="mb-4 rounded-2xl border border-dashed border-line-strong p-6 text-center">
           <CalendarDays className="mx-auto size-6 text-subtle" />
-          <p className="mt-2 text-[15px] font-[560]">{day.mode === 'off' ? 'Day off.' : 'An open day'}</p>
-          <p className="mt-1 text-[13px] text-muted">Tap the calendar to add a block.</p>
+          <p className="mt-2 text-[15px] font-[560]">
+            {day.mode === 'off'
+              ? 'Day off'
+              : date < today
+                ? 'No blocks planned'
+                : day.busy.length
+                  ? 'Plan around your calendar'
+                  : 'An open day'}
+          </p>
+          {date >= today && (
+            <button
+              type="button"
+              className="btn btn-primary mt-3 min-h-12 px-5"
+              data-testid="plan-empty-add"
+              onClick={() => onNew(isToday ? quickNextSlot(nowMin) : 9 * 60)}
+            >
+              <Plus className="size-4" /> Add a block
+            </button>
+          )}
         </div>
       )}
       <Timeline
@@ -561,7 +573,7 @@ function RhythmEditor({
         maxHeight={desktop ? 'calc(100dvh - 300px)' : undefined}
         scrollTo={desktop ? 6 * 60 : undefined}
         onTapBlock={(id) => setEditing({ block: blocks.find((b) => b._id === id.split('|')[0]) ?? null })}
-        onTapEmpty={(col, m) => setEditing({ block: null, draft: { start: m, end: m + 60, weekday: days[col] } })}
+        onTapEmpty={(col, m) => setEditing({ block: null, draft: { ...newBlockTimes(m), weekday: days[col] } })}
         onChange={(id, start, end) => {
           const b = blocks.find((x) => x._id === id.split('|')[0])
           if (!b) return
@@ -605,7 +617,22 @@ function RhythmEditor({
 
 function EmptyPlanner() {
   const setup = useMutation(api.planner.setup)
+  const addArea = useMutation(api.planner.setArea)
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const start = async (blank: boolean) => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      if (blank) await addArea({ name: 'Personal', colorId: '8' })
+      else await setup({})
+    } catch {
+      setError('Couldn’t set up your calendar. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <main className="page">
       <PageHeader title="Plan" />
@@ -617,21 +644,30 @@ function EmptyPlanner() {
         </div>
         <h2 className="mt-5 text-[22px] font-[650] tracking-[-0.02em]">Plan your days in time blocks</h2>
         <p className="mt-2 text-[15px] leading-6 text-muted">
-          Design your usual week once, as coloured blocks for each area of your life. Every day starts from it and bends
-          in a tap when life happens: running late, low energy, a fire at work. It all mirrors to Google Calendar.
+          Start with a blank calendar and add blocks as you go. The starter week includes six areas and a Gym block from
+          18:00 to 19:30 on weekdays.
         </p>
         <button
           className="btn btn-primary mt-6 w-full"
+          data-testid="plan-blank"
           disabled={busy}
-          onClick={async () => {
-            setBusy(true)
-            await setup({})
-            setBusy(false)
-          }}
+          onClick={() => void start(true)}
         >
-          Start with starter areas
+          Start blank
         </button>
-        <p className="mt-3 text-center text-[13px] text-subtle">Or ask Claude: “Set up my usual week in Lift.”</p>
+        <button
+          className="btn mt-3 w-full bg-raised"
+          data-testid="plan-setup"
+          disabled={busy}
+          onClick={() => void start(false)}
+        >
+          Use starter week
+        </button>
+        {error && (
+          <p role="alert" className="mt-3 text-center text-caption text-danger">
+            {error}
+          </p>
+        )}
       </section>
     </main>
   )

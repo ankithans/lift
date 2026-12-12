@@ -1,19 +1,11 @@
 import { WhoopOfflineSummary } from '#/components/whoop/WhoopOffline'
 import { CloudOff } from 'lucide-react'
 import { fmtWeight, type Unit } from '#/lib/format'
-import type { ActiveWorkout } from '#/lib/workout'
+import { readWorkout } from '#/lib/outbox'
 
 /** Shown when the workout page opens with no connection: the last saved state, read-only. */
-export function OfflineWorkout() {
-  // No profile offline: remember the unit from the last session.
-  const unit = ((typeof localStorage !== 'undefined' && localStorage.getItem('lift:unit')) || 'kg') as Unit
-  const snap = (() => {
-    try {
-      return JSON.parse(localStorage.getItem('lift:last-workout') ?? 'null') as ActiveWorkout | null
-    } catch {
-      return null
-    }
-  })()
+export function OfflineWorkout({ owner, unit = 'kg' }: { owner?: string; unit?: Unit }) {
+  const snap = readWorkout(owner)
   return (
     <main className="page pt-10">
       <div role="status" className="flex items-start gap-3 rounded-[18px] bg-warning/10 p-4 text-warning">
@@ -21,11 +13,13 @@ export function OfflineWorkout() {
         <div>
           <div className="text-[15px] font-[650]">You’re offline</div>
           <p className="mt-0.5 text-[14px] leading-5 text-warning/90">
-            Showing your last saved workout. Sets you logged are kept and sync as soon as you have signal.
+            {owner
+              ? 'Saved sets will sync when you reconnect.'
+              : 'Reconnect to confirm your account and see your workout.'}
           </p>
         </div>
       </div>
-      <WhoopOfflineSummary />
+      {owner && <WhoopOfflineSummary owner={owner} />}
       {snap ? (
         <section className="mt-6">
           <h1 className="t-screen">{snap.title}</h1>
@@ -46,9 +40,9 @@ export function OfflineWorkout() {
             ))}
           </ul>
         </section>
-      ) : (
+      ) : owner ? (
         <p className="mt-6 text-muted">No saved workout on this device yet.</p>
-      )}
+      ) : null}
       <button onClick={() => location.reload()} className="btn btn-secondary mt-6 w-full">
         Try again
       </button>

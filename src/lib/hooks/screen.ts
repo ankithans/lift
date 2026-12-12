@@ -12,7 +12,8 @@ function readSize() {
     lastSize = { w: window.innerWidth, h: window.innerHeight }
   return lastSize
 }
-export const useViewport = () => useSyncExternalStore(subscribeResize, readSize, () => ({ w: 1080, h: 1920 }))
+const defaultViewport = { w: 1080, h: 1920 }
+export const useViewport = () => useSyncExternalStore(subscribeResize, readSize, () => defaultViewport)
 
 function subscribeFullscreen(on: () => void) {
   document.addEventListener('fullscreenchange', on)
@@ -36,14 +37,25 @@ type WakeNavigator = Navigator & { wakeLock?: { request: (t: 'screen') => Promis
 export function useWakeLock() {
   useEffect(() => {
     let lock: Lock | null = null
+    let disposed = false
     const nav = navigator as WakeNavigator
     const grab = () => {
       if (document.visibilityState === 'visible' && nav.wakeLock)
-        nav.wakeLock.request('screen').then((l) => (lock = l), warn('wake lock'))
+        nav.wakeLock.request('screen').then(
+          (l) => {
+            if (disposed) void l.release().catch(warn('wake lock release'))
+            else lock = l
+          },
+          (e: unknown) => {
+            // Low power mode and browser policy can deny this. Retry on the next visibility change.
+            if (!(e instanceof DOMException && e.name === 'NotAllowedError')) warn('wake lock')(e)
+          },
+        )
     }
     grab()
     document.addEventListener('visibilitychange', grab)
     return () => {
+      disposed = true
       document.removeEventListener('visibilitychange', grab)
       lock?.release().catch(warn('wake lock release'))
     }

@@ -3,9 +3,9 @@ import { access } from '../lib/access';
 import { defineMutation, defineQuery } from '../lib/commands';
 import { fail } from '../lib/util';
 import { isPaise } from '../money/amount';
-import { budgetAt, daysInMonth, OVERALL, totalsOf } from '../money/budget';
+import { daysInMonth, OVERALL, totalsOf } from '../money/budget';
 import { isDate, isMonth, prevMonth } from '../money/dates';
-import { budgetRowsOf, budgetsFor, kindOfCats, monthRows } from '../money/spend';
+import { budgetsFor, kindOfCats, monthRows } from '../money/spend';
 import { catMap, categoriesOf, checkCategory } from '../money/store';
 
 const MONEY = access('money', 'read');
@@ -79,7 +79,7 @@ export const getSpendBreakdown = defineQuery(MONEY, {
     const rows = await monthRows(ctx, userId, month);
     const totals = totalsOf(rows, kindOf);
     const prev = totalsOf(await monthRows(ctx, userId, before), kindOf);
-    const budgets = await budgetRowsOf(ctx, userId);
+    const budgets = await budgetsFor(ctx, userId, { month, today, cats, totals, rows, prev });
     const length = daysInMonth(month);
     const thisMonth = today.slice(0, 7);
     const upTo = month === thisMonth ? Number(today.slice(8, 10)) : month < thisMonth ? length : 0;
@@ -104,7 +104,7 @@ export const getSpendBreakdown = defineQuery(MONEY, {
         paise: totals.byCategory.get(key)?.paise ?? 0,
         prevPaise: prev.byCategory.get(key)?.paise ?? 0,
         count: totals.byCategory.get(key)?.count ?? 0,
-        budgetPaise: budgetAt(budgets, key, month)?.monthlyPaise ?? 0,
+        budgetPaise: budgets.lines.find((l) => l.key === key)?.availablePaise ?? 0,
       }))
       .sort((a, b) => b.paise - a.paise || b.prevPaise - a.prevPaise);
     const merchants = [...totals.byMerchant.values()]
@@ -180,7 +180,7 @@ export const getSpendCategory = defineQuery(MONEY, {
     }
     const length = daysInMonth(month);
     const weekLabels = ['1–7', '8–14', '15–21', '22–28', `29–${length}`];
-    const budgets = await budgetsFor(ctx, userId, { month, today, cats, totals, rows });
+    const budgets = await budgetsFor(ctx, userId, { month, today, cats, totals, rows, prev });
     const cat = cats.get(categoryKey);
     const spent = totals.byCategory.get(categoryKey);
     return {
@@ -257,12 +257,15 @@ export const setBudget = defineMutation(MONEY, {
       const kind = cats.find((c) => c.key === a.categoryKey)?.kind;
       if (kind !== undefined && kind !== 'spend') fail('Budgets are for spending categories.');
     }
+    const { databaseQueries, documentsWritten } = await ctx.meta.getTransactionMetrics();
+    const maxChanges = Math.max(0, Math.min(databaseQueries.remaining, documentsWritten.remaining) - 8);
     const rows = await ctx.db
       .query('moneyBudgets')
       .withIndex('by_userId_and_categoryKey_and_from', (q) =>
         q.eq('userId', userId).eq('categoryKey', a.categoryKey).gte('from', a.month),
       )
-      .take(200);
+      .take(maxChanges + 1);
+    if (rows.length > maxChanges) fail('Too many budget changes to replace at once. Start with a later month.');
     for (const r of rows) if (r.from !== a.month) await ctx.db.delete(r._id);
     const same = rows.find((r) => r.from === a.month);
     const earlier = await ctx.db

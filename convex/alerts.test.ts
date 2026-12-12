@@ -166,7 +166,45 @@ describe('capturing alerts', () => {
     expect(await alertRows(t, userId)).toHaveLength(1);
     const o = await user.query(api.money.overview, { month: istDate(at).slice(0, 7), today: istDate(at) });
     expect(o.fromAlerts).toBe(1);
+    expect(o.reviewCount).toBe(0);
+    expect(await user.query(api.money.statements, {})).toEqual([]);
     expect((await user.query(api.money.alertCapture, {})).scanFrom).toBe(at);
+  });
+
+  test('empty Android scans move the cursor without inventing a last alert', async () => {
+    const { user } = await setup();
+    await user.mutation(api.money.setAlertCapture, { android: true });
+    const scannedTo = Date.now() - HOUR;
+    await user.action(api.money.captureAlerts, { messages: [], scannedTo });
+    expect(await user.query(api.money.alertCapture, {})).toMatchObject({ scanFrom: scannedTo, lastAt: 0 });
+  });
+
+  test('an existing empty alerts review stays hidden until an alert needs a decision', async () => {
+    const { t, user, userId } = await setup();
+    await user.mutation(api.money.setAlertCapture, { android: true, autoAdd: false });
+    const at = Date.now() - HOUR;
+    const id = await t.run((ctx) =>
+      ctx.db.insert('moneyStatements', {
+        userId,
+        fileName: 'Bank SMS alerts',
+        format: 'alerts',
+        institution: 'other',
+        status: 'review',
+        fileHash: 'alerts:empty',
+        rows: 0,
+        fresh: 0,
+        duplicates: 0,
+        merchantCoverage: 0,
+        keepRaw: false,
+        createdAt: at,
+      }),
+    );
+    const dates = { month: istDate(at).slice(0, 7), today: istDate(at) };
+    expect(await user.query(api.money.statements, {})).toEqual([]);
+    expect((await user.query(api.money.overview, dates)).reviewCount).toBe(0);
+    await user.action(api.money.captureAlerts, { messages: [hdfcUpi(at)] });
+    expect(await user.query(api.money.statements, {})).toMatchObject([{ id, rows: 1 }]);
+    expect((await user.query(api.money.overview, dates)).reviewCount).toBe(1);
   });
 
   test('Android capture refuses until the person turns it on', async () => {
@@ -218,8 +256,183 @@ describe('capturing alerts', () => {
   });
 });
 
+describe('statement and alert reconciliation', () => {
+  const at = Date.UTC(2026, 8, 10, 7);
+  const date = istDate(at);
+  const cardRow = (merchant = 'Starbucks', day = date, key = 'shop-1') => ({
+    merchant,
+    date: day,
+    dedupHash: key,
+    amountPaise: 18000,
+    direction: 'debit' as const,
+    named: true,
+    narration: `Card purchase at ${merchant}`,
+    channel: 'card' as const,
+    categoryKey: 'dining',
+  });
+  const stage = (t: T, userId: Id<'users'>, fileHash: string, lines = [cardRow()]) =>
+    t.mutation(internal.moneyStore.stageStatement, {
+      userId,
+      fileHash,
+      fileName: 'card.csv',
+      institution: 'hdfc',
+      kind: 'card',
+      format: 'csv',
+      last4: '5678',
+      lines,
+    });
+
+  test('one price on the same card does not merge different merchants or dates, in either order', async () => {
+    for (const first of ['statement', 'alert']) {
+      const { t, user, userId } = await setup();
+      await user.mutation(api.money.setAlertCapture, { android: true });
+      const capture = () => user.action(api.money.captureAlerts, { messages: [hdfcCard(at)] });
+      if (first === 'alert') await capture();
+      const statementId = await stage(t, userId, 'other', [
+        cardRow('Blue Tokai'),
+        cardRow('Starbucks', istDate(at - 24 * HOUR), 'yesterday'),
+      ]);
+      expect(await user.mutation(api.money.confirm, { statementId })).toEqual({ added: 2, duplicates: 0 });
+      if (first === 'statement') expect(await capture()).toMatchObject({ added: 1, duplicate: 0 });
+      expect(await txns(t, userId)).toHaveLength(3);
+    }
+  });
+
+  test('same-day card purchases without references remain selectable even when the statement came first', async () => {
+    const { t, user, userId } = await setup();
+    await user.mutation(api.money.setAlertCapture, { android: true });
+    await user.mutation(api.money.confirm, { statementId: await stage(t, userId, 'first') });
+    expect(await user.action(api.money.captureAlerts, { messages: [hdfcCard(at)] })).toMatchObject({
+      review: 1,
+      duplicate: 0,
+    });
+    const [review] = await user.query(api.money.statements, {});
+    const { lines } = await user.query(api.money.statement, { id: review.id });
+    expect(lines[0]).toMatchObject({ duplicate: false, skip: true, possibleMatch: true, confirms: false });
+    await user.mutation(api.money.setLine, { statementId: review.id, order: 0, skip: false });
+    expect((await user.query(api.money.statement, { id: review.id })).lines[0].possibleMatch).toBe(false);
+    expect(await user.mutation(api.money.confirm, { statementId: review.id })).toEqual({ added: 1, duplicates: 0 });
+    expect(await txns(t, userId)).toHaveLength(2);
+  });
+
+  test('one manual entry suggests leaving out only one matching row and is never overwritten', async () => {
+    const { t, user, userId } = await setup();
+    const { id } = await user.mutation(api.money.add, {
+      merchant: 'starbucks',
+      direction: 'debit',
+      date,
+      amountPaise: 18000,
+      note: 'my note',
+    });
+    const before = await user.query(api.money.get, { id });
+    const statementId = await stage(t, userId, 'two', [
+      cardRow(),
+      cardRow('Starbucks', date, 'shop-2'),
+      cardRow('Other shop', date, 'shop-3'),
+    ]);
+    const { lines } = await user.query(api.money.statement, { id: statementId });
+    expect(lines.map((l) => [l.duplicate, l.skip, l.possibleMatch])).toEqual([
+      [false, true, true],
+      [false, false, false],
+      [false, false, false],
+    ]);
+    expect(await user.mutation(api.money.confirm, { statementId })).toEqual({ added: 2, duplicates: 0 });
+    expect(await user.query(api.money.get, { id })).toEqual(before);
+    expect(await txns(t, userId)).toHaveLength(3);
+  });
+
+  test('an overlapping statement cannot recount a card SMS previously linked without a UPI reference', async () => {
+    const { t, user, userId } = await setup();
+    await user.mutation(api.money.setAlertCapture, { android: true });
+    await user.action(api.money.captureAlerts, { messages: [hdfcCard(at)] });
+    const [sms] = await txns(t, userId);
+    const first = await stage(t, userId, 'first');
+    await user.mutation(api.money.confirm, { statementId: first });
+    // Existing confirmed SMS records have the alert fingerprint, not the bank row hash.
+    await t.run(async (ctx) => {
+      await ctx.db.patch(sms._id, { statementId: first });
+    });
+    const second = await stage(t, userId, 'second', [cardRow(), cardRow('Blue Tokai', date, 'other')]);
+    const { lines } = await user.query(api.money.statement, { id: second });
+    expect(lines[0]).toMatchObject({ duplicate: false, skip: true });
+    expect(await user.mutation(api.money.confirm, { statementId: second })).toEqual({ added: 1, duplicates: 0 });
+    expect(await txns(t, userId)).toHaveLength(2);
+  });
+
+  test('confirming rechecks a staged duplicate after its matching transaction is deleted', async () => {
+    const { t, user, userId } = await setup();
+    await user.mutation(api.money.confirm, { statementId: await stage(t, userId, 'first') });
+    const [original] = await txns(t, userId);
+    const second = await stage(t, userId, 'second');
+    expect((await user.query(api.money.statement, { id: second })).lines[0].duplicate).toBe(true);
+    await user.mutation(api.money.remove, { id: original._id });
+    expect(await user.mutation(api.money.confirm, { statementId: second })).toEqual({ added: 1, duplicates: 0 });
+    expect(await txns(t, userId)).toHaveLength(1);
+  });
+
+  test('deleting a suggested match restores the row unless it was explicitly left out', async () => {
+    for (const explicitSkip of [true, false]) {
+      const { t, user, userId } = await setup();
+      const { id } = await user.mutation(api.money.add, {
+        merchant: 'Starbucks',
+        amountPaise: 18000,
+        date,
+        direction: 'debit',
+      });
+      const statementId = await stage(t, userId, 'match');
+      if (explicitSkip) await user.mutation(api.money.setLine, { statementId, order: 0, skip: true });
+      await user.mutation(api.money.remove, { id });
+      expect(await user.mutation(api.money.confirm, { statementId })).toEqual({
+        added: explicitSkip ? 0 : 1,
+        duplicates: 0,
+      });
+    }
+  });
+
+  test('a statement waiting for review and a subsequent matching card SMS do not both auto-add', async () => {
+    const { t, user, userId } = await setup();
+    await user.mutation(api.money.setAlertCapture, { android: true });
+    const statementId = await stage(t, userId, 'first');
+    expect(await user.action(api.money.captureAlerts, { messages: [hdfcCard(at)] })).toMatchObject({
+      review: 1,
+      added: 0,
+    });
+    expect(await user.mutation(api.money.confirm, { statementId })).toEqual({ added: 1, duplicates: 0 });
+    expect(await txns(t, userId)).toHaveLength(1);
+  });
+
+  test('when both are in review, confirming either first suggests one match in the other review', async () => {
+    for (const first of ['file', 'alert']) {
+      const { t, user, userId } = await setup();
+      await user.mutation(api.money.setAlertCapture, { android: true, autoAdd: false });
+      await user.action(api.money.captureAlerts, { messages: [hdfcCard(at)] });
+      const [alert] = await user.query(api.money.statements, {});
+      const file = await stage(t, userId, 'overlap');
+      const [statementId, other] = first === 'file' ? [file, alert.id] : [alert.id, file];
+      expect(await user.mutation(api.money.confirm, { statementId })).toEqual({ added: 1, duplicates: 0 });
+      expect((await user.query(api.money.statement, { id: other })).lines[0]).toMatchObject({
+        possibleMatch: true,
+        skip: true,
+        duplicate: false,
+      });
+      expect(await user.mutation(api.money.confirm, { statementId: other })).toEqual({ added: 0, duplicates: 0 });
+      expect(await txns(t, userId)).toHaveLength(1);
+    }
+  });
+
+  test('discarding a pending file leaves its matching card SMS available', async () => {
+    const { t, user, userId } = await setup();
+    await user.mutation(api.money.setAlertCapture, { android: true });
+    const statementId = await stage(t, userId, 'card');
+    await user.action(api.money.captureAlerts, { messages: [hdfcCard(at)] });
+    await user.mutation(api.money.discard, { statementId });
+    const [alert] = await user.query(api.money.statements, {});
+    expect(await user.mutation(api.money.confirm, { statementId: alert.id })).toEqual({ added: 1, duplicates: 0 });
+  });
+});
+
 describe('dedupe against what is already there', () => {
-  test('an alert for a transaction a forwarded email already added is a duplicate (amount, day window, account)', async () => {
+  test('same amount and account as a nearby email without a shared reference needs review', async () => {
     const { t, user, userId } = await setup();
     await user.mutation(api.money.setAlertCapture, { android: true });
     const at = Date.now() - HOUR;
@@ -248,7 +461,8 @@ describe('dedupe against what is already there', () => {
       });
     });
     expect(await user.action(api.money.captureAlerts, { messages: [hdfcUpi(at)] })).toMatchObject({
-      duplicate: 1,
+      review: 1,
+      duplicate: 0,
       added: 0,
     });
     expect(await txns(t, userId)).toHaveLength(1);
@@ -302,14 +516,14 @@ describe('dedupe against what is already there', () => {
     expect(await txns(t, userId)).toHaveLength(1);
   });
 
-  test('a statement row with the same UPI reference makes the alert a duplicate', async () => {
+  test('a statement row with the same UPI reference makes even a late alert a duplicate', async () => {
     const { t, user, userId } = await setup();
     await user.mutation(api.money.setAlertCapture, { android: true });
     const at = Date.now() - HOUR;
     await t.run(async (ctx) => {
       await ctx.db.insert('moneyTransactions', {
         userId,
-        date: istDate(at),
+        date: istDate(at - 4 * 24 * HOUR),
         amountPaise: 25000,
         direction: 'debit',
         merchant: 'Swiggy',
@@ -367,9 +581,9 @@ describe('dedupe against what is already there', () => {
       ],
     });
     const staged = await user.query(api.money.statement, { id: statementId });
-    expect(staged.lines.map((l) => [l.duplicate, l.confirms])).toEqual([
-      [true, true],
-      [false, false],
+    expect(staged.lines.map((l) => [l.duplicate, l.confirms, l.possibleMatch])).toEqual([
+      [true, true, false],
+      [false, false, false],
     ]);
     expect(await user.mutation(api.money.confirm, { statementId })).toEqual({ added: 1, duplicates: 1 });
     const rows = await txns(t, userId);

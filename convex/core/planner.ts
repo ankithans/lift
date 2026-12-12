@@ -666,6 +666,8 @@ export const shiftDay = defineMutation(access('plan', 'write'), {
     const row = await ensureDay(ctx, userId, date);
     const tz = await timezoneOf(ctx, userId);
     const from = fromMin ?? (date === localDate(Date.now(), tz) ? minutesNow(tz) : 0);
+    if (!Number.isFinite(from) || from < 0 || from > DAY_END) fail('Choose a start time within the day.');
+    if (!Number.isFinite(minutes) || Math.abs(minutes) > DAY_END) fail('Shift by at most one day.');
     const { onPlan, offPlan } = await splitOffPlan(ctx, userId, date, tz, row.blocks);
     const { blocks, overflow } = pushRest(onPlan, snap(from), snap(minutes));
     await saveBlocks(ctx, row, [...blocks, ...offPlan, ...overflow.map((b) => ({ ...b, status: 'skipped' as const }))]);
@@ -862,12 +864,14 @@ export const closeout = defineMutation(access('plan', 'write'), {
       ),
       { closedAt: Date.now(), ...(note?.trim() ? { note: note.trim().slice(0, 500) } : {}) },
     );
-    const intent = cleanIntent(tomorrowIntent);
-    if (intent) {
+    if (tomorrowIntent !== undefined) {
+      if (tomorrowIntent.trim().length > INTENT_MAX) fail(`Shorten tomorrow’s first move to ${INTENT_MAX} characters.`);
+      const intent = cleanIntent(tomorrowIntent);
       const tomorrow = await ensureDay(ctx, userId, addDays(date, 1));
       const tz = await timezoneOf(ctx, userId);
       const { onPlan } = await splitOffPlan(ctx, userId, tomorrow.date, tz, tomorrow.blocks);
       const first = [...onPlan].sort(byStart).find((b) => b.status === 'planned' && b.kind !== 'ritual' && !b.fixed);
+      if (!first && intent) fail('Tomorrow has no flexible block. Clear the first move or add a block and try again.');
       if (first)
         await saveBlocks(
           ctx,

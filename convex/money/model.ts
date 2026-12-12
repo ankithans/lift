@@ -76,7 +76,23 @@ export const split = v.object({
   note: v.optional(v.string()),
 });
 
+export const linkProvider = v.union(v.literal('fold'), v.literal('groww'), v.literal('kite'));
+
 export const moneyTables = {
+  moneyLinks: defineTable({
+    userId: v.id('users'),
+    provider: linkProvider,
+    stateHash: v.optional(v.string()),
+    expiresAt: v.number(),
+    pending: v.optional(v.string()),
+    expired: v.optional(v.boolean()),
+    proofHash: v.optional(v.string()),
+    proofUntil: v.optional(v.number()),
+    attempts: v.optional(v.number()),
+    accessToken: v.optional(v.string()),
+  })
+    .index('by_userId_and_provider', ['userId', 'provider'])
+    .index('by_stateHash', ['stateHash']),
   moneyBudgets: defineTable({
     userId: v.id('users'),
     categoryKey: v.string(),
@@ -169,6 +185,7 @@ export const moneyTables = {
     keepRaw: v.boolean(),
     createdAt: v.number(),
     importedAt: v.optional(v.number()),
+    lastAddedMonth: v.optional(v.string()),
   })
     .index('by_userId_and_createdAt', ['userId', 'createdAt'])
     .index('by_userId_and_fileHash', ['userId', 'fileHash'])

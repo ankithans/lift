@@ -145,8 +145,8 @@ export function DayDial({
           const color = b.color ?? areaColor(b.colorId)
           const s = b.start + gapMin / 2
           const e = Math.max(s + 1, b.end - gapMin / 2)
-          const current = nowMin !== null && b.start <= nowMin && b.end > nowMin
-          const past = nowMin !== null && b.end <= nowMin
+          const current = b.status === 'planned' && nowMin !== null && b.start <= nowMin && b.end > nowMin
+          const past = b.status === 'done' || (nowMin !== null && b.end <= nowMin)
           const selected = selectedKey === b.key
           const width = current || selected ? w * 1.28 : w
           return (
@@ -156,8 +156,16 @@ export function DayDial({
               tabIndex={onTapBlock ? 0 : undefined}
               aria-label={onTapBlock ? `${b.title}, ${span(b.start, b.end)}` : undefined}
               onClick={onTapBlock ? () => onTapBlock(b.key) : undefined}
-              onKeyDown={onTapBlock ? (ev) => (ev.key === 'Enter' || ev.key === ' ') && onTapBlock(b.key) : undefined}
-              className={onTapBlock ? 'cursor-pointer outline-none' : undefined}
+              onKeyDown={
+                onTapBlock
+                  ? (ev) => {
+                      if (ev.key !== 'Enter' && ev.key !== ' ') return
+                      ev.preventDefault()
+                      onTapBlock(b.key)
+                    }
+                  : undefined
+              }
+              className={onTapBlock ? 'cursor-pointer focus-visible:outline-2 focus-visible:outline-accent' : undefined}
             >
               <path d={arc(s, e, r)} fill="none" stroke="transparent" strokeWidth={w * 1.8} />
               {current ? (

@@ -1,5 +1,5 @@
 // The workout's keypad: the numbers of the set being logged, as the web's big keypad.
-use WorkoutEx, WorkoutSet, WorkoutEcho, wTabs, wMain, wText, wLabel, wGone, wFieldLabel, wNum, wRirWord from "./workout-parts.contract"
+use WorkoutEx, WorkoutSet, WorkoutEcho, wTabs, wMain, wText, wLabel, wDone, wGone, wFieldLabel, wNum, wRirWord from "./workout-parts.contract"
 
 // The keypad: which set, the rep target, the rest; a tab per field; the digits, ±step, Next / Log
 // set. RIR is six big choices in the same footprint.
@@ -24,6 +24,7 @@ component WorkoutKeypad
     skipRir: action
     log: action
     close: action
+  derive logged = wDone(echo, s)
   derive tabs = wTabs(x.tracking)
   derive main = wMain(x.tracking)
   derive last = match main.at(-1) { case some(f) => f, case none => "" }
@@ -34,7 +35,7 @@ component WorkoutKeypad
     column position="absolute" left=0 right=0 bottom=0 testId="keypad" role="region" aria-label=`Keypad, ${x.name}, set ${wLabel(echo, s)}`
       background-color="surface" border-top-left-radius=26 border-top-right-radius=26 border-width=1 border-bottom-width=0 border-style="solid" border-color="line"
       box-shadow="0 -20px 50px var(--workout.shadow.deep)" padding="12px 12px calc(10px + var(--exact-safe-area-inset-bottom)) 12px" gap=8
-      row align-items="center" gap=8 padding="0 4px" height=40
+      row align-items="center" gap=8 padding="0 4px" height=48
         row flex=1 min-width=0 align-items="baseline" gap=6
           text x.name font="-exact-footnote" font-weight=550 color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
           text `Set ${wLabel(echo, s)} of ${count}` font="-exact-footnote" font-weight=550 color="ink" font-variant-numeric="tabular-nums" white-space="nowrap" flex-shrink=0
@@ -50,7 +51,7 @@ component WorkoutKeypad
           row height=32 padding="0 10px" border-radius=16 align-items="center" gap=5 background-color="accent.fill"
             image "symbol:icon.check" color="accent.ink" font-size="0.8125rem"
             text "Rest done" font="-exact-footnote" font-weight=650 color="accent.ink"
-        button appearance="none" press=close aria-label="Close keypad" testId="keypad-close" width=40 height=40 border-radius=20
+        button appearance="none" press=close aria-label="Close keypad" testId="keypad-close" width=48 height=48 border-radius=24
           display="flex" align-items="center" justify-content="center"
           :active
             background-color="raised"
@@ -87,13 +88,13 @@ component WorkoutKeypad
               display="flex" align-items="center" justify-content="center"
               :active
                 background-color="pressed"
-              text "Skip" font="-exact-callout" font-weight=600 color="muted"
+              text (logged ? "Clear" : "Skip") font="-exact-callout" font-weight=600 color="muted"
             button appearance="none" press=log testId="keypad-log" flex=2 border-radius=14 background-color="accent.fill"
               display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8 -exact-press-haptic="impact-medium"
               :active
                 opacity=0.85
               image "symbol:icon.check" color="accent.ink" font-size="1.25rem"
-              text "Log set" font="-exact-body" font-weight=650 color="accent.ink"
+              text (logged ? "Save" : "Log set") font="-exact-body" font-weight=650 color="accent.ink"
       else
         row gap=8 height=246
           column flex=3 gap=8
@@ -121,7 +122,7 @@ component WorkoutKeypad
                 opacity=0.85
               if field == last
                 image "symbol:icon.check" color="accent.ink" font-size="1.5rem"
-              text (field == last ? "Log set" : "Next") font="-exact-callout" font-weight=650 color=(field == last ? "accent.ink" : "canvas")
+              text (field == last ? (logged ? "Save" : "Log set") : "Next") font="-exact-callout" font-weight=650 color=(field == last ? "accent.ink" : "canvas")
 
 component WorkoutKey
   props

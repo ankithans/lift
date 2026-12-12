@@ -1,0 +1,75 @@
+size 390x844
+time-zone "Asia/Calcutta"
+epoch 1796191200000
+
+test "health records preserve the report, hide private details and confirm deletion"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-medical"
+  clock settle
+  clock data
+  tap "medical-add-first"
+  clock settle
+  type "medical-title-input" "Panel"
+  type "medical-date-input" "2026-02-30"
+  type "medical-marker-input" "Marker A"
+  type "medical-notes-input" "Private note"
+  tap "medical-add-save"
+  clock data
+  expect text "medical-add-error" == "Enter a valid date in YYYY-MM-DD format."
+  type "medical-date-input" "2026-02-28"
+  tap "medical-add-save"
+  clock data
+  expect text "medical-add-error" == "Enter both a marker and a value, or clear the lab result."
+  expect text "medical-marker-input" == "Marker A"
+  expect text "medical-notes-input" == "Private note"
+  type "medical-val-input" "1,200"
+  type "medical-unit-input" "units"
+  tap "medical-add-save"
+  clock data
+  clock settle
+  request POST "/test/expect" {"path": "medical:list", "args": {}, "has": {"0": {"title": "Panel", "date": "2026-02-28", "labValues": {"0": {"marker": "Marker A", "value": "1,200", "flag": null}}}}} as ann
+  expect tree missing "medical-value-0-0"
+  expect tree missing "medical-notes-0"
+  tap "medical-details-0"
+  expect text "medical-value-0-0" == "1,200 units"
+  expect text "medical-notes-0" == "Private note"
+  expect tree missing "medical-result-flag-0-0"
+  tap "medical-details-0"
+  expect tree missing "medical-notes-0"
+  tap "medical-delete-0"
+  clock settle
+  tap "medical-delete-cancel"
+  clock settle
+  expect text "medical-title-0" == "Panel"
+  tap "medical-delete-0"
+  clock settle
+  tap "medical-delete-confirm"
+  clock data
+  clock settle
+  expect tree has "medical-add-first"
+  tap "medical-filter-injury"
+  clock data
+  tap "medical-add-first"
+  clock settle
+  expect tree has "medical-bodypart-input"
+  expect tree missing "medical-marker-input"
+  type "medical-title-input" "Follow-up"
+  tap "medical-add-save"
+  clock data
+  clock settle
+  request POST "/test/expect" {"path": "medical:list", "args": {}, "has": {"0": {"kind": "injury", "severity": null, "notes": null, "labValues": []}}} as ann
+  expect text "medical-title-0" == "Follow-up"

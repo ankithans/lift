@@ -1,3 +1,4 @@
+use LifeMenu from "./screens/menu.contract"
 // Lift, native: the same account and the same app as lift.ankithans.com, on iOS, Android and the
 // web, in one source. This root owns the Convex socket (`live`), this device's session, the clock,
 // the routes, the tab bar (Today, Plan, Train, Progress, History, as the web's AppShell) and the
@@ -57,6 +58,7 @@ routes nav
     todayClose "/today/close"
     todayScreen "/today/screen"
     money "/money"
+    moneyLinks "/money/accounts"
     moneyAdd "/money/add"
     moneyImport "/money/import"
     moneyAlerts "/money/alerts"
@@ -97,8 +99,8 @@ routes nav
 
 // The tab roots; everything else is pushed (no tab bar), as on the web.
 fn isRoot(name: string): bool = name == "today" or name == "plan" or name == "train" or name == "progress" or name == "history"
-fn tabIcon(name: string): string = name == "today" ? "symbol:icon.clock-3" : (name == "plan" ? "symbol:icon.calendar-clock" : (name == "train" ? "symbol:icon.dumbbell" : (name == "progress" ? "symbol:icon.chart-no-axes-column" : "symbol:icon.history")))
-fn tabLabel(name: string): string = name == "today" ? "Today" : (name == "plan" ? "Plan" : (name == "train" ? "Train" : (name == "progress" ? "Progress" : "History")))
+fn tabIcon(name: string): string = name == "today" ? "symbol:icon.clock-3" : (name == "plan" ? "symbol:icon.calendar-clock" : (name == "train" ? "symbol:icon.dumbbell" : (name == "progress" ? "symbol:icon.chart-no-axes-column" : "symbol:icon.ellipsis")))
+fn tabLabel(name: string): string = name == "today" ? "Today" : (name == "plan" ? "Plan" : (name == "train" ? "Train" : (name == "progress" ? "Progress" : "Menu")))
 
 component Mobile
   state now = 0
@@ -121,6 +123,7 @@ component Mobile
   state signinError = ""
   state goodbye = false
   state signinNotice = ""
+  state captureDraft = ""
   state captureToast = ""
   state captureToastKey = 0
   state captureLink = "/inbox"
@@ -137,7 +140,8 @@ component Mobile
   resource active = activeBrief(live.rev) when authed as shape ActiveBrief else empty(has=false)
   resource widgetsSaved = widgetsSync(live.rev, today, me.unit, me.weekStartsOn, page.platform) when ready and today != "" as shape WidgetsSaved else empty(saved=false)
   resource widgetsCleared = widgetsClear(signin, clearTry) when current(stored) and not stored.has as shape WidgetsSaved else empty(saved=false)
-  derive connected = live.status == "open" or live.status == "ready"
+  derive disconnected = failed(live) or live.status == "closed" or live.status == "failed"
+  derive connected = not disconnected and (live.status == "open" or live.status == "ready")
   // Signed in: on the shell once the session is open and who it is has arrived.
   derive ready = authed and me.signedIn and current(me)
   derive today = now > 0 ? formatDate(now, me.offset, "iso") : ""
@@ -175,9 +179,11 @@ component Mobile
   task scheme when now > 0 key=appearance
     after(1, applyScheme)
   // The socket: open it again when it ends, waiting 1, 2, 4 … 16 s.
-  task reconnect when live.status == "closed"
+  task reconnect when not page.frozen and disconnected and (live.status != "failed" or wait <= 4)
     every(1000, retry)
-  task recovered when connected and wait > 1
+  task awake when not page.frozen
+    after(1, wake)
+  task recovered when not failed(live) and live.status == "ready" and wait > 1
     after(1000, calm)
   // The session: open it once the socket is, renew it every ten minutes (the JWT lives an hour),
   // and at once when Convex refuses the JWT (it expired while the phone slept).
@@ -187,7 +193,7 @@ component Mobile
     every(5000, resume)
   task renew when authed
     every(600000, resume)
-  task reauth when authed and live.authError != "" key=live.authError
+  task reauth when authed and connected and live.authError != "" key=live.authError
     after(1, resume)
   // The profile follows this device's time zone, as the web keeps it current.
   task followZone when ready and time.timeZone != "" and time.timeZone != me.profileZone key=time.timeZone
@@ -211,12 +217,16 @@ component Mobile
     appearance = a
     setScheme(a)
   action retry
-    if waited + 1 >= wait
+    if not pending(live) and waited + 1 >= wait
       waited = 0
       wait = min(wait * 2, 16)
       refresh live
     else
       waited = waited + 1
+  action wake
+    if disconnected and not pending(live)
+      calm()
+      refresh live
   action calm
     wait = 1
     waited = 0
@@ -232,7 +242,16 @@ component Mobile
   action back
     nav = back(nav)
   action pick(name: string)
-    nav = select(nav, name)
+    if name == "history"
+      showModal("life-menu")
+    else
+      nav = select(nav, name)
+  action menuGo(pathname: string)
+    close("life-menu")
+    if pathname == "/history"
+      nav = select(nav, "history")
+    else
+      nav = open(nav, pathname)
   action openWorkout
     nav = go(nav, "/workout")
   action notified(tag: string, e: NotificationEvent)
@@ -300,7 +319,11 @@ component Mobile
     captureToast = ""
   action openCapture
     nav = go(nav, "/today/new")
+  action expandCapture(text: string)
+    captureDraft = text
+    nav = open(back(nav), "/inbox/capture?source=quick")
   action afterCapture(msg: string)
+    captureDraft = ""
     nav = back(nav)
     captureToast = msg
     captureLink = "/inbox"
@@ -316,7 +339,7 @@ component Mobile
 
   // The session.
   action resume
-    if not pending(resumed)
+    if connected and not pending(resumed)
       send resumed = accountResume()
   action afterResume
     match resumed
@@ -327,6 +350,7 @@ component Mobile
           notifyTags = []
           notifySent = []
           authed = false
+          captureDraft = ""
           signinError = r.error
           signin = signin + 1
         else if r.error == ""
@@ -372,7 +396,7 @@ component Mobile
     signin = signin + 1
   action expirePair
     pairing = false
-    signinError = "That code expired. Tap Sign in for a new one."
+    signinError = "That code expired. Sign in with your browser for a new one."
   action cancelPair
     pairing = false
   action signOut(localOnly: bool)
@@ -400,6 +424,7 @@ component Mobile
           notifyTags = []
           notifySent = []
           authed = false
+          captureDraft = ""
           signinError = r.error
           signin = signin + 1
           nav = select(nav, "today")
@@ -436,16 +461,16 @@ component Mobile
                     button id="back" appearance="none" press=toToday aria-label="Back to Today" testId=`back-${e.name}`
                       position="absolute" top=0 left=0 width=1 height=1 opacity=0
                   if ready and e.name == "todayQuick"
-                    QuickAddScreen(me=me, now=now, today=today, rev=live.rev, back=back, done=afterQuick, open=open)
+                    QuickAddScreen(me=me, now=now, today=today, rev=live.rev, back=back, done=afterQuick, expand=expandCapture)
                   if ready and (e.name == "today" or e.name.startsWith("today")) and e.name != "todayQuick"
                     TodayScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
                       me=me, now=now, today=today, rev=live.rev, active=active, shown=(nav.tab == "today"),
                       front=(nav.tab == "today" and top(nav).id == e.id), open=open, back=back)
                   if ready and e.name.startsWith("money")
-                    MoneyScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, me=me, now=now, today=today, rev=live.rev, open=open, go=follow, back=back)
+                    MoneyScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, initialMonth=searchParam(e, "month"), bkey=e.params.key, me=me, now=now, today=today, rev=live.rev, open=open, go=follow, back=back)
                   if ready and e.name.startsWith("inbox")
                     InboxScreens(route=e.name, entry=e.id, me=me, now=now, today=today, rev=live.rev,
-                      initText=searchParam(e, "text"), initUrl=searchParam(e, "url"), initSource=searchParam(e, "source"),
+                      initText=(searchParam(e, "source") == "quick" ? captureDraft : searchParam(e, "text")), initUrl=searchParam(e, "url"), initSource=searchParam(e, "source"),
                       open=open, go=follow, back=back, onCaptured=afterCapture)
                   if ready and e.name.startsWith("notes")
                     NotesScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=live.rev,
@@ -478,40 +503,47 @@ component Mobile
                     LibraryScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, rev=live.rev, open=open, back=back)
                   if ready and e.name.startsWith("progress")
                     ProgressScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, today=today, rev=live.rev,
-                      shown=(nav.tab == "progress"), open=open, back=back)
+                      shown=(nav.tab == "progress"), connected=connected, reconnect=wake, open=open, back=back)
                   if ready and (e.name.startsWith("history") or e.name.startsWith("session"))
                     HistoryScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=live.rev,
-                      shown=(nav.tab == "history"), done=(searchParam(e, "done") == "1"), open=open, back=back)
+                      shown=(nav.tab == "history"), connected=connected, reconnect=wake, done=(searchParam(e, "done") == "1"), open=open, back=back)
       if ready and me.onboarded and not forgetting
         WorkoutLive(me=me, now=now, rev=live.rev, platform=page.platform, prefs=notifyPrefs)
         LiftReminders(me=me, now=now, today=today, rev=live.rev, prefs=notifyPrefs, tags=notifyTags, keep=keepTags, sent=notifySent, keepSent=keepSent)
       if forgetting
         ForgetReminders(tags=forgetTags, done=forgot)
-      // The bottom bar, floating: the tabs as icons in a pill (the shown one on a lighter capsule), and
-      // the action button beside it: a running workout's clock (Resume), or a new block from now.
-      row testId="bottombar" position="absolute" left=16 right=16 bottom="calc(12px + var(--exact-safe-area-inset-bottom))"
-        display=(ready and me.onboarded and isRoot(shownRoute) ? "flex" : "none") flex-direction="row" align-items="center" gap=12
-        row role="tablist" appearance="none" testId="tabs" flex=1 min-width=0 height=64 border-radius=32 padding=6 gap=2
+      if ready and me.onboarded and isRoot(shownRoute)
+        LifeMenu(go=menuGo)
+      row testId="bottombar" position="absolute" left=8 right=8 bottom="calc(12px + var(--exact-safe-area-inset-bottom))"
+        display=(ready and me.onboarded and isRoot(shownRoute) ? "flex" : "none") flex-direction="row" align-items="center" gap=6
+        row role="tablist" appearance="none" testId="tabs" flex=1 min-width=0 height=64 border-radius=24 padding=4 gap=0
           box-sizing="border-box" background-color="bar" box-shadow="0 10px 30px var(--shadow)"
           display="flex" flex-direction="row" align-items="center"
           for t in nav.tabs key=t.name
             button role="tab" appearance="none" aria-controls=`panel-${t.name}` aria-selected=(nav.tab == t.name) press=pick(t.name)
-              aria-label=tabLabel(t.name) testId=`tab-${t.name}` flex=1 height=52 border-radius=26 padding=0
+              aria-label=tabLabel(t.name) testId=(t.name == "history" ? "tab-menu" : `tab-${t.name}`) flex=(t.name == "progress" ? 1.27 : 1) min-width=0 height=56 border-radius=20 padding=0
               background-color=(nav.tab == t.name ? "bar.selected" : "bar") -exact-press-haptic="selection"
-              display="flex" align-items="center" justify-content="center"
-              image tabIcon(t.name) font-size="1.5rem" color=(nav.tab == t.name ? "ink" : "muted")
+              display="flex" flex-direction="column" gap=3 align-items="center" justify-content="center"
+              image tabIcon(t.name) font-size="1.25rem" color=(nav.tab == t.name ? "accent" : "muted")
+              text tabLabel(t.name) color=(nav.tab == t.name ? "ink" : "muted") font="-exact-caption2" font-weight=(nav.tab == t.name ? 700 : 500) white-space="nowrap" max-width="100%" overflow="hidden" text-overflow="ellipsis"
         if active.has
           button appearance="none" press=openWorkout testId="fab" aria-label=`Resume ${active.title}`
-            height=64 min-width=64 border-radius=22 padding="0 18px" background-color="accent.fill"
-            box-shadow="0 10px 30px var(--shadow)" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
+            height=64 width=68 border-radius=22 padding=0 background-color="accent.fill"
+            box-shadow="0 10px 30px var(--shadow)" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=4
             image "symbol:icon.play" color="accent.ink" font-size="1.25rem"
-            text elapsed(now - active.startedAt) font="-exact-callout" font-weight=650 color="accent.ink" font-variant-numeric="tabular-nums"
+            text elapsed(now - active.startedAt) font="-exact-caption2" font-weight=650 color="accent.ink" font-variant-numeric="tabular-nums"
         else
           button appearance="none" press=openCapture testId="fab" aria-label="New"
-            width=64 height=64 border-radius=22 background-color="accent.fill"
+            width=56 height=56 border-radius=20 background-color="accent.fill"
             box-shadow="0 10px 30px var(--shadow)" display="flex" align-items="center" justify-content="center"
             image "symbol:icon.plus" color="accent.ink" font-size="1.625rem"
-      if captureToast != ""
+      if disconnected and live.status == "failed" and wait > 4 and not pending(live)
+        row position="absolute" left=16 right=16 bottom="calc(92px + var(--exact-safe-area-inset-bottom))"
+          background-color="raised" padding="8px 16px" border-radius=16 align-items="center" gap=12 testId="connection-failed"
+          text "Lift couldn’t reconnect." flex=1 min-width=0 font="-exact-subheadline" color="ink" role="alert"
+          button appearance="none" press=wake min-height=48 testId="reconnect"
+            text "Try again" font="-exact-subheadline" color="accent" font-weight=600
+      else if captureToast != ""
         row position="absolute" left=16 right=16 bottom=(isRoot(shownRoute) ? "calc(92px + var(--exact-safe-area-inset-bottom))" : "calc(16px + var(--exact-safe-area-inset-bottom))")
           min-height=48 padding="10px 14px" box-sizing="border-box" border-radius=18 background-color="raised"
           border-width=1 border-style="solid" border-color="line.strong" box-shadow="0 8px 28px var(--shadow)"

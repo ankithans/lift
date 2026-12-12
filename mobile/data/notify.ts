@@ -2,7 +2,7 @@ import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
 import { addDays, api, hm, isBake, localDay, localTime, read, restText, ymd } from './core.ts';
-import { sources as workout, toDisplay } from './workout.ts';
+import { sources as workout } from './workout.ts';
 
 type View = Result<'workoutActive'>;
 type Ex = View['blocks'][number]['items'][number];
@@ -16,7 +16,6 @@ type Week = FunctionReturnType<typeof api.planner.week>;
 type Day = Week['days'][number];
 type Block = Day['blocks'][number];
 type Program = FunctionReturnType<typeof api.programs.active>;
-type Whoop = FunctionReturnType<typeof api.whoop.summary>;
 
 const QUIET_FROM = 22 * 60;
 const QUIET_UNTIL = 6 * 60 + 30;
@@ -26,17 +25,6 @@ const PER_DAY = 3;
 const MISSED_PER_WEEK = 2;
 
 const quiet = (min: number) => min >= QUIET_FROM || min < QUIET_UNTIL;
-
-function settle<A, B, C, T>(
-  a: A | Promise<A>,
-  b: B | Promise<B>,
-  c: C | Promise<C>,
-  f: (a: A, b: B, c: C) => T,
-): T | Promise<T> {
-  return a instanceof Promise || b instanceof Promise || c instanceof Promise
-    ? Promise.all([a, b, c]).then(([x, y, z]) => f(x, y, z))
-    : f(a, b, c);
-}
 
 function orNull<T>(ask: () => T | Promise<T>): T | null | Promise<T | null> {
   const none = (e: unknown) => {
@@ -235,17 +223,12 @@ const trained = (b: Block) => b.status === 'done' || b.workout?.status === 'comp
 const planned = (b: Block) => b.status !== 'skipped' && !trained(b) && b.workout?.status !== 'active';
 const sessionOf = (b: Block) => b.title.split(' · ').slice(1).join(' · ');
 
-function lineup(p: Program | null, dayId: string, unit: string) {
+function lineup(p: Program | null, dayId: string) {
   const day = p?.days.find((d) => d._id === dayId);
   if (!day || !day.exercises.length) return '';
   const first = [...day.exercises].sort((a, b) => a.order - b.order)[0];
-  const top = (first.last?.sets ?? []).reduce<{ weightKg?: number; reps?: number } | null>(
-    (best, s) => (!best || (s.weightKg ?? 0) > (best.weightKg ?? 0) ? s : best),
-    null,
-  );
-  const load = top?.weightKg && top.reps ? ` ${toDisplay(top.weightKg, unit)}×${top.reps}` : '';
   const more = day.exercises.length - 1;
-  return `${first.exercise.name}${load}${more > 0 ? ` +${more} more` : ''}`;
+  return `${first.exercise.name}${more > 0 ? ` +${more} more` : ''}`;
 }
 
 const MISSED_TAG = /^missed-(\d{4}-\d{2}-\d{2})$/;
@@ -256,9 +239,7 @@ const missedDatesSent = (sent: string[]) => sent.flatMap((entry) => MISSED_TAG.e
 function planOf(
   week: Week,
   program: Program | null,
-  whoop: Whoop | null,
   today: string,
-  unit: string,
   prefs: string[],
   weekStartsOn: number,
   missedSent: string[],
@@ -279,19 +260,12 @@ function planOf(
     if (g && planned(g)) {
       const session = sessionOf(g);
       const dayId = g.workout?.programDayId ?? '';
-      if (on('gym')) {
-        const recovery = d.date === today ? (whoop?.days.find((x) => x.date === today)?.recovery ?? null) : null;
-        const parts = [
-          lineup(program, dayId, unit),
-          typeof recovery === 'number' ? `Recovery ${Math.round(recovery)}%` : '',
-        ]
-          .filter(Boolean)
-          .join(' · ');
-        add(0, g.start - (g.remindMin ?? 15), {
+      if (on('gym') && g.remindMin !== undefined) {
+        add(0, g.start - g.remindMin, {
           tag: `gym-${d.date}`,
           kind: 'gym',
           title: `Gym at ${hm(g.start)}${session ? ` · ${session}` : ''}`,
-          body: parts || 'Your training block is coming up.',
+          body: lineup(program, dayId) || 'Your training block is coming up.',
           navigate: dayId ? `/day/${dayId}` : '/train',
           data: dayId,
         });
@@ -316,7 +290,7 @@ function planOf(
           tag: `block-${d.date}-${b.key}`,
           kind: 'block',
           title: b.remindMin === 0 ? `${b.title} till ${hm(b.end)}` : `${b.title} at ${hm(b.start)}`,
-          body: b.intent || `${hm(b.start)}–${hm(b.end)}`,
+          body: `${hm(b.start)}–${hm(b.end)}`,
           navigate: d.date === today ? `/today/block/${b.key}` : `/plan/${d.date}/${b.key}`,
           data: '',
         });
@@ -344,11 +318,14 @@ export const sources: Pick<Sources, 'notifyWorkout' | 'notifyEnded' | 'notifyPla
     return w instanceof Promise ? w.then(endedOf) : endedOf(w);
   },
 
-  notifyPlan: ([today, unit, prefs, weekStartsOn, sent, rev]) =>
-    settle(
-      read(rev, api.planner.week, { start: today }, (w) => w),
-      orNull(() => read(rev, api.programs.active, {}, (p) => p)),
-      prefs.includes('gym') ? orNull(() => read(rev, api.whoop.summary, { from: today, to: today }, (w) => w)) : null,
-      (week, program, whoop) => planOf(week, program, whoop, today, unit, prefs, weekStartsOn, missedDatesSent(sent)),
-    ),
+  notifyPlan: ([today, , prefs, weekStartsOn, sent, rev]) => {
+    if (!prefs.some((p) => p === 'gym' || p === 'missed' || p === 'blocks'))
+      return { items: [], tags: [], digest: '[]' };
+    const week = read(rev, api.planner.week, { start: today }, (w) => w);
+    const program = prefs.includes('gym') ? orNull(() => read(rev, api.programs.active, {}, (p) => p)) : null;
+    const shape = (w: Week, p: Program | null) => planOf(w, p, today, prefs, weekStartsOn, missedDatesSent(sent));
+    return week instanceof Promise || program instanceof Promise
+      ? Promise.all([week, program]).then(([w, p]) => shape(w, p))
+      : shape(week, program);
+  },
 };
