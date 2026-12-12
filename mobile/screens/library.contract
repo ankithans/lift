@@ -537,9 +537,9 @@ component LibraryCreate
       if error != "" and not busy
         text error font-size="0.875rem" color="danger" role="alert" testId="create-error"
       row gap=8
-        button appearance="none" press=cancel testId="create-cancel" flex=1 height=52 border-radius=26 background-color="raised"
+        button appearance="none" press=cancel testId="create-cancel" flex=1 min-height=48 box-sizing="border-box" border-radius=13 background-color="raised"
           text cancelLabel font="-exact-callout" font-weight=600 color="ink"
-        button appearance="none" press=save disabled=(busy or name.trim() == "") testId="create-save" flex=1 height=52 border-radius=26
+        button appearance="none" press=save disabled=(busy or name.trim() == "") testId="create-save" flex=1 min-height=48 box-sizing="border-box" border-radius=13
           background-color="accent.fill" opacity=(busy or name.trim() == "" ? 0.5 : 1) display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
           if busy
             progress aria-label="Creating"

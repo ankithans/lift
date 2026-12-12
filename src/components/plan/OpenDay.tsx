@@ -93,16 +93,16 @@ export function OpenDay() {
           <span className="ml-1 text-xl font-medium tracking-tight text-accent sm:text-3xl">:{time.slice(6)}</span>
         </time>
       </div>
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <button
           type="button"
           onClick={open}
           data-testid="today-quick"
-          className="press flex min-h-14 grow items-center gap-1 rounded-full border border-line-strong bg-surface py-2 pr-2 pl-4 text-left hover:border-accent"
+          className="press flex min-h-11 grow flex-row-reverse items-center gap-2 rounded-[13px] border border-line-strong bg-surface px-3 py-2 text-left hover:border-accent"
         >
-          <span className="flex-1 text-callout font-medium text-ink">Quick add</span>
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-accent-ink">
-            <PenLine className="size-5" aria-hidden />
+          <span className="flex-1 text-callout font-semibold text-ink">Quick add</span>
+          <span className="grid shrink-0 place-items-center text-accent">
+            <PenLine className="size-4" aria-hidden />
           </span>
         </button>
         <Link to="/plan" className="press flex min-h-12 items-center gap-1.5 px-1 text-sm font-medium text-accent">

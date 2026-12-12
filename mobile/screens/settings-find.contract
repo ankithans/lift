@@ -25,12 +25,12 @@ component SettingsShortcut
     tid: string
   view
     button appearance="none" press=press testId=tid flex-grow=1 flex-basis="max(45%, 8rem)" min-width=124 min-height=56
-      box-sizing="border-box" padding=12 border-radius=16 background-color="surface" text-align="start"
-      display="flex" flex-direction=(hint == "" ? "row" : "column") align-items=(hint == "" ? "center" : "flex-start") gap=8
-      image icon font-size="1.25rem" color="accent"
+      box-sizing="border-box" padding="8px 10px" border-radius=12 background-color="surface" text-align="start"
+      display="flex" flex-direction="row" align-items="center" gap=8
+      image icon font-size="1.0625rem" color="accent" flex-shrink=0
       if hint != ""
-        column gap=3 width="100%" min-width=0
-          text label font="-exact-body" font-weight=650 color="ink"
-          text hint font="-exact-footnote" color="muted" line-height=1.35
+        column gap=2 flex=1 min-width=0
+          text label font="-exact-subheadline" font-weight=650 color="ink"
+          text hint font="-exact-caption1" color="muted" line-height=1.35
       else
         text label flex=1 min-width=0 font="-exact-subheadline" font-weight=600 color="ink"

@@ -122,13 +122,13 @@ component WorkoutSheet
               column gap=16 padding-bottom=8
                 text (kind == "removeSet" ? `This will delete one logged set of ${name}.` : (logged > 0 ? `This will remove ${name} and ${plural(logged, "logged set", "logged sets")} from this workout.` : `This will remove ${name} from this workout.`)) font="-exact-subheadline" color="muted" line-height=1.45
                 row gap=8
-                  button appearance="none" press=close testId="remove-cancel" flex=1 height=52 border-radius=26 background-color="raised"
+                  button appearance="none" press=close testId="remove-cancel" flex=1 min-height=48 box-sizing="border-box" border-radius=13 background-color="raised"
                     text "Cancel" font="-exact-callout" font-weight=600 color="ink"
                   if kind == "removeSet"
-                    button appearance="none" press=removeSet testId="remove-confirm" flex=1 height=52 border-radius=26 background-color="danger.dim"
+                    button appearance="none" press=removeSet testId="remove-confirm" flex=1 min-height=48 box-sizing="border-box" border-radius=13 background-color="danger.dim"
                       text "Delete set" font="-exact-callout" font-weight=600 color="danger"
                   else
-                    button appearance="none" press=removeExercise disabled=editing testId="remove-confirm" flex=1 height=52 border-radius=26 background-color="danger.dim"
+                    button appearance="none" press=removeExercise disabled=editing testId="remove-confirm" flex=1 min-height=48 box-sizing="border-box" border-radius=13 background-color="danger.dim"
                       text (editing ? "Removing…" : "Remove") font="-exact-callout" font-weight=600 color="danger"
             if kind == "set"
               for e in x key=e.id
@@ -175,7 +175,7 @@ component WorkoutSheet
               column gap=12 padding-bottom=8
                 textarea appearance="none" value=noteDraft input=editNote rows=4 placeholder="Seat height 4, slow negatives…" aria-label="Note" autofocus=true
                   testId="note-field" padding="12px 14px" border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.5 border-width=0
-                button appearance="none" press=saveNote testId="note-save" height=52 border-radius=26 background-color="accent.fill"
+                button appearance="none" press=saveNote testId="note-save" min-height=48 box-sizing="border-box" border-radius=13 background-color="accent.fill"
                   display="flex" align-items="center" justify-content="center"
                   text "Save note" font="-exact-callout" font-weight=650 color="accent.ink"
             if kind == "info"
@@ -203,10 +203,10 @@ component WorkoutSheet
                 textarea appearance="none" value=finishNotes input=editFinishNotes rows=2 placeholder="How did it feel? (optional)" aria-label="Notes"
                   testId="finish-notes" padding="12px 14px" border-radius=14 background-color="raised" color="ink" font-size="1rem" line-height=1.5 border-width=0
                 row gap=8
-                  button appearance="none" press=close testId="finish-cancel" flex=1 height=52 border-radius=26 background-color="raised"
+                  button appearance="none" press=close testId="finish-cancel" flex=1 min-height=48 box-sizing="border-box" border-radius=13 background-color="raised"
                     display="flex" align-items="center" justify-content="center"
                     text "Keep going" font="-exact-callout" font-weight=600 color="ink"
-                  button appearance="none" press=finish disabled=(finishing or doneN == 0) testId="finish-confirm" flex=1 height=52 border-radius=26
+                  button appearance="none" press=finish disabled=(finishing or doneN == 0) testId="finish-confirm" flex=1 min-height=48 box-sizing="border-box" border-radius=13
                     background-color="accent.fill" opacity=(finishing or doneN == 0 ? 0.5 : 1) display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
                     if finishing
                       progress aria-label="Finishing"
@@ -221,10 +221,10 @@ component WorkoutSheet
               column gap=20 padding-bottom=4
                 text (doneN == 0 ? "Nothing is logged yet." : `All ${plural(doneN, "logged set", "logged sets")} will be deleted. This can’t be undone.`) font="-exact-subheadline" line-height=1.4 color="muted"
                 row gap=8
-                  button appearance="none" press=close testId="discard-cancel" flex=1 height=52 border-radius=26 background-color="raised"
+                  button appearance="none" press=close testId="discard-cancel" flex=1 min-height=48 box-sizing="border-box" border-radius=13 background-color="raised"
                     display="flex" align-items="center" justify-content="center"
                     text "Keep training" font="-exact-callout" font-weight=600 color="ink"
-                  button appearance="none" press=discard disabled=discarding testId="discard-confirm" flex=1 height=52 border-radius=26 background-color="danger.dim"
+                  button appearance="none" press=discard disabled=discarding testId="discard-confirm" flex=1 min-height=48 box-sizing="border-box" border-radius=13 background-color="danger.dim"
                     display="flex" align-items="center" justify-content="center"
                     text "Discard" font="-exact-callout" font-weight=650 color="danger"
 

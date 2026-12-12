@@ -402,12 +402,13 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    height: 52px;
-    padding: 0 22px;
-    border-radius: 999px;
+    gap: 6px;
+    min-height: 44px;
+    padding: 7px 16px;
+    border-radius: 13px;
     font-weight: 620;
-    font-size: 16px;
+    font-size: 15px;
+    line-height: 1.25;
     letter-spacing: -0.01em;
     transition:
       transform 90ms ease-out,
@@ -445,9 +446,16 @@
     color: var(--color-ink);
   }
   .btn-sm {
-    height: 40px;
-    padding: 0 16px;
-    font-size: 15px;
+    position: relative;
+    min-height: 36px;
+    padding: 5px 12px;
+    border-radius: 11px;
+    font-size: 14px;
+  }
+  .btn-sm::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
   }
 
   .icon-btn {

@@ -638,7 +638,7 @@ component WorkoutScreen
                         expanded=expanded.includes(x.id), cell=openCell, tick=tick, setMenu=openSheet("set", x.id), menu=openSheet("exercise", x.id, ""),
                         info=openSheet("info", x.id, ""), rest=openSheet("rest", x.id, ""), rirHelp=openSheet("rir", x.id, ""),
                         addSet=addSet(x.id), removeSet=swipeSet(x.id), collapse=collapse(x.id))
-            button appearance="none" press=openSheet("add", "", "") testId="add-exercise" margin-top=12 height=56 border-radius=28 background-color="surface"
+            button appearance="none" press=openSheet("add", "", "") testId="add-exercise" margin-top=12 min-height=48 box-sizing="border-box" border-radius=13 background-color="surface"
               display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
               :active
                 background-color="pressed"

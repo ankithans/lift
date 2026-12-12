@@ -1,6 +1,6 @@
 {
   "eslint:no-empty": 1,
-  "eslint:no-restricted-imports": 17,
+  "eslint:no-restricted-imports": 16,
   "eslint:no-useless-assignment": 1,
   "eslint:no-useless-escape": 1,
   "eslint:prefer-const": 1,
@@ -12,13 +12,13 @@
   "file-length": 1,
   "file-length-800": 13,
   "no-cast": 56,
-  "no-comment": 1594,
+  "no-comment": 1591,
   "no-divider": 110,
   "no-port-note": 74,
   "no-sleep": 3,
   "no-swallow": 5,
   "one-source-units": 6,
-  "use-effect": 54,
+  "use-effect": 52,
   "web-colour": 57,
-  "web-type-px": 512
+  "web-type-px": 510
 }

@@ -616,7 +616,7 @@ component MusicControl
                         text "Cancel" font="-exact-subheadline" font-weight=600 color="muted"
                   else
                     button appearance="none" press=connect disabled=pending(linked) testId="music-connect-go"
-                      height=52 border-radius=26 background-color="accent.fill" opacity=(pending(linked) ? 0.5 : 1)
+                      min-height=48 box-sizing="border-box" border-radius=13 background-color="accent.fill" opacity=(pending(linked) ? 0.5 : 1)
                       display="flex" align-items="center" justify-content="center" padding="0 24px"
                       text (pending(linked) ? "Opening…" : (link.status == "reconnect" ? `Reconnect ${musicProvider(src)}` : `Connect ${musicProvider(src)}`))
                         color="accent.ink" font-size="1rem" font-weight=650
@@ -915,13 +915,13 @@ component MusicConnections
                   text "Cancel" font="-exact-subheadline" font-weight=600 color="muted"
             else if link.status != "connected"
               button appearance="none" press=connect disabled=(pending(linked) or pending(unlinked)) testId="music-link-connect"
-                height=52 border-radius=26 background-color="accent.fill" opacity=(pending(linked) ? 0.5 : 1)
+                min-height=48 box-sizing="border-box" border-radius=13 background-color="accent.fill" opacity=(pending(linked) ? 0.5 : 1)
                 display="flex" align-items="center" justify-content="center" padding="0 24px"
                 text (pending(linked) ? "Opening…" : (link.status == "reconnect" ? `Reconnect ${musicProvider(shown)}` : `Connect ${musicProvider(shown)}`))
                   color="accent.ink" font-size="1rem" font-weight=650
             if link.status != "none"
               button appearance="none" press=disconnect disabled=(pending(unlinked) or pending(linked)) testId="music-link-disconnect"
-                height=52 border-radius=26 background-color="raised" opacity=(pending(unlinked) ? 0.5 : 1)
+                min-height=48 box-sizing="border-box" border-radius=13 background-color="raised" opacity=(pending(unlinked) ? 0.5 : 1)
                 display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8 padding="0 24px"
                 image "symbol:icon.unplug" color="danger" font-size="1.125rem"
                 text (pending(unlinked) ? "Disconnecting…" : `Disconnect ${musicProvider(shown)}`) color="danger" font="-exact-callout" font-weight=600

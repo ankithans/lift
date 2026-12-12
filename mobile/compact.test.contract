@@ -1,0 +1,26 @@
+size 320x700
+time-zone "Asia/Kolkata"
+epoch "2026-01-05T03:30:00Z"
+
+test "Today and Train keep compact controls with full tap targets on a narrow phone"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  clock settle
+  expect layout "today-quick" height == 48
+  expect layout "fab" height == 48
+  expect layout "tabs" height == 56
+  tap "tab-train"
+  clock data
+  clock settle
+  expect layout "hero-start" height == 48
+  expect layout "train-free" height == 48

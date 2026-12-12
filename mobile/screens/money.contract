@@ -308,7 +308,7 @@ component MoneyAccountsRow
     press: action
     detail: bool
   view
-    button appearance="none" press=press testId="money-links-open" margin="0 20px" min-height=48 padding=(detail ? "15px 0" : "8px 0")
+    button appearance="none" press=press testId="money-links-open" margin="0 20px" min-height=48 padding=(detail ? "12px 0" : "6px 0") box-sizing="border-box"
       display="flex" flex-direction="row" gap=10 align-items="center" text-align="left"
       image "symbol:icon.landmark" font-size="min(-exact-body, 24px)" color="accent"
       column flex=1 min-width=0 gap=3
@@ -325,20 +325,20 @@ component MoneyWelcome
     linksNow: action
   view
     column padding="10px 0 30px 0" testId="money-welcome"
-      button appearance="none" press=addNow testId="money-welcome-add" aria-label="Add a transaction"
-        margin="0 16px 8px 16px" padding="20px 16px 18px 18px" border-radius=16 background-color="accent.fill"
-        display="flex" flex-direction="row" align-items="center" gap=8 text-align="left"
-        column flex=1 min-width=0 gap=20
-          text "Log your first payment" font-size="min(-exact-title2, 30px)" letter-spacing="-0.035em" font-weight=750 color="accent.ink"
-          row gap=8 align-items="center"
-            text "Add payment" font-size="min(-exact-subheadline, 21px)" font-weight=650 color="accent.ink"
-            image "symbol:icon.arrow-right" color="accent.ink" font-size="min(-exact-callout, 22px)"
-        svg width=92 height=92 viewBox="0 0 112 112" aria-hidden=true flex-shrink=0
+      row margin="0 20px 8px 20px" padding="6px 0 12px 0" align-items="center" gap=10
+        column flex=1 min-width=0 gap=4 align-items="flex-start"
+          text "No transactions yet" font-size="min(-exact-title3, 30px)" letter-spacing="-0.025em" font-weight=700 color="ink" role="heading" aria-level=2
+          button appearance="none" press=addNow testId="money-welcome-add" aria-label="Add a transaction" min-height=48 padding=0 max-width="100%" border-radius=11
+            display="flex" align-items="center" justify-content="center"
+            row align-items="center" gap=5 padding="6px 12px" border-radius=11 background-color="accent.fill" min-height=36 box-sizing="border-box"
+              image "symbol:icon.plus" color="accent.ink" font-size="0.875rem"
+              text "Add payment" font="-exact-subheadline" font-weight=650 color="accent.ink" min-width=0
+        svg width=72 height=72 viewBox="0 0 112 112" aria-hidden=true flex-shrink=0
           for i in range(24) key=i
-            path d="M56 4 C79 4 82 37 56 56 C30 37 33 4 56 4 Z" fill="none" stroke="accent.ink" stroke-width=0.85 stroke-opacity=0.56 transform=`rotate(${i * 15} 56 56)`
-          circle cx=56 cy=56 r=29 fill="accent.fill" stroke="accent.ink" stroke-width=1.2
-          circle cx=56 cy=56 r=25 fill="none" stroke="accent.ink" stroke-width=0.75
-          path d="M45 41 H68 M45 49 H68 M47 41 C65 41 66 59 47 59 H45 L60 73" stroke="accent.ink" stroke-width=3.4 fill="none" stroke-linecap="round" stroke-linejoin="round"
+            path d="M56 4 C79 4 82 37 56 56 C30 37 33 4 56 4 Z" fill="none" stroke="accent" stroke-width=0.85 stroke-opacity=0.56 transform=`rotate(${i * 15} 56 56)`
+          circle cx=56 cy=56 r=29 fill="canvas" stroke="accent" stroke-width=1.2
+          circle cx=56 cy=56 r=25 fill="none" stroke="accent" stroke-width=0.75
+          path d="M45 41 H68 M45 49 H68 M47 41 C65 41 66 59 47 59 H45 L60 73" stroke="accent" stroke-width=3.4 fill="none" stroke-linecap="round" stroke-linejoin="round"
       MoneyAccountsRow(press=linksNow, detail=true)
       column margin="0 20px"
         MoneySetupRow(icon="symbol:icon.file-up", title="Import a statement", body="From a CSV, Excel file or PDF.", press=importNow, tid="money-welcome-import")
@@ -356,7 +356,7 @@ component MoneySetupRow
     press: action
     tid: string
   view
-    button appearance="none" press=press testId=tid padding="15px 0" display="flex" flex-direction="row" align-items="center" gap=10 text-align="left"
+    button appearance="none" press=press testId=tid padding="12px 0" display="flex" flex-direction="row" align-items="center" gap=10 text-align="left"
       border-top-width=1 border-top-style="solid" border-top-color="line"
       image icon font-size="min(-exact-body, 24px)" color="accent"
       column flex=1 min-width=0 gap=3
@@ -653,7 +653,7 @@ component MoneyTxnScreen
           text "This removes the transaction from your history and totals." font="-exact-subheadline" color="muted" line-height=1.4
           if removeError != ""
             text removeError font-size="0.875rem" color="danger" role="alert"
-          button appearance="none" press=confirmDelete testId="money-del-confirm" height=52 border-radius=26 background-color="danger.dim"
+          button appearance="none" press=confirmDelete testId="money-del-confirm" min-height=48 box-sizing="border-box" border-radius=13 background-color="danger.dim"
             display="flex" align-items="center" justify-content="center"
             text (pending(removed) ? "Deleting…" : "Delete") font="-exact-callout" font-weight=650 color="danger"
 
@@ -762,20 +762,20 @@ component MoneyAddScreen
             appearance="none" min-height=48 padding="4px 16px" border-radius=14 background-color="surface" color="ink" font-size="min(-exact-callout, 25px)"
           if error != "" and not pending(added)
             text error font-size="0.875rem" color="danger" role="alert" text-align="center" testId="money-add-error"
-      column padding="8px 16px 12px 16px" gap=8 background-color="canvas"
+      column padding="6px 16px 10px 16px" gap=6 background-color="canvas"
         // exact-accept lower-key-position
         for keys, i in [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], [".", "0", "del"]] key=i
           row gap=8
             for k in keys key=k
               button appearance="none" press=key(k) testId=`money-key-${k == "." ? "dot" : k}` aria-label=(k == "del" ? "Delete" : (k == "." ? "Decimal point" : k))
-                flex=1 height=52 border-radius=14 background-color="surface" display="flex" align-items="center" justify-content="center"
+                flex=1 height=48 border-radius=12 background-color="surface" display="flex" align-items="center" justify-content="center"
                 :active
                   background-color = "pressed"
                 if k == "del"
                   image "symbol:icon.delete" font-size="min(-exact-title2, 30px)" color="ink"
                 else
                   text k font-size="min(-exact-title2, 32px)" font-weight=550 color="ink"
-        button appearance="none" press=save disabled=(shown.paise == 0 or pending(added)) testId="money-add-save" min-height=56 padding="10px 16px" border-radius=28
+        button appearance="none" press=save disabled=(shown.paise == 0 or pending(added)) testId="money-add-save" min-height=48 box-sizing="border-box" padding="7px 14px" border-radius=13
           display="flex" align-items="center" justify-content="center" background-color=(shown.paise == 0 ? "raised" : "accent.fill")
           text (pending(added) ? "Saving…" : (shown.paise > 0 ? `Save ${shown.text}` : "Enter an amount")) font-size="min(-exact-body, 25px)"
             font-weight=650 color=(shown.paise == 0 ? "muted" : "accent.ink") text-align="center"

@@ -217,14 +217,9 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
             setError('')
           }}
           placeholder="Walk tomorrow at 7am"
-          className="h-12 min-w-0 flex-1 rounded-2xl bg-raised px-4 text-base text-ink placeholder:text-subtle focus:outline-none focus:ring-1 focus:ring-accent"
+          className="h-11 min-w-0 flex-1 rounded-[13px] bg-raised px-3 text-base text-ink placeholder:text-subtle focus:outline-none focus:ring-1 focus:ring-accent"
         />
-        <button
-          type="submit"
-          data-testid="quick-save"
-          disabled={!canSave}
-          className="btn btn-primary h-12 shrink-0 px-5 text-callout"
-        >
+        <button type="submit" data-testid="quick-save" disabled={!canSave} className="btn btn-primary shrink-0 px-4">
           {busy ? 'Adding…' : 'Add'}
         </button>
       </div>

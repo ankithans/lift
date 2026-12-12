@@ -103,7 +103,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const vars = {
     '--dock': dock ? '72px' : '0px',
-    '--tabbar-h': tabs ? '80px' : '0px',
+    '--tabbar-h': tabs ? '70px' : '0px',
     '--fab-clear': showFab && !tabs ? '48px' : '0px',
   } as CSSProperties
 
@@ -115,13 +115,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       aria-keyshortcuts="Q"
       onClick={() => setAdding('quick')}
       className={`press grid shrink-0 place-items-center rounded-2xl bg-accent text-accent-ink lg:hidden ${
-        tabs
-          ? 'ml-1 size-12 self-center rounded-full min-[375px]:ml-2 min-[375px]:size-14'
-          : 'fixed right-4 z-40 size-14 shadow-lg'
+        tabs ? 'ml-1.5 size-12 self-center' : 'fixed right-4 z-40 size-12 shadow-md'
       }`}
       style={tabs ? undefined : { bottom: 'calc(var(--dock, 0px) + var(--safe-bottom) + 16px)' }}
     >
-      <Plus aria-hidden className="size-6" strokeWidth={2.25} />
+      <Plus aria-hidden className="size-5" strokeWidth={2.25} />
     </button>
   )
 
@@ -153,7 +151,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   to={to}
                   activeOptions={{ exact: to === '/', includeSearch: false }}
                   aria-current={on ? 'page' : undefined}
-                  className={`press flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] font-[560] ${
+                  className={`press flex h-11 items-center gap-3 rounded-xl px-3 text-callout font-[560] ${
                     on ? 'bg-raised text-ink' : 'text-muted hover:bg-surface hover:text-ink'
                   }`}
                 >
@@ -212,7 +210,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               data-testid="tabbar"
               className="mx-auto flex max-w-[640px] items-center bg-linear-to-t from-black/80 to-transparent px-2 pb-[calc(var(--safe-bottom)+10px)]"
             >
-              <div className="flex h-16 min-w-0 flex-1 items-stretch rounded-[26px] border border-white/15 bg-surface/85 p-1 shadow-2xl backdrop-blur-2xl backdrop-saturate-150">
+              <div className="flex h-14 min-w-0 flex-1 items-stretch rounded-[19px] border border-white/15 bg-surface/90 p-[3px] shadow-lg backdrop-blur-2xl backdrop-saturate-150">
                 {TABS.map((to) => {
                   const { label, icon: Icon } = DESTINATIONS[to]
                   return (
@@ -222,7 +220,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       activeOptions={{ exact: true, includeSearch: false }}
                       className={tabStyle(isActive(pathname, to))}
                     >
-                      <Icon aria-hidden className="size-5" strokeWidth={1.75} />
+                      <Icon aria-hidden className="size-[18px]" strokeWidth={1.75} />
                       {label}
                     </Link>
                   )
@@ -247,7 +245,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 function tabStyle(active: boolean) {
-  return `press relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[21px] text-xs max-[350px]:text-[0.6875rem] max-[350px]:tracking-tight focus-visible:-outline-offset-2 ${
+  return `press relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[15px] text-[0.6875rem] max-[350px]:tracking-tight focus-visible:-outline-offset-2 ${
     active ? 'bg-white/10 font-semibold text-accent' : 'font-medium text-muted'
   }`
 }
@@ -267,7 +265,7 @@ function MenuTab({ pathname }: { pathname: string }) {
         className={tabStyle(current)}
         onClick={() => setOpen(true)}
       >
-        <LayoutGrid aria-hidden className="size-5" strokeWidth={1.75} />
+        <LayoutGrid aria-hidden className="size-[18px]" strokeWidth={1.75} />
         Menu
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Menu">
@@ -285,13 +283,11 @@ function MenuTab({ pathname }: { pathname: string }) {
                   if (on) event.preventDefault()
                   setOpen(false)
                 }}
-                className={`press flex min-h-14 items-center gap-2 rounded-xl px-1 text-callout font-medium wrap-anywhere last:col-span-full last:mt-1 last:border-t last:border-line ${
-                  to === '/money' || to === '/notes'
-                    ? 'mb-2 min-h-20 flex-col items-start justify-center bg-raised px-4 text-lg font-semibold'
-                    : ''
+                className={`press flex min-h-12 items-center gap-2 rounded-xl px-1 text-callout font-medium wrap-anywhere last:col-span-full last:mt-1 last:border-t last:border-line ${
+                  to === '/money' || to === '/notes' ? 'mb-1 bg-raised px-3 font-semibold' : ''
                 } ${on ? 'bg-accent-dim text-accent underline underline-offset-4' : 'text-ink hover:bg-pressed'}`}
               >
-                <Icon aria-hidden className="size-5 shrink-0 text-accent" strokeWidth={1.75} />
+                <Icon aria-hidden className="size-[17px] shrink-0 text-accent" strokeWidth={1.75} />
                 {label}
               </Link>
             )

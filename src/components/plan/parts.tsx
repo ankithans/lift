@@ -2,7 +2,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import { CalendarCheck2, Check, Pencil, Play, Sparkles, Zap } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { ConnectCalendarButton, useCalendarStatus } from '#/components/calendar/CalendarConnection'
 import { alpha, areaColor, clock, duration } from '#/components/plan/colors'
@@ -28,17 +28,17 @@ export const minutesNow = (at: number) => {
   return d.getHours() * 60 + d.getMinutes()
 }
 
+function subscribeResize(onResize: () => void) {
+  window.addEventListener('resize', onResize)
+  return () => window.removeEventListener('resize', onResize)
+}
+
 export function useIsDesktop() {
-  const [desktop, setDesktop] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches,
+  return useSyncExternalStore(
+    subscribeResize,
+    () => window.matchMedia('(min-width: 1024px)').matches,
+    () => false,
   )
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1024px)')
-    const on = () => setDesktop(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  return desktop
 }
 
 export function dayTitle(date: string, today: string) {
@@ -187,21 +187,14 @@ export function toTL(
 }
 
 export function useDialSize(desktop: boolean) {
-  const calc = () =>
-    typeof window === 'undefined'
-      ? 340
-      : desktop
+  return useSyncExternalStore(
+    subscribeResize,
+    () =>
+      desktop
         ? Math.round(Math.max(380, Math.min(540, window.innerHeight - 320, window.innerWidth * 0.28)))
-        : Math.max(260, Math.min(window.innerWidth - 48, 380))
-  const [size, setSize] = useState(calc)
-  useEffect(() => {
-    const on = () => setSize(calc())
-    on()
-    window.addEventListener('resize', on)
-    return () => window.removeEventListener('resize', on)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [desktop])
-  return size
+        : Math.max(260, Math.min(window.innerWidth - 48, 380)),
+    () => 340,
+  )
 }
 
 /** The live 24-hour clock for a day: ticks every second when it's today. */
@@ -408,19 +401,19 @@ export function CheckIn({
   if (day.mode !== 'normal') return null
   if (day.energy === null && nowMin < 14 * 60) {
     return (
-      <section className="mb-4 rounded-[20px] bg-surface p-4 animate-rise">
+      <section className="mb-4 rounded-2xl bg-surface px-3 pt-3 pb-1.5 animate-rise">
         <div className="flex items-baseline justify-between">
           <h2 className="text-[15px] font-[620]">How's your energy?</h2>
           {recovery !== null && (
             <span className="num text-[12.5px] text-muted">WHOOP recovery {Math.round(recovery)}%</span>
           )}
         </div>
-        <div className="mt-3 grid grid-cols-5 gap-2">
+        <div className="mt-1 grid grid-cols-5 gap-1">
           {['😵', '🥱', '🙂', '😄', '🔥'].map((e, i) => (
             <button
               key={e}
               aria-label={`Energy ${i + 1} of 5`}
-              className="press grid h-12 place-items-center rounded-xl bg-raised text-[22px]"
+              className="press grid h-12 place-items-center rounded-xl text-xl hover:bg-raised active:bg-pressed"
               onClick={() => {
                 tap()
                 void checkIn({ date, energy: i + 1 })

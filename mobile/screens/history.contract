@@ -837,9 +837,9 @@ component HistorySessionScreen
             if deleteError != ""
               text deleteError font-size="0.875rem" color="danger" role="alert" testId="delete-error"
             row gap=10
-              button appearance="none" press=closeDelete testId="delete-cancel" flex=1 height=52 border-radius=26 background-color="raised"
+              button appearance="none" press=closeDelete testId="delete-cancel" flex=1 min-height=48 box-sizing="border-box" border-radius=13 background-color="raised"
                 text "Cancel" font="-exact-callout" font-weight=600 color="ink"
-              button appearance="none" press=confirmDelete disabled=pending(deleted) testId="delete-confirm" flex=1 height=52 border-radius=26
+              button appearance="none" press=confirmDelete disabled=pending(deleted) testId="delete-confirm" flex=1 min-height=48 box-sizing="border-box" border-radius=13
                 background-color="danger.dim" opacity=(pending(deleted) ? 0.6 : 1)
                 text (pending(deleted) ? "Deleting…" : "Delete") font="-exact-callout" font-weight=650 color="danger"
         HistorySheet(sid=rmId, title=`Remove ${aimedName}?`, close=closeRemove)
@@ -848,9 +848,9 @@ component HistorySessionScreen
             if removeError != ""
               text removeError font-size="0.875rem" color="danger" role="alert" testId="remove-error"
             row gap=10
-              button appearance="none" press=closeRemove testId="remove-cancel" flex=1 height=52 border-radius=26 background-color="raised"
+              button appearance="none" press=closeRemove testId="remove-cancel" flex=1 min-height=48 box-sizing="border-box" border-radius=13 background-color="raised"
                 text "Cancel" font="-exact-callout" font-weight=600 color="ink"
-              button appearance="none" press=confirmRemove disabled=pending(removedExercise) testId="remove-confirm" flex=1 height=52 border-radius=26
+              button appearance="none" press=confirmRemove disabled=pending(removedExercise) testId="remove-confirm" flex=1 min-height=48 box-sizing="border-box" border-radius=13
                 background-color="danger.dim" opacity=(pending(removedExercise) ? 0.6 : 1)
                 text (pending(removedExercise) ? "Removing…" : "Remove") font="-exact-callout" font-weight=650 color="danger"
         HistoryTallSheet(sid=pickId, title="Add exercise", close=closePicker)

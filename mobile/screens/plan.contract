@@ -456,7 +456,7 @@ component PlanEmptyPlanner
           letter-spacing="-0.02em" color="ink"
         text "Start with a blank calendar and add blocks as you go. The starter week includes six areas and a Gym block from 18:00 to 19:30 on weekdays."
           margin-top=8 font-size="0.9375rem" line-height=1.5 color="muted"
-        button appearance="none" press=press(true) disabled=busy testId="plan-blank" margin-top=24 height=54 border-radius=27
+        button appearance="none" press=press(true) disabled=busy testId="plan-blank" margin-top=24 min-height=48 box-sizing="border-box" border-radius=13
           background-color="accent.fill" opacity=(busy ? 0.5 : 1) display="flex" align-items="center" justify-content="center"
           text (busy ? "Setting up…" : "Start blank") font="-exact-body" font-weight=650 color="accent.ink"
         button appearance="none" press=press(false) disabled=busy testId="plan-setup" margin-top=12 min-height=48 border-radius=24
@@ -522,15 +522,15 @@ component PlanCalendarScreen
               if sync.error != ""
                 text sync.error role="alert" font-size="0.8438rem" line-height=1.4 color="warning"
               if sync.reconnect
-                button appearance="none" press=connect testId="sync-connect" height=52 border-radius=26 background-color="accent.fill"
+                button appearance="none" press=connect testId="sync-connect" min-height=48 box-sizing="border-box" border-radius=13 background-color="accent.fill"
                   display="flex" align-items="center" justify-content="center"
                   text "Reconnect on lift.ankithans.com" font="-exact-callout" font-weight=650 color="accent.ink"
               else
-                button appearance="none" press=syncNow disabled=pending(synced) testId="sync-now" height=52 border-radius=26
+                button appearance="none" press=syncNow disabled=pending(synced) testId="sync-now" min-height=48 box-sizing="border-box" border-radius=13
                   background-color="raised" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
                   image "symbol:icon.refresh-cw" color="ink" font-size="1.0625rem"
                   text (pending(synced) ? "Syncing…" : "Sync now") font="-exact-callout" font-weight=600 color="ink"
-              button appearance="none" press=openGoogle testId="sync-open" height=52 border-radius=26 background-color="raised"
+              button appearance="none" press=openGoogle testId="sync-open" min-height=48 box-sizing="border-box" border-radius=13 background-color="raised"
                 display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
                 image "symbol:icon.external-link" color="ink" font-size="1.0625rem"
                 text "Open Google Calendar" font="-exact-callout" font-weight=600 color="ink"
@@ -539,7 +539,7 @@ component PlanCalendarScreen
                 font-size="0.9375rem" line-height=1.5 color="muted"
               text "Connecting asks Google for permission, so it happens on lift.ankithans.com. Come back here once it's done."
                 font-size="0.8125rem" line-height=1.45 color="subtle"
-              button appearance="none" press=connect testId="sync-connect" height=54 border-radius=27 background-color="accent.fill"
+              button appearance="none" press=connect testId="sync-connect" min-height=48 box-sizing="border-box" border-radius=13 background-color="accent.fill"
                 display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8
                 image "symbol:icon.calendar-days" color="accent.ink" font-size="1.125rem"
                 text "Connect Google Calendar" font="-exact-body" font-weight=650 color="accent.ink"
@@ -898,7 +898,7 @@ component PlanAreaEditor
           button appearance="none" press=archive disabled=pending(saved) testId="area-archive" height=54 padding="0 22px" border-radius=27
             background-color="raised" display="flex" align-items="center" justify-content="center"
             text (area.archived ? "Unarchive" : "Archive") font="-exact-callout" font-weight=600 color="ink"
-        button appearance="none" press=save disabled=(name.trim() == "" or pending(saved)) testId="area-save" flex=1 height=54 border-radius=27
+        button appearance="none" press=save disabled=(name.trim() == "" or pending(saved)) testId="area-save" flex=1 min-height=48 box-sizing="border-box" border-radius=13
           background-color="accent.fill" opacity=(name.trim() == "" ? 0.45 : 1) display="flex" align-items="center" justify-content="center"
           text "Save" font="-exact-body" font-weight=650 color="accent.ink"
 
