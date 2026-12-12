@@ -188,18 +188,18 @@ component SignIn
                 button appearance="none" id="back" press=cancelPair testId="pair-cancel" min-height=44 padding="0 12px"
                   text "Cancel" font="-exact-subheadline" font-weight=600 color="muted"
           else
-            column gap=12
+            column gap=5
               if (apple or google) and connected and not busy
                 if pending(prepared) or (not preparedOk and not prepareFailed)
-                  row height=52 align-items="center" justify-content="center"
+                  row height=48 align-items="center" justify-content="center"
                     text "Getting sign-in ready…" font="-exact-footnote" color="muted" role="status"
                 else if prepareFailed
                   SecondaryButton(label=(google ? "Retry Google sign-in setup" : "Retry Apple sign-in setup"), icon="", press=prepareNonce,
                     disabled=working, tid="signin-prepare-retry")
                 else if apple
-                  exact-sign-in-button provider="apple" press=withProvider("apple") testId="signin-apple" width="100%" height=52 flex-shrink=0
+                  exact-sign-in-button provider="apple" press=withProvider("apple") testId="signin-apple" width="100%" height=48 flex-shrink=0
                 else
-                  exact-sign-in-button provider="google" press=withProvider("google") testId="signin-google" width="100%" height=52 flex-shrink=0
+                  exact-sign-in-button provider="google" press=withProvider("google") testId="signin-google" width="100%" height=48 flex-shrink=0
               PrimaryButton(label="Continue with email", icon="symbol:icon.mail", press=signIn, disabled=(not connected or working or busy), tid="signin-email-start")
               SecondaryButton(label=(busy ? "Opening browser…" : "Use a browser"), icon="symbol:icon.smartphone", press=pair,
                 disabled=(busy or working or not connected), tid="sign-in")
@@ -222,14 +222,14 @@ component SignIn
           column gap=8 padding-top=24
             button appearance="none" id="back" press=goBack disabled=working aria-label="Back" testId="signin-back"
               width=44 height=44 border-radius=22 background-color="raised" display="flex" align-items="center" justify-content="center" margin-bottom=16
-              image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
-            text signinTitle(step, mode) role="heading" aria-level=1 font="-exact-title1" font-weight=750 letter-spacing="-0.02em" color="ink" testId="signin-title"
+              image "symbol:icon.chevron-left" color="ink" font-size="min(-exact-title2, 30px)"
+            text signinTitle(step, mode) role="heading" aria-level=1 font-size="min(-exact-title1, 46px)" overflow-wrap="break-word" font-weight=750 letter-spacing="-0.02em" color="ink" testId="signin-title"
             if step == "code"
-              text `We sent a 6-digit code to ${email.trim().toLowerCase()}. It works for 15 minutes.` font="-exact-subheadline" line-height=1.45 color="muted"
+              text `We sent a 6-digit code to ${email.trim().toLowerCase()}. It works for 15 minutes.` overflow-wrap="break-word" font="-exact-subheadline" line-height=1.45 color="muted"
             else if step == "reset"
               text "Enter your email and we’ll send you a code to set a new password." font="-exact-subheadline" line-height=1.45 color="muted"
             else if step == "newpass"
-              text `Enter the code we sent to ${email.trim().toLowerCase()} and your new password.` font="-exact-subheadline" line-height=1.45 color="muted"
+              text `Enter the code we sent to ${email.trim().toLowerCase()} and your new password.` overflow-wrap="break-word" font="-exact-subheadline" line-height=1.45 color="muted"
             else if mode == "signUp"
               text "One account for the app, the web and your AI assistants." font="-exact-subheadline" line-height=1.45 color="muted"
           column gap=12 padding-top=8

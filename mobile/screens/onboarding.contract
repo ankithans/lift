@@ -72,7 +72,7 @@ component Onboarding
         if currentStep > 0
           button appearance="none" id="back" press=previous aria-label="Back" testId="onboarding-back" width=44 height=44 border-radius=22
             background-color="raised" display="flex" align-items="center" justify-content="center"
-            image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
+            image "symbol:icon.chevron-left" color="ink" font-size="min(-exact-title2, 30px)"
         else
           column width=44 height=44
         row flex=1 justify-content="center" gap=6 role="progressbar" aria-label=`Step ${currentStep + 1} of 3` aria-valuenow=(currentStep + 1) aria-valuemin=1 aria-valuemax=3
@@ -95,7 +95,7 @@ component Onboarding
         scroll flex=1 min-height=0
           column max-width="35rem" width="100%" margin="0 auto" padding="24px 20px 24px 20px" box-sizing="border-box" gap=12
             if step == 0
-              text "Welcome to Lift" role="heading" aria-level=1 font="-exact-large-title" font-weight=750 letter-spacing="-0.03em" color="ink" testId="onboarding-title"
+              text "Welcome to Lift" role="heading" aria-level=1 font-size="min(-exact-large-title, 54px)" overflow-wrap="break-word" font-weight=750 letter-spacing="-0.03em" color="ink" testId="onboarding-title"
               text "Plan your day, build habits and keep notes. You can set up a workout plan now or come back to it in Train." font="-exact-body" line-height=1.45 color="muted"
               column gap=8 padding-top=16
                 text "First name (optional)" font="-exact-subheadline" font-weight=600 color="ink"
@@ -104,16 +104,16 @@ component Onboarding
                   appearance="none" height=56 padding="0 16px" border-radius=16 background-color="surface" border-width=1 border-style="solid" border-color="line.strong"
                   color="ink" font-size="1.0625rem" box-sizing="border-box" width="100%"
             else if step == 1
-              text "What are you training for?" role="heading" aria-level=1 font="-exact-title1" font-weight=750 letter-spacing="-0.02em" color="ink" testId="onboarding-title"
+              text "What are you training for?" role="heading" aria-level=1 font-size="min(-exact-title1, 46px)" overflow-wrap="break-word" font-weight=750 letter-spacing="-0.02em" color="ink" testId="onboarding-title"
               text "Pick a goal if you have one. You can change it later in Settings." font="-exact-subheadline" line-height=1.45 color="muted"
               column gap=10 padding-top=8 role="radiogroup" aria-label="Goal"
                 for g in ["strength", "muscle", "fitness", "habit"] key=g
                   button appearance="none" role="radio" aria-checked=(shownGoal == g) press=pickGoal(g) testId=`onboarding-goal-${g}`
-                    min-height=68 padding="12px 16px" border-radius=18 box-sizing="border-box" width="100%"
+                    min-height=60 padding="8px 12px" border-radius=14 box-sizing="border-box" width="100%"
                     background-color=(shownGoal == g ? "accent.dim" : "surface") border-width=1.5 border-style="solid" border-color=(shownGoal == g ? "accent" : "line")
                     display="flex" flex-direction="row" align-items="center" gap=14 text-align="start"
                     column width=40 height=40 border-radius=20 background-color="raised" align-items="center" justify-content="center" flex-shrink=0
-                      image onboardingGoalIcon(g) color=(shownGoal == g ? "accent" : "ink") font-size="1.25rem"
+                      image onboardingGoalIcon(g) color=(shownGoal == g ? "accent" : "ink") font-size="min(-exact-title3, 28px)"
                     column flex=1 min-width=0 gap=2
                       text onboardingGoalName(g) font="-exact-callout" font-weight=600 color="ink"
                       text onboardingGoalHint(g) font="-exact-footnote" color="muted"

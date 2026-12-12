@@ -171,39 +171,26 @@ function MoneyPage() {
         {header}
         <div data-testid="money-welcome">
           {review}
-          <p className="max-w-lg py-5 text-base leading-6 text-muted sm:py-7 sm:text-lg">
-            <strong className="font-semibold text-ink">No transactions yet.</strong> Start with a bank or UPI statement.
-            Lift sorts payments by category and skips duplicates.
-          </p>
-          <Link
-            to="/money/import"
-            data-testid="money-welcome-import"
-            className="press group flex items-center justify-between gap-2 rounded-2xl bg-accent px-5 py-5 text-accent-ink hover:bg-accent/90 sm:p-7"
-          >
-            <span>
-              <span className="block text-xl font-semibold leading-tight tracking-tight min-[360px]:text-2xl sm:text-3xl">
-                Import statement
-              </span>
-              <span className="mt-1 block text-sm">CSV, Excel or PDF</span>
-            </span>
-            <ArrowUpRight
-              aria-hidden
-              className="size-8 shrink-0 transition-transform group-hover:-translate-y-1 group-hover:translate-x-1"
-            />
-          </Link>
-          <button
-            type="button"
-            data-testid="money-welcome-add"
-            onClick={() => setAdding(true)}
-            className="press group flex min-h-16 w-full items-center gap-3 text-left font-semibold hover:text-accent"
-          >
-            <Plus aria-hidden className="size-5 text-accent" />
-            Add by hand
-            <ChevronRight
-              aria-hidden
-              className="ml-auto size-4 text-muted transition-transform group-hover:translate-x-1"
-            />
-          </button>
+          <section className="py-5">
+            <h2 className="text-xl font-semibold tracking-tight">No transactions yet</h2>
+            <p className="mt-1 max-w-md text-sm leading-5 text-muted">
+              Add a payment or import a CSV, Excel or PDF statement. Review duplicates before saving.
+            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="money-welcome-add"
+                onClick={() => setAdding(true)}
+                className="btn btn-primary"
+              >
+                <Plus aria-hidden className="size-4" />
+                Add payment
+              </button>
+              <Link to="/money/import" data-testid="money-welcome-import" className="btn btn-ghost px-2 text-sm">
+                Import statement <ArrowUpRight aria-hidden className="size-4" />
+              </Link>
+            </div>
+          </section>
           {sources}
           <div className="mt-5 flex items-start gap-2.5 text-caption leading-5 text-muted">
             <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />

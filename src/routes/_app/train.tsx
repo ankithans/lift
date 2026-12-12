@@ -5,12 +5,13 @@ import { ArrowUpRight, BookOpen, Check, ChevronLeft, ChevronRight, GripVertical,
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
+import { WorkoutPreview } from '#/components/WorkoutPreview'
 import { Avatar } from '#/components/Avatar'
 import { AgentChip } from '#/components/activity/AgentChip'
 import { Sheet } from '#/components/Sheet'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { announce } from '#/lib/announce'
-import { fmtDate, fmtDuration, fmtReps, WEEKDAYS, WEEKDAYS_LONG } from '#/lib/format'
+import { fmtDate, fmtDuration, WEEKDAYS, WEEKDAYS_LONG } from '#/lib/format'
 import { usePendingWorkout } from '#/lib/hooks/workoutSync'
 import { tap } from '#/lib/haptics'
 import { useMe } from '#/lib/me'
@@ -159,7 +160,7 @@ function TodayHero({ day, days, whoop }: { day?: Day; days: Day[]; whoop: WhoopV
   const title = active?.title ?? done?.title ?? planned?.title ?? (day ? 'Rest day' : 'Set up your week')
   let support: string
   let action: ReactNode
-  const primary = 'btn btn-primary h-14 w-full rounded-xl px-4 text-lg font-bold tracking-tight'
+  const primary = 'btn btn-primary max-w-full tracking-tight'
   if (active) {
     const sets = live?.exercises.flatMap((e) => e.sets)
     support = `Started ${Math.max(1, Math.round((now - active.startedAt) / 60000))} min ago`
@@ -173,7 +174,7 @@ function TodayHero({ day, days, whoop }: { day?: Day; days: Day[]; whoop: WhoopV
   } else if (done) {
     support = done.stats ? `Done · ${fmtDuration(done.stats.durationSec)} · ${done.stats.sets} sets` : 'Done'
     action = (
-      <Link to="/history/$workoutId" params={{ workoutId: done._id }} className="btn btn-secondary w-full rounded-xl">
+      <Link to="/history/$workoutId" params={{ workoutId: done._id }} className="btn btn-secondary max-w-full">
         <Check aria-hidden className="size-5 text-accent" strokeWidth={2.6} /> View session
       </Link>
     )
@@ -188,15 +189,20 @@ function TodayHero({ day, days, whoop }: { day?: Day; days: Day[]; whoop: WhoopV
       .filter(Boolean)
       .join(' · ')
     action = (
-      <button disabled={start.busy} onClick={() => start.run(planned._id)} className={primary}>
+      <button
+        disabled={start.busy}
+        onClick={() => start.run(planned._id)}
+        aria-label={start.busy ? 'Starting…' : `Start workout · ${planned.title}`}
+        className={primary}
+      >
         <Play aria-hidden className="size-4 shrink-0 fill-current" />
-        <span className="truncate">{start.busy ? 'Starting…' : `Start ${planned.title}`}</span>
+        <span>{start.busy ? 'Starting…' : 'Start workout'}</span>
       </button>
     )
   } else if (next?.planned) {
     support = `Up next · ${next.planned.title} · ${WEEKDAYS_LONG[next.weekday]}`
     action = (
-      <Link to="/day/$dayId" params={{ dayId: next.planned._id }} className="btn btn-secondary w-full rounded-xl">
+      <Link to="/day/$dayId" params={{ dayId: next.planned._id }} className="btn btn-secondary max-w-full">
         <span className="truncate">Preview {next.planned.title}</span>
       </Link>
     )
@@ -233,42 +239,26 @@ function TodayHero({ day, days, whoop }: { day?: Day; days: Day[]; whoop: WhoopV
           className="mt-5 block border-y border-line-strong hover:bg-surface"
         >
           {plan ? (
-            <ol className="divide-y divide-line">
-              {plan.exercises.slice(0, 3).map((e, i) => {
-                const reps = fmtReps(e.repLow, e.repHigh)
-                return (
-                  <li key={e._id} className="flex min-h-11 items-center gap-3">
-                    <span className="num text-xs font-semibold text-accent">0{i + 1}</span>
-                    <span className="min-w-0 flex-1 truncate text-callout font-[550] tracking-tight">
-                      {e.exercise.name}
-                    </span>
-                    <span className="num shrink-0 text-caption text-muted">
-                      {e.sets}
-                      {reps ? ` × ${reps}` : ' sets'}
-                    </span>
-                  </li>
-                )
-              })}
-              {plan.exercises.length > 3 && (
-                <li className="py-2 text-caption text-muted">+{plan.exercises.length - 3} more</li>
-              )}
-            </ol>
+            <WorkoutPreview plan={plan} />
           ) : (
             <BlockSkeleton h={Math.min(preview.exerciseCount, 3) * 45 + (preview.exerciseCount > 3 ? 35 : 0)} />
           )}
         </Link>
       )}
       {day && <WhoopToday view={whoop} />}
-      {action && <div className="mt-5">{action}</div>}
-      {!active && (
-        <button
-          className={action ? 'btn btn-ghost h-11 w-full text-sm font-medium' : `${primary} mt-5`}
-          disabled={start.busy}
-          onClick={() => start.run()}
-        >
-          <Plus aria-hidden className="size-4" /> Start a blank workout
-        </button>
-      )}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {action}
+        {!active && (
+          <button
+            className={action ? 'btn btn-ghost px-2 text-sm font-medium' : primary}
+            aria-label="Start a blank workout"
+            disabled={start.busy}
+            onClick={() => start.run()}
+          >
+            <Plus aria-hidden className="size-4" /> {action ? 'Blank' : 'Start a blank workout'}
+          </button>
+        )}
+      </div>
       {!day && (
         <Link to="/welcome" className="btn btn-secondary mt-2 w-full rounded-xl">
           Choose a plan

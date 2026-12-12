@@ -22,6 +22,7 @@ test "Menu exposes Money and provider access before and after the first expense"
   clock data
   clock settle
   expect tree has "money-welcome"
+  expect layout "money-welcome-add" height == 48
   tap "money-links-open"
   clock data
   clock settle

@@ -195,6 +195,6 @@ component MoneyProviderAction
     disabled: bool
     tid: string
   view
-    button appearance="none" press=press disabled=disabled testId=tid min-height=56 padding="12px 18px" border-radius=28 background-color="accent.fill"
+    button appearance="none" press=press disabled=disabled testId=tid min-height=48 box-sizing="border-box" padding="7px 14px" border-radius=13 background-color="accent.fill"
       display="flex" align-items="center" justify-content="center" opacity=(disabled ? 0.5 : 1)
       text label font-size="min(-exact-body, 29px)" font-weight=650 color="accent.ink" text-align="center"

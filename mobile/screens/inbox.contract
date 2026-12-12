@@ -70,7 +70,7 @@ component TodayInbox
         aria-label=`Inbox. ${s.waiting > 0 ? `${s.waiting} waiting` : "Clear"}${s.dueToday > 0 ? `. ${s.dueToday} due today` : ""}`
         column width=40 height=40 border-radius=13 background-color=(s.waiting > 0 ? "accent.dim" : "raised")
           align-items="center" justify-content="center" flex-shrink=0
-          image "symbol:icon.inbox" font-size="1.125rem" color=(s.waiting > 0 ? "accent" : "muted")
+          image "symbol:icon.inbox" font-size="min(-exact-headline, 26px)" color=(s.waiting > 0 ? "accent" : "muted")
         column flex=1 min-width=0 gap=3
           row align-items="center" gap=8 flex-wrap="wrap"
             text "Inbox" font="-exact-subheadline" font-weight=650 color="ink"
