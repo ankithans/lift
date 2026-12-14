@@ -221,8 +221,10 @@ export const sources: Pick<
 
   activeBrief: ([rev]) =>
     read(rev, api.workouts.active, {}, (w) => {
-      if (!w) return { has: false, id: '', title: '', startedAt: 0, doneSets: 0, totalSets: 0 };
+      if (!w)
+        return { has: false, id: '', title: '', startedAt: 0, doneSets: 0, totalSets: 0, exercise: '', thumb: '' };
       const sets = w.exercises.flatMap((x) => x.sets);
+      const now = w.exercises.find((x) => x.sets.some((s) => !s.done)) ?? w.exercises.at(-1);
       return {
         has: true,
         id: w._id,
@@ -230,6 +232,8 @@ export const sources: Pick<
         startedAt: w.startedAt,
         doneSets: sets.filter((s) => s.done).length,
         totalSets: sets.length,
+        exercise: now?.exercise.name ?? '',
+        thumb: now?.exercise.thumbnailUrl ?? '',
       };
     }),
 };

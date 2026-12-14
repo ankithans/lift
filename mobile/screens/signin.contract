@@ -194,14 +194,14 @@ component SignIn
                   row height=48 align-items="center" justify-content="center"
                     text "Getting sign-in ready…" font="-exact-footnote" color="muted" role="status"
                 else if prepareFailed
-                  SecondaryButton(label=(google ? "Retry Google sign-in setup" : "Retry Apple sign-in setup"), icon="", press=prepareNonce,
+                  SecondaryButton(label=(google ? "Try Google sign-in again" : "Try Apple sign-in again"), icon="symbol:icon.refresh-cw", press=prepareNonce,
                     disabled=working, tid="signin-prepare-retry")
                 else if apple
                   exact-sign-in-button provider="apple" press=withProvider("apple") testId="signin-apple" width="100%" height=48 flex-shrink=0
                 else
                   exact-sign-in-button provider="google" press=withProvider("google") testId="signin-google" width="100%" height=48 flex-shrink=0
               PrimaryButton(label="Continue with email", icon="symbol:icon.mail", press=signIn, disabled=(not connected or working or busy), tid="signin-email-start")
-              SecondaryButton(label=(busy ? "Opening browser…" : "Use a browser"), icon="symbol:icon.smartphone", press=pair,
+              SecondaryButton(label=(busy ? "Opening browser…" : "Use a browser"), icon="symbol:icon.external-link", press=pair,
                 disabled=(busy or working or not connected), tid="sign-in")
               if working
                 row gap=10 align-items="center" justify-content="center" padding-top=4

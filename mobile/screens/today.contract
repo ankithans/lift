@@ -5,7 +5,7 @@
 // Plan uses too (done, skip, swap, edit), as do "Adjust the day" and "Close the day"
 // (screens/planner.contract). Day-bending writes leave a toast here with Undo.
 use Account, ActiveBrief, Reply, Time, AgentMark from "../shapes.contract"
-use pad2, hm, dur, SmallPrimary, TopBar, Avatar, ErrorLine, AgentChip, agentBy from "../parts.contract"
+use pad2, hm, dur, SmallPrimary, TopBar, Avatar, ErrorLine, AgentChip, agentBy, TabBarSpace from "../parts.contract"
 use TodayTodo, TodayBlock, TodayFace, TodayDaylight, todayMin, tc, tspan, isLive, isNowB, maxEnd from "./today-clock.contract"
 use planNextSlot, PlanRhythm, PlanSync, PlanConnect, PlanToast, PlanBlockScreen, PlanAdjustScreen from "./planner.contract"
 use PlanCloseScreen from "./close-day.contract"
@@ -243,7 +243,7 @@ component TodayHome
 
   view
     column flex=1 min-height=0 position="relative"
-      scroll flex=1 min-height=0 testId="today"
+      scroll flex=1 min-height=0 testId="today" scroll-padding-bottom="calc(78px + var(--exact-safe-area-inset-bottom))"
         column padding-bottom=40
           // The bar: the calendar, Adjust the day, and the avatar (→ Settings).
           row min-height=56 padding="0 12px 0 20px" align-items="center" gap=4
@@ -357,9 +357,8 @@ component TodayHome
               column height=1 margin="0 16px 0 66px" background-color="line"
               column min-height=12 margin-bottom=-12
                 TodayNotes(me=me, now=now, today=today, rev=rev, open=open)
-              column height=1 margin="0 16px 0 66px" background-color="line"
-              column min-height=12 margin-bottom=-12
-                TodayHabits(today=today, rev=rev, open=open)
+            column margin="12px 16px 0 16px" min-height=12 margin-bottom=-12
+              TodayHabits(today=today, rev=rev, open=open)
             if whoop.has
               TodayReadiness(w=whoop)
             if dayOver and tomorrowLive.length > 0
@@ -368,7 +367,8 @@ component TodayHome
                 TodayAgenda(items=next.items, marks=marks, n=-1, fold=false, showPast=true, togglePast=togglePast, tappable=false, openBlock=openBlock, add=add)
             if week.length > 0
               TodayWeekPulse(rows=week)
-      PlanToast(rev=rev, shown=shown, error=writeError, dismissError=dismissError)
+        TabBarSpace()
+      PlanToast(rev=rev, shown=shown, error=writeError, dismissError=dismissError, bar=true)
 
 // --- Home's parts ----------------------------------------------------------------------------
 
@@ -587,7 +587,7 @@ component TodayRow
               text "NOW" padding="1px 6px" border-radius=6 background-color="accent.fill" color="accent.ink" font-size="min(-exact-caption2, 15px)" font-weight=700
           if sub != ""
             text sub font-size="0.7812rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-        text (isNow ? `${dur(b.end - n)} left` : dur(b.end - b.start)) font-size="min(-exact-caption1, 16px)" font-variant-numeric="tabular-nums"
+        text (isNow ? `${dur(ceil(b.end - n))} left` : dur(b.end - b.start)) font-size="min(-exact-caption1, 16px)" font-variant-numeric="tabular-nums"
           color=(isNow ? "ink" : "subtle")
       if isNow
         column position="absolute" left=0 bottom=0 height=2 width=`${(n - b.start) / (b.end - b.start) * 100}%` background-color=b.tint

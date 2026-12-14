@@ -349,7 +349,10 @@ component NoteScreen
                   row align-items="center" gap=10 min-height=36 testId=`note-item-${i}`
                     image (it.status == "done" ? "symbol:icon.check" : "symbol:icon.inbox") font-size="0.875rem" color="muted"
                     text it.title flex=1 min-width=0 font="-exact-subheadline" color="muted"
-        if live
+        if live and page.platform == "android"
+          iframe id=edId src="assets/note-editor/index.html" message=heard title="Note" testId="note-body"
+            flex=1 min-height=0 width="100%" border="none" background-color="canvas"
+        else if live
           iframe id=edId src="assets/note-editor/index.html" sandbox="allow-scripts" message=heard title="Note" testId="note-body"
             flex=1 min-height=0 width="100%" border="none" background-color="canvas"
         if source and not reading and not n.deleted

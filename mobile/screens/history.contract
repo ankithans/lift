@@ -3,7 +3,7 @@
 // edited (title, notes, times, sets, exercises) or deleted. Also the parts Progress shares:
 // the line chart (the web's LineChart), the sheet, the stat and the session screen itself.
 use Account, ActiveBrief, Reply, AgentMark from "../shapes.contract"
-use PageTitle, TopBar, SectionLabel, PrimaryButton, SecondaryButton, TextButton, IconButton, Tag, Thumb, Avatar, Empty, Loading, ErrorLine, plural, AgentChip, agentBy from "../parts.contract"
+use PageTitle, TopBar, SectionLabel, PrimaryButton, SecondaryButton, TextButton, IconButton, Tag, Thumb, Avatar, Empty, Loading, ErrorLine, plural, AgentChip, agentBy, TabBarSpace from "../parts.contract"
 use ExercisePicker, LibrarySearchField from "./library.contract"
 
 shape HistoryThumb
@@ -210,7 +210,7 @@ component HistoryListScreen
   action train
     open("/train")
   view
-    scroll flex=1 min-height=0 testId="history"
+    scroll flex=1 min-height=0 testId="history" scroll-padding-bottom="calc(78px + var(--exact-safe-area-inset-bottom))"
       row height=56 padding="0 16px" align-items="center" justify-content="flex-end"
         Avatar(initial=me.firstName.slice(0, 1), press=settings)
       PageTitle(eyebrow="", title="History")
@@ -246,6 +246,7 @@ component HistoryListScreen
                 SecondaryButton(label=(q == "" ? "Load more" : "Search older workouts"), icon="", press=more, disabled=false, tid="history-more")
           if connected and failed(list)
             ErrorLine(message=(match failure(list) { case some(f) => f.message, case none => "" }), retry=retry)
+      TabBarSpace()
 
 // One finished session: its day, title, PRs, numbers, WHOOP marks and the exercises' photos.
 component HistoryRowView

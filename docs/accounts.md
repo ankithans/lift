@@ -125,7 +125,11 @@ In the Apple Developer account (Certificates, Identifiers & Profiles):
 ### 3. Google on Android
 
 - In Google Cloud project `lift-512410`, add an **Android** OAuth client for package `com.ankithans.lift`
-  with the SHA-1 of the release keystore (and of the debug one, for test builds).
+  with the SHA-1 of the release keystore (and of the debug one, for test builds). Done 2026-12-14:
+  "Lift Android (release)", `27656444172-ciprp94me13ucr5mf0qd8a366sdkbsad.apps.googleusercontent.com`, SHA-1
+  `AE:C0:57:E9:33:35:A7:B9:59:7C:5A:9B:01:5B:D6:43:94:70:4A:A1` (the release key that signs the GitHub APKs;
+  `apksigner verify --print-certs` shows it). Without it Credential Manager refuses every Google sign-in.
+  A Play build is signed by Play's app-signing key: add that key's SHA-1 as another Android client.
 - The token's audience stays the existing web client (`AUTH_GOOGLE_ID`, already set), which the app names
   in its `auth.google` grant.
 - Regenerate the Android lockfiles once on this machine: `cd mobile && bun exact.mjs android --write-locks`.

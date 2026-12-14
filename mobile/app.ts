@@ -14,7 +14,7 @@ import { sources as history } from './data/history.ts';
 import { sources as library } from './data/library.ts';
 import { sources as settings } from './data/settings.ts';
 import { sources as music } from './data/music.ts';
-import { sources as notify } from './data/notify.ts';
+import { LIVE_PICS, sources as notify } from './data/notify.ts';
 import { PICKED, sources as money } from './data/money.ts';
 import { sources as moneyLinks } from './data/money-links.ts';
 import { sources as moneyAlerts } from './data/money-alerts.ts';
@@ -42,6 +42,10 @@ export const grants = [
   `fs.read ${WIDGETS_FILE}`,
   `fs.write ${WIDGETS_FILE}`,
   `fs.read ${PICKED}`,
+  'net.fetch https://app-static.builtwithscience.com',
+  'net.fetch https://d1galkkj45ewjs.cloudfront.net',
+  `fs.read ${LIVE_PICS}`,
+  `fs.write ${LIVE_PICS}`,
 ].join('\n');
 
 const sources: Sources = {

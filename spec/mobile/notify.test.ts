@@ -2,7 +2,7 @@ import { getFunctionName, type FunctionReference } from 'convex/server';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Storage, Store } from '../../mobile/app.contract.d.ts';
 import { localTime, setZone } from '../../mobile/data/core.ts';
-import { sources } from '../../mobile/data/notify.ts';
+import { liveOf, picName, sources } from '../../mobile/data/notify.ts';
 
 const answers = vi.hoisted(() => new Map<string, unknown>());
 
@@ -100,4 +100,50 @@ test('a missed-workout check quiet hours leave out does not use up the week', ()
   const tags = plan('2026-03-05', days, ['missed-2026-03-02|1']).items.map((i) => i.tag);
   expect(tags).not.toContain('missed-2026-03-05');
   expect(tags).toContain('missed-2026-03-06');
+});
+
+const liveView = (restEndsAt = 0) =>
+  ({
+    has: true,
+    id: 'w1',
+    title: 'Upper',
+    unit: 'kg',
+    startedAt: Date.UTC(2026, 2, 4, 17, 0),
+    lastAt: Date.UTC(2026, 2, 4, 17, 20),
+    restEndsAt,
+    restTotal: 120,
+    lastSetId: 's1',
+    blocks: [
+      {
+        items: [
+          {
+            name: 'Bench Press',
+            tracking: 'weight_reps',
+            repsTarget: 8,
+            thumb: 'https://app-static.builtwithscience.com/public/bench.jpg',
+            sets: [
+              { id: 's1', done: true, nextId: 's2', weight: '80', reps: '8', dur: '', prev: '' },
+              { id: 's2', done: false, nextId: '', weight: '80', reps: '8', dur: '', prev: '77.5 × 8' },
+            ],
+          },
+        ],
+      },
+    ],
+  }) as never;
+
+test('during a set, Android’s lock screen counts up from the workout’s start', () => {
+  const live = liveOf(liveView());
+  expect(live.set.at).toBe(Date.UTC(2026, 2, 4, 17, 0));
+  expect(live.rest.at).toBe(null);
+  expect(liveOf(liveView(Date.UTC(2026, 2, 4, 17, 22))).rest.at).toBe(Date.UTC(2026, 2, 4, 17, 22));
+});
+
+test('the activity names the exercise’s photo once it is kept on the phone, during the set and the rest', () => {
+  const url = 'https://app-static.builtwithscience.com/public/bench.jpg';
+  expect(liveOf(liveView(), () => '').set.pic).toBe('');
+  const live = liveOf(liveView(), (u) => (u === url ? picName(u) : ''));
+  expect(live.set.pic).toBe(picName(url));
+  expect(live.rest.pic).toBe(picName(url));
+  expect(picName(url)).toMatch(/^[0-9a-z]+\.jpg$/);
+  expect(picName('https://d1galkkj45ewjs.cloudfront.net/x.png')).toMatch(/\.png$/);
 });

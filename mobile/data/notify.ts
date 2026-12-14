@@ -1,7 +1,7 @@
 import type { FunctionReturnType } from 'convex/server';
-import type { Result, Sources } from '../app.contract.d.ts';
+import type { Result, Sources, Storage } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { addDays, api, hm, isBake, localDay, localTime, read, restText, ymd } from './core.ts';
+import { addDays, api, download, hm, isBake, localDay, localTime, read, restText, ymd } from './core.ts';
 import { sources as workout } from './workout.ts';
 
 type View = Result<'workoutActive'>;
@@ -63,14 +63,59 @@ function brief(x: Ex, s: SetV) {
   return text.length <= 7 ? text : '';
 }
 
-function liveOf(v: View): Live {
-  const order = v.blocks.flatMap((b) => b.items).flatMap((x) => x.sets.map((s) => ({ x, s })));
-  const doneN = order.filter((o) => o.s.done).length;
-  const totalN = order.length;
+export const LIVE_PICS = 'app:/data/live';
+export const PIC_HOSTS = ['https://app-static.builtwithscience.com', 'https://d1galkkj45ewjs.cloudfront.net'];
+const fetchable = (url: string) => PIC_HOSTS.some((h) => url.startsWith(`${h}/`));
+const pics = new Map<string, string>();
+const fetching = new Map<string, Promise<void>>();
+const PIC_WAIT_MS = 3000;
+
+export function picName(url: string): string {
+  let h = 5381;
+  for (let i = 0; i < url.length; i++) h = ((h * 33) ^ url.charCodeAt(i)) >>> 0;
+  const ext = /\.png(\?|$)/i.test(url) ? 'png' : 'jpg';
+  return `${h.toString(36)}.${ext}`;
+}
+
+function keepPic(url: string, storage: Storage): Promise<void> {
+  if (pics.has(url) || !fetchable(url)) return Promise.resolve();
+  const was = fetching.get(url);
+  if (was) return was;
+  const name = picName(url);
+  const path = `${LIVE_PICS}/${name}`;
+  const got = storage.fs
+    .stat(path)
+    .catch(async () => {
+      await storage.fs.stat(LIVE_PICS).catch(() => storage.fs.mkdir(LIVE_PICS));
+      await download(url, path, PIC_WAIT_MS);
+    })
+    .then(() => {
+      pics.set(url, name);
+    })
+    .catch((e: unknown) => {
+      if (isBake(e)) throw e;
+    })
+    .finally(() => fetching.delete(url));
+  fetching.set(url, got);
+  return got;
+}
+
+function order(v: View) {
+  return v.blocks.flatMap((b) => b.items).flatMap((x) => x.sets.map((s) => ({ x, s })));
+}
+function currentOf(v: View) {
+  const all = order(v);
+  const last = all.find((o) => o.s.id === v.lastSetId);
+  return (last && all.find((o) => o.s.id === last.s.nextId && !o.s.done)) ?? all.find((o) => !o.s.done) ?? null;
+}
+
+export function liveOf(v: View, pic: (url: string) => string = (url) => pics.get(url) ?? ''): Live {
+  const all = order(v);
+  const doneN = all.filter((o) => o.s.done).length;
+  const totalN = all.length;
   const done = totalN ? doneN / totalN : 0;
-  const last = order.find((o) => o.s.id === v.lastSetId);
-  const cur =
-    (last && order.find((o) => o.s.id === last.s.nextId && !o.s.done)) ?? order.find((o) => !o.s.done) ?? null;
+  const last = all.find((o) => o.s.id === v.lastSetId);
+  const cur = currentOf(v);
   const base = {
     text: null,
     chip: null,
@@ -81,6 +126,7 @@ function liveOf(v: View): Live {
     restEnds: v.restEndsAt,
     restLabel: v.restTotal ? `Rest ${restText(v.restTotal)}` : 'Rest',
     startedAt: v.startedAt,
+    pic: '',
   };
   let set: LiveState, rest: LiveState, restBody: string;
   if (!cur) {
@@ -89,6 +135,7 @@ function liveOf(v: View): Live {
     set = {
       ...base,
       phase: 'set',
+      at: v.startedAt,
       title: empty ? `${v.title} · started` : `${v.title} · every set done`,
       text: empty ? 'Add an exercise to start logging' : 'Finish it when you’re ready',
       chip: empty ? null : 'Done',
@@ -112,6 +159,8 @@ function liveOf(v: View): Live {
     set = {
       ...base,
       phase: 'set',
+      at: v.startedAt,
+      pic: x.thumb ? pic(x.thumb) : '',
       title: `${x.name} · set ${k} of ${n}`,
       text: prev ? `${big} · ${prev}` : big,
       chip: short || `${k}/${n}`,
@@ -176,6 +225,7 @@ const NO_WORKOUT: Live = {
     restLabel: '',
     startedAt: 0,
     bar: [],
+    pic: '',
   },
   rest: {
     phase: 'rest',
@@ -195,6 +245,7 @@ const NO_WORKOUT: Live = {
     restLabel: '',
     startedAt: 0,
     bar: [],
+    pic: '',
   },
   restBody: '',
   openAt: 0,
@@ -308,7 +359,11 @@ function planOf(
 export const sources: Pick<Sources, 'notifyWorkout' | 'notifyEnded' | 'notifyPlan'> = {
   notifyWorkout: (args, store, storage, native) => {
     const v = workout.workoutActive(args, store, storage, native);
-    const shape = (w: View) => (w.has ? liveOf(w) : NO_WORKOUT);
+    const shape = (w: View): Live | Promise<Live> => {
+      if (!w.has) return NO_WORKOUT;
+      const thumb = currentOf(w)?.x.thumb;
+      return thumb ? keepPic(thumb, storage).then(() => liveOf(w)) : liveOf(w);
+    };
     return v instanceof Promise ? v.then(shape) : shape(v);
   },
 
