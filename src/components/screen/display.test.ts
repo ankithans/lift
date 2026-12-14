@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
 import { DayView, ClockView, WeekView } from './ClassicViews'
+import { FlightView } from './FlightView'
 import { FocusView, isNight } from './PlanViews'
 import { NoWhoop } from './body/whoop'
 import { zoned, type HealthData, type ViewData } from './parts'
@@ -105,6 +106,11 @@ test('Day weaves in calendar events while Clock and Focus keep them out of the t
   expect(day).toMatch(/Now .*Write proposal .*Also now · Calendar now .*Next in 23m .*Calendar soon .*Review notes/)
   const clock = renderToStaticMarkup(createElement(ClockView, { data, t, vp, face: 'classic', name: null }))
   expect(clock).not.toContain('Calendar')
+  const flight = renderToStaticMarkup(createElement(FlightView, { data, t }))
+  expect(flight).not.toContain('Calendar')
+  expect(flight).toContain('Your day as a 24-hour clock')
+  expect(flight).toContain('08:32:03')
+  expect(text(flight)).toMatch(/Write proposal .*27:57 left .*Up next .*Review notes/)
   expect(text(renderToStaticMarkup(createElement(FocusView, { data, t })))).not.toContain('Calendar')
 })
 
@@ -167,4 +173,45 @@ test('early completion clears the countdown and leaves the next unfinished item'
 test('an empty day has no completion claim', () => {
   const labels = text(renderToStaticMarkup(createElement(DayView, { data: plan(), t, vp, face: 'classic' })))
   expect(labels).not.toContain('Day done')
+})
+
+test('the wall clock uses the classic dial and keeps tomorrow and recovery readable after the last block', () => {
+  const data = plan([current])
+  data.recovery = 24
+  data.week.days = [data.day, { ...data.day, date: '2026-07-15', blocks: [block('Wake up', 390, 420)] }]
+  const html = renderToStaticMarkup(
+    createElement(FlightView, { data, t: zoned(Date.parse('2026-07-14T22:03:52Z'), 'UTC') }),
+  )
+  expect(html.match(/24-hour clock/g)).toHaveLength(1)
+  expect(html).toContain('22:03:52')
+  expect(text(html)).toMatch(/Day done .*Tomorrow 6:30 .*Wake up .*WHOOP recovery 24%/)
+  expect(text(html)).not.toContain('All done')
+})
+
+test('the clock gives the active block one countdown and reserves the list for pending starts', () => {
+  const active = { ...current, intent: 'Private explanation', todos: [{ text: 'Long step description', done: false }] }
+  const data = plan([
+    block('Evening', 1200, 1220),
+    active,
+    { ...block('Cancelled', 550, 560), status: 'skipped' },
+    block('Breakfast', 420, 440),
+    next,
+    { ...block('Early finish', 580, 600), status: 'done' },
+    block('Draft', 600, 640),
+    block('Lunch', 720, 770),
+    block('Training', 840, 900),
+    block('Wind down', 1300, 1330),
+  ])
+  const labels = text(renderToStaticMarkup(createElement(FlightView, { data, t })))
+  expect(labels.match(/27:57/g)).toHaveLength(1)
+  expect(labels.match(/Write proposal/g)).toHaveLength(1)
+  expect(labels).not.toMatch(/Private explanation|Long step description|Breakfast|Early finish|Cancelled|Wind down/)
+  expect(labels).toMatch(/Up next .*1 more .*Review notes .*Draft .*Lunch .*Training .*Evening/)
+})
+
+test('between blocks the next title appears only in the list with one countdown in the dial', () => {
+  const labels = text(renderToStaticMarkup(createElement(FlightView, { data: plan([next]), t })))
+  expect(labels.match(/Review notes/g)).toHaveLength(1)
+  expect(labels.match(/27:57/g)).toHaveLength(1)
+  expect(labels).toMatch(/Free time .*27:57 .*Up next .*Review notes/)
 })

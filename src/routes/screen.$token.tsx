@@ -19,6 +19,8 @@ import {
   type ViewData,
   type Zoned,
 } from '#/components/screen/parts'
+import { FlightView } from '#/components/screen/FlightView'
+import { useLatest } from '#/lib/hooks/latest'
 import { ClockView, DayView, WeekView } from '#/components/screen/ClassicViews'
 import { FocusView, NightView, isNight } from '#/components/screen/PlanViews'
 import {
@@ -42,12 +44,23 @@ const BODY: ScreenMode[] = ['health', 'recovery', 'sleep', 'strain', 'trends']
 
 export const Route = createFileRoute('/screen/$token')({
   head: () => ({ meta: [{ title: 'Lift · Screen' }, { name: 'robots', content: 'noindex' }] }),
-  validateSearch: (s: Record<string, unknown>): { mode?: ScreenMode; host?: boolean } => ({
+  validateSearch: (s: Record<string, unknown>): { mode?: ScreenMode; host?: boolean; flight?: boolean } => ({
     mode: isScreenMode(s.mode) ? s.mode : undefined,
+    flight:
+      s.flight === false || s.flight === 0 || s.flight === '0'
+        ? false
+        : s.flight === true || s.flight === 1 || s.flight === '1'
+          ? true
+          : undefined,
     host: s.host === 1 || s.host === '1' || s.host === true ? true : undefined,
   }),
-  component: Screen,
+  component: Wall,
 })
+
+function Wall() {
+  const { token } = Route.useParams()
+  return <Screen key={token} />
+}
 
 function Screen() {
   const { token } = Route.useParams()
@@ -99,12 +112,15 @@ function Screen() {
 
   const tz = meta?.timezone ?? 'UTC'
   const t = zoned(now, tz)
-  const weekStart = addDays(t.date, -((weekdayOf(t.date) - (meta?.weekStartsOn ?? 1) + 7) % 7))
+  const flight = mode === 'clock' && (search.flight ?? search.host === true)
+  const weekStart = flight ? t.date : addDays(t.date, -((weekdayOf(t.date) - (meta?.weekStartsOn ?? 1) + 7) % 7))
   const quarter = Math.floor(now / 900_000) * 900_000
-  const data = useQuery(
+  const view = useQuery(
     api.screenView.view,
     meta ? { token, date: t.date, weekStart, nowMin: Math.floor(t.minutes / 15) * 15, at: quarter } : 'skip',
   )
+  const previous = useLatest(view)
+  const data = flight && view === undefined && previous?.day.date === t.date ? previous : view
   const health = useQuery(api.screenView.health, meta && BODY.includes(mode) ? { token, date: t.date } : 'skip')
   const training = useQuery(api.screenView.training, meta && mode === 'training' ? { token, at: quarter } : 'skip')
 
@@ -149,9 +165,11 @@ function Screen() {
           <div
             key={mode}
             className="scr-in min-h-0 w-full flex-1 transition-transform duration-[2000ms]"
-            style={{ transform: `translate(${drift.x}px, ${drift.y}px)` }}
+            style={flight ? undefined : { transform: `translate(${drift.x}px, ${drift.y}px)` }}
           >
-            {mode === 'clock' ? (
+            {flight ? (
+              <FlightView data={data} t={t} />
+            ) : mode === 'clock' ? (
               <ClockView data={data} t={t} vp={area} name={meta?.name ?? null} face={face} />
             ) : mode === 'day' ? (
               <DayView data={data} t={t} vp={area} face={face} />
