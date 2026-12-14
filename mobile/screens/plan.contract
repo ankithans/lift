@@ -6,7 +6,7 @@
 // block (rhythmBlock), an area (rhythmArea) and Google Calendar sync (planCalendar). Writes that
 // bend a date leave a toast with Undo.
 use Account, ActiveBrief, Reply, AgentMark from "../shapes.contract"
-use PageTitle, IconButton, Loading, ErrorLine, hm, dur, AgentChip, agentBy from "../parts.contract"
+use PageTitle, IconButton, Loading, ErrorLine, hm, dur, AgentChip, agentBy, TabBarSpace from "../parts.contract"
 use PlanConnect, PlanGrid, PlanItem, PlanDay, PlanArea, PlanRhythm, PlanRhythmBlock, PlanSync from "./planner.contract"
 use planNextSlot, planNowMin, planClock, planSpan, planPart, planNum, planParseTime, planClamp from "./planner.contract"
 use PlanLabel, PlanToggle, PlanBar, PlanSaveBar, PlanAreaPicker, PlanTimeRange, PlanReminders, PlanToast from "./planner.contract"
@@ -315,7 +315,7 @@ component PlanDayScreen
     refresh week
   view
     column flex=1 min-height=0 position="relative"
-      scroll flex=1 min-height=0 testId="plan-scroll"
+      scroll flex=1 min-height=0 testId="plan-scroll" scroll-padding-bottom=(pushed ? "0" : "calc(78px + var(--exact-safe-area-inset-bottom))")
         row align-items="center" gap=4 height=52 padding="4px 12px 0 12px"
           if pushed
             button appearance="none" press=back aria-label="Back" width=44 height=44 border-radius=22 background-color="raised"
@@ -394,7 +394,9 @@ component PlanDayScreen
                       text b.title font-size="0.8438rem" font-weight=560 color="ink"
           PlanPulse(week=week)
           view height=72
-      PlanToast(rev=rev, shown=shown, error=writeError, dismissError=dismissError)
+        if not pushed
+          TabBarSpace()
+      PlanToast(rev=rev, shown=shown, error=writeError, dismissError=dismissError, bar=(not pushed))
 
 // The week's seven days: each a weekday, a date and a bar of its blocks' colours.
 component PlanWeekStrip
@@ -637,7 +639,7 @@ component PlanRhythmScreen
             PlanTimeline(grid=shown.grid, marks=marks, ppm=1.1, nowMin=-1, pastBefore=-1, highlight="", canAdd=true, tapBlock=openBlock,
               tapSlot=newAt, move=moveBlock)
           view height=72
-      PlanToast(rev=rev, shown=true, error=moveError, dismissError=dismissError)
+      PlanToast(rev=rev, shown=true, error=moveError, dismissError=dismissError, bar=false)
 
 // A block of the usual week (the web's RhythmBlockSheet). `id` is the block's, or new.<variant>.<weekday>.<start>.
 // The writes live here, not in the editor: a removed block leaves the week before its reply's `then` runs.

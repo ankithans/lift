@@ -237,7 +237,8 @@ component Mobile
   // A location opens in its own tab (a finished workout's /history/<id> in History); leaving the
   // workout screen this way pops it, so no stale "no workout" page stays behind.
   action open(url: string)
-    let from = top(nav).name.startsWith("workout") ? back(nav) : nav
+    let t = top(nav)
+    let from = (t.name.startsWith("workout") or (t.name == "session" and searchParam(t, "done") == "1")) ? back(nav) : nav
     nav = open(from, url)
   action fromSettings(url: string)
     if url == "/rhythm" or url == "/program"
@@ -460,7 +461,7 @@ component Mobile
                 column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 display="flex" flex-direction="column"
                   navigationPresentation=(e.name == "todayQuick" ? "modal" : "") navigationDetent=(e.name == "todayQuick" ? "fit-content" : "")
                   background-color="canvas" padding-top=(e.name == "todayQuick" ? "0" : "var(--exact-safe-area-inset-top)") box-sizing="border-box"
-                  padding-bottom=(isRoot(e.name) ? "calc(78px + var(--exact-safe-area-inset-bottom))" : "var(--exact-safe-area-inset-bottom)")
+                  padding-bottom=(isRoot(e.name) ? "0" : "var(--exact-safe-area-inset-bottom)")
                   // Android's Back at another tab's root goes to Today (it presses the route's `back`
                   // control); only Today's root leaves the app, as Android apps with tabs do.
                   if isRoot(e.name) and e.name != "today"
@@ -533,10 +534,15 @@ component Mobile
               image tabIcon(t.name) font-size="min(-exact-headline, 23px)" color=(nav.tab == t.name ? "accent" : "muted")
               text tabLabel(t.name) color=(nav.tab == t.name ? "ink" : "muted") font-size="min(-exact-caption2, 13px)" font-weight=(nav.tab == t.name ? 700 : 500) white-space="nowrap" max-width="100%" overflow="hidden" text-overflow="ellipsis"
         if active.has
-          button appearance="none" press=openWorkout testId="fab" aria-label=`Resume ${active.title}`
+          button appearance="none" press=openWorkout testId="fab" aria-label=(active.exercise != "" ? `Resume ${active.title}: ${active.exercise}` : `Resume ${active.title}`)
             height=56 width=62 border-radius=18 padding=0 background-color="accent.fill"
-            box-shadow="0 4px 12px var(--shadow)" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=4
-            image "symbol:icon.play" color="accent.ink" font-size="min(-exact-title3, 26px)"
+            box-shadow="0 4px 12px var(--shadow)" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3
+            if active.thumb != ""
+              column width=28 height=28 border-radius=14 overflow="hidden" background-color="photo" border-width=1.5 border-style="solid" border-color="accent.ink"
+                align-items="center" justify-content="center" testId="fab-photo"
+                image active.thumb alt="" width=28 height=28 object-fit="cover"
+            else
+              image "symbol:icon.play" color="accent.ink" font-size="min(-exact-title3, 26px)"
             text elapsed(now - active.startedAt) font-size="min(-exact-caption2, 13px)" font-weight=650 color="accent.ink" font-variant-numeric="tabular-nums"
         else
           button appearance="none" press=openCapture testId="fab" aria-label="New"

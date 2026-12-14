@@ -36,6 +36,8 @@ shape ActiveBrief
   startedAt: number
   doneSets: number
   totalSets: number
+  exercise: string
+  thumb: string
 
 shape Pairing
   ok: bool

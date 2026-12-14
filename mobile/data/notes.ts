@@ -22,12 +22,26 @@ function dateText(date: string | null): string {
 
 type Row = Result<'notesDay'>['notes'][number];
 
+export function previewAfterHeading(heading: string, preview: string): string {
+  const text = preview.trim();
+  const cut = heading.endsWith('…') && text !== heading.trim();
+  const head = (cut ? heading.slice(0, -1) : heading).trim();
+  if (!head || !text.toLowerCase().startsWith(head.toLowerCase())) return preview;
+  if (cut) {
+    const rest = text.slice(head.length).trim();
+    return rest ? `…${rest}` : '';
+  }
+  const after = text.slice(head.length);
+  if (/^[\p{L}\p{N}]/u.test(after)) return preview;
+  return after.replace(/^[\s:·—–-]+/, '').trim();
+}
+
 function rowOf(n: Summary, snippet: string): Row {
   return {
     id: n._id,
     kind: n.kind,
     heading: n.heading,
-    text: snippet || n.preview,
+    text: snippet || previewAfterHeading(n.heading, n.preview),
     dateKey: n.date ?? '',
     date: dateText(n.date),
     area: n.area?.name ?? '',

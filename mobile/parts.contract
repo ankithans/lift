@@ -206,6 +206,10 @@ component ErrorLine
       button appearance="none" press=retry testId="retry" min-height=48 padding="0 8px"
         text "Try again" font-size="0.875rem" font-weight=600 color="ink"
 
+component TabBarSpace
+  view
+    column height="calc(78px + var(--exact-safe-area-inset-bottom))" flex-shrink=0 aria-hidden=true
+
 component AgentChip
   props
     by: string

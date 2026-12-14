@@ -3,7 +3,7 @@
 // A record opens the exercise's trend (/progress/:slug); a session there opens the workout
 // (/history/:id, History's screen, pushed on this tab).
 use Account, ActiveBrief, Reply from "../shapes.contract"
-use PageTitle, TopBar, SectionLabel, PrimaryButton, SecondaryButton, IconButton, Thumb, Avatar, Empty, ErrorLine, plural from "../parts.contract"
+use PageTitle, TopBar, SectionLabel, PrimaryButton, SecondaryButton, IconButton, Thumb, Avatar, Empty, ErrorLine, plural, TabBarSpace from "../parts.contract"
 use HistoryChart, HistoryChartView, HistorySheet, HistorySkeleton, RecordConnection from "./history.contract"
 use ProgressTargetsCard, ProgressPhotosPanel from "./progress-coaching.contract"
 
@@ -144,7 +144,7 @@ component ProgressHome
   action settings
     open("/settings")
   view
-    scroll flex=1 min-height=0 testId="progress"
+    scroll flex=1 min-height=0 testId="progress" scroll-padding-bottom="calc(78px + var(--exact-safe-area-inset-bottom))"
       row height=56 padding="0 16px" align-items="center" justify-content="flex-end"
         Avatar(initial=me.firstName.slice(0, 1), press=settings)
       PageTitle(eyebrow="", title="Progress")
@@ -161,6 +161,7 @@ component ProgressHome
           ProgressBodyWeight(entry=entry, me=me, now=now, today=today, rev=rev, shown=shown, logNow=false)
         else
           ProgressPhotosPanel(entry=entry, today=today, rev=rev, shown=shown)
+      TabBarSpace()
 
 // A number over its name (a streak, sessions, sets).
 component ProgressFigure
@@ -303,7 +304,7 @@ component ProgressTraining
                 text "Back to this week" font="-exact-subheadline" font-weight=600 color="ink"
             row gap=12 flex-wrap="wrap"
               ProgressFigure(value=`${week.workouts}`, label=(week.workouts == 1 ? "session" : "sessions"), icon="", tone="muted")
-              ProgressFigure(value=week.sets, label="working sets", icon="", tone="muted")
+              ProgressFigure(value=week.sets, label=(week.sets == "1" ? "working set" : "working sets"), icon="", tone="muted")
             row height=1 background-color="line"
             row align-items="center" flex-wrap="wrap" gap=4
               text "Muscle coverage" flex-grow=1 flex-basis="10rem" min-width=0 font="-exact-callout" font-weight=600 color="ink"

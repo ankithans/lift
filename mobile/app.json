@@ -90,7 +90,8 @@
         "restEnds": 1796031000000,
         "restLabel": "Rest 2:00",
         "startedAt": 1796028720000,
-        "bar": [true, true, true, false, false]
+        "bar": [true, true, true, false, false],
+        "pic": ""
       },
       "android": {
         "channel": "live",

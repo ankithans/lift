@@ -3,7 +3,7 @@
 // editor (days, exercises, sets, reps, rest, supersets, one-off days) and choosing a program
 // (first run, and Switch program). The web's src/routes/_app/{train,day.$dayId,program,welcome}.tsx.
 use Account, ActiveBrief, Reply, AgentMark from "../shapes.contract"
-use TopBar, SectionLabel, Card, PrimaryButton, SmallPrimary, SecondaryButton, TextButton, IconButton, Tag, Thumb, Avatar, Empty, Loading, ErrorLine, plural, AgentChip, agentBy from "../parts.contract"
+use TopBar, SectionLabel, Card, PrimaryButton, SmallPrimary, SecondaryButton, TextButton, IconButton, Tag, Thumb, Avatar, Empty, Loading, ErrorLine, plural, AgentChip, agentBy, TabBarSpace from "../parts.contract"
 use ExercisePicker from "./library.contract"
 
 // ---------------------------------------------------------------------------------------------
@@ -283,7 +283,7 @@ component TrainToast
     message: string
     actionLabel: string
     act: action
-    lift: number
+    lift: string
   view
     row position="absolute" left=16 right=16 bottom=lift min-height=52 padding="6px 6px 6px 18px" box-sizing="border-box"
       border-radius=18 background-color="raised" border-width=1 border-style="solid" border-color="line.strong"
@@ -552,7 +552,7 @@ component TrainHome
 
   view
     column flex=1 min-height=0 position="relative"
-      scroll flex=1 min-height=0 testId="train"
+      scroll flex=1 min-height=0 testId="train" scroll-padding-bottom="calc(78px + var(--exact-safe-area-inset-bottom))"
         column padding-bottom=32
           row align-items="center" gap=8 min-height=64 padding="4px 16px 0 20px"
             row flex=1 min-width=0 gap=8 align-items="center" flex-wrap="wrap"
@@ -690,6 +690,7 @@ component TrainHome
                     text last.title font="-exact-callout" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
                     text last.detail font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
                   image "symbol:icon.chevron-right" color="muted" font-size="1rem"
+        TabBarSpace()
       TrainSheet(did=`move-${entry}`, title=(moveFrom >= 0 ? `Move ${trainDayAt(days, trainItem(swapping, swapA, swapB, moveFrom)).planTitle} to…` : "Move to…"), closed=moveClosed)
         for d, j in days key=d.date
           button appearance="none" press=moveTo(j) disabled=(j == moveFrom or not d.movable) testId=`move-to-${j}` width="100%" box-sizing="border-box"
@@ -701,7 +702,7 @@ component TrainHome
         if moveError != ""
           text moveError font-size="0.875rem" color="danger" role="alert" padding-top=12 testId="move-error"
       if toast != ""
-        TrainToast(message=toast, actionLabel=(undoA >= 0 ? "Undo" : ""), act=undo, lift=16)
+        TrainToast(message=toast, actionLabel=(undoA >= 0 ? "Undo" : ""), act=undo, lift="calc(94px + var(--exact-safe-area-inset-bottom))")
 
 // One day of the week: its date on the left, what's planned, and its status (or, arranging, a handle).
 component TrainWeekRow
@@ -962,7 +963,7 @@ component TrainDayPreview
             text t.group font="-exact-callout" color="ink"
             text t.pct font="-exact-callout" color="muted" font-variant-numeric="tabular-nums"
       if toast != ""
-        TrainToast(message=toast, actionLabel="", act=noop, lift=100)
+        TrainToast(message=toast, actionLabel="", act=noop, lift="100px")
 
 // ---------------------------------------------------------------------------------------------
 // The program editor: every day, its exercises, and their sets, reps and rest.
@@ -1277,7 +1278,7 @@ component TrainProgram
           if pickMode != ""
             ExercisePicker(rev=rev, title=(pickMode == "add" ? "Add exercise" : "Replace with"), pick=pickedOne, cancel=cancelPick)
       if toast != ""
-        TrainToast(message=toast, actionLabel="", act=noop, lift=16)
+        TrainToast(message=toast, actionLabel="", act=noop, lift="16px")
 
 // A planned exercise's sets, reps and rest (saved as they change), and its moves.
 component TrainSlotEditor

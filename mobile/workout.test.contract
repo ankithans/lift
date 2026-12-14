@@ -17,6 +17,7 @@ test "a set logged on the keypad is done, and Finish counts it in the summary"
   request POST "/test/approve" {} as ann
   clock +100
   clock data
+  expect tree missing "fab-photo"
   tap "fab"
   clock settle
   expect text "workout-title" == "Push"
@@ -40,6 +41,12 @@ test "a set logged on the keypad is done, and Finish counts it in the summary"
   tap "keypad-close"
   clock data
   expect text "rest-next" == "Barbell Bench Press · 60 × 8"
+  tap "minimize"
+  clock data
+  clock settle
+  expect tree has "fab-photo"
+  tap "fab"
+  clock settle
   tap "finish"
   clock settle
   expect text "finish-sets" == "1"
@@ -47,6 +54,15 @@ test "a set logged on the keypad is done, and Finish counts it in the summary"
   clock data
   clock settle
   expect tree missing "route-workout"
+  tap "session-done"
+  clock settle
+  tap "tab-menu"
+  clock settle
+  tap "tab-history"
+  clock data
+  clock settle
+  expect tree has "history"
+  expect tree missing "history-session"
 
 test "a workout started elsewhere, and a unit changed elsewhere, show up live"
   at "/workout"

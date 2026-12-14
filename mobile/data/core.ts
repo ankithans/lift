@@ -90,6 +90,11 @@ export async function mutate<M extends Mutation>(ref: M, args: FunctionArgs<M>):
 }
 
 /** An action's result (a call to Spotify, WHOOP, Google), or a LiftError. */
+export async function download(url: string, path: string, ms: number): Promise<void> {
+  const r = await fetch(url, { exactBodyTo: path, signal: AbortSignal.timeout(ms) } as RequestInit);
+  if (!r.ok) throw new LiftError('server', `${url} answered ${r.status}`);
+}
+
 export async function act<A extends Action>(ref: A, args: FunctionArgs<A>): Promise<FunctionReturnType<A>> {
   try {
     return await cx.action(ref, args);

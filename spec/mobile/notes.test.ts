@@ -53,3 +53,44 @@ describe('the note toolbar on a phone that edits the markdown source', () => {
     expect(formatSource('abc', 9, 12, 'bold')).toEqual({ text: 'abc****', start: 5, end: 5 });
   });
 });
+
+describe("a note's row in the list does not repeat its heading", () => {
+  test('a titled note whose body opens with the title shows what follows it', async () => {
+    const { previewAfterHeading } = await import('../../mobile/data/notes');
+    expect(previewAfterHeading('Training ideas', 'Training ideas Add paused squats Try a deload')).toBe(
+      'Add paused squats Try a deload',
+    );
+  });
+  test('an untitled note whose heading is its whole first words shows nothing more', async () => {
+    const { previewAfterHeading } = await import('../../mobile/data/notes');
+    expect(previewAfterHeading('Groceries: eggs, oats', 'Groceries: eggs, oats')).toBe('');
+  });
+  test('a heading cut short continues where it stopped', async () => {
+    const { previewAfterHeading } = await import('../../mobile/data/notes');
+    expect(
+      previewAfterHeading(
+        'Groceries: eggs, oats, chicken, rice, spin…',
+        'Groceries: eggs, oats, chicken, rice, spinach, milk',
+      ),
+    ).toBe('…ach, milk');
+  });
+  test('a preview that starts elsewhere is kept whole', async () => {
+    const { previewAfterHeading } = await import('../../mobile/data/notes');
+    expect(previewAfterHeading('Journal · Sun 13 Dec', 'Felt strong on squats.')).toBe('Felt strong on squats.');
+  });
+
+  test('a title that is only the start of a longer first word is not taken off', async () => {
+    const { previewAfterHeading } = await import('../../mobile/data/notes');
+    expect(previewAfterHeading('Run', 'Running plans')).toBe('Running plans');
+  });
+
+  test('a note whose words end in an ellipsis is not read as cut short', async () => {
+    const { previewAfterHeading } = await import('../../mobile/data/notes');
+    expect(previewAfterHeading('Wait…', 'Wait…')).toBe('');
+  });
+
+  test('a heading cut just before a minus sign keeps it', async () => {
+    const { previewAfterHeading } = await import('../../mobile/data/notes');
+    expect(previewAfterHeading('Deficit…', 'Deficit -5 kg by March')).toBe('…-5 kg by March');
+  });
+});

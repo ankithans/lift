@@ -19,6 +19,7 @@ shape LiveState
   restLabel: string
   startedAt: number
   bar: bool[]
+  pic: string
 
 shape LiveWorkout
   has: bool
@@ -87,40 +88,52 @@ component WorkoutActivity
     restLabel: string
     startedAt: number
     bar: bool[]
+    pic: string
   view
     view slot="lockScreen" data-privacy="public"
       column gap=10
-        if phase == "rest"
-          row align-items="center" gap=12
-            column flex=1 min-width=0 gap=2
-              time datetime=restEnds format="countdown" font="-exact-large-title" font-weight=700 font-variant-numeric="tabular-nums" color="-exact-label"
-              text restLabel font="-exact-footnote" font-weight=500 color="-exact-secondary-label"
-            column gap=2 padding="8px 12px" border-radius=12 background-color="-exact-tertiary-fill" max-width="55%"
-              text name font="-exact-footnote" font-weight=600 color="-exact-label" line-clamp=1
-              text big font="-exact-footnote" color="-exact-label" line-clamp=1 font-variant-numeric="tabular-nums"
-              text line font="-exact-caption1" color="-exact-secondary-label"
-        else if phase == "done"
+        if phase == "done"
           row align-items="center" gap=12
             image "symbol:sf/checkmark.circle.fill" aria-label="Saved" color="-exact-system-mint" font="-exact-title1"
             column flex=1 min-width=0 gap=2
               text `${name} saved` font="-exact-headline" color="-exact-label" line-clamp=1
               text line font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1 font-variant-numeric="tabular-nums"
         else
-          row align-items="flex-start" gap=12
-            column flex=1 min-width=0 gap=2
-              text big font="-exact-title1" font-weight=700 color="-exact-label" line-clamp=1 font-variant-numeric="tabular-nums"
-              text `${name} · ${line.toLowerCase()}` font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
-            time datetime=startedAt format="timer" font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label"
+          row align-items="center" gap=12
+            if pic != ""
+              image `app:/data/live/${pic}` alt="" width=56 height=56 flex-shrink=0 border-radius=14 object-fit="cover" background-color="-exact-tertiary-fill"
+            else
+              column width=56 height=56 flex-shrink=0 border-radius=14 background-color="-exact-tertiary-fill" align-items="center" justify-content="center"
+                image (phase == "rest" ? "symbol:sf/timer" : "symbol:sf/dumbbell.fill") aria-hidden=true color="-exact-system-mint" font="-exact-title2"
+            if phase == "rest"
+              column flex=1 min-width=0 gap=1
+                text restLabel.toUpperCase() font="-exact-caption2" font-weight=700 letter-spacing="0.06em" color="-exact-system-mint"
+                time datetime=restEnds format="countdown" font="-exact-large-title" font-weight=700 font-variant-numeric="tabular-nums" color="-exact-label"
+                text `Next: ${name}` font="-exact-footnote" font-weight=600 color="-exact-label" line-clamp=1
+                text next font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 font-variant-numeric="tabular-nums"
+            else
+              column flex=1 min-width=0 gap=1
+                text name font="-exact-subheadline" font-weight=600 color="-exact-secondary-label" line-clamp=1
+                text big font="-exact-title2" font-weight=700 color="-exact-label" line-clamp=1 font-variant-numeric="tabular-nums"
+                text (last != "" ? `${line} · ${last}` : line) font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 font-variant-numeric="tabular-nums"
+            column flex-shrink=0 width=86 align-items="flex-end" gap=1
+              if phase == "rest"
+                text count font="-exact-title3" font-weight=700 color="-exact-label" font-variant-numeric="tabular-nums" text-align="end"
+                text "sets" font="-exact-caption2" color="-exact-secondary-label" text-align="end"
+              else
+                time datetime=startedAt format="timer" width=86 text-align="end" font="-exact-title3" font-weight=700 font-variant-numeric="tabular-nums" color="-exact-system-mint"
+                text "elapsed" font="-exact-caption2" color="-exact-secondary-label" text-align="end"
         if phase != "done" and bar.length > 0
           link href="/workout" aria-label="Open the workout"
             row gap=4
               for b, i in bar key=i
-                view flex=1 height=4 border-radius=2 background-color=(b ? "-exact-system-mint" : "-exact-tertiary-fill")
-        if phase == "set" and last != ""
-          text last font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 font-variant-numeric="tabular-nums"
+                view flex=1 height=5 border-radius=3 background-color=(b ? "-exact-system-mint" : "-exact-tertiary-fill")
     view slot="compactLeading" data-privacy="public"
       row align-items="center" gap=4
-        image (phase == "rest" ? "symbol:sf/timer" : (phase == "done" ? "symbol:sf/checkmark" : "symbol:sf/dumbbell.fill")) aria-label=(phase == "rest" ? "Resting" : "Workout") color="-exact-system-mint"
+        if pic != "" and phase != "done"
+          image `app:/data/live/${pic}` alt="" width=22 height=22 border-radius=11 object-fit="cover" background-color="-exact-tertiary-fill"
+        else
+          image (phase == "rest" ? "symbol:sf/timer" : (phase == "done" ? "symbol:sf/checkmark" : "symbol:sf/dumbbell.fill")) aria-label=(phase == "rest" ? "Resting" : "Workout") color="-exact-system-mint"
         if phase != "done"
           text (phase == "rest" ? "Rest" : count) font-variant-numeric="tabular-nums"
     view slot="compactTrailing" data-privacy="public"
@@ -137,7 +150,10 @@ component WorkoutActivity
         text count font-variant-numeric="tabular-nums"
     view slot="expanded"
       view slot="leading" data-privacy="public"
-        text (phase == "rest" ? "Rest" : name) font-weight=600 line-clamp=1
+        row align-items="center" gap=8
+          if pic != "" and phase != "done"
+            image `app:/data/live/${pic}` alt="" width=36 height=36 border-radius=10 object-fit="cover" background-color="-exact-tertiary-fill"
+          text (phase == "rest" ? "Rest" : name) font-weight=600 line-clamp=1
       view slot="trailing" data-privacy="public"
         if phase == "rest"
           time datetime=restEnds format="countdown" font-variant-numeric="tabular-nums" color="-exact-system-mint"
@@ -147,7 +163,7 @@ component WorkoutActivity
         text ""
       view slot="bottom" data-privacy="public"
         column gap=8
-          text (phase == "rest" ? next : (last != "" ? `${line} · ${big} · ${last}` : `${line} · ${big}`)) font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+          text (phase == "rest" ? `Next: ${name} · ${next}` : (last != "" ? `${line} · ${big} · ${last}` : `${line} · ${big}`)) font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
           if bar.length > 0
             link href="/workout" aria-label="Open the workout"
               row gap=4
@@ -155,7 +171,7 @@ component WorkoutActivity
                   view flex=1 height=4 border-radius=2 background-color=(b ? "-exact-system-mint" : "-exact-tertiary-fill")
 
 fn liveBlank(): LiveState = LiveState(phase="done", title="", text=none, chip=none, at=none, done=none,
-  name="", big="", line="", last="", next="", count="", short="", restEnds=0, restLabel="", startedAt=0, bar=[])
+  name="", big="", line="", last="", next="", count="", short="", restEnds=0, restLabel="", startedAt=0, bar=[], pic="")
 
 fn remindKey(it: RemindItem): string = `${it.tag}@${it.at}`
 fn tagOf(k: string): string = k.indexOf("@") < 0 ? k : k.slice(0, k.indexOf("@"))
@@ -165,7 +181,7 @@ fn sentWith(sent: string[], it: RemindItem, now: number): string[] = sent.filter
 fn sentWithout(sent: string[], tag: string, now: number): string[] = sent.filter(e => not (e.startsWith(`${tag}|`) and sentAt(e) > now))
 
 fn liveDone(w: LiveWorkout, e: LiveEnded, now: number): LiveState = LiveState(phase="done", title=`${e.title} saved`, text=some(e.summary), chip=none, at=none, done=some(1),
-  name=e.title, big=e.title, line=e.summary, last="", next="", count="", short=`${e.minutes}m`, restEnds=now, restLabel="", startedAt=w.startedAt, bar=[])
+  name=e.title, big=e.title, line=e.summary, last="", next="", count="", short=`${e.minutes}m`, restEnds=now, restLabel="", startedAt=w.startedAt, bar=[], pic="")
 
 component WorkoutLive
   props
