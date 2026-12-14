@@ -25,7 +25,7 @@ import {
   offsetAt,
 } from './core.ts';
 import { forgetMusic } from './music.ts';
-import { forgetOutbox } from './workout.ts';
+import { currentExercise, forgetOutbox } from './workout.ts';
 import { closeWidgets, forgetWidgets, openWidgets } from './widgets.ts';
 
 export const SESSION = 'lift.session';
@@ -224,7 +224,7 @@ export const sources: Pick<
       if (!w)
         return { has: false, id: '', title: '', startedAt: 0, doneSets: 0, totalSets: 0, exercise: '', thumb: '' };
       const sets = w.exercises.flatMap((x) => x.sets);
-      const now = w.exercises.find((x) => x.sets.some((s) => !s.done)) ?? w.exercises.at(-1);
+      const now = currentExercise(w);
       return {
         has: true,
         id: w._id,

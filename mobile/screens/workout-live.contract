@@ -109,6 +109,7 @@ component WorkoutActivity
               column flex=1 min-width=0 gap=1
                 text restLabel.toUpperCase() font="-exact-caption2" font-weight=700 letter-spacing="0.06em" color="-exact-system-mint"
                 time datetime=restEnds format="countdown" font="-exact-large-title" font-weight=700 font-variant-numeric="tabular-nums" color="-exact-label"
+                text `Next: ${name}` font="-exact-footnote" font-weight=600 color="-exact-label" line-clamp=1
                 text next font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 font-variant-numeric="tabular-nums"
             else
               column flex=1 min-width=0 gap=1
@@ -162,7 +163,7 @@ component WorkoutActivity
         text ""
       view slot="bottom" data-privacy="public"
         column gap=8
-          text (phase == "rest" ? next : (last != "" ? `${line} · ${big} · ${last}` : `${line} · ${big}`)) font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
+          text (phase == "rest" ? `Next: ${name} · ${next}` : (last != "" ? `${line} · ${big} · ${last}` : `${line} · ${big}`)) font="-exact-subheadline" line-clamp=1 font-variant-numeric="tabular-nums"
           if bar.length > 0
             link href="/workout" aria-label="Open the workout"
               row gap=4

@@ -179,7 +179,7 @@ export function liveOf(v: View, pic: (url: string) => string = (url) => pics.get
       text: `Set ${k} of ${n}${v.restTotal ? ` · ${restText(v.restTotal)} rest` : ''}`,
       chip: null,
       at: v.restEndsAt || null,
-      next: `Next: set ${k} · ${big}`,
+      next: `Set ${k} · ${big}`,
     };
     restBody = `${x.name} · set ${k} of ${n} · ${big}`;
   }

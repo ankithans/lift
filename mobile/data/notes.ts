@@ -23,15 +23,17 @@ function dateText(date: string | null): string {
 type Row = Result<'notesDay'>['notes'][number];
 
 export function previewAfterHeading(heading: string, preview: string): string {
-  const cut = heading.endsWith('…');
-  const head = (cut ? heading.slice(0, -1) : heading).trim();
   const text = preview.trim();
+  const cut = heading.endsWith('…') && text !== heading.trim();
+  const head = (cut ? heading.slice(0, -1) : heading).trim();
   if (!head || !text.toLowerCase().startsWith(head.toLowerCase())) return preview;
-  const rest = text
-    .slice(head.length)
-    .replace(/^[\s:·—–-]+/, '')
-    .trim();
-  return cut && rest ? `…${rest}` : rest;
+  if (cut) {
+    const rest = text.slice(head.length).trim();
+    return rest ? `…${rest}` : '';
+  }
+  const after = text.slice(head.length);
+  if (/^[\p{L}\p{N}]/u.test(after)) return preview;
+  return after.replace(/^[\s:·—–-]+/, '').trim();
 }
 
 function rowOf(n: Summary, snippet: string): Row {

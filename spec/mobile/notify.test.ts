@@ -147,3 +147,31 @@ test('the activity names the exercise’s photo once it is kept on the phone, du
   expect(picName(url)).toMatch(/^[0-9a-z]+\.jpg$/);
   expect(picName('https://d1galkkj45ewjs.cloudfront.net/x.png')).toMatch(/\.png$/);
 });
+
+test('in a superset, Resume names the exercise the workout moves to, not the first one with sets left', async () => {
+  const { currentExercise } = await import('../../mobile/data/workout');
+  const set = (id: string, done: boolean, doneAt?: number) => ({ _id: id, done, order: 0, kind: 'working', doneAt });
+  const ex = (id: string, name: string, sets: ReturnType<typeof set>[]) => ({
+    _id: id,
+    exerciseId: id,
+    order: 0,
+    group: 'A',
+    restSec: 90,
+    exercise: { _id: id, name, tracking: 'weight_reps' as const },
+    sets,
+    previous: [],
+    best: null,
+  });
+  const w = {
+    _id: 'w',
+    title: 'Upper',
+    startedAt: 1,
+    exercises: [
+      ex('a', 'Bench press', [set('a1', true, 10), set('a2', false)]),
+      ex('b', 'Chest-supported row', [set('b1', false), set('b2', false)]),
+    ],
+  };
+  expect(currentExercise(w)?.exercise.name).toBe('Chest-supported row');
+  w.exercises[1].sets[0] = set('b1', true, 20);
+  expect(currentExercise(w)?.exercise.name).toBe('Bench press');
+});

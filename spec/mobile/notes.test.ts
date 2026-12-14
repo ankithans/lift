@@ -78,4 +78,19 @@ describe("a note's row in the list does not repeat its heading", () => {
     const { previewAfterHeading } = await import('../../mobile/data/notes');
     expect(previewAfterHeading('Journal · Sun 13 Dec', 'Felt strong on squats.')).toBe('Felt strong on squats.');
   });
+
+  test('a title that is only the start of a longer first word is not taken off', async () => {
+    const { previewAfterHeading } = await import('../../mobile/data/notes');
+    expect(previewAfterHeading('Run', 'Running plans')).toBe('Running plans');
+  });
+
+  test('a note whose words end in an ellipsis is not read as cut short', async () => {
+    const { previewAfterHeading } = await import('../../mobile/data/notes');
+    expect(previewAfterHeading('Wait…', 'Wait…')).toBe('');
+  });
+
+  test('a heading cut just before a minus sign keeps it', async () => {
+    const { previewAfterHeading } = await import('../../mobile/data/notes');
+    expect(previewAfterHeading('Deficit…', 'Deficit -5 kg by March')).toBe('…-5 kg by March');
+  });
 });

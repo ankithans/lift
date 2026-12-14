@@ -209,6 +209,15 @@ function nextTarget(w: RawWorkout, we: RawEx, setIndex: number): { we: RawEx; in
   const j = we.sets.findIndex((s, i) => i > setIndex && !s.done);
   return j >= 0 ? { we, index: j } : null;
 }
+export function currentExercise(raw: RawWorkout): RawEx | undefined {
+  const w = applyOutbox(raw);
+  let last: { we: RawEx; index: number; at: number } | null = null;
+  for (const we of w.exercises)
+    for (const [index, s] of we.sets.entries())
+      if (s.done && (s.doneAt ?? 0) > (last?.at ?? 0)) last = { we, index, at: s.doneAt ?? 0 };
+  const next = last ? nextTarget(w, last.we, last.index) : null;
+  return next?.we ?? w.exercises.find((x) => x.sets.some((set) => !set.done)) ?? w.exercises.at(-1);
+}
 const tabsFor = (t: Tracking) =>
   t === 'reps' ? ['reps', 'rir'] : t === 'duration' ? ['duration'] : ['weight', 'reps', 'rir'];
 /** Plate-sized steps: bigger jumps for barbells and machines in lb. */
