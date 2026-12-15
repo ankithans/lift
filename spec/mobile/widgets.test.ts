@@ -508,8 +508,8 @@ describe("the widget gallery's previews (mobile/app.json)", () => {
 describe('the snapshot the app writes (mobile/data/widgets.ts)', () => {
   let file: Uint8Array | null = null;
   const fs = {
-    readFile: async (_path: string) => {
-      if (!file) throw Object.assign(new Error('no such file'), { code: 'ENOENT' });
+    readFile: async (path: string) => {
+      if (!file || path.endsWith('answers.json')) throw Object.assign(new Error('no such file'), { code: 'ENOENT' });
       return file.slice().buffer;
     },
     atomicWriteFile: async (_path: string, data: Uint8Array) => {

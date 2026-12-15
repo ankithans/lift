@@ -1,5 +1,6 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { Sources, Storage } from '../app.contract.d.ts';
+import { eraseAnswers } from './answers.ts';
 import { addDays, api, dayKeyOf, isBake, midnightOf, offsetShifts, read, refusal, write, ymd } from './core.ts';
 import { fmtDuration, fmtSet, fmtVolume, fmtWeight, toDisplayWeight, unitOf, type Unit } from './history.ts';
 import { readinessTimeline, sleepTimeline, weightTimeline } from './widget-health.ts';
@@ -397,6 +398,8 @@ export const sources: Pick<
     }
   },
   widgetsClear: async (_args, _store, storage) => {
+    if (open) return { saved: false };
+    await eraseAnswers(storage);
     if (open || !(await load(storage)).signedIn) return { saved: false };
     await forgetWidgets(storage);
     return { saved: true };

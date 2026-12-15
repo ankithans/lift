@@ -8,22 +8,26 @@
 // is readable by any script on the page, so a web session ends when the page does.
 //
 // Also the brief of a workout in progress, for the bar every tab shows.
-import type { Result, Sources, Store } from '../app.contract.d.ts';
+import type { Result, Sources, Storage, Store } from '../app.contract.d.ts';
 import {
   act,
   api,
   cx,
   explain,
+  holdSession,
   isBake,
   mutate,
   ok,
+  openSession,
   read,
   refusal,
+  renewingSession,
   replyOf,
   setZone,
   currentZone,
   offsetAt,
 } from './core.ts';
+import { eraseAnswers, forgetAnswers, loadAnswers, saveAnswers } from './answers.ts';
 import { forgetMusic } from './music.ts';
 import { currentExercise, forgetOutbox } from './workout.ts';
 import { closeWidgets, forgetWidgets, openWidgets } from './widgets.ts';
@@ -38,6 +42,7 @@ type Tokens = { token: string; refreshToken: string } | null | undefined;
 const web = () => typeof exactHost === 'function' && exactHost() === 'web';
 let webRefresh: string | null = null;
 let generation = 0;
+let heldFor = -1;
 const stored = (store: Store) => (web() ? webRefresh : safeGet(store, SESSION));
 function keep(store: Store, refreshToken: string | null) {
   if (!refreshToken) {
@@ -56,24 +61,42 @@ function safeGet(store: Store, name: string) {
   }
 }
 
+const sessionOf = (store: Store) => (web() ? '' : (stored(store)?.split('|')[1] ?? ''));
+
 /** Use a session's tokens: the JWT for the socket, the refresh token kept for next time. */
 export const signedInGeneration = () => generation;
 export function begin(store: Store, tokens: Tokens): boolean {
   if (!tokens) return false;
   keep(store, tokens.refreshToken);
   cx.setAuth(tokens.token);
+  openSession();
   openWidgets();
   return true;
 }
 
 type SessionReply = Result<'accountResume'>;
 
-async function endHere(store: Store, storage: Parameters<Sources['accountSignOut']>[2]): Promise<SignOutReply> {
+async function clearAnswers(storage: Storage): Promise<boolean> {
+  forgetAnswers();
+  if (web()) return true;
+  try {
+    await eraseAnswers(storage);
+    return true;
+  } catch (e) {
+    if (isBake(e)) throw e;
+    console.log(`account: the kept answers were not cleared: ${String(e)}`);
+    return false;
+  }
+}
+
+async function endHere(store: Store, storage: Storage): Promise<SignOutReply> {
   cx.setAuth(undefined);
+  openSession();
   keep(store, null);
   store.forget(PAIR);
   forgetMusic();
   const cleared = forgetWidgets(storage);
+  const erased = clearAnswers(storage);
   await forgetOutbox(storage);
   try {
     await cleared;
@@ -82,11 +105,14 @@ async function endHere(store: Store, storage: Parameters<Sources['accountSignOut
     console.log(`account: the widgets' snapshot was not cleared: ${String(e)}`);
     return { ...refusal(WIDGETS_KEPT), ended: true };
   }
+  if (!(await erased)) return { ...refusal(ANSWERS_KEPT), ended: true };
   return { ...ok, ended: true };
 }
 type SignOutReply = Result<'accountSignOut'>;
 export const WIDGETS_KEPT =
   'Signed out, but this phone’s widgets still show your day: Lift clears them as soon as it can write to this phone.';
+export const ANSWERS_KEPT =
+  'Signed out, but this phone couldn’t erase its copy of your day: Lift erases it as soon as it can write to this phone.';
 const session = (signedIn: boolean, error = ''): SessionReply => ({ signedIn, error });
 
 export const sources: Pick<
@@ -94,6 +120,8 @@ export const sources: Pick<
   | 'live'
   | 'accountSetZone'
   | 'accountStored'
+  | 'accountSaved'
+  | 'accountKeep'
   | 'accountResume'
   | 'accountPairStart'
   | 'accountPairStatus'
@@ -110,28 +138,60 @@ export const sources: Pick<
 
   // Whether this device holds a session, before anything is asked of Lift: offline, the app opens
   // signed in on what it last knew rather than at the sign-in screen.
-  accountStored: (_args, store) => ({ has: stored(store) !== null }),
+  accountStored: ([_signin, renewals], store) => {
+    const has = stored(store) !== null;
+    if (has && renewals !== heldFor) holdSession();
+    heldFor = renewals;
+    return { has };
+  },
+
+  accountSaved: async (_args, store, storage) => {
+    if (web()) return { loaded: false };
+    try {
+      return { loaded: await loadAnswers(storage, sessionOf(store)) };
+    } catch (e) {
+      if (isBake(e)) throw e;
+      console.log(`account: no kept answers to open with: ${String(e)}`);
+      return { loaded: false };
+    }
+  },
+
+  accountKeep: async (_args, store, storage) => {
+    if (web()) return { saved: false };
+    try {
+      return { saved: await saveAnswers(storage, sessionOf(store)) };
+    } catch (e) {
+      if (isBake(e)) throw e;
+      console.log(`account: the answers were not kept: ${String(e)}`);
+      return { saved: false };
+    }
+  },
 
   // Renew the session: at launch, every ten minutes, and when Convex refuses an expired JWT. The
   // refresh token rotates, so the new one replaces the old before anything else can use it.
-  accountResume: async (_args, store) => {
+  accountResume: async (_args, store, storage) => {
     const refreshToken = stored(store);
     if (!refreshToken) return session(false);
     const asked = generation;
+    renewingSession(true);
     try {
       const { tokens } = await act(api.auth.signIn, { refreshToken });
       if (asked !== generation) return session(false);
       if (begin(store, tokens)) return session(true);
       keep(store, null); // the session ended: signed out on the web, or expired
       cx.setAuth(undefined);
+      openSession();
       closeWidgets();
       forgetMusic();
+      await clearAnswers(storage);
       return session(false, 'You were signed out. Sign in again.');
     } catch (e) {
       if (isBake(e)) throw e;
       if (asked !== generation) return session(false);
       // Offline or a hiccup: still signed in, try again later.
       return session(true, explain(e).message);
+    } finally {
+      renewingSession(false);
     }
   },
 

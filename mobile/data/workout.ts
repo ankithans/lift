@@ -21,7 +21,7 @@
 import type { FunctionArgs, FunctionReturnType } from 'convex/server';
 import type { Result, Sources, Storage } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { api, explain, isBake, mutate, read, MONTHS, localDay, pad2 } from './core.ts';
+import { api, explain, isBake, mutate, read, refuseWhileOpening, MONTHS, localDay, pad2 } from './core.ts';
 
 type View = Result<'workoutActive'>;
 type Ex = View['blocks'][number]['items'][number];
@@ -502,6 +502,7 @@ export async function forgetOutbox(storage: Storage) {
 }
 
 function sendOp(op: Op): Promise<unknown> {
+  refuseWhileOpening();
   switch (op.name) {
     case 'updateSet':
       return mutate(api.workouts.updateSet, op.args);
@@ -863,10 +864,10 @@ export const sources: Pick<
   },
 
   // Sends what waits (the screen asks when the connection returns, and again with a backoff).
-  workoutFlush: async ([user], _store, storage) => {
+  workoutFlush: async ([user, tell], _store, storage) => {
     await loadOutbox(storage, user);
     await drainQuietly(storage);
-    return { queued: outbox.length, waiting: outbox.length > 0 && stuck === 'server', error: takeUntold() };
+    return { queued: outbox.length, waiting: outbox.length > 0 && stuck === 'server', error: tell ? takeUntold() : '' };
   },
 
   workoutEdit: async ([name, argsJson, message]) => {

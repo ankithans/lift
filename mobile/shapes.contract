@@ -58,6 +58,12 @@ shape Session
 shape Stored
   has: bool
 
+shape SavedAnswers
+  loaded: bool
+
+shape AnswersKept
+  saved: bool
+
 shape Time
   epochAtZero: number
   utcOffset: number
@@ -66,6 +72,7 @@ shape Time
 shape Page
   platform: string
   frozen: bool
+  onLine: bool
 
 shape WidgetsSaved
   saved: bool

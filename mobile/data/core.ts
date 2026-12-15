@@ -10,6 +10,7 @@ import { getFunctionName } from 'convex/server';
 import { convexToJson, jsonToConvex } from 'convex/values';
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server';
 import type { Result } from '../app.contract.d.ts';
+import { answerKey, answersFor, dropAnswer, keepAnswer, keptAnswer } from './answers.ts';
 import { api } from './api.gen.ts';
 import { hoursMinutes } from './widget-timeline.ts';
 
@@ -19,7 +20,8 @@ export { api };
 // (server.ts) unless a build names another: production is never reached by accident.
 // Production: LIFT_CONVEX=wss://ardent-butterfly-982.convex.cloud; dev: wss://giddy-goldfish-291.convex.cloud.
 export const CONVEX = import.meta.env.LIFT_CONVEX ?? 'ws://127.0.0.1:3210';
-export const cx = convex(CONVEX, { getFunctionName, convexToJson, jsonToConvex });
+const IDLE_TIMEOUT_MS = 30000;
+export const cx = convex(CONVEX, { getFunctionName, convexToJson, jsonToConvex }, { idleTimeoutMs: IDLE_TIMEOUT_MS });
 
 export type Reply = Result<'accountSetZone'>;
 export const ok: Reply = { ok: true, error: '' };
@@ -46,8 +48,7 @@ export function explain(e: unknown): LiftError {
     if (data && typeof data === 'object' && typeof (data as { message?: unknown }).message === 'string') {
       return new LiftError('refused', (data as { message: string }).message);
     }
-    if (e.message.startsWith('Not connected to Convex'))
-      return new LiftError('offline', 'Can’t reach Lift. Check your connection and try again.');
+    if (e.message.startsWith('Not connected to Convex')) return new LiftError('offline', OFFLINE);
     if (e.again !== undefined)
       return new LiftError('offline', 'The connection dropped before Lift answered. Try again.');
   }
@@ -58,9 +59,73 @@ type Query = FunctionReference<'query'>;
 type Mutation = FunctionReference<'mutation'>;
 type Action = FunctionReference<'action'>;
 
+const OFFLINE = 'Can’t reach Lift. Check your connection and try again.';
+type Waiter = { open: () => void; shut: (why: LiftError) => void };
+let held = false;
+let renewing = false;
+let waiters: Waiter[] = [];
+
+function release(each: (w: Waiter) => void) {
+  const now = waiters;
+  waiters = [];
+  now.forEach(each);
+}
+
+export function holdSession() {
+  held = true;
+}
+export function renewingSession(now: boolean) {
+  renewing = now;
+  if (!now && held) release((w) => w.shut(new LiftError('offline', OFFLINE)));
+}
+export function openSession() {
+  held = false;
+  release((w) => w.open());
+}
+
+const sessionOpens = () => new Promise<void>((open, shut) => waiters.push({ open, shut }));
+const OPENS_SESSION = 'auth:signIn';
+async function connects(rev: number): Promise<void> {
+  try {
+    await cx.query(rev, api.profile.me, {});
+  } catch (e) {
+    throw isBake(e) ? e : explain(e);
+  }
+}
+async function onceOpen<T>(rev: number, ask: () => T | Promise<T>): Promise<T> {
+  await connects(rev);
+  if (held) await sessionOpens();
+  return await ask();
+}
+export function refuseWhileOpening() {
+  if (held) throw new LiftError('offline', OFFLINE);
+}
+async function admitted(name: string): Promise<void> {
+  if (!held || name === OPENS_SESSION) return;
+  if (!renewing) await connects(0);
+  if (held) await sessionOpens();
+}
+
+const isAnswerOf = <Q extends Query>(_ref: Q, value: unknown): value is FunctionReturnType<Q> => value !== undefined;
+function fromPhone<Q extends Query, T>(
+  ref: Q,
+  key: string,
+  shape: (value: FunctionReturnType<Q>) => T,
+): { answer: T } | null {
+  const kept = keptAnswer(key);
+  if (!kept || !isAnswerOf(ref, kept.value)) return null;
+  try {
+    return { answer: shape(kept.value) };
+  } catch (e) {
+    if (isBake(e)) throw e;
+    dropAnswer(key);
+    return null;
+  }
+}
+
 /**
- * A live query's answer at `rev`, mapped to the resource's shape in the same turn. A failure
- * fails the resource, which keeps showing its last answer.
+ * A live query's answer at `rev`, mapped to the resource's shape in the same turn. Until Lift answers, what
+ * this phone last heard stands in for it. A failure fails the resource, which keeps showing its last answer.
  */
 export function read<Q extends Query, T>(
   rev: number,
@@ -68,20 +133,37 @@ export function read<Q extends Query, T>(
   args: FunctionArgs<Q>,
   shape: (value: FunctionReturnType<Q>) => T,
 ): T | Promise<T> {
+  const key = answerKey(getFunctionName(ref), args);
+  const phone = () => fromPhone(ref, key, shape);
+  if (held) {
+    const kept = phone();
+    return kept ? kept.answer : onceOpen(rev, () => read(rev, ref, args, shape));
+  }
+  const failed = (e: unknown) => {
+    const why = isBake(e) ? e : explain(e);
+    const kept = why instanceof LiftError && why.code === 'offline' ? phone() : null;
+    if (kept) return kept.answer;
+    throw why;
+  };
   try {
-    const answer = cx.query(rev, ref, args, shape);
-    return answer instanceof Promise
-      ? answer.catch((e) => {
-          throw isBake(e) ? e : explain(e);
-        })
-      : answer;
+    const asked = answersFor();
+    const answer = cx.query(rev, ref, args, (value) => {
+      keepAnswer(key, value, asked);
+      return shape(value);
+    });
+    if (!(answer instanceof Promise)) return answer;
+    const kept = phone();
+    if (!kept) return answer.catch(failed);
+    answer.catch((e) => console.log(`${key} still shows this phone's copy: ${String(e)}`));
+    return kept.answer;
   } catch (e) {
-    throw isBake(e) ? e : explain(e);
+    return failed(e);
   }
 }
 
 /** A mutation's result, or a LiftError. */
 export async function mutate<M extends Mutation>(ref: M, args: FunctionArgs<M>): Promise<FunctionReturnType<M>> {
+  await admitted(getFunctionName(ref));
   try {
     return await cx.mutation(ref, args);
   } catch (e) {
@@ -96,6 +178,7 @@ export async function download(url: string, path: string, ms: number): Promise<v
 }
 
 export async function act<A extends Action>(ref: A, args: FunctionArgs<A>): Promise<FunctionReturnType<A>> {
+  await admitted(getFunctionName(ref));
   try {
     return await cx.action(ref, args);
   } catch (e) {

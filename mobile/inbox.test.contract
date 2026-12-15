@@ -99,6 +99,7 @@ test "scheduling an item creates a planner block and links the two"
   clock data
   tap "inbox-schedule-0"
   clock settle
+  tap "schedule-day-tomorrow"
   tap "schedule-min-30"
   tap "schedule-confirm"
   clock data

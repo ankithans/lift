@@ -137,7 +137,7 @@ component WorkoutScreen
   action flushTick
     if flushWaited + 1 >= (wk.waiting ? min(60, 2 * flushTries * flushTries) : 1)
       flushWaited = 0
-      send flushed = workoutFlush(me.userId)
+      send flushed = workoutFlush(me.userId, true)
     else
       flushWaited = flushWaited + 1
   action afterFlushed
