@@ -102,7 +102,7 @@ component ProgressScreens
     back: action
   view
     if route == "progress"
-      ProgressHome(entry=entry, me=me, now=now, today=today, rev=rev, shown=(shown and connected), connected=connected, reconnect=reconnect, open=open)
+      ProgressHome(entry=entry, me=me, now=now, today=today, rev=rev, shown=shown, connected=connected, reconnect=reconnect, open=open)
     else if route == "progressExercise"
       ProgressExerciseScreen(slug=slug, me=me, rev=rev, open=open, back=back)
     else if route == "progressWeigh"

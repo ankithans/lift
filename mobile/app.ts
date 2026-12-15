@@ -3,6 +3,7 @@
 // Each area's sources live in data/<area>.ts; data/core.ts holds what they share.
 import type { Answer, Sources } from './app.contract.d.ts';
 import { CONVEX } from './data/core.ts';
+import { ANSWERS_FILE } from './data/answers.ts';
 import { PAIR, SESSION, SMS_OWNER, sources as account } from './data/account.ts';
 import { APPLE_SERVICES_ID, GOOGLE_WEB_CLIENT, sources as signin } from './data/signin.ts';
 import { sources as today } from './data/today.ts';
@@ -37,6 +38,8 @@ export const grants = [
   // The workout's set outbox (data/workout.ts), so sets logged offline survive a relaunch.
   'fs.read app:/data/workout-outbox.json',
   'fs.write app:/data/workout-outbox.json',
+  `fs.read ${ANSWERS_FILE}`,
+  `fs.write ${ANSWERS_FILE}`,
   // "Rest over" alerts (screens/workout.contract).
   'device.notifications notificationsPurpose',
   `fs.read ${WIDGETS_FILE}`,

@@ -167,7 +167,7 @@ component HistoryScreens
     back: action
   view
     if route == "history"
-      HistoryListScreen(me=me, today=today, rev=rev, shown=(shown and connected), connected=connected, reconnect=reconnect, open=open)
+      HistoryListScreen(me=me, today=today, rev=rev, shown=shown, connected=connected, reconnect=reconnect, open=open)
     else if route == "session"
       HistorySessionScreen(id=id, entry=entry, done=done, me=me, rev=rev, open=open, back=back)
 

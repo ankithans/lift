@@ -1,0 +1,213 @@
+import { getFunctionName, type FunctionReference } from 'convex/server';
+import { beforeEach, expect, test, vi } from 'vitest';
+import type { NativeModule, Storage, Store } from '../../mobile/app.contract.d.ts';
+
+const lift = vi.hoisted(() => ({
+  live: new Map<string, unknown>(),
+  offline: false,
+  asked: [] as string[],
+  renew: async (): Promise<unknown> => ({ tokens: null }),
+}));
+
+vi.mock('../../mobile/node_modules/@exact/convex/index.ts', () => {
+  class ConvexFailure extends Error {}
+  const run = async (ref: FunctionReference<'mutation' | 'action'>) => {
+    const name = getFunctionName(ref);
+    lift.asked.push(name);
+    return name === 'auth:signIn' ? lift.renew() : null;
+  };
+  return {
+    ConvexFailure,
+    convex: () => ({
+      setAuth: () => {},
+      mutation: run,
+      action: run,
+      query: (
+        _rev: number,
+        ref: FunctionReference<'query'>,
+        _args: unknown,
+        shape: (v: unknown) => unknown,
+      ): unknown => {
+        const name = getFunctionName(ref);
+        lift.asked.push(name);
+        if (lift.live.has(name)) return shape(lift.live.get(name));
+        if (lift.offline) throw new ConvexFailure('Not connected to Convex');
+        return new Promise(() => {});
+      },
+    }),
+  };
+});
+
+const me = { userId: 'u1', name: 'Nia Cole', profile: { timezone: 'Asia/Kolkata', unit: 'kg', onboardedAt: 1 } };
+const week = (name: string) => [{ name, days: [] }];
+
+function phone() {
+  const kept = new Map<string, string>([['lift.session', 'r1|s1']]);
+  const files = new Map<string, ArrayBuffer>();
+  const store = {
+    get: (name: string) => kept.get(name) ?? null,
+    set: (name: string, value: string) => void kept.set(name, value),
+    forget: (name: string) => void kept.delete(name),
+    has: (name: string) => kept.has(name),
+  } as Store;
+  const fs = {
+    readFile: async (path: string) => {
+      const file = files.get(path);
+      if (!file) throw Object.assign(new Error('no such file'), { code: 'ENOENT' });
+      return file;
+    },
+    atomicWriteFile: async (path: string, data: Uint8Array) => void files.set(path, new Uint8Array(data).buffer),
+  };
+  return { kept, files, store, storage: { fs } as unknown as Storage };
+}
+type Phone = ReturnType<typeof phone>;
+const native = {} as NativeModule;
+
+async function launch({ store, storage }: Phone) {
+  vi.resetModules();
+  const { sources } = await import('../../mobile/data/account.ts');
+  const core = await import('../../mobile/data/core.ts');
+  const stored = await sources.accountStored([0, 0], store, storage, native);
+  const saved = await sources.accountSaved([0], store, storage, native);
+  return {
+    stored,
+    saved,
+    core,
+    sources,
+    me: () => sources.account([1, 490000], store, storage, native),
+    habits: () => core.read(1, core.api.habits.list, {}, (list) => list),
+    renew: () => sources.accountResume([], store, storage, native),
+    keep: () => sources.accountKeep([], store, storage, native),
+  };
+}
+
+async function used(p: Phone) {
+  lift.renew = async () => ({ tokens: { token: 'jwt', refreshToken: 'r2|s1' } });
+  lift.live
+    .set('profile:me', me)
+    .set('habits:list', week('Read'))
+    .set('notes:list', { page: ['private'] });
+  const app = await launch(p);
+  await app.renew();
+  await app.me();
+  await app.habits();
+  await app.core.read(1, app.core.api.notes.list, {}, (n) => n);
+  expect(await app.keep()).toEqual({ saved: true });
+  lift.live.clear();
+  lift.asked = [];
+}
+
+beforeEach(() => {
+  lift.live.clear();
+  lift.offline = false;
+  lift.asked = [];
+});
+
+test('a launch shows who is signed in and their day before Lift is asked anything', async () => {
+  const p = phone();
+  await used(p);
+  const app = await launch(p);
+  expect(app.stored).toEqual({ has: true });
+  expect(app.saved).toEqual({ loaded: true });
+  expect(app.me()).toMatchObject({ signedIn: true, firstName: 'Nia', onboarded: true });
+  expect(app.habits()).toEqual(week('Read'));
+  expect(lift.asked).toEqual([]);
+});
+
+test('with no network it stays open on the kept answers, and Lift’s own answer replaces them', async () => {
+  const p = phone();
+  await used(p);
+  const app = await launch(p);
+  await app.renew();
+  lift.offline = true;
+  expect(app.habits()).toEqual(week('Read'));
+  lift.live.set('habits:list', week('Walk'));
+  expect(app.habits()).toEqual(week('Walk'));
+  lift.live.clear();
+  expect(app.habits()).toEqual(week('Walk'));
+});
+
+test('a write made while the session is being renewed goes out once it opens, and is refused when it can’t', async () => {
+  const p = phone();
+  await used(p);
+  const app = await launch(p);
+  const tick = () => app.core.mutate(app.core.api.profile.ensure, {});
+  lift.offline = true;
+  await expect(tick()).rejects.toMatchObject({ code: 'offline' });
+  lift.offline = false;
+  lift.asked = [];
+  let answer: (v: unknown) => void = () => {};
+  lift.renew = () => new Promise((resolve) => (answer = resolve));
+  const renewing = app.renew();
+  const write = tick();
+  await Promise.resolve();
+  expect(lift.asked).toEqual(['auth:signIn']);
+  answer({ tokens: { token: 'jwt', refreshToken: 'r3|s1' } });
+  await Promise.all([renewing, write]);
+  expect(lift.asked).toEqual(['auth:signIn', 'profile:ensure']);
+
+  const again = await launch(p);
+  lift.renew = async () => {
+    throw new Error('dropped');
+  };
+  const failing = again.renew();
+  await expect(again.core.mutate(again.core.api.profile.ensure, {})).rejects.toMatchObject({ code: 'offline' });
+  expect(await failing).toMatchObject({ signedIn: true });
+});
+
+test('notes never reach the file', async () => {
+  const p = phone();
+  await used(p);
+  const text = new TextDecoder().decode(p.files.get('app:/data/answers.json'));
+  expect(text).toContain('habits:list');
+  expect(text).not.toContain('private');
+});
+
+test('signing out empties the file, and another person’s session never opens it', async () => {
+  const p = phone();
+  await used(p);
+  const file = () => new TextDecoder().decode(p.files.get('app:/data/answers.json'));
+  expect(file()).toContain('Nia');
+  p.kept.set('lift.session', 'r9|s2');
+  expect((await launch(p)).saved).toEqual({ loaded: false });
+  p.kept.set('lift.session', 'r2|s1');
+  const app = await launch(p);
+  await app.sources.accountSignOut([true], p.store, p.storage, native);
+  expect(file()).not.toContain('Nia');
+});
+
+test('a kept answer this version can’t read is dropped, not shown broken', async () => {
+  const p = phone();
+  await used(p);
+  const app = await launch(p);
+  await app.renew();
+  lift.offline = true;
+  const broken = () =>
+    app.core.read(1, app.core.api.habits.list, {}, () => {
+      throw new TypeError('shape changed');
+    });
+  expect(broken).toThrow('Can’t reach Lift');
+});
+
+test('a screen with nothing kept says the phone is offline, in Lift’s words', async () => {
+  const p = phone();
+  lift.offline = true;
+  const app = await launch(p);
+  expect(app.saved).toEqual({ loaded: false });
+  await expect(app.habits()).rejects.toMatchObject({
+    code: 'offline',
+    message: 'Can’t reach Lift. Check your connection and try again.',
+  });
+});
+
+test('reconnecting long after the last renewal keeps the day up while the session opens again', async () => {
+  const p = phone();
+  await used(p);
+  const app = await launch(p);
+  await app.renew();
+  app.sources.accountStored([0, 1], p.store, p.storage, native);
+  lift.live.set('profile:me', null);
+  lift.asked = [];
+  expect(app.me()).toMatchObject({ signedIn: true, firstName: 'Nia' });
+  expect(lift.asked).toEqual([]);
+});

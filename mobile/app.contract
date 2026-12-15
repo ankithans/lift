@@ -7,7 +7,7 @@ use LifeMenu from "./screens/menu.contract"
 //
 // Every query is live: a screen's resources take `rev` (this root's `live.rev`) and show a change
 // from anywhere (this phone, the web, an agent) as it lands. Nothing polls, and a write needs no refresh.
-use Reply, SignOut, Account, ActiveBrief, Pairing, PairStatus, Session, Stored, Time, Page, WidgetsSaved from "./shapes.contract"
+use Reply, SignOut, Account, ActiveBrief, AnswersKept, Pairing, PairStatus, SavedAnswers, Session, Stored, Time, Page, WidgetsSaved from "./shapes.contract"
 use elapsed, PrimaryButton from "./parts.contract"
 use ConvexLive from "@exact/convex"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
@@ -108,6 +108,12 @@ component Mobile
   state signin = 0
   // This launch's session is open: Convex has the JWT. Until then nothing personal is asked.
   state authed = false
+  state known = false
+  state renewals = 0
+  state renewedAt = 0
+  state frozenAt = 0
+  state dials = 0
+  state behindNote = false
   // "system", "dark" or "light" (Settings → Appearance).
   state appearance = "system" persist
   state onboardingStep = 0 persist
@@ -133,23 +139,27 @@ component Mobile
 
   resource time = exactTime() as shape Time
   resource page = exactPage() as shape Page
-  resource live = live() as shape ConvexLive else empty(status="connecting")
-  resource stored = accountStored(signin) as shape Stored else empty(has=false)
+  resource live = live() as shape ConvexLive else empty(status="connecting") transient
+  resource stored = accountStored(signin, renewals) as shape Stored else empty(has=false)
+  resource saved = accountSaved(signin) when stored.has as shape SavedAnswers else empty(loaded=false) transient
   resource pairStatus = accountPairStatus(live.rev) when pairing as shape PairStatus else empty(status="pending")
-  resource me = account(live.rev, floor(now / 3600000)) when authed as shape Account else empty(signedIn=false, offset=330, unit="kg", restSec=120, weekStartsOn=1, onboarded=true)
-  resource active = activeBrief(live.rev) when authed as shape ActiveBrief else empty(has=false)
+  resource me = account(live.rev, floor(now / 3600000)) when (authed or known or saved.loaded) as shape Account else empty(signedIn=false, offset=330, unit="kg", restSec=120, weekStartsOn=1, onboarded=true)
+  resource active = activeBrief(live.rev) when (authed or known or saved.loaded) as shape ActiveBrief else empty(has=false)
   resource widgetsSaved = widgetsSync(live.rev, today, me.unit, me.weekStartsOn, page.platform) when ready and today != "" as shape WidgetsSaved else empty(saved=false)
   resource widgetsCleared = widgetsClear(signin, clearTry) when current(stored) and not stored.has as shape WidgetsSaved else empty(saved=false)
   derive disconnected = failed(live) or live.status == "closed" or live.status == "failed"
-  derive connected = not disconnected and (live.status == "open" or live.status == "ready")
+  derive connected = not disconnected and not pending(live) and (live.status == "open" or live.status == "ready")
   // Signed in: on the shell once the session is open and who it is has arrived.
-  derive ready = authed and me.signedIn and current(me)
+  derive shown = stored.has and (authed or known or saved.loaded) and me.signedIn and current(me)
+  derive ready = authed and shown
+  derive behind = shown and not (authed and connected)
   derive today = now > 0 ? formatDate(now, me.offset, "iso") : ""
   derive shownRoute = top(nav).name
   // A clock that shows seconds is on screen: the workout's, or the bar's running workout.
   derive seconds = shownRoute.startsWith("workout") or (active.has and isRoot(shownRoute))
   derive device = page.platform == "ios" ? "iPhone" : (page.platform == "android" ? "Android phone" : (page.platform == "macos" ? "Mac" : "browser"))
 
+  mutation kept as shape AnswersKept
   mutation resumed as shape Session queue then afterResume
   mutation paired as shape Pairing then afterPair
   mutation finished as shape Session then afterFinish
@@ -178,11 +188,21 @@ component Mobile
     every(1000, step)
   task scheme when now > 0 key=appearance
     after(1, applyScheme)
-  // The socket: open it again when it ends, waiting 1, 2, 4 … 16 s.
+  // The socket: open it again when it ends, waiting 1, 2, 4, 8 s.
   task reconnect when not page.frozen and disconnected and (live.status != "failed" or wait <= 4)
     every(1000, retry)
-  task awake when not page.frozen
+  task awake when not page.frozen and page.onLine
     after(1, wake)
+  task froze when page.frozen
+    after(1, markFrozen)
+  task hung when pending(live) and not page.frozen key=dials
+    after(10000, redial)
+  task noteBehind when behind and not page.frozen and not behindNote
+    after(4000, showBehind)
+  task noteCaughtUp when not behind and behindNote
+    after(1, hideBehind)
+  task keepAnswers when ready and connected key=live.rev
+    after(1500, keepNow)
   task recovered when not failed(live) and live.status == "ready" and wait > 1
     after(1000, calm)
   // The session: open it once the socket is, renew it every ten minutes (the JWT lives an hour),
@@ -190,7 +210,7 @@ component Mobile
   task restore when stored.has and not authed and connected
     after(1, resume)
   task restoreAgain when stored.has and not authed and connected
-    every(5000, resume)
+    every(3000, resume)
   task renew when authed
     every(600000, resume)
   task reauth when authed and connected and live.authError != "" key=live.authError
@@ -219,14 +239,36 @@ component Mobile
   action retry
     if not pending(live) and waited + 1 >= wait
       waited = 0
-      wait = min(wait * 2, 16)
-      refresh live
+      wait = min(wait * 2, 8)
+      dial()
     else
       waited = waited + 1
   action wake
-    if disconnected and not pending(live)
+    let at = time.epochAtZero + performanceNow()
+    let slept = frozenAt > 0 and at - frozenAt > 20000
+    frozenAt = 0
+    if now > 0
+      now = at
+    if (disconnected and not pending(live)) or slept
       calm()
-      refresh live
+      dial()
+  action markFrozen
+    frozenAt = time.epochAtZero + performanceNow()
+  action redial
+    if pending(live)
+      dial()
+  action dial
+    dials = dials + 1
+    if authed and time.epochAtZero + performanceNow() - renewedAt > 3000000
+      authed = false
+      renewals = renewals + 1
+    refresh live
+  action showBehind
+    behindNote = true
+  action hideBehind
+    behindNote = false
+  action keepNow
+    send kept = accountKeep()
   action calm
     wait = 1
     waited = 0
@@ -353,6 +395,7 @@ component Mobile
     notifyTags = []
     notifySent = []
     authed = false
+    known = false
     captureDraft = ""
     captureToast = ""
     captureLink = "/inbox"
@@ -367,10 +410,14 @@ component Mobile
           signinError = r.error
           signin = signin + 1
         else if r.error == ""
-          authed = true
+          openedNow()
       case none
         authed = authed
 
+  action openedNow
+    authed = true
+    known = true
+    renewedAt = time.epochAtZero + performanceNow()
   action setZone
     send zoned = accountSetZone(time.timeZone)
 
@@ -394,7 +441,7 @@ component Mobile
     match finished
       case some(r)
         if r.signedIn
-          authed = true
+          openedNow()
           signin = signin + 1
         else
           signinError = r.error
@@ -405,7 +452,7 @@ component Mobile
   action signedInHere
     signinError = ""
     signinNotice = ""
-    authed = true
+    openedNow()
     signin = signin + 1
   action expirePair
     pairing = false
@@ -448,12 +495,12 @@ component Mobile
       else if not stored.has
         SignIn(pairing=pairing, code=pairCode, busy=(pending(paired) or pending(finished)), connected=connected, platform=page.platform,
           error=signinError, notice=signinNotice, startPair=startPair, reopen=reopen, cancelPair=cancelPair, done=signedInHere)
-      else if not ready and not closing
-        Connecting(connected=connected, error=(authed ? "" : resumeError), signOut=signOut(true))
+      else if not shown and not closing
+        Connecting(offline=disconnected, error=resumeError, signOut=signOut(true))
       else if not me.onboarded and not closing
         Onboarding(me=me, rev=live.rev, platform=page.platform, step=onboardingStep, setStep=setOnboardingStep)
       // Mounted only once signed in: UIKit presents a route's screen even under display="none".
-      if not goodbye and ((ready and me.onboarded) or closing)
+      if not goodbye and ((shown and me.onboarded) or closing)
         column flex=1 min-height=0 position="relative"
           for t in nav.tabs key=t.name
             column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
@@ -467,62 +514,62 @@ component Mobile
                   if isRoot(e.name) and e.name != "today"
                     button id="back" appearance="none" press=toToday aria-label="Back to Today" testId=`back-${e.name}`
                       position="absolute" top=0 left=0 width=1 height=1 opacity=0
-                  if ready and e.name == "todayQuick"
+                  if shown and e.name == "todayQuick"
                     QuickAddScreen(now=now, today=today, rev=live.rev, back=back, done=afterQuick, expand=expandCapture)
-                  if ready and (e.name == "today" or e.name.startsWith("today")) and e.name != "todayQuick"
+                  if shown and (e.name == "today" or e.name.startsWith("today")) and e.name != "todayQuick"
                     TodayScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
                       me=me, now=now, today=today, rev=live.rev, active=active, shown=(nav.tab == "today"),
                       front=(nav.tab == "today" and top(nav).id == e.id), open=open, back=back)
-                  if ready and e.name.startsWith("money")
+                  if shown and e.name.startsWith("money")
                     MoneyScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, initialMonth=searchParam(e, "month"), bkey=e.params.key, me=me, now=now, today=today, rev=live.rev, open=open, go=follow, back=back)
-                  if ready and e.name.startsWith("inbox")
+                  if shown and e.name.startsWith("inbox")
                     InboxScreens(route=e.name, entry=e.id, me=me, now=now, today=today, rev=live.rev,
                       initText=(searchParam(e, "source") == "quick" ? captureDraft : searchParam(e, "text")), initUrl=searchParam(e, "url"), initSource=searchParam(e, "source"),
                       open=open, go=follow, back=back, onCaptured=afterCapture)
-                  if ready and e.name.startsWith("notes")
+                  if shown and e.name.startsWith("notes")
                     NotesScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=live.rev,
                       search=(searchParam(e, "search") == "1"), linkToday=(searchParam(e, "today") == "1"), open=open, go=follow, back=back)
-                  if ready and e.name.startsWith("nutrition")
+                  if shown and e.name.startsWith("nutrition")
                     NutritionScreens(entry=e.id, me=me, now=now, today=today, rev=live.rev, back=back)
-                  if ready and e.name.startsWith("medical")
+                  if shown and e.name.startsWith("medical")
                     MedicalScreens(entry=e.id, me=me, today=today, rev=live.rev, back=back)
-                  if ready and e.name.startsWith("habits")
+                  if shown and e.name.startsWith("habits")
                     HabitScreens(entry=e.id, me=me, today=today, rev=live.rev, back=back)
-                  if ready and e.name.startsWith("partners")
+                  if shown and e.name.startsWith("partners")
                     PartnerScreens(entry=e.id, me=me, now=now, rev=live.rev, back=back)
-                  if (ready or closing) and e.name.startsWith("settings")
+                  if (shown or closing) and e.name.startsWith("settings")
                     SettingsScreens(route=e.name, entry=e.id, me=me, now=now, rev=live.rev, appearance=appearance,
                       open=fromSettings, back=back, setAppearance=setAppearance, signOut=signOut, signOutError=signOutError,
                       deleteAccount=deleteAccount, deleteError=deleteError, deleting=closing,
                       notify=notifyPrefs, setNotify=setNotify)
-                  if ready and e.name == "activity"
+                  if shown and e.name == "activity"
                     ActivityScreen(me=me, now=now, rev=live.rev, open=open, back=back)
-                  if ready and (e.name.startsWith("plan") or e.name.startsWith("rhythm"))
+                  if shown and (e.name.startsWith("plan") or e.name.startsWith("rhythm"))
                     PlanScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
                       me=me, now=now, today=today, rev=live.rev, active=active, shown=(nav.tab == "plan"),
                       front=(nav.tab == "plan" and top(nav).id == e.id), open=open, back=back)
-                  if ready and (e.name == "train" or e.name.startsWith("train") or e.name == "day" or e.name.startsWith("day") or e.name.startsWith("program"))
+                  if shown and (e.name == "train" or e.name.startsWith("train") or e.name == "day" or e.name.startsWith("day") or e.name.startsWith("program"))
                     TrainScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
                       me=me, now=now, today=today, rev=live.rev, active=active, shown=(nav.tab == "train"), open=open, back=back)
-                  if ready and e.name.startsWith("workout")
-                    WorkoutScreen(entry=e.id, me=me, now=now, today=today, rev=live.rev, connected=connected, shown=(top(nav).id == e.id), open=open, back=back)
-                  if ready and (e.name.startsWith("library") or e.name.startsWith("exercise"))
+                  if shown and e.name.startsWith("workout")
+                    WorkoutScreen(entry=e.id, me=me, now=now, today=today, rev=live.rev, connected=(not disconnected), shown=(top(nav).id == e.id), open=open, back=back)
+                  if shown and (e.name.startsWith("library") or e.name.startsWith("exercise"))
                     LibraryScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, rev=live.rev, open=open, back=back)
-                  if ready and e.name.startsWith("progress")
+                  if shown and e.name.startsWith("progress")
                     ProgressScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, today=today, rev=live.rev,
-                      shown=(nav.tab == "progress"), connected=connected, reconnect=wake, open=open, back=back)
-                  if ready and (e.name.startsWith("history") or e.name.startsWith("session"))
+                      shown=(nav.tab == "progress"), connected=(not disconnected), reconnect=wake, open=open, back=back)
+                  if shown and (e.name.startsWith("history") or e.name.startsWith("session"))
                     HistoryScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=live.rev,
-                      shown=(nav.tab == "history"), connected=connected, reconnect=wake, done=(searchParam(e, "done") == "1"), open=open, back=back)
+                      shown=(nav.tab == "history"), connected=(not disconnected), reconnect=wake, done=(searchParam(e, "done") == "1"), open=open, back=back)
       if ready and me.onboarded and not forgetting
         WorkoutLive(me=me, now=now, rev=live.rev, platform=page.platform, prefs=notifyPrefs)
         LiftReminders(me=me, now=now, today=today, rev=live.rev, prefs=notifyPrefs, tags=notifyTags, keep=keepTags, sent=notifySent, keepSent=keepSent)
       if forgetting
         ForgetReminders(tags=forgetTags, done=forgot)
-      if ready and me.onboarded and isRoot(shownRoute)
+      if shown and me.onboarded and isRoot(shownRoute)
         LifeMenu(go=menuGo)
       row testId="bottombar" position="absolute" left=8 right=8 bottom="calc(12px + var(--exact-safe-area-inset-bottom))"
-        display=(ready and me.onboarded and isRoot(shownRoute) ? "flex" : "none") flex-direction="row" align-items="center" gap=6
+        display=(shown and me.onboarded and isRoot(shownRoute) ? "flex" : "none") flex-direction="row" align-items="center" gap=6
         row role="tablist" appearance="none" testId="tabs" flex=1 min-width=0 height=56 border-radius=19 padding=3 gap=0
           box-sizing="border-box" background-color="bar" backdrop-filter="blur(18px) saturate(1.18)" border-width=1 border-style="solid" border-color="line" box-shadow="0 4px 14px var(--shadow)"
           display="flex" flex-direction="row" align-items="center"
@@ -555,6 +602,11 @@ component Mobile
           text "Lift couldn’t reconnect." flex=1 min-width=0 font="-exact-subheadline" color="ink" role="alert"
           button appearance="none" press=wake min-height=48 testId="reconnect"
             text "Try again" font="-exact-subheadline" color="accent" font-weight=600
+      else if behindNote and behind and me.onboarded and captureToast == "" and isRoot(shownRoute) and shownRoute != "progress" and shownRoute != "history"
+        row position="absolute" left=16 right=16 bottom="calc(80px + var(--exact-safe-area-inset-bottom))" justify-content="center" pointer-events="none"
+          row testId="behind" role="status" aria-live="polite" padding="7px 13px" border-radius=16 background-color="raised" border-width=1 border-style="solid" border-color="line"
+            box-shadow="0 4px 14px var(--shadow)" align-items="center" gap=8
+            text (disconnected ? "Offline · showing what’s saved here" : "Catching up…") font="-exact-footnote" font-weight=550 color="muted"
       else if captureToast != ""
         row position="absolute" left=16 right=16 bottom=(isRoot(shownRoute) ? "calc(82px + var(--exact-safe-area-inset-bottom))" : "calc(16px + var(--exact-safe-area-inset-bottom))")
           min-height=48 padding="10px 14px" box-sizing="border-box" border-radius=18 background-color="raised"
@@ -566,18 +618,24 @@ component Mobile
               background-color="accent.dim" display="flex" align-items="center" justify-content="center"
               text (captureLink == "/inbox" ? "Inbox" : "View") font="-exact-footnote" font-weight=650 color="accent"
 
-// Signed in, before the session is open: offline at launch, or Lift is slow. Nothing is lost;
-// it opens by itself once the socket is back.
+// Signed in, with nothing of this person's on the phone yet (the first launch after signing in or updating).
 component Connecting
   props
-    connected: bool
+    offline: bool
     error: string
     signOut: action
+  state waited = 0
+  task count when waited < 10
+    every(1000, tick)
+  action tick
+    waited = waited + 1
   view
     column flex=1 min-height=0 align-items="center" justify-content="center" gap=16 padding=24 testId="connecting"
-      progress aria-label="Connecting to Lift"
-      text (connected ? "Opening your account…" : "Waiting for a connection…") font="-exact-headline" color="ink" text-align="center"
-      text (error != "" ? error : "Lift opens as soon as this phone is back online.") font="-exact-subheadline" color="muted" text-align="center"
-        max-width="20rem" testId="connecting-note"
-      button appearance="none" press=signOut testId="connecting-signout" min-height=44 padding="0 16px"
-        text "Sign out on this phone" font="-exact-subheadline" font-weight=600 color="muted"
+      if waited > 0
+        progress aria-label="Connecting to Lift"
+        text (offline ? "Waiting for a connection…" : "Opening your account…") font="-exact-headline" color="ink" text-align="center"
+        text (offline ? "Lift opens as soon as this phone is back online." : (waited >= 10 and error != "" ? error : "Just this once. Next time it opens straight away.")) font="-exact-subheadline" color="muted" text-align="center"
+          max-width="20rem" testId="connecting-note"
+        if waited >= 5
+          button appearance="none" press=signOut testId="connecting-signout" min-height=44 padding="0 16px"
+            text "Sign out on this phone" font="-exact-subheadline" font-weight=600 color="muted"

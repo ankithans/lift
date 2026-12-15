@@ -84,34 +84,33 @@ component TodayNotes
         if d.note != ""
           text d.note font="-exact-footnote" color="muted" line-height=1.4 testId="today-journal-note"
             white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-    if current(d)
-      column testId="today-notes" margin="0 0 12px 0" padding="6px 10px 6px 14px" border-radius=18 gap=6
-        background-color="surface"
-        row align-items="center" gap=4
-          button appearance="none" press=open("/notes") testId="today-notes-list" min-height=48 flex=1 min-width=0
-            display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
-            column width=40 height=40 border-radius=13 background-color="raised" align-items="center" justify-content="center" flex-shrink=0
-              image "symbol:icon.notes" font-size="min(-exact-headline, 26px)" color="muted"
-            column flex=1 min-width=0 gap=2
-              text "Notes" font="-exact-subheadline" font-weight=650 color="ink"
-              if d.notes.length == 0
-                text "Browse all notes" font="-exact-footnote" color="muted" testId="today-notes-empty"
-          button appearance="none" press=search aria-label="Search notes" testId="today-notes-search" width=48 height=48 border-radius=24
-            display="flex" align-items="center" justify-content="center"
-            image "symbol:icon.search" font-size="min(-exact-headline, 26px)" color="muted"
-          button appearance="none" press=newNote aria-label="New note for today" testId="today-notes-new" width=48 height=48 border-radius=24
-            display="flex" align-items="center" justify-content="center"
-            image "symbol:icon.plus" font-size="min(-exact-headline, 26px)" color="accent"
-        if nm < 720 and d.lastChange != ""
-          row padding="10px 12px" border-radius=14 background-color="accent.dim" gap=8 align-items="flex-start" testId="today-notes-lastnight"
-            image "symbol:icon.sparkles" font-size="0.875rem" color="accent"
-            text `From last night: ${d.lastChange}` flex=1 min-width=0 font="-exact-footnote" color="ink" line-height=1.4
-        for n, i in d.notes.slice(0, 3) key=n.id
-          button appearance="none" press=open(`/notes/${n.id}`) testId=`today-note-${i}` min-height=48
-            display="flex" flex-direction="row" align-items="center" gap=8 text-align="left"
-            text n.heading flex=1 min-width=0 font="-exact-subheadline" color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-            AgentChip(by=noteBy(marks, n.id, n.agent), tid=`today-note-chip-${i}`)
-            image "symbol:icon.chevron-right" font-size="0.875rem" color="subtle"
+    column testId="today-notes" margin="0 0 12px 0" padding="6px 10px 6px 14px" border-radius=18 gap=6
+      background-color="surface"
+      row align-items="center" gap=4
+        button appearance="none" press=open("/notes") testId="today-notes-list" min-height=48 flex=1 min-width=0
+          display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
+          column width=40 height=40 border-radius=13 background-color="raised" align-items="center" justify-content="center" flex-shrink=0
+            image "symbol:icon.notes" font-size="min(-exact-headline, 26px)" color="muted"
+          column flex=1 min-width=0 gap=2
+            text "Notes" font="-exact-subheadline" font-weight=650 color="ink"
+            if d.notes.length == 0
+              text "Browse all notes" font="-exact-footnote" color="muted" testId="today-notes-empty"
+        button appearance="none" press=search aria-label="Search notes" testId="today-notes-search" width=48 height=48 border-radius=24
+          display="flex" align-items="center" justify-content="center"
+          image "symbol:icon.search" font-size="min(-exact-headline, 26px)" color="muted"
+        button appearance="none" press=newNote aria-label="New note for today" testId="today-notes-new" width=48 height=48 border-radius=24
+          display="flex" align-items="center" justify-content="center"
+          image "symbol:icon.plus" font-size="min(-exact-headline, 26px)" color="accent"
+      if nm < 720 and d.lastChange != ""
+        row padding="10px 12px" border-radius=14 background-color="accent.dim" gap=8 align-items="flex-start" testId="today-notes-lastnight"
+          image "symbol:icon.sparkles" font-size="0.875rem" color="accent"
+          text `From last night: ${d.lastChange}` flex=1 min-width=0 font="-exact-footnote" color="ink" line-height=1.4
+      for n, i in d.notes.slice(0, 3) key=n.id
+        button appearance="none" press=open(`/notes/${n.id}`) testId=`today-note-${i}` min-height=48
+          display="flex" flex-direction="row" align-items="center" gap=8 text-align="left"
+          text n.heading flex=1 min-width=0 font="-exact-subheadline" color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+          AgentChip(by=noteBy(marks, n.id, n.agent), tid=`today-note-chip-${i}`)
+          image "symbol:icon.chevron-right" font-size="0.875rem" color="subtle"
 
 component NotesScreens
   props

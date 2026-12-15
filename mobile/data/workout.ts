@@ -21,7 +21,7 @@
 import type { FunctionArgs, FunctionReturnType } from 'convex/server';
 import type { Result, Sources, Storage } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { api, explain, isBake, mutate, read, MONTHS, localDay, pad2 } from './core.ts';
+import { api, explain, isBake, mutate, read, refuseWhileOpening, MONTHS, localDay, pad2 } from './core.ts';
 
 type View = Result<'workoutActive'>;
 type Ex = View['blocks'][number]['items'][number];
@@ -502,6 +502,7 @@ export async function forgetOutbox(storage: Storage) {
 }
 
 function sendOp(op: Op): Promise<unknown> {
+  refuseWhileOpening();
   switch (op.name) {
     case 'updateSet':
       return mutate(api.workouts.updateSet, op.args);
