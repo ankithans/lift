@@ -37,6 +37,8 @@ const KEPT = new Set([
 
 type Kept = { text: string } | { value: unknown; text?: string };
 type File = { v: 1; session: string; rows: [string, string][] };
+const ERASED = JSON.stringify({ v: 1, session: '', rows: [] } satisfies File);
+const ME = answerKey('profile:me', {});
 
 const answers = new Map<string, Kept>();
 let changed = false;
@@ -58,8 +60,10 @@ export function answerKey(name: string, args: Record<string, unknown>): string {
   return `${name} ${JSON.stringify(asked.sort(([a], [b]) => (a < b ? -1 : 1)))}`;
 }
 
-export function keepAnswer(key: string, value: unknown) {
-  if (!key) return;
+export const answersFor = () => generation;
+
+export function keepAnswer(key: string, value: unknown, asked: number) {
+  if (!key || asked !== generation) return;
   const before = answers.get(key);
   answers.delete(key);
   if (before && 'value' in before && before.value === value) {
@@ -86,14 +90,13 @@ const isFile = (x: unknown): x is File =>
 
 export async function loadAnswers(storage: Storage, session: string): Promise<boolean> {
   const asked = generation;
-  const me = answerKey('profile:me', {});
   if (!session) return false;
   const bytes = await storage.fs.readFile(ANSWERS_FILE);
   if (asked !== generation) return false;
   const file: unknown = JSON.parse(new TextDecoder().decode(bytes));
   if (!isFile(file) || file.session !== session) return false;
   for (const [key, text] of file.rows) if (!answers.has(key)) answers.set(key, { text });
-  return answers.has(me);
+  return answers.has(ME);
 }
 
 const textOf = (kept: Kept): string => {
@@ -108,7 +111,9 @@ export function saveAnswers(storage: Storage, session: string): Promise<boolean>
     changed = false;
     const rows: [string, string][] = [];
     let chars = 0;
-    for (const [key, kept] of [...answers].reverse()) {
+    const newest = [...answers].reverse();
+    const whoFirst = [...newest.filter(([key]) => key === ME), ...newest.filter(([key]) => key !== ME)];
+    for (const [key, kept] of whoFirst) {
       const text = textOf(kept);
       chars += key.length + text.length;
       if (rows.length === MOST_ANSWERS || chars > MOST_CHARS) break;
@@ -125,12 +130,20 @@ export function saveAnswers(storage: Storage, session: string): Promise<boolean>
   });
 }
 
-export function forgetAnswers(storage: Storage): Promise<void> {
+export function forgetAnswers() {
   generation++;
   answers.clear();
   changed = false;
+}
+
+export function eraseAnswers(storage: Storage): Promise<void> {
   return serially(async () => {
-    const none: File = { v: 1, session: '', rows: [] };
-    await storage.fs.atomicWriteFile(ANSWERS_FILE, new TextEncoder().encode(JSON.stringify(none)));
+    try {
+      if (new TextDecoder().decode(await storage.fs.readFile(ANSWERS_FILE)) === ERASED) return;
+    } catch (e) {
+      if (typeof e === 'object' && e !== null && 'code' in e && e.code === 'ENOENT') return;
+      throw e;
+    }
+    await storage.fs.atomicWriteFile(ANSWERS_FILE, new TextEncoder().encode(ERASED));
   });
 }

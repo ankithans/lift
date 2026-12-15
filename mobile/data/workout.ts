@@ -864,10 +864,10 @@ export const sources: Pick<
   },
 
   // Sends what waits (the screen asks when the connection returns, and again with a backoff).
-  workoutFlush: async ([user], _store, storage) => {
+  workoutFlush: async ([user, tell], _store, storage) => {
     await loadOutbox(storage, user);
     await drainQuietly(storage);
-    return { queued: outbox.length, waiting: outbox.length > 0 && stuck === 'server', error: takeUntold() };
+    return { queued: outbox.length, waiting: outbox.length > 0 && stuck === 'server', error: tell ? takeUntold() : '' };
   },
 
   workoutEdit: async ([name, argsJson, message]) => {

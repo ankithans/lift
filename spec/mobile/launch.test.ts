@@ -26,7 +26,7 @@ vi.mock('../../mobile/node_modules/@exact/convex/index.ts', () => {
         _rev: number,
         ref: FunctionReference<'query'>,
         _args: unknown,
-        shape: (v: unknown) => unknown,
+        shape: (v: unknown) => unknown = (v) => v,
       ): unknown => {
         const name = getFunctionName(ref);
         lift.asked.push(name);
@@ -210,4 +210,75 @@ test('reconnecting long after the last renewal keeps the day up while the sessio
   lift.asked = [];
   expect(app.me()).toMatchObject({ signedIn: true, firstName: 'Nia' });
   expect(lift.asked).toEqual([]);
+});
+
+test('in a browser, signing out leaves nothing in memory for the next person', async () => {
+  vi.stubGlobal('exactHost', () => 'web');
+  try {
+    const p = phone();
+    lift.renew = async () => ({ tokens: { token: 'jwt', refreshToken: 'r2|s1' } });
+    lift.live.set('habits:list', week('Read'));
+    const app = await launch(p);
+    expect(app.habits()).toEqual(week('Read'));
+    lift.live.clear();
+    expect(app.habits()).toEqual(week('Read'));
+    await app.sources.accountSignOut([true], p.store, p.storage, native);
+    lift.offline = true;
+    expect(() => app.habits()).toThrow('Can’t reach Lift');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('a sign-out that can’t erase the saved day says so, and it is erased once the phone can write', async () => {
+  const p = phone();
+  await used(p);
+  const app = await launch(p);
+  const { ANSWERS_KEPT } = await import('../../mobile/data/account.ts');
+  const widgets = (await import('../../mobile/data/widgets.ts')).sources;
+  const file = () => new TextDecoder().decode(p.files.get('app:/data/answers.json'));
+  const write = p.storage.fs.atomicWriteFile;
+  const full = async (path: string, data: Uint8Array) => {
+    if (path.endsWith('answers.json')) throw Object.assign(new Error('no space left'), { code: 'ENOSPC' });
+    await write(path, data);
+  };
+  Object.assign(p.storage.fs, { atomicWriteFile: full });
+  expect(await app.sources.accountSignOut([true], p.store, p.storage, native)).toEqual({
+    ok: false,
+    error: ANSWERS_KEPT,
+    ended: true,
+  });
+  await expect(widgets.widgetsClear([1, 0], p.store, p.storage, native)).rejects.toThrow('no space left');
+  expect(file()).toContain('Nia');
+  Object.assign(p.storage.fs, { atomicWriteFile: write });
+  await widgets.widgetsClear([1, 1], p.store, p.storage, native);
+  expect(file()).not.toContain('Nia');
+});
+
+test('who is signed in is always saved, however much was looked at since', async () => {
+  const p = phone();
+  await used(p);
+  const app = await launch(p);
+  await app.renew();
+  lift.live.set('library:get', { name: 'Squat' });
+  for (let n = 0; n < 90; n++) await app.core.read(1, app.core.api.library.get, { slug: `lift-${n}` }, (e) => e);
+  expect(await app.keep()).toEqual({ saved: true });
+  lift.live.clear();
+  const next = await launch(p);
+  expect(next.saved).toEqual({ loaded: true });
+  expect(next.me()).toMatchObject({ signedIn: true, firstName: 'Nia' });
+});
+
+test('a screen with nothing kept gets Lift’s answer once the session opens', async () => {
+  const p = phone();
+  const app = await launch(p);
+  lift.live.set('profile:me', null).set('habits:list', week('Read'));
+  let answer: (v: unknown) => void = () => {};
+  lift.renew = () => new Promise((resolve) => (answer = resolve));
+  const renewing = app.renew();
+  const habits = app.habits();
+  await vi.waitFor(() => expect(lift.asked).toContain('auth:signIn'));
+  answer({ tokens: { token: 'jwt', refreshToken: 'r2|s1' } });
+  await renewing;
+  expect(await habits).toEqual(week('Read'));
 });

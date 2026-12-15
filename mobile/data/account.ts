@@ -27,7 +27,7 @@ import {
   currentZone,
   offsetAt,
 } from './core.ts';
-import { forgetAnswers, loadAnswers, saveAnswers } from './answers.ts';
+import { eraseAnswers, forgetAnswers, loadAnswers, saveAnswers } from './answers.ts';
 import { forgetMusic } from './music.ts';
 import { currentExercise, forgetOutbox } from './workout.ts';
 import { closeWidgets, forgetWidgets, openWidgets } from './widgets.ts';
@@ -76,13 +76,16 @@ export function begin(store: Store, tokens: Tokens): boolean {
 
 type SessionReply = Result<'accountResume'>;
 
-async function clearAnswers(storage: Storage) {
-  if (web()) return;
+async function clearAnswers(storage: Storage): Promise<boolean> {
+  forgetAnswers();
+  if (web()) return true;
   try {
-    await forgetAnswers(storage);
+    await eraseAnswers(storage);
+    return true;
   } catch (e) {
     if (isBake(e)) throw e;
     console.log(`account: the kept answers were not cleared: ${String(e)}`);
+    return false;
   }
 }
 
@@ -93,8 +96,8 @@ async function endHere(store: Store, storage: Storage): Promise<SignOutReply> {
   store.forget(PAIR);
   forgetMusic();
   const cleared = forgetWidgets(storage);
+  const erased = clearAnswers(storage);
   await forgetOutbox(storage);
-  await clearAnswers(storage);
   try {
     await cleared;
   } catch (e) {
@@ -102,11 +105,14 @@ async function endHere(store: Store, storage: Storage): Promise<SignOutReply> {
     console.log(`account: the widgets' snapshot was not cleared: ${String(e)}`);
     return { ...refusal(WIDGETS_KEPT), ended: true };
   }
+  if (!(await erased)) return { ...refusal(ANSWERS_KEPT), ended: true };
   return { ...ok, ended: true };
 }
 type SignOutReply = Result<'accountSignOut'>;
 export const WIDGETS_KEPT =
   'Signed out, but this phone’s widgets still show your day: Lift clears them as soon as it can write to this phone.';
+export const ANSWERS_KEPT =
+  'Signed out, but this phone couldn’t erase its copy of your day: Lift erases it as soon as it can write to this phone.';
 const session = (signedIn: boolean, error = ''): SessionReply => ({ signedIn, error });
 
 export const sources: Pick<

@@ -10,7 +10,7 @@ import { getFunctionName } from 'convex/server';
 import { convexToJson, jsonToConvex } from 'convex/values';
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server';
 import type { Result } from '../app.contract.d.ts';
-import { answerKey, dropAnswer, keepAnswer, keptAnswer } from './answers.ts';
+import { answerKey, answersFor, dropAnswer, keepAnswer, keptAnswer } from './answers.ts';
 import { api } from './api.gen.ts';
 import { hoursMinutes } from './widget-timeline.ts';
 
@@ -84,7 +84,6 @@ export function openSession() {
 }
 
 const sessionOpens = () => new Promise<void>((open, shut) => waiters.push({ open, shut }));
-const untilAskedAgain = <T>() => new Promise<T>((_, shut) => waiters.push({ open: () => {}, shut }));
 const OPENS_SESSION = 'auth:signIn';
 async function connects(rev: number): Promise<void> {
   try {
@@ -93,9 +92,10 @@ async function connects(rev: number): Promise<void> {
     throw isBake(e) ? e : explain(e);
   }
 }
-async function whileOpening<T>(rev: number): Promise<T> {
+async function onceOpen<T>(rev: number, ask: () => T | Promise<T>): Promise<T> {
   await connects(rev);
-  return await untilAskedAgain<T>();
+  if (held) await sessionOpens();
+  return await ask();
 }
 export function refuseWhileOpening() {
   if (held) throw new LiftError('offline', OFFLINE);
@@ -137,7 +137,7 @@ export function read<Q extends Query, T>(
   const phone = () => fromPhone(ref, key, shape);
   if (held) {
     const kept = phone();
-    return kept ? kept.answer : whileOpening<T>(rev);
+    return kept ? kept.answer : onceOpen(rev, () => read(rev, ref, args, shape));
   }
   const failed = (e: unknown) => {
     const why = isBake(e) ? e : explain(e);
@@ -146,8 +146,9 @@ export function read<Q extends Query, T>(
     throw why;
   };
   try {
+    const asked = answersFor();
     const answer = cx.query(rev, ref, args, (value) => {
-      keepAnswer(key, value);
+      keepAnswer(key, value, asked);
       return shape(value);
     });
     if (!(answer instanceof Promise)) return answer;

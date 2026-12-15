@@ -32,7 +32,7 @@ use QuickAddScreen from "./screens/quickadd.contract"
 use HabitScreens from "./screens/habits.contract"
 use PartnerScreens from "./screens/partners.contract"
 use WorkoutActivity, LiveState, WorkoutLive, LiftReminders, ForgetReminders from "./screens/workout-live.contract"
-use WorkoutDone from "./screens/workout-parts.contract"
+use WorkoutDone, WorkoutFlush from "./screens/workout-parts.contract"
 use notificationclick, NotificationEvent from "@exact/notifications"
 use NowNextWidget, DayPlanWidget, NowNextProps, SessionProps, ReadinessProps, WeekProps, SleepProps, WeightProps, ClockWidget, ClockProps from "./widgets.contract"
 use SessionWidget, WorkoutPlanWidget, WeekWidget from "./widgets-training.contract"
@@ -160,6 +160,9 @@ component Mobile
   derive device = page.platform == "ios" ? "iPhone" : (page.platform == "android" ? "Android phone" : (page.platform == "macos" ? "Mac" : "browser"))
 
   mutation kept as shape AnswersKept
+  mutation setsSent as shape WorkoutFlush
+  derive setsLeft = match setsSent { case some(r) => r.queued, case none => 0 }
+  derive sendsSets = ready and connected and not shownRoute.startsWith("workout")
   mutation resumed as shape Session queue then afterResume
   mutation paired as shape Pairing then afterPair
   mutation finished as shape Session then afterFinish
@@ -203,6 +206,10 @@ component Mobile
     after(1, hideBehind)
   task keepAnswers when ready and connected key=live.rev
     after(1500, keepNow)
+  task sendSets when sendsSets
+    after(1, sendSetsNow)
+  task sendSetsAgain when sendsSets and setsLeft > 0
+    every(15000, sendSetsNow)
   task recovered when not failed(live) and live.status == "ready" and wait > 1
     after(1000, calm)
   // The session: open it once the socket is, renew it every ten minutes (the JWT lives an hour),
@@ -269,6 +276,9 @@ component Mobile
     behindNote = false
   action keepNow
     send kept = accountKeep()
+  action sendSetsNow
+    if not pending(setsSent)
+      send setsSent = workoutFlush(me.userId, false)
   action calm
     wait = 1
     waited = 0

@@ -70,7 +70,7 @@ test('an edit offline that the phone cannot save is not acknowledged as kept', a
   disk.full = false;
   lift.online = true;
   app = await launch();
-  await app.workoutFlush(['ann'], store, storage);
+  await app.workoutFlush(['ann', true], store, storage);
   expect(lift.ran).toEqual([]);
 });
 
@@ -93,7 +93,7 @@ test('while the phone cannot save the outbox, a newer edit is refused, so a rela
   disk.full = false;
   lift.afterRun = () => {};
   app = await launch();
-  await app.workoutFlush(['ann'], store, storage);
+  await app.workoutFlush(['ann', true], store, storage);
   expect(lift.ran.map((r) => r.name)).not.toContain('workouts:uncompleteSet');
 });
 
@@ -133,4 +133,20 @@ test('a set completed offline is the workout’s last set, at the time it was lo
   expect(reply).toMatchObject({ ok: true, queued: true });
   const view = await app.workoutActive(['kg', 'ann', Math.floor(NOW / 3_600_000), 1], store, storage);
   expect(view).toMatchObject({ lastSetId: 'set2', lastAt: NOW });
+});
+
+test('a refusal met while sending from outside the workout is told when the workout next asks', async () => {
+  const { storage } = phone();
+  const app = await launch();
+  const { LiftError } = await import('../../mobile/data/core.ts');
+  lift.online = false;
+  await app.workoutEditSet(['set1', 'reps', '8', 'weight_reps', 'kg', 'ann', NOW], store, storage);
+  lift.online = true;
+  lift.afterRun = () => {
+    throw new LiftError('refused', 'That set was already removed.');
+  };
+  expect(await app.workoutFlush(['ann', false], store, storage)).toMatchObject({ queued: 0, error: '' });
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({
+    error: 'That set was already removed.',
+  });
 });

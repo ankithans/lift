@@ -592,7 +592,7 @@ component TrainHome
                 if active.has
                   text (now - active.startedAt < 60000 ? "Just started" : `${floor((now - active.startedAt) / 60000)} min elapsed`) font="-exact-callout" color="muted" font-variant-numeric="tabular-nums"
                   row align-items="baseline" gap=8 padding-top=10
-                    text `${active.doneSets}` font-size="2rem" font-weight=700 letter-spacing="-0.04em" color="accent" font-variant-numeric="tabular-nums"
+                    text `${active.doneSets}` font-size="2rem" font-weight=700 letter-spacing="-0.04em" color="accent" font-variant-numeric="tabular-nums" testId="hero-done"
                     text (active.totalSets > 0 ? `of ${plural(active.totalSets, "set", "sets")}` : (active.doneSets == 1 ? "set logged" : "sets logged")) font="-exact-callout" color="muted"
                   if active.totalSets > 0
                     row height=6 border-radius=3 background-color="line" aria-hidden=true

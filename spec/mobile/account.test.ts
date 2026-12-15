@@ -41,7 +41,10 @@ function phone() {
     forget: (name: string) => void kept.delete(name),
     has: (name: string) => kept.has(name),
   } as Store;
-  return { kept, store, storage: {} as Storage };
+  const readFile = async () => {
+    throw Object.assign(new Error('no such file'), { code: 'ENOENT' });
+  };
+  return { kept, store, storage: { fs: { readFile } } as unknown as Storage };
 }
 
 beforeEach(() => {
