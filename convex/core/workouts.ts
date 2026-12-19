@@ -448,6 +448,17 @@ export const updateSet = defineMutation(access('training', 'write'), {
           ? { done: true, doneAt }
           : { done: false, doneAt: undefined, isPr: false };
     await ctx.db.patch(set._id, { ...cleanValues(values), ...(kind ? { kind } : {}), ...donePatch });
+    if (done === false && set.done) {
+      const restStart = workout.restEndsAt ? workout.restEndsAt - (workout.restTotalSec ?? 0) * 1000 : null;
+      if (
+        workout.status === 'active' &&
+        restStart !== null &&
+        set.doneAt !== undefined &&
+        Math.abs(set.doneAt - restStart) < 3000
+      ) {
+        await ctx.db.patch(workout._id, { restEndsAt: undefined });
+      }
+    }
     await afterHistoryEdit(ctx, workout, [set.exerciseId]);
     return null;
   },

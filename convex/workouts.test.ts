@@ -218,6 +218,23 @@ describe('completing sets on a finished workout', () => {
     expect(w.finishedAt).toBe(before.finishedAt);
   });
 
+  test('update_set done: false on the active workout stops only the rest timer that set started', async () => {
+    const f = await workoutFixture();
+    const { sets } = await startWith(f.user, f.press, 2);
+    await f.user.mutation(api.workouts.completeSet, { setId: sets[0], weightKg: 60, reps: 8 });
+    expect((await f.user.query(api.workouts.active, {}))!.restEndsAt).toBeGreaterThan(Date.now());
+    await f.user.mutation(api.workouts.updateSet, { setId: sets[0], done: false });
+    expect(await setDoc(f, sets[0])).toMatchObject({ done: false });
+    expect((await f.user.query(api.workouts.active, {}))!.restEndsAt).toBeUndefined();
+
+    await f.user.mutation(api.workouts.updateSet, { setId: sets[0], done: true });
+    expect((await setDoc(f, sets[0]))!.done).toBe(true);
+    await f.t.run(async (ctx) => ctx.db.patch(sets[0], { doneAt: Date.now() - 10 * 60_000 }));
+    await f.user.mutation(api.workouts.completeSet, { setId: sets[1], weightKg: 60, reps: 8 });
+    await f.user.mutation(api.workouts.updateSet, { setId: sets[0], done: false });
+    expect((await f.user.query(api.workouts.active, {}))!.restEndsAt).toBeGreaterThan(Date.now());
+  });
+
   test('complete_set on a finished workout starts no rest timer and recounts its stats', async () => {
     const f = await workoutFixture();
     const workoutId = await logged(f.user, f.press, [{ weightKg: 100, reps: 5 }], 5);
