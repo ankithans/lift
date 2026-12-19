@@ -182,6 +182,56 @@ describe('completing sets', () => {
   });
 });
 
+describe('completing sets on a finished workout', () => {
+  test('update_set done: true ticks off sets added after finishing, recounts stats, and keeps the finish time', async () => {
+    const f = await workoutFixture();
+    const workoutId = await logged(f.user, f.press, [{ weightKg: 100, reps: 5 }], 5);
+    const before = await f.user.query(api.workouts.get, { workoutId });
+    expect(before.stats).toMatchObject({ sets: 1 });
+    const weId = await f.user.mutation(api.workouts.addExercise, { workoutId, exerciseId: f.press, sets: 2 });
+    let w = await f.user.query(api.workouts.get, { workoutId });
+    const added = w.exercises.find((e) => e._id === weId)!.sets;
+    expect(added.map((s) => s.done)).toEqual([false, false]);
+    for (const s of added) {
+      await f.user.mutation(api.workouts.updateSet, { setId: s._id, durationSec: 300 });
+    }
+    w = await f.user.query(api.workouts.get, { workoutId });
+    expect(w.stats).toMatchObject({ sets: 1 });
+
+    await f.user.mutation(api.workouts.updateSet, { setId: added[0]._id, done: true });
+    await f.user.mutation(api.workouts.updateSet, { setId: added[1]._id, done: true, reps: 6, weightKg: 50 });
+    for (const s of added) expect(await setDoc(f, s._id)).toMatchObject({ done: true, doneAt: before.finishedAt });
+    w = await f.user.query(api.workouts.get, { workoutId });
+    expect(w.status).toBe('completed');
+    expect(w.finishedAt).toBe(before.finishedAt);
+    expect(w.stats).toMatchObject({ sets: 3, reps: 11, volumeKg: 800, durationSec: before.stats!.durationSec });
+
+    await f.user.mutation(api.workouts.updateSet, { setId: added[0]._id, done: true });
+    expect((await setDoc(f, added[0]._id))!.doneAt).toBe(before.finishedAt);
+
+    await f.user.mutation(api.workouts.updateSet, { setId: added[1]._id, done: false });
+    const unticked = (await setDoc(f, added[1]._id))!;
+    expect(unticked).toMatchObject({ done: false, isPr: false });
+    expect(unticked.doneAt).toBeUndefined();
+    w = await f.user.query(api.workouts.get, { workoutId });
+    expect(w.stats).toMatchObject({ sets: 2, reps: 5, volumeKg: 500 });
+    expect(w.finishedAt).toBe(before.finishedAt);
+  });
+
+  test('complete_set on a finished workout starts no rest timer and recounts its stats', async () => {
+    const f = await workoutFixture();
+    const workoutId = await logged(f.user, f.press, [{ weightKg: 100, reps: 5 }], 5);
+    const w0 = await f.user.query(api.workouts.get, { workoutId });
+    const added = await f.user.mutation(api.workouts.addSet, { workoutExerciseId: w0.exercises[0]._id });
+    const r = await f.user.mutation(api.workouts.completeSet, { setId: added, durationSec: 300 });
+    expect(r.restSec).toBe(0);
+    const w = await f.user.query(api.workouts.get, { workoutId });
+    expect(w.restEndsAt).toBeUndefined();
+    expect(w.stats).toMatchObject({ sets: 2, durationSec: w0.stats!.durationSec });
+    expect(w.finishedAt).toBe(w0.finishedAt);
+  });
+});
+
 describe('undoing and removing sets', () => {
   test('uncompleting clears done, time and PR, and stops only the rest timer that set started', async () => {
     const f = await workoutFixture();
