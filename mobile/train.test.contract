@@ -219,7 +219,7 @@ test "a start Lift is slow to answer gives up, and trying again opens the one wo
   expect text "hero-start" == "Starting…"
   expect tree missing "route-workout"
   clock +1100
-  expect text "train-toast" == "Lift hasn’t confirmed the start. Try again: if it did start, that workout opens."
+  expect text "train-toast" == "Lift didn’t answer in time, so the workout may have started. Tapping Start again is safe."
   expect tree missing "route-workout"
   expect enabled "hero-start"
   tap "hero-start"

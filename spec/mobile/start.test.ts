@@ -40,7 +40,7 @@ vi.mock('../../mobile/node_modules/@exact/convex/index.ts', () => {
 
 const OFFLINE = 'The workout hasn’t started. Can’t reach Lift. Check your connection and try again.';
 const SILENT = 'The workout hasn’t started. Lift isn’t answering. Check your connection and try again.';
-const UNCONFIRMED = 'Lift hasn’t confirmed the start. Try again: if it did start, that workout opens.';
+const UNCONFIRMED = 'Lift didn’t answer in time, so the workout may have started. Tapping Start again is safe.';
 
 async function load() {
   vi.resetModules();

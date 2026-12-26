@@ -3,7 +3,7 @@ import { api, explain, isBake, LiftError, mutate, ok, refusal, type Reply } from
 
 const GIVE_UP_MS = 8000;
 const NO_ANSWER = 'Lift isn’t answering. Check your connection and try again.';
-const UNCONFIRMED = 'Lift hasn’t confirmed the start. Try again: if it did start, that workout opens.';
+const UNCONFIRMED = 'Lift didn’t answer in time, so the workout may have started. Tapping Start again is safe.';
 const notStarted = (why: string) => refusal(`The workout hasn’t started. ${why}`);
 const neverLeft = (why: LiftError) => why.code !== 'offline' || why.message.startsWith('Can’t reach Lift');
 
