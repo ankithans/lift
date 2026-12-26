@@ -23,10 +23,10 @@ import cirrus from './cirrus.webp'
 
 const maps = { basin, summit, valley, maelstrom, cirrus, stone, dust }
 
-type State = { world: World; remainingSec: number | null }
+type State = { world: World; remainingSec: number | null; movingDial: boolean }
 
 export function mountCourse(canvas: HTMLCanvasElement, initial: State) {
-  const context = canvas.getContext('webgl2', { failIfMajorPerformanceCaveat: true, alpha: false })
+  const context = canvas.getContext('webgl2', { failIfMajorPerformanceCaveat: true, alpha: false, antialias: false })
   if (!context) throw new Error('No accelerated WebGL context')
   const renderer = new WebGLRenderer({ canvas, context })
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -55,7 +55,7 @@ export function mountCourse(canvas: HTMLCanvasElement, initial: State) {
   const scene = new Scene()
   scene.add(new Mesh(geometry, material))
   const loader = new TextureLoader()
-  const anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4)
+  const anisotropy = initial.movingDial ? 1 : Math.min(renderer.capabilities.getMaxAnisotropy(), 4)
   const pending = new Map<string, Promise<Texture>>()
   let disposed = false
   let state = initial
@@ -139,7 +139,9 @@ export function mountCourse(canvas: HTMLCanvasElement, initial: State) {
   }
   function tick(now: number) {
     if (!motion.matches) frame = requestAnimationFrame(tick)
-    if (now - last >= 32 || motion.matches) draw(now)
+    const fading = queued || uniforms.visibility.value < 1
+    const interval = state.movingDial ? (fading ? 65 : 98) : 32
+    if (now - last >= interval || motion.matches) draw(now)
   }
   function resume() {
     cancelAnimationFrame(frame)
@@ -148,7 +150,8 @@ export function mountCourse(canvas: HTMLCanvasElement, initial: State) {
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
     if (!w || !h) return
-    const scale = Math.min(1, Math.sqrt((1920 * 1080) / (w * h)))
+    const pixels = state.movingDial ? 1120 * 630 : 1920 * 1080
+    const scale = Math.min(1, Math.sqrt(pixels / (w * h)))
     renderer.setSize(Math.round(w * scale), Math.round(h * scale), false)
     uniforms.aspect.value = w / h
     draw(performance.now())
@@ -183,7 +186,9 @@ export function mountCourse(canvas: HTMLCanvasElement, initial: State) {
   }
   function sync(next: State) {
     const change = next.world !== state.world
+    const resizeSky = next.movingDial !== state.movingDial
     state = next
+    if (resizeSky) resize()
     if (change) travel(next.world)
   }
   const observer = new ResizeObserver(resize)
