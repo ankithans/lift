@@ -1,0 +1,16 @@
+# The Chromium the tests drive, with the Ubuntu packages it needs. Those come from an earlier run on the same runner
+# image and browser: a download from Ubuntu's servers now and then takes minutes. The packages must be installed first.
+name: browser
+description: Playwright's Chromium, with its Ubuntu packages
+runs:
+  using: composite
+  steps:
+    - id: versions
+      shell: bash
+      run: echo "key=$ImageOS-$ImageVersion-playwright-$(npx playwright --version | tr -dc '0-9.')" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: ~/.cache/browser-debs
+        key: browser-debs-${{ runner.arch }}-${{ steps.versions.outputs.key }}
+    - shell: bash
+      run: .github/actions/browser/install.sh ~/.cache/browser-debs
