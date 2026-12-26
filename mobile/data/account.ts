@@ -43,6 +43,7 @@ const web = () => typeof exactHost === 'function' && exactHost() === 'web';
 let webRefresh: string | null = null;
 let generation = 0;
 let heldFor = -1;
+let person: string | null = null;
 const stored = (store: Store) => (web() ? webRefresh : safeGet(store, SESSION));
 function keep(store: Store, refreshToken: string | null) {
   if (!refreshToken) {
@@ -81,7 +82,8 @@ export function begin(store: Store, tokens: Tokens): boolean {
   if (!tokens) return false;
   keep(store, tokens.refreshToken);
   cx.setAuth(tokens.token);
-  sendSetsAs(userOf(tokens.token));
+  person = userOf(tokens.token);
+  sendSetsAs(person);
   openSession();
   openWidgets();
   return true;
@@ -111,7 +113,9 @@ async function endHere(store: Store, storage: Storage): Promise<SignOutReply> {
   forgetMusic();
   const cleared = forgetWidgets(storage);
   const erased = clearAnswers(storage);
-  await forgetOutbox(storage);
+  const leaving = person;
+  person = null;
+  await forgetOutbox(storage, leaving);
   try {
     await cleared;
   } catch (e) {
@@ -272,6 +276,7 @@ export const sources: Pick<
     const at = hour * 3600000;
     return read(rev, api.profile.me, {}, (me) => {
       setZone(me?.profile?.timezone ?? currentZone(), at);
+      person ??= me?.userId ?? null;
       const name = me?.profile?.displayName || me?.name || '';
       return {
         signedIn: me !== null,

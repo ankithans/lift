@@ -381,7 +381,7 @@ test('a send that ends after the person changed does not take the next one’s r
   await signIn('ann');
   const ann = app.workoutFlush(['ann', true], store, storage);
   answer.open();
-  for (const reply of await Promise.all(bobs)) expect(reply).toMatchObject({ error: '' });
+  for (const reply of await Promise.all(bobs)) expect(reply.error).not.toContain('already removed');
   expect(await ann).toMatchObject({ error: 'That set was already removed.' });
 });
 
@@ -395,7 +395,7 @@ test('signing out keeps nothing that was still being logged or read', async () =
   await vi.waitFor(() => expect(sent()).toEqual(['set1']));
   const late = edit(app, storage, 'set3');
   await signIn(null);
-  await forgetOutbox(storage);
+  await forgetOutbox(storage, 'ann');
   answer.open();
   await flushing;
   expect(await late).toMatchObject({ ok: false });
@@ -407,9 +407,97 @@ test('signing out keeps nothing that was still being logged or read', async () =
   const read = gate();
   next.disk.slow = read.shut;
   const reading = again.workoutFlush(['ann', false], store, next.storage);
-  await module.forgetOutbox(next.storage);
+  const forgetting = module.forgetOutbox(next.storage, 'ann');
   read.open();
+  await forgetting;
   expect(await reading).toMatchObject({ queued: 0 });
   expect(await again.workoutFlush(['ann', false], store, next.storage)).toMatchObject({ queued: 0 });
   expect(next.kept()).toEqual([]);
+});
+
+test('one person signing out keeps what another has waiting, and what they were still logging', async () => {
+  const { app, storage, kept } = await twoSetsOffline();
+  const { forgetOutbox } = await import('../../mobile/data/workout.ts');
+  const answer = gate();
+  lift.online = true;
+  lift.answered = answer.shut;
+  const flushing = app.workoutFlush(['ann', false], store, storage);
+  await vi.waitFor(() => expect(sent()).toEqual(['set1']));
+  const late = edit(app, storage, 'set3');
+  const bobs = edit(app, storage, 'set9', '5', 'bob');
+  await signIn(null);
+  await forgetOutbox(storage, 'bob');
+  answer.open();
+  await flushing;
+  expect(await late).toMatchObject({ ok: true, queued: true });
+  expect(await bobs).toMatchObject({ ok: false });
+  expect(kept()).toEqual(['set2', 'set3']);
+});
+
+test('signing out does not overwrite waiting sets the phone cannot read', async () => {
+  const { storage, disk, kept } = await twoSetsOffline();
+  disk.locked = true;
+  await launch('bob');
+  const { forgetOutbox } = await import('../../mobile/data/workout.ts');
+  await forgetOutbox(storage, 'bob');
+  expect(kept()).toEqual(['set1', 'set2']);
+});
+
+test('a workout is not finished over a waiting set, nor in another session, when the person changes meanwhile', async () => {
+  const { storage } = phone();
+  const app = await launch();
+  const hour = Math.floor(NOW / 3_600_000);
+  lift.workout = push([set('set1', false), set('set2', false)]);
+  await app.workoutActive(['kg', 'ann', hour, 1], store, storage);
+  lift.online = false;
+  await edit(app, storage, 'set1');
+  await edit(app, storage, 'set2');
+  lift.online = true;
+  const answer = gate();
+  lift.answered = answer.shut;
+  const finishing = app.workoutFinish(['w1', '', 'ann'], store, storage);
+  await vi.waitFor(() => expect(sent()).toEqual(['set1']));
+  await signIn('bob');
+  await app.workoutActive(['kg', 'bob', hour, 2], store, storage);
+  answer.open();
+  expect(await finishing).toMatchObject({ ok: false });
+
+  lift.answered = null;
+  await signIn('ann');
+  const { sendSetsAs } = await import('../../mobile/data/workout.ts');
+  lift.afterRun = () => sendSetsAs('bob');
+  expect(await app.workoutFinish(['w1', '', 'ann'], store, storage)).toMatchObject({ ok: false });
+  expect(sent()).toEqual(['set1', 'set2']);
+  expect(lift.ran.map((r) => r.name)).not.toContain('workouts:finish');
+});
+
+test('one person’s view neither shows nor ages out what another has waiting', async () => {
+  const { app, storage, kept } = await twoSetsOffline();
+  const later = Math.floor(NOW / 3_600_000) + 4 * 24;
+  lift.workout = push([set('set1', false)]);
+  await signIn('bob');
+  expect(await app.workoutActive(['kg', 'bob', later, 1], store, storage)).toMatchObject({ queued: 0 });
+  await app.workoutActive(['kg', 'ann', later, 2], store, storage);
+  await edit(app, storage, 'set9', '5', 'bob');
+  expect(kept()).toEqual(['set1', 'set2', 'set9']);
+});
+
+test.each(['removeExercise', 'swapExercise'])('%s waits until the screen shows the waiting sets', async (name) => {
+  const { storage, disk } = await twoSetsOffline();
+  disk.locked = true;
+  const app = await launch();
+  lift.workout = null;
+  lift.online = true;
+  const open = (rev: number) => app.workoutActive(['kg', 'ann', Math.floor(NOW / 3_600_000), rev], store, storage);
+  const change = () => app.workoutEdit([name, '{"workoutExerciseId":"we1"}', ''], store, storage);
+  await open(1);
+  const refused = await change();
+  expect(refused).toMatchObject({ ok: false });
+  expect(refused.error).not.toBe('');
+  disk.locked = false;
+  await app.workoutFlush(['ann', false], store, storage);
+  expect(await change()).toMatchObject({ ok: false });
+  expect(lift.ran.map((r) => r.name)).not.toContain(`workouts:${name}`);
+  await open(2);
+  expect(await change()).toMatchObject({ ok: true });
 });

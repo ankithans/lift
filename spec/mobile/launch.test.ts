@@ -285,16 +285,17 @@ test('a screen with nothing kept gets Lift’s answer once the session opens', a
   expect(await habits).toEqual(week('Read'));
 });
 
+const tokensOf = (user: string, id: string) => {
+  const claims = btoa(JSON.stringify({ sub: `${user}|${id}`, iss: 'x' }));
+  expect(claims).toMatch(/=$/);
+  return { token: `h.${claims.replace(/=+$/, '')}.s`, refreshToken: `r|${id}` };
+};
+
 test('sets a session ended on are not sent as the next person to sign in, and wait for their own', async () => {
   const p = phone();
   const app = await launch(p);
   const { sources: workout } = await import('../../mobile/data/workout.ts');
-  const opens = (user: string, id: string) => async () => ({
-    tokens: {
-      token: `h.${btoa(JSON.stringify({ sub: `${user}|${id}` })).replace(/=+$/, '')}.s`,
-      refreshToken: `r|${id}`,
-    },
-  });
+  const opens = (user: string, id: string) => async () => ({ tokens: tokensOf(user, id) });
   const edit = (set: string, user = 'u1') =>
     workout.workoutEditSet([set, 'reps', '8', 'weight_reps', 'kg', user, 1], p.store, p.storage, native);
   lift.renew = opens('u1', 's1');
@@ -324,6 +325,8 @@ test('sets a session ended on are not sent as the next person to sign in, and wa
   expect(await app.sources.accountPairFinish([], p.store, p.storage, native)).toMatchObject({ signedIn: true });
   expect(await edit('set3', 'u2')).toMatchObject({ ok: true, queued: false });
 
+  expect(await app.sources.accountSignOut([true], p.store, p.storage, native)).toMatchObject({ ok: true });
+  p.kept.set('lift.session', 'r|s3');
   const back = await launch(p);
   lift.renew = opens('u1', 's3');
   await back.renew();
@@ -339,7 +342,7 @@ test('a set goes out only if its own person is still signed in at the moment it 
   const { sources: workout } = await import('../../mobile/data/workout.ts');
   let who = '';
   const signIn = (user: string) => {
-    begin(p.store, { token: `h.${btoa(JSON.stringify({ sub: `${user}|s` }))}.s`, refreshToken: 'r|s' });
+    begin(p.store, tokensOf(user, 's1'));
     who = user;
   };
   const sentAs: string[] = [];
@@ -358,4 +361,20 @@ test('a set goes out only if its own person is still signed in at the moment it 
   expect(await workout.workoutFlush(['u1', true], p.store, p.storage, native)).toMatchObject({ queued: 0 });
   expect(sentAs).toHaveLength(turnsBeforeTheSwitch.length);
   expect(new Set(sentAs)).toEqual(new Set(['u1']));
+});
+
+test('signing out before the session has opened erases the sets of the person shown, and nobody else’s', async () => {
+  const p = phone();
+  await used(p);
+  const op = { id: 1, name: 'updateSet', workoutId: 'w1', at: 1 };
+  const waiting = [
+    { ...op, user: 'u1', args: { setId: 'set1', reps: 8 } },
+    { ...op, id: 2, user: 'u2', args: { setId: 'set2', reps: 8 } },
+  ];
+  const outbox = 'app:/data/workout-outbox.json';
+  p.files.set(outbox, new TextEncoder().encode(JSON.stringify(waiting)).buffer);
+  const app = await launch(p);
+  expect(app.me()).toMatchObject({ signedIn: true, userId: 'u1' });
+  await app.sources.accountSignOut([true], p.store, p.storage, native);
+  expect(JSON.parse(new TextDecoder().decode(p.files.get(outbox)))).toEqual([waiting[1]]);
 });

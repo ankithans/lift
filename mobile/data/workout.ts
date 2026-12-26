@@ -426,15 +426,14 @@ const UNSAVED = 'This phone couldn’t save that change, so it wasn’t kept. Fr
 const UNREAD = 'This phone couldn’t open the sets it still has to send, so nothing was changed. Try again in a moment.';
 const SESSION_OVER = 'Not signed in';
 const STALE_MS = 3 * 24 * 3600000;
-let owner: string | null = null;
 let loading: Promise<void> = Promise.resolve();
 let reading = false;
 let loaded = false;
 let screenMissesOps = false;
 let outbox: Op[] = [];
-const mine = () => outbox.filter((o) => o.user === owner);
+const waitingOf = (user: string) => outbox.filter((o) => o.user === user);
 /** Why the oldest op still waits: it reached no server, or the server failed. */
-let stuck: '' | 'offline' | 'server' = '';
+const stuck = new Map<string, 'offline' | 'server'>();
 let opSeq = 0;
 let replySeq = 0;
 /** The ops a send is waiting on, and what became of them. Any other refusal is told by the next reply. */
@@ -445,7 +444,7 @@ let chain: Promise<void> = Promise.resolve();
 /** The workout in progress, as Lift last answered: the workout a new op belongs to. */
 let shownId = '';
 let signedIn: string | null = null;
-let signOuts = 0;
+const signOuts: (string | null)[] = [];
 
 const isOp = (o: unknown): o is Op => {
   const op = o as Partial<Op> | null;
@@ -461,11 +460,7 @@ const isOp = (o: unknown): o is Op => {
 
 const isMissing = (e: unknown) => typeof e === 'object' && e !== null && 'code' in e && e.code === 'ENOENT';
 
-function loadOutbox(storage: Storage, user: string): Promise<void> {
-  if (owner !== user) {
-    owner = user;
-    stuck = '';
-  }
+function loadOutbox(storage: Storage): Promise<void> {
   if (loaded || reading) return loading;
   reading = true;
   loading = (async () => {
@@ -482,13 +477,11 @@ function loadOutbox(storage: Storage, user: string): Promise<void> {
       if (!isMissing(e)) {
         console.log(`workout: the kept sets were not read: ${String(e)}`);
         reading = false;
-        screenMissesOps = !loaded;
+        screenMissesOps = true;
         return;
       }
     }
     reading = false;
-    const signedOutMeanwhile = loaded;
-    if (signedOutMeanwhile) return;
     outbox = Array.isArray(kept) ? kept.filter(isOp) : [];
     opSeq = Math.max(opSeq, ...outbox.map((o) => o.id));
     loaded = true;
@@ -505,16 +498,15 @@ async function saveOutbox(storage: Storage): Promise<boolean> {
   }
 }
 
-/** Signing out: nothing anyone queued is kept on this phone. */
-export async function forgetOutbox(storage: Storage) {
-  signOuts++;
-  owner = null;
-  loaded = true;
-  screenMissesOps = false;
-  outbox = [];
-  stuck = '';
-  untold = [];
+/** Signing out: nothing this person queued is kept on this phone; nothing anyone did, if it is not known who. */
+export async function forgetOutbox(storage: Storage, user: string | null) {
+  signOuts.push(user);
   shownId = '';
+  await loadOutbox(storage);
+  if (!loaded) return;
+  const stays = (o: { user: string }) => user !== null && o.user !== user;
+  outbox = outbox.filter(stays);
+  untold = untold.filter(stays);
   await saveOutbox(storage);
 }
 
@@ -522,11 +514,12 @@ export function sendSetsAs(user: string | null) {
   signedIn = user;
 }
 
+const inSessionOf = (user: string) => () => {
+  if (user !== signedIn) throw new LiftError('server', SESSION_OVER);
+};
 function sendOp(op: Op): Promise<unknown> {
   refuseWhileOpening();
-  const theirSession = () => {
-    if (op.user !== signedIn) throw new LiftError('server', SESSION_OVER);
-  };
+  const theirSession = inSessionOf(op.user);
   switch (op.name) {
     case 'updateSet':
       return mutate(api.workouts.updateSet, op.args, theirSession);
@@ -559,21 +552,18 @@ async function inTurn<T>(work: () => Promise<T>): Promise<T> {
 const drain = (storage: Storage, user: string) =>
   inTurn(async () => {
     let op: Op | undefined;
-    const stall = (why: typeof stuck) => {
-      if (owner === user) stuck = why;
-    };
     while ((op = outbox.find((o) => o.user === user))) {
       const { id } = op;
       try {
         const value = await sendOp(op);
         if (awaited.has(id))
           outcomes.set(id, { state: 'sent', isPr: Boolean((value as { isPr?: boolean } | null)?.isPr) });
-        stall('');
+        stuck.delete(user);
       } catch (e) {
         if (isBake(e)) throw e;
         const failure = explain(e);
         if (failure.code !== 'refused' || failure.message === SESSION_OVER) {
-          stall(failure.code === 'offline' ? 'offline' : 'server');
+          stuck.set(user, failure.code === 'offline' ? 'offline' : 'server');
           return;
         }
         const why = refusedWords(failure.message);
@@ -583,7 +573,7 @@ const drain = (storage: Storage, user: string) =>
       outbox = outbox.filter((o) => o.id !== id);
       await saveOutbox(storage);
     }
-    stall('');
+    stuck.delete(user);
   });
 async function drainQuietly(storage: Storage, user: string) {
   try {
@@ -594,14 +584,14 @@ async function drainQuietly(storage: Storage, user: string) {
 }
 
 async function send(storage: Storage, user: string, at: number, call: Call): Promise<Outcome> {
-  const signOut = signOuts;
+  const before = signOuts.length;
   const missed = screenMissesOps;
-  await loadOutbox(storage, user);
+  await loadOutbox(storage);
   if (!loaded || missed) return { state: 'refused', error: UNREAD };
   const op: Op = { ...call, id: ++opSeq, user, workoutId: shownId, at };
   awaited.add(op.id);
   const kept = await inTurn(async () => {
-    if (signOut !== signOuts) return false;
+    if (signOuts.slice(before).some((who) => who === null || who === user)) return false;
     outbox.push(op);
     if (await saveOutbox(storage)) return true;
     outbox = outbox.filter((o) => o.id !== op.id);
@@ -627,20 +617,19 @@ function takeUntold(user: string): string {
 
 /** Drops stale ops: three days old, and not for a set of the workout in progress. The file follows
  *  at the next save. */
-function expire(w: RawWorkout | null, hour: number) {
-  if (hour <= 0 || !outbox.length) return;
+function expire(w: RawWorkout | null, hour: number, user: string) {
+  if (user !== signedIn || hour <= 0 || !outbox.length) return;
   const live = new Set(w ? w.exercises.flatMap((x) => x.sets.map((s) => s._id)) : []);
   const cutoff = hour * 3600000 - STALE_MS;
-  outbox = outbox.filter((o) => o.user !== owner || o.at >= cutoff || live.has(o.args.setId));
+  outbox = outbox.filter((o) => o.user !== user || o.at >= cutoff || live.has(o.args.setId));
 }
 
 /** The waiting ops applied to Lift's answer, so the screen shows them until Lift has them. */
 function applyOutbox(w: RawWorkout): RawWorkout {
-  const ops = mine();
-  if (!ops.length) return w;
+  if (!outbox.length) return w;
   const patch = (s: RawSet): RawSet => {
     let out = s;
-    for (const op of ops) {
+    for (const op of outbox) {
       if (op.args.setId !== s._id) continue;
       const v: Partial<RawSet> = {};
       for (const [k, val] of Object.entries(op.args))
@@ -654,15 +643,11 @@ function applyOutbox(w: RawWorkout): RawWorkout {
   return { ...w, exercises: w.exercises.map((x) => ({ ...x, sets: x.sets.map(patch) })) };
 }
 
-function sending(): Sending {
+function sending(user: string): Sending {
   const untilRead = 1;
-  const queued = loaded ? mine().length : untilRead;
-  return {
-    unread: !loaded,
-    queued,
-    offline: queued > 0 && stuck === 'offline',
-    waiting: queued > 0 && (!loaded || stuck === 'server'),
-  };
+  const queued = loaded ? waitingOf(user).length : untilRead;
+  const why = queued > 0 ? stuck.get(user) : undefined;
+  return { unread: !loaded, queued, offline: why === 'offline', waiting: !loaded || why === 'server' };
 }
 
 // --- Values typed on the keypad ------------------------------------------------------------------
@@ -842,10 +827,10 @@ export function activeWorkout(
     read(rev, api.workouts.active, {}, (w) => {
       shownId = w?._id ?? '';
       onScreen();
-      expire(w, hour);
-      return present(w ? applyOutbox(w) : null, unit, sending());
+      expire(w, hour, user);
+      return present(w ? applyOutbox(w) : null, unit, sending(user));
     });
-  return owner === user && loaded ? ask() : loadOutbox(storage, user).then(ask);
+  return loaded ? ask() : loadOutbox(storage).then(ask);
 }
 
 export const sources: Pick<
@@ -897,14 +882,14 @@ export const sources: Pick<
   },
 
   workoutAddSet: async ([weId, user], _store, storage) => {
-    await loadOutbox(storage, user);
+    await loadOutbox(storage);
     await drainQuietly(storage, user);
     const r = await edit(mutate(api.workouts.addSet, { workoutExerciseId: weId as Id<'workoutExercises'> }), '');
     return r.ok ? reply(user, { state: 'sent', isPr: false }, '', '') : failed('', r.error);
   },
 
   workoutRemoveSet: async ([id, user], _store, storage) => {
-    await loadOutbox(storage, user);
+    await loadOutbox(storage);
     await drainQuietly(storage, user);
     const r = await edit(mutate(api.workouts.removeSet, { setId: setId(id) }), '');
     if (!r.ok) return failed(id, r.error); // its waiting edits stay: the set is still there
@@ -917,14 +902,16 @@ export const sources: Pick<
 
   // Sends what waits (the screen asks when the connection returns, and again with a backoff).
   workoutFlush: async ([user, tell], _store, storage) => {
-    await loadOutbox(storage, user);
+    await loadOutbox(storage);
     await drainQuietly(storage, user);
-    const { queued, waiting } = sending();
+    const { queued, waiting } = sending(user);
     return { queued, waiting, error: tell ? takeUntold(user) : '' };
   },
 
   workoutEdit: async ([name, argsJson, message]) => {
     if (!isEdit(name)) return notDone('Not a workout change.');
+    const changesTheirSets = name === 'removeExercise' || name === 'swapExercise';
+    if (changesTheirSets && (!loaded || screenMissesOps)) return notDone(UNREAD);
     return edit(mutate(EDITS[name], JSON.parse(argsJson)), message);
   },
 
@@ -934,23 +921,24 @@ export const sources: Pick<
   },
 
   workoutFinish: async ([workoutId, notes, user], _store, storage) => {
-    await loadOutbox(storage, user);
+    await loadOutbox(storage);
     if (!loaded) return notDone(UNREAD);
     await drainQuietly(storage, user);
-    if (mine().some((o) => o.workoutId === workoutId)) {
+    if (waitingOf(user).some((o) => o.workoutId === workoutId)) {
       return notDone(
-        stuck === 'server'
+        stuck.get(user) === 'server'
           ? 'Lift hasn’t saved every set yet. Try again in a moment.'
           : 'Still saving sets. Finish once you’re back online.',
       );
     }
     const id = workoutId as Id<'workouts'>;
-    const r = await edit(mutate(api.workouts.finish, notes ? { workoutId: id, notes } : { workoutId: id }), '');
+    const args = notes ? { workoutId: id, notes } : { workoutId: id };
+    const r = await edit(mutate(api.workouts.finish, args, inSessionOf(user)), '');
     return r.ok && !r.id ? { ...r, id: workoutId } : r;
   },
 
-  workoutDiscard: async ([workoutId, user], _store, storage) => {
-    await loadOutbox(storage, user);
+  workoutDiscard: async ([workoutId], _store, storage) => {
+    await loadOutbox(storage);
     const r = await edit(mutate(api.workouts.remove, { workoutId: workoutId as Id<'workouts'> }), '');
     // Only a workout that is gone takes its waiting sets with it.
     if (r.ok && outbox.some((o) => o.workoutId === workoutId)) {
