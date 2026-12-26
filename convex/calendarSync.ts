@@ -84,7 +84,12 @@ export const run = internalAction({
     }
     const busyAs = busy ? hashText(JSON.stringify(busy)) : c.busyAs;
     if (writes.length || busyAs !== c.busyAs)
-      await ctx.runMutation(internal.calendarSync.record, { userId, lease, writes, busy: busy ?? undefined });
+      await ctx.runMutation(internal.calendarSync.record, {
+        userId,
+        lease,
+        writes,
+        busy: busyAs === c.busyAs ? undefined : (busy ?? undefined),
+      });
     await ctx.runMutation(internal.calendarSync.release, {
       userId,
       lease,
