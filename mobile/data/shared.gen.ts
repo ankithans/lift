@@ -1,3 +1,17 @@
+type Slot = { start: number; end: number };
+
+/** Other calendar events, minus exact copies of a Lift block (e.g. the routine you used to add by hand). */
+export const withoutCopies = <B extends Slot>(busy: B[], blocks: (Slot & { status: string })[]): B[] =>
+  busy.filter((x) => !blocks.some((b) => b.status !== 'skipped' && b.start === x.start && b.end === x.end));
+
+export function afterTick(day: { due: number; done: number; streak: number }, ticked: boolean) {
+  const done = day.done + (ticked ? 1 : -1);
+  const before = day.due > 0 && day.done === day.due;
+  const allDone = day.due > 0 && done === day.due;
+  const status: 'done' | 'partial' | 'empty' = allDone ? 'done' : done > 0 ? 'partial' : 'empty';
+  return { done, allDone, status, streak: day.streak + Number(allDone) - Number(before) };
+}
+
 export type NotesKind = 'note' | 'journal';
 export type NotesPart = 'recent' | 'older';
 export type NotesCut = { at: number; newest: number | null; next: number | null };
