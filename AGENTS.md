@@ -65,6 +65,20 @@ Run by: the pre-commit hook (`.githooks/`, set by `bun install`), the Claude Cod
 - Disable a lint rule or raise a baseline to make a change pass.
 - Kill processes by name; stop only the PIDs you started.
 
+## Convex deployments and data
+
+These hold whatever a skill or a guide says.
+
+- Before `npx convex deploy`, `run`, `env`, `import` or `export`, say which deployment it reaches (`--prod`,
+  `CONVEX_DEPLOY_KEY`, or `CONVEX_DEPLOYMENT` in `.env.local`). For production, ask each time: an earlier yes is spent.
+- The Convex MCP server on production takes one flag, never both: `--cautiously-allow-production-pii` reads,
+  `--dangerously-enable-production-deployments` also changes data. Reading never needs the second.
+- Rehearse a live migration first on a copy: a preview deployment filled from a snapshot. Never import a rehearsal into
+  production.
+- An exported snapshot is private data. It never goes into Git, wherever it was saved; delete it when you are done.
+- List the names of environment variables (`npx convex env list --names-only`), never their values.
+- Schedule only `internal.*` functions: a public one can be called by anyone.
+
 <!-- convex-ai-start -->
 
 This project uses [Convex](https://convex.dev) as its backend.

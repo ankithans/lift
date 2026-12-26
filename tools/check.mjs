@@ -1,6 +1,6 @@
 // Lift's rules that a compiler does not already enforce, as checks, for the whole repository:
-// the backend (convex/), the web (src/) and the native app (mobile/). AGENTS.md lists each rule
-// beside what enforces it. Every failure is reported in one run, and each names its fix.
+// the backend (convex/), the web (src/) and the native app (mobile/). AGENTS.md names
+// only those worth knowing before they fail. Every failure is reported in one run, and each names its fix.
 //
 // A rule old code still breaks is a ratchet: tools/check-baseline.json holds its count, which may
 // fall and never rise. When a count falls, `--ratchet` writes the new floor.

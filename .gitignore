@@ -19,6 +19,8 @@ todos.json
 # Lift
 .env.local
 .convex/
+*.zip
+.auth-keys.json
 data/bws/
 research/mobbin/*.png
 research/mobbin/*.jpg
