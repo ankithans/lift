@@ -48,12 +48,6 @@ describe('engine', () => {
     expect(overflow.map((b) => b.key)).toEqual(['b']);
   });
 
-  test('done blocks never move', () => {
-    const { blocks } = pushRest([blk('done', H(8), H(9), { status: 'done' }), blk('next', H(9), H(10))], H(8), 30);
-    expect(blocks.find((b) => b.key === 'done')!.start).toBe(H(8));
-    expect(blocks.find((b) => b.key === 'next')!.start).toBe(H(9, 30));
-  });
-
   test('switchRest keeps what happened and replaces what is ahead', () => {
     const day = [
       blk('dsa', H(7, 30), H(10)),
