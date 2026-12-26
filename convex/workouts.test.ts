@@ -158,7 +158,9 @@ describe('completing sets', () => {
     const f = await workoutFixture();
     const { workoutId, sets } = await startWith(f.user, f.press, 1);
     await f.user.mutation(api.workouts.completeSet, { setId: sets[0], weightKg: 60, reps: 8 });
-    await f.t.run(async (ctx) => ctx.db.patch(workoutId, { restEndsAt: Date.now() - 45_000 }));
+    await f.t.run(async (ctx) =>
+      ctx.db.patch((await ctx.db.query('restTimers').first())!._id, { restEndsAt: Date.now() - 45_000 }),
+    );
     const before = Date.now();
     await f.user.mutation(api.workouts.rest, { workoutId, addSec: 30 });
     const w = (await f.user.query(api.workouts.active, {}))!;

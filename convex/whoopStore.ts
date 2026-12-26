@@ -89,14 +89,15 @@ export const install = internalMutation({
       status: 'connected',
       backfilledAt: old?.backfilledAt,
       lastSyncedAt: old?.lastSyncedAt,
+      syncedTo: old?.syncedTo,
     });
     await ctx.runMutation(internal.whoopStore.enqueue, { userId: args.userId });
     return null;
   },
 });
-export function syncFrom(c: Pick<Doc<'whoopConnections'>, 'backfilledAt' | 'lastSyncedAt'>, now: number) {
+export function syncFrom(c: Pick<Doc<'whoopConnections'>, 'backfilledAt' | 'lastSyncedAt' | 'syncedTo'>, now: number) {
   if (!c.backfilledAt) return now - 60 * DAY;
-  return Math.max(now - 60 * DAY, Math.min(now - 3 * DAY, (c.lastSyncedAt ?? now) - DAY));
+  return Math.max(now - 60 * DAY, Math.min(now - 3 * DAY, (c.syncedTo ?? c.lastSyncedAt ?? now) - DAY));
 }
 async function startSync(ctx: MutationCtx, c: Doc<'whoopConnections'>) {
   if (c.status === 'reconnect' || c.status === 'disconnecting') return;
@@ -255,6 +256,7 @@ export const finishPage = internalMutation({
       const event = await ctx.db.get(eventDoneId);
       if (event?.userId === c.userId) await ctx.db.patch(eventDoneId, { done: true });
     }
+    const syncedTo = !nextJob && c.job && !c.job.target ? c.job.end : (c.syncedTo ?? c.lastSyncedAt);
     if (!nextJob) {
       const event = await ctx.db
         .query('whoopEvents')
@@ -281,6 +283,7 @@ export const finishPage = internalMutation({
       retryCount: 0,
       error: undefined,
       ...(remove || records.length || seen ? { seen } : {}),
+      syncedTo,
       ...(nextJob
         ? {}
         : { status: 'connected' as const, lastSyncedAt: Date.now(), backfilledAt: c.backfilledAt ?? Date.now() }),

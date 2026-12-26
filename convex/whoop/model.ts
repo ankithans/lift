@@ -71,6 +71,7 @@ export const whoopTables = {
     status: connectionStatus,
     connectedAt: v.number(),
     lastSyncedAt: v.optional(v.number()),
+    syncedTo: v.optional(v.number()),
     backfilledAt: v.optional(v.number()),
     lastAttemptAt: v.optional(v.number()),
     error: v.optional(v.string()),

@@ -369,6 +369,39 @@ describe('an hourly WHOOP sync', () => {
     expect((await connection()).status).toBe('connected');
   });
 
+  test('a webhook that lands first after an outage does not hide the days before it', async () => {
+    const { t, asked, sync, connection } = await connected({});
+    const { _id } = await connection();
+    const last = Date.now() - 9 * DAY;
+    await t.run((ctx) => ctx.db.patch(_id, { lastSyncedAt: last }));
+    await t.mutation(internal.whoopStore.webhook, {
+      whoopUserId: 7,
+      traceId: 'first-back',
+      kind: 'workout',
+      externalId: 'gone',
+      deleted: true,
+    });
+    await t.action(internal.whoopSync.page, { connectionId: _id });
+    expect((await connection()).status).toBe('connected');
+    await sync();
+    expect(asked[0].start).toBe(last - DAY);
+    await sync();
+    expect(asked[0].start).toBeGreaterThan(Date.now() - 4 * DAY);
+  });
+
+  test('a sync left half done by an outage is finished, and the next one covers the days since', async () => {
+    const { t, asked, sync, connection } = await connected({});
+    const { _id } = await connection();
+    const end = Date.now() - 9 * DAY;
+    await t.run((ctx) =>
+      ctx.db.patch(_id, { job: { start: end - 3 * DAY, end, resource: 2 }, lastSyncedAt: end - DAY }),
+    );
+    await sync();
+    expect(asked.map((x) => x.start)).toEqual([end - 3 * DAY, end - 3 * DAY]);
+    await sync();
+    expect(asked[0].start).toBe(end - DAY);
+  });
+
   test('after an outage it goes back to a day before the last good sync, and never past sixty days', () => {
     const now = Date.parse('2027-01-01T06:00:00Z');
     expect(syncFrom({ backfilledAt: 1, lastSyncedAt: now - 3600_000 }, now)).toBe(now - 3 * DAY);

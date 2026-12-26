@@ -131,17 +131,24 @@ export async function planBasis(ctx: Ctx, userId: Id<'users'>, at: number) {
   const live = workouts.filter((w) => w.status === 'active');
   const days = [today, timezone, unit, done.map((w) => [w._id, w.status, w.title, w.notes, w.finishedAt, w.stats])];
   const now = [await latestRecovery(ctx, userId, at), live.map((w) => [w._id, at])];
-  return { today, from, to, timezone, basis: `${hashText(JSON.stringify(days))}.${hashText(JSON.stringify(now))}` };
+  return {
+    today,
+    from,
+    to,
+    timezone,
+    current: [...new Set([today, ...live.map((w) => localDate(w.startedAt, timezone))])],
+    basis: `${hashText(JSON.stringify(days))}.${hashText(JSON.stringify(now))}`,
+  };
 }
 
 export function datesToPlan(
   c: Pick<Doc<'calendarConnections'>, 'planned' | 'edited'>,
-  next: { basis: string; from: string; today: string },
+  next: { basis: string; current: string[] },
 ) {
   const [days, now] = next.basis.split('.');
   const [wasDays, wasNow] = c.planned?.split('.') ?? [];
   if (days !== wasDays) return undefined;
-  return [...new Set([...(c.edited ?? []), ...(now === wasNow ? [] : [next.from, next.today])])];
+  return [...new Set([...(c.edited ?? []), ...(now === wasNow ? [] : next.current)])];
 }
 
 /**

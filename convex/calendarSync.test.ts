@@ -176,6 +176,50 @@ describe('a calendar sync plans only what changed', () => {
     );
   });
 
+  test("correcting an old session's set, or closing out a forgotten one, plans every day again", async () => {
+    const { t, user, userId, sync, connection } = await fixture();
+    const exerciseId = await t.run((ctx) =>
+      ctx.db.insert('exercises', {
+        slug: 'press',
+        name: 'Press',
+        aliases: [],
+        muscles: [],
+        primaryGroups: ['Chest'],
+        secondaryGroups: [],
+        categories: [],
+        equipment: [],
+        kind: 'compound',
+        tracking: 'weight_reps',
+        unilateral: false,
+        steps: [],
+        cues: [],
+        defaults: { sets: 3, repLow: 8, repHigh: 12, restSec: 90 },
+        listed: true,
+        searchText: 'press',
+        source: 'test',
+      }),
+    );
+    const session = (status: 'active' | 'completed', startedAt: number) =>
+      t.run(async (ctx) => {
+        const workoutId = await ctx.db.insert('workouts', { userId, title: 'Push', source: 'user', status, startedAt });
+        const row = { userId, workoutId, exerciseId, order: 0 };
+        const workoutExerciseId = await ctx.db.insert('workoutExercises', { ...row, restSec: 90 });
+        const set = { ...row, workoutExerciseId, kind: 'working' as const, done: true, doneAt: startedAt + 60_000 };
+        return await ctx.db.insert('sets', { ...set, weightKg: 60, reps: 8 });
+      });
+    const setId = await session('completed', Date.now() - 3 * 86_400_000);
+    await sync();
+    expect((await connection()).planned).toBeTruthy();
+    await user.mutation(api.workouts.updateSet, { setId, weightKg: 65 });
+    expect((await connection()).planned).toBeUndefined();
+
+    await session('active', Date.now() - 2.5 * 86_400_000);
+    await sync();
+    expect((await connection()).planned).toBeTruthy();
+    await user.mutation(api.workouts.start, { title: 'Pull' });
+    expect((await connection()).planned).toBeUndefined();
+  });
+
   test('a sync that fails, or dies half way, is followed by a whole one', async () => {
     const { t, userId, sync, shown, wanted, connection, add, calendar } = await fixture();
     await sync();

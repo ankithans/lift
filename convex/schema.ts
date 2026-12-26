@@ -416,9 +416,19 @@ export default defineSchema({
     .index('by_userId_and_at', ['userId', 'at'])
     .index('by_at', ['at']),
 
+  restTimers: defineTable({
+    userId: v.id('users'),
+    workoutId: v.id('workouts'),
+    restEndsAt: v.optional(v.number()),
+    restTotalSec: v.optional(v.number()),
+  })
+    .index('by_workoutId', ['workoutId'])
+    .index('by_userId', ['userId']),
+
   agentMarks: defineTable({
     userId: v.id('users'),
     day: v.number(),
+    trimmed: v.optional(v.boolean()),
     entries: v.array(
       v.object({ activityId: v.id('activity'), at: v.number(), by: v.string(), ids: v.array(v.string()) }),
     ),

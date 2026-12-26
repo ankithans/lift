@@ -67,6 +67,7 @@ import type * as lib_crypto from "../lib/crypto.js";
 import type * as lib_marks from "../lib/marks.js";
 import type * as lib_oauth from "../lib/oauth.js";
 import type * as lib_owned from "../lib/owned.js";
+import type * as lib_rest from "../lib/rest.js";
 import type * as lib_revoke from "../lib/revoke.js";
 import type * as lib_scopes from "../lib/scopes.js";
 import type * as lib_sentence from "../lib/sentence.js";
@@ -219,6 +220,7 @@ declare const fullApi: ApiFromModules<{
   "lib/marks": typeof lib_marks;
   "lib/oauth": typeof lib_oauth;
   "lib/owned": typeof lib_owned;
+  "lib/rest": typeof lib_rest;
   "lib/revoke": typeof lib_revoke;
   "lib/scopes": typeof lib_scopes;
   "lib/sentence": typeof lib_sentence;

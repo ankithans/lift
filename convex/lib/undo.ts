@@ -22,6 +22,7 @@ export const UNDOABLE_TABLES: ReadonlySet<string> = new Set([
   'programDays',
   'programExercises',
   'workouts',
+  'restTimers',
   'workoutExercises',
   'sets',
   'exerciseStats',

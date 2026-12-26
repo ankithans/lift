@@ -581,6 +581,25 @@ describe('the by-Claude chips', () => {
     expect((await t.run((ctx) => ctx.db.query('agentMarks').collect()))[0].entries).toHaveLength(1);
   });
 
+  test('on a day with more changes than a row keeps, undo still falls back to the change before', async () => {
+    const { t, user, userId, call, pushA, legs, undoLatest } = await fixture();
+    await call('update_program_day', { dayId: pushA, title: 'Push' });
+    const before = (await user.query(api.activity.marks, {})).find((m) => m.id === pushA)!;
+    await t.run(async (ctx) => {
+      const day = (await ctx.db.query('agentMarks').collect())[0];
+      const filler = { activityId: day.entries[0].activityId, by: 'Claude' };
+      const later = Array.from({ length: 100 }, (_, i) => ({ ...filler, at: before.at - 1, ids: [`${legs}-${i}`] }));
+      await ctx.db.patch(day._id, { entries: later });
+      expect(day.userId).toBe(userId);
+    });
+    const day = async () => (await t.run((ctx) => ctx.db.query('agentMarks').collect()))[0];
+    await call('update_program_day', { dayId: pushA, title: 'Chest' });
+    expect(await day()).toMatchObject({ trimmed: true });
+    expect((await day()).entries).toHaveLength(100);
+    await undoLatest();
+    expect(await user.query(api.activity.marks, {})).toEqual([before]);
+  });
+
   test('a chip is gone after 30 days', async () => {
     const { t, user, call, pushA } = await fixture();
     await call('update_program_day', { dayId: pushA, title: 'Push' });

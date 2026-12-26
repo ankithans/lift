@@ -70,6 +70,7 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
   const workoutId = add(
     await ctx.db.insert('workouts', { userId, title: 'Push', status: 'completed', startedAt: 1, source: 'user' }),
   );
+  add(await ctx.db.insert('restTimers', { userId, workoutId, restEndsAt: 1, restTotalSec: 90 }));
   const workoutExerciseId = add(
     await ctx.db.insert('workoutExercises', { userId, workoutId, exerciseId, order: 0, restSec: 90 }),
   );

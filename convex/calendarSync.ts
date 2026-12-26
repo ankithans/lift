@@ -44,6 +44,7 @@ type Busy = typeof busyRow.type;
 type Claim = {
   connection: Doc<'calendarConnections'>;
   basis: string;
+  current: string[];
   from: string;
   today: string;
   to: string;
