@@ -126,6 +126,7 @@ component TodayHome
   // The root's clock ticks every 15 s; a face showing seconds ticks its own while it is in front.
   state tickAt = 0
   state hideError = false
+  state tickError = ""
   derive clockNow = max(now, tickAt)
   derive n = todayMin(clockNow, me.offset)
   derive nm = floor(n)
@@ -145,7 +146,8 @@ component TodayHome
   mutation acted as shape Reply
   mutation checked as shape Reply
   mutation started as shape Reply then afterStart
-  mutation stepped as shape Reply queue
+  mutation marked as shape Reply queue refreshes day then afterMark
+  mutation stepped as shape Reply queue refreshes day then afterStep
   mutation browsed as shape BrowserResult
 
   derive live = day.blocks.filter(b => isLive(b))
@@ -161,9 +163,8 @@ component TodayHome
   derive actError = pending(acted) ? "" : match acted { case some(r) => r.error, case none => "" }
   derive checkError = pending(checked) ? "" : match checked { case some(r) => r.error, case none => "" }
   derive startError = pending(started) ? "" : match started { case some(r) => r.error, case none => "" }
-  derive stepError = pending(stepped) ? "" : match stepped { case some(r) => r.error, case none => "" }
   derive connectError = pending(connected) ? "" : match connected { case some(c) => c.error, case none => "" }
-  derive writeError = hideError ? "" : (actError != "" ? actError : (startError != "" ? startError : (stepError != "" ? stepError : (checkError != "" ? checkError : connectError))))
+  derive writeError = hideError ? "" : (tickError != "" ? tickError : (actError != "" ? actError : (startError != "" ? startError : (checkError != "" ? checkError : connectError))))
 
   task seconds when front and live.length > 0 and secondsFace(clockFace.face)
     every(1000, tick)
@@ -175,21 +176,35 @@ component TodayHome
       open("/workout")
   action markDone(b: TodayBlock)
     haptic("selection")
-    hideError = false
-    send acted = planStatus(today, b.key, "done", b.title)
+    mark(b, "done")
   action plus15(b: TodayBlock)
     hideError = false
+    tickError = ""
     send acted = planExtend(today, b.key, 15, b.title)
   action goMinimum
     hideError = false
+    tickError = ""
     send acted = planMode(today, "minimum", nm)
   action backOn(b: TodayBlock)
+    mark(b, "planned")
+  action mark(b: TodayBlock, status: string)
     hideError = false
-    send acted = planStatus(today, b.key, "planned", b.title)
-  action toggleStep(key: string, i: number)
+    tickError = ""
+    acted = none
+    send marked = planStatus(today, b.key, status, b.title)
+  action tickStep(key: string, i: number, t: TodayTodo)
     haptic("selection")
     hideError = false
-    send stepped = planToggleStep(today, key, i)
+    tickError = ""
+    send stepped = planTickStep(today, key, i, t.text, not t.done)
+  action afterMark
+    takeBack(match marked { case some(r) => r.error, case none => "" })
+  action afterStep
+    takeBack(match stepped { case some(r) => r.error, case none => "" })
+  action takeBack(why: string)
+    if why != ""
+      hideError = false
+      tickError = why
   action energy(e: number)
     haptic("selection")
     hideError = false
@@ -290,19 +305,19 @@ component TodayHome
               column aria-label="Clock"
                 TodayFace(face=clockFace.face, blocks=day.blocks, busy=day.busy, n=n, dateLabel=day.label, after=after, openBlock=openBlock)
                 for c in curL.slice(0, 1) key=c.key
-                  TodayNowActions(b=c, busy=(pending(acted) or pending(started)), openBlock=openBlock, done=markDone(c), plus15=plus15(c),
+                  TodayNowActions(b=c, busy=(pending(acted) or pending(marked) or pending(started)), openBlock=openBlock, done=markDone(c), plus15=plus15(c),
                     start=start(c.programDayId), resume=open("/workout"))
                   if c.todos.length > 0
                     column padding="10px 20px 0 20px" gap=2
                       // Steps have no id; a step is its place in the list (as on the web).
                       // exact-accept lower-key-position
                       for t, i in c.todos key=`${i}-${t.text}`
-                        button appearance="none" press=toggleStep(c.key, i) testId=`today-step-${i}` min-height=48 role="checkbox" aria-checked=t.done
+                        button appearance="none" press=tickStep(c.key, i, t) testId=`today-step-${i}` min-height=48 role="checkbox" aria-checked=t.done
                           display="flex" flex-direction="row" align-items="center" gap=10 text-align="left"
                           column width=20 height=20 border-radius=6 align-items="center" justify-content="center"
                             background-color=(t.done ? c.tint : "transparent") border-width=(t.done ? 0 : 1.5) border-style="solid" border-color="edge"
                             if t.done
-                              image "symbol:icon.check" font-size="0.8125rem" color="canvas"
+                              image "symbol:icon.check" font-size="0.8125rem" color="canvas" testId=`today-step-done-${i}`
                           text t.text flex=1 min-width=0 font-size="0.875rem" color=(t.done ? "muted" : "ink")
                             text-decoration-line=(t.done ? "line-through" : "none")
               for b in upcoming.slice(0, 1) key=b.key

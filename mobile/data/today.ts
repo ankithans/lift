@@ -2,14 +2,15 @@
 // (data/plan.ts): the day as an agenda and a clock, the clock face, the week per area, WHOOP's
 // readiness, the morning check-in and whether the display screen is live.
 import type { FunctionReturnType } from 'convex/server';
-import type { Result, Sources } from '../app.contract.d.ts';
+import type { Result, Sources, Write } from '../app.contract.d.ts';
 import { addDays, api, areaTint, dayLabel, read, WEEKDAYS_LONG, write, ymd } from './core.ts';
-import { remember } from './plan.ts';
+import { remember, tickStep } from './plan.ts';
 import { screenHosted } from './settings.ts';
 
 type RawDay = FunctionReturnType<typeof api.planner.day>;
 type RawBlock = RawDay['blocks'][number];
-type Block = Result<'todayDay'>['blocks'][number];
+type Day = Result<'todayDay'>;
+type Block = Day['blocks'][number];
 
 const block = (b: RawBlock): Block => ({
   key: b.key,
@@ -57,6 +58,46 @@ const busyItem = (x: { start: number; end: number; title: string }, i: number): 
   busy: true,
 });
 
+export function shapeDay(d: RawDay): Day {
+  const blocks = d.blocks
+    .slice()
+    .sort((a, b) => a.start - b.start)
+    .map(block);
+  const busy = d.busy.map(busyItem);
+  return {
+    date: d.date,
+    label: dayLabel(d.date),
+    weekday: WEEKDAYS_LONG[ymd(d.date).weekday],
+    mode: d.mode,
+    energy: d.energy ?? 0,
+    closed: d.closedAt !== null,
+    custom: d.custom,
+    note: d.note ?? '',
+    blocks,
+    busy,
+    items: [...blocks, ...busy].sort((a, b) => a.start - b.start),
+  };
+}
+
+function changeBlock(day: Day, key: string, change: (b: Block) => Block): Day {
+  const each = (b: Block) => (!b.busy && b.key === key ? change(b) : b);
+  return { ...day, blocks: day.blocks.map(each), items: day.items.map(each) };
+}
+
+export const overlays = {
+  todayDay: (_args: unknown, answer: Day, writes: readonly Write[]): Day =>
+    writes.reduce((day, sent) => {
+      if (sent.source !== 'planStatus' && sent.source !== 'planTickStep') return day;
+      if (sent.answered || sent.reply?.ok === false || sent.args[0] !== day.date) return day;
+      if (sent.source === 'planStatus') {
+        const [, key, status] = sent.args;
+        return changeBlock(day, key, (b) => ({ ...b, status }));
+      }
+      const [, key, index, text, done] = sent.args;
+      return changeBlock(day, key, (b) => ({ ...b, todos: tickStep(b.todos, index, text, done) ?? b.todos }));
+    }, answer),
+};
+
 export const sources: Pick<
   Sources,
   'todayDay' | 'todayFace' | 'todayWeek' | 'todayWhoop' | 'todayCheckIn' | 'todayScreenLink'
@@ -65,24 +106,7 @@ export const sources: Pick<
   todayDay: ([date, rev]) =>
     read(rev, api.planner.day, { date }, (d) => {
       remember(d);
-      const blocks = d.blocks
-        .slice()
-        .sort((a, b) => a.start - b.start)
-        .map(block);
-      const busy = d.busy.map(busyItem);
-      return {
-        date,
-        label: dayLabel(date),
-        weekday: WEEKDAYS_LONG[ymd(date).weekday],
-        mode: d.mode,
-        energy: d.energy ?? 0,
-        closed: d.closedAt !== null,
-        custom: d.custom,
-        note: d.note ?? '',
-        blocks,
-        busy,
-        items: [...blocks, ...busy].sort((a, b) => a.start - b.start),
-      };
+      return shapeDay(d);
     }),
 
   // The face picked in Settings → Clock style.

@@ -1,0 +1,508 @@
+size 430x932
+time-zone "Asia/Kolkata"
+epoch "2026-01-05T03:30:00Z"
+
+test "habits ticked fast show at once while Lift has not answered, and Lift ends with every one"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Read", "today": "2026-01-05"}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Walk", "today": "2026-01-05"}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  request POST "/test/hold" {} as ann
+  tap "habit-todo-0"
+  expect text "habit-subtitle" == "1 of 2 done"
+  expect text "habit-todo-name-0" == "Walk"
+  expect text "habit-streak-count" == "0"
+  request POST "/test/expect" {"path": "habits:week", "args": {"today": "2026-01-05"}, "has": {"done": 0}} as ann
+  tap "habit-todo-0"
+  expect text "habit-title" == "All done"
+  expect text "habit-subtitle" == "See you tomorrow"
+  expect text "habit-streak-count" == "1"
+  expect tree has "habit-check"
+  tap "habit-done-toggle"
+  expect text "habit-done-name-1" == "Walk"
+  tap "habit-done-1"
+  expect text "habit-subtitle" == "1 of 2 done"
+  expect text "habit-streak-count" == "0"
+  expect tree has "habit-check-hidden"
+  request POST "/test/expect" {"path": "habits:week", "args": {"today": "2026-01-05"}, "has": {"done": 0}} as ann
+  request POST "/test/release" {} as ann
+  clock data
+  clock +10
+  clock data
+  clock settle
+  expect text "habit-subtitle" == "1 of 2 done"
+  expect text "habit-todo-name-0" == "Walk"
+  expect text "habit-streak-count" == "0"
+  expect tree missing "habit-toggle-error"
+  request POST "/test/expect" {"path": "habits:week", "args": {"today": "2026-01-05"}, "has": {"done": 1, "streak": 0, "habits": {"0": {"done": true}, "1": {"done": false}}}} as ann
+
+test "a habit Lift refuses is put back, with Lift's reason"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Gym", "today": "2026-01-05", "link": "workout", "days": [0, 1, 2, 3, 4, 5, 6]}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "habit-todo-0"
+  clock data
+  clock +10
+  clock data
+  clock settle
+  expect text "habit-title" == "All done"
+  tap "habit-done-toggle"
+  request POST "/test/hold" {} as ann
+  tap "habit-done-0"
+  expect text "habit-subtitle" == "0 of 1 done"
+  expect text "habit-streak-count" == "0"
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Push A", "startedAt": 1767582000000, "exercises": []}}} as ann
+  request POST "/test/release" {} as ann
+  clock data
+  clock +10
+  clock data
+  clock settle
+  expect text "habit-title" == "All done"
+  expect text "habit-streak-count" == "1"
+  expect text "habit-toggle-error" == "A workout is logged on Mon 5 Jan, so “Gym” counts as done. Delete that workout to undo it."
+
+test "a refused habit keeps its reason when the next one is saved"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Gym", "today": "2026-01-05", "link": "workout", "days": [0, 1, 2, 3, 4, 5, 6]}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Read", "today": "2026-01-05"}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "habit-todo-0"
+  clock data
+  clock +10
+  clock data
+  clock settle
+  tap "habit-done-toggle"
+  request POST "/test/hold" {} as ann
+  tap "habit-done-0"
+  tap "habit-todo-1"
+  expect text "habit-subtitle" == "1 of 2 done"
+  request POST "/test/call" {"path": "workouts:log", "kind": "mutation", "args": {"workout": {"title": "Push A", "startedAt": 1767582000000, "exercises": []}}} as ann
+  request POST "/test/release" {} as ann
+  clock data
+  clock +10
+  clock data
+  clock settle
+  expect text "habit-title" == "All done"
+  expect text "habit-toggle-error" == "A workout is logged on Mon 5 Jan, so “Gym” counts as done. Delete that workout to undo it."
+  request POST "/test/expect" {"path": "habits:week", "args": {"today": "2026-01-05"}, "has": {"allDone": true}} as ann
+
+test "a habit whose answer is lost is put back, and shows done again once Lift says it was saved"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Read", "today": "2026-01-05"}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Walk", "today": "2026-01-05"}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  request POST "/test/hold" {} as ann
+  tap "habit-todo-0"
+  expect text "habit-subtitle" == "1 of 2 done"
+  drop stream "ws://127.0.0.1"
+  clock data
+  clock +10
+  expect text "habit-subtitle" == "0 of 2 done"
+  expect text "habit-toggle-error" == "The connection dropped before Lift answered. Try again."
+  request POST "/test/release" {} as ann
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  expect text "habit-subtitle" == "1 of 2 done"
+  request POST "/test/expect" {"path": "habits:week", "args": {"today": "2026-01-05"}, "has": {"done": 1}} as ann
+
+test "a habit ticked with no connection is put back and says why, and a second try is saved"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Read", "today": "2026-01-05"}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Walk", "today": "2026-01-05"}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  drop stream "ws://127.0.0.1"
+  clock data
+  tap "habit-todo-0"
+  clock data
+  clock +10
+  expect text "habit-subtitle" == "0 of 2 done"
+  expect text "habit-toggle-error" == "Can’t reach Lift. Check your connection and try again."
+  expect tree has "habit-todo-1"
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  tap "habit-todo-0"
+  clock data
+  clock +10
+  clock data
+  clock settle
+  expect text "habit-subtitle" == "1 of 2 done"
+  expect tree missing "habit-toggle-error"
+  request POST "/test/expect" {"path": "habits:week", "args": {"today": "2026-01-05"}, "has": {"done": 1}} as ann
+
+test "a habit changed elsewhere while a tick is on its way shows both"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Read", "today": "2026-01-05"}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Walk", "today": "2026-01-05"}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  request POST "/test/hold" {} as ann
+  tap "habit-todo-1"
+  expect text "habit-subtitle" == "1 of 2 done"
+  request POST "/test/habits" {"Read": ["2026-01-05"]} as ann
+  clock data
+  expect text "habit-title" == "All done"
+  expect text "habit-streak-count" == "1"
+  request POST "/test/release" {} as ann
+  clock data
+  clock +10
+  clock data
+  clock settle
+  expect text "habit-title" == "All done"
+  request POST "/test/expect" {"path": "habits:week", "args": {"today": "2026-01-05"}, "has": {"done": 2, "streak": 1}} as ann
+
+test "steps ticked fast show at once, one of them twice, and Lift ends with what shows"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-more"
+  type "todo-new" "Outline"
+  type "todo-new" key "Enter"
+  type "todo-new" "Draft"
+  type "todo-new" key "Enter"
+  type "todo-new" "Send"
+  type "todo-new" key "Enter"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  expect tree has "today-step-2"
+  expect tree missing "today-step-done-0"
+  request POST "/test/hold" {} as ann
+  tap "today-step-0"
+  expect tree has "today-step-done-0"
+  tap "today-step-1"
+  expect tree has "today-step-done-1"
+  tap "today-step-0"
+  expect tree missing "today-step-done-0"
+  tap "today-step-2"
+  expect tree has "today-step-done-2"
+  request POST "/test/expect" {"path": "planner:day", "args": {"date": "2026-01-05"}, "has": {"blocks": {"0": {"todos": {"0": {"done": false}, "1": {"done": false}, "2": {"done": false}}}}}} as ann
+  request POST "/test/release" {} as ann
+  clock data
+  clock +10
+  clock data
+  clock settle
+  expect tree missing "today-step-done-0"
+  expect tree has "today-step-done-1"
+  expect tree has "today-step-done-2"
+  expect tree missing "plan-toast"
+  request POST "/test/expect" {"path": "planner:day", "args": {"date": "2026-01-05"}, "has": {"blocks": {"0": {"todos": {"0": {"done": false}, "1": {"done": true}, "2": {"done": true}}}}}} as ann
+
+test "steps ticked fast are all saved when another tab is opened before Lift answers"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-more"
+  type "todo-new" "Outline"
+  type "todo-new" key "Enter"
+  type "todo-new" "Draft"
+  type "todo-new" key "Enter"
+  type "todo-new" "Send"
+  type "todo-new" key "Enter"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  expect tree has "today-step-2"
+  expect tree missing "today-step-done-0"
+  request POST "/test/hold" {} as ann
+  tap "today-step-0"
+  tap "today-step-1"
+  tap "tab-train"
+  request POST "/test/release" {} as ann
+  clock data
+  clock +10
+  clock data
+  clock settle
+  tap "tab-today"
+  clock data
+  clock +10
+  clock data
+  clock settle
+  expect tree has "today-step-done-0"
+  expect tree has "today-step-done-1"
+  request POST "/test/expect" {"path": "planner:day", "args": {"date": "2026-01-05"}, "has": {"blocks": {"0": {"todos": {"0": {"done": true}, "1": {"done": true}, "2": {"done": false}}}}}} as ann
+
+test "a step whose answer is lost is put back and says why"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-more"
+  type "todo-new" "Outline"
+  type "todo-new" key "Enter"
+  type "todo-new" "Draft"
+  type "todo-new" key "Enter"
+  type "todo-new" "Send"
+  type "todo-new" key "Enter"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  expect tree has "today-step-2"
+  expect tree missing "today-step-done-0"
+  request POST "/test/hold" {} as ann
+  tap "today-step-0"
+  expect tree has "today-step-done-0"
+  drop stream "ws://127.0.0.1"
+  clock data
+  clock +10
+  expect tree missing "today-step-done-0"
+  expect text "plan-toast-text" == "The connection dropped before Lift answered. Try again."
+  request POST "/test/release" {} as ann
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  expect tree has "today-step-done-0"
+
+test "Done on the current block shows at once and says it is saved only once it is"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-more"
+  type "todo-new" "Outline"
+  type "todo-new" key "Enter"
+  type "todo-new" "Draft"
+  type "todo-new" key "Enter"
+  type "todo-new" "Send"
+  type "todo-new" key "Enter"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  expect tree has "today-step-2"
+  expect tree missing "today-step-done-0"
+  request POST "/test/hold" {} as ann
+  expect text "today-meta" == "2 to go"
+  tap "today-now-done"
+  expect tree missing "today-now"
+  expect text "today-meta" == "1 to go · 1h done"
+  expect tree missing "plan-toast"
+  request POST "/test/expect" {"path": "planner:day", "args": {"date": "2026-01-05"}, "has": {"blocks": {"0": {"status": "planned"}}}} as ann
+  request POST "/test/release" {} as ann
+  clock data
+  clock +10
+  clock data
+  clock settle
+  expect text "plan-toast-text" == "Deep focus done"
+  expect tree missing "today-now"
+  request POST "/test/expect" {"path": "planner:day", "args": {"date": "2026-01-05"}, "has": {"blocks": {"0": {"status": "done"}}}} as ann
+  tap "plan-undo"
+  clock data
+  clock +10
+  clock data
+  clock settle
+  expect enabled "today-now-done"
+
+test "Done with no connection is put back and says why"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-more"
+  type "todo-new" "Outline"
+  type "todo-new" key "Enter"
+  type "todo-new" "Draft"
+  type "todo-new" key "Enter"
+  type "todo-new" "Send"
+  type "todo-new" key "Enter"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  expect tree has "today-step-2"
+  expect tree missing "today-step-done-0"
+  drop stream "ws://127.0.0.1"
+  clock data
+  tap "today-now-done"
+  clock data
+  clock +10
+  expect tree has "today-now"
+  expect text "today-meta" == "2 to go"
+  expect text "plan-toast-text" == "Can’t reach Lift. Check your connection and try again."
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  tap "today-now-done"
+  clock data
+  clock +10
+  clock data
+  clock settle
+  expect tree missing "today-now"
+  expect text "plan-toast-text" == "Deep focus done"
+
+test "a skipped block put back on shows at once"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-more"
+  type "todo-new" "Outline"
+  type "todo-new" key "Enter"
+  type "todo-new" "Draft"
+  type "todo-new" key "Enter"
+  type "todo-new" "Send"
+  type "todo-new" key "Enter"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  expect tree has "today-step-2"
+  expect tree missing "today-step-done-0"
+  tap "today-now-intent"
+  clock data
+  tap "tile-skip"
+  clock data
+  clock +10
+  clock data
+  expect tree missing "today-now"
+  tap "plan-toast-close"
+  request POST "/test/hold" {} as ann
+  tap "Restore Deep focus"
+  expect tree has "today-now"
+  expect tree missing "today-skipped"
+  expect text "today-meta" == "2 to go"
+  expect tree missing "plan-toast"
+  expect disabled "today-now-done"
+  request POST "/test/release" {} as ann
+  clock data
+  clock +10
+  clock data
+  clock settle
+  expect text "plan-toast-text" == "Deep focus is back on"
+  expect enabled "today-now-done"
+  request POST "/test/expect" {"path": "planner:day", "args": {"date": "2026-01-05"}, "has": {"blocks": {"0": {"status": "planned"}}}} as ann

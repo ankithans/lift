@@ -242,7 +242,6 @@ async function message(s: Session, m: Record<string, any>) {
       m.type === 'Mutation' ? (answered.get(s.client) ?? answered.set(s.client, new Map()).get(s.client)!) : undefined;
     const first = seen?.get(m.requestId);
     if (first !== undefined) return s.send(JSON.parse(first));
-    if (m.type === 'Mutation' && held) await held;
     const outcome = await call(m.type === 'Mutation' ? 'mutation' : 'action', m.udfPath, m.args[0] ?? {}, s.identity);
     const ts = outcome.ok ? wireTs(++clock) : undefined;
     const response = outcome.ok
@@ -333,7 +332,9 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
         };
       });
     } else if (pathname === '/test/release') {
+      const was = held;
       release();
+      await was;
     } else if (pathname === '/test/whoop') {
       await seedWhoop(await person(name), Number(body.days ?? 30), Number(body.seed ?? 7));
     } else if (pathname === '/test/habits') {
@@ -604,7 +605,12 @@ Bun.serve<Session, never>({
     },
     message(ws, text) {
       const s = ws.data;
-      s.chain = s.chain.then(() => message(s, JSON.parse(String(text)))).catch((e) => console.error('stand-in:', e));
+      const m = JSON.parse(String(text));
+      const take = () => {
+        s.chain = s.chain.then(() => message(s, m)).catch((e) => console.error('stand-in:', e));
+      };
+      if (held && m.type === 'Mutation') void held.then(take);
+      else take();
     },
   },
 });
