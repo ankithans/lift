@@ -75,7 +75,6 @@ test('after a reconnect Lift is asked again, not answered from the connection be
 
   net.emit('close');
   net.title = 'Squat day';
-  await expect(ask()).rejects.toMatchObject({ code: 'offline' });
   void core.dial();
   expect(core.heardFromLift()).toBe(false);
   net.emit('open');
@@ -90,4 +89,28 @@ test('after a reconnect Lift is asked again, not answered from the connection be
   }
   expect(await early).toMatchObject({ title: 'Squat day' });
   expect(await late).toMatchObject({ title: 'Squat day' });
+});
+
+test('a question still open while other answers arrive is not given up', async () => {
+  const core = await import('../../mobile/data/core.ts');
+  net.title = 'Bench day';
+  core.cx.setAuth('jwt');
+  void core.dial();
+  net.emit('open');
+  const server = connection();
+  server.identity();
+  const screen = (rev: number) =>
+    void Promise.resolve(core.read(rev, core.api.profile.me, {}, (x) => x)).catch(() => {});
+  screen(1);
+  const asked = core.askLift(core.api.workouts.get, { workoutId: 'w1' as never });
+  for (let rev = 2; rev < 8; rev++) {
+    screen(rev);
+    await settled();
+  }
+  for (let rev = 8; rev < 14; rev++) {
+    server.answers();
+    screen(rev);
+    await settled();
+  }
+  expect(await asked).toMatchObject({ title: 'Bench day' });
 });

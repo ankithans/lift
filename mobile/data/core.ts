@@ -123,6 +123,24 @@ function fromPhone<Q extends Query, T>(
   }
 }
 
+/** Vendor: Exact's client drops a query no screen has asked for in two `rev`s, with its answer still on the way. */
+const asking = new Set<() => unknown>();
+let askedAt = 0;
+function keepAsking(rev: number) {
+  if (rev <= askedAt) return;
+  askedAt = rev;
+  void Promise.allSettled([...asking].map((ask) => ask()));
+}
+async function untilAnswered<Q extends Query>(ref: Q, args: FunctionArgs<Q>): Promise<FunctionReturnType<Q>> {
+  const ask = async () => await cx.query(0, ref, args);
+  asking.add(ask);
+  try {
+    return await ask();
+  } finally {
+    asking.delete(ask);
+  }
+}
+
 /**
  * A live query's answer at `rev`, mapped to the resource's shape in the same turn. Until Lift answers, what
  * this phone last heard stands in for it. A failure fails the resource, which keeps showing its last answer.
@@ -151,6 +169,7 @@ export function read<Q extends Query, T>(
       keepAnswer(key, value, asked);
       return shape(value);
     });
+    keepAsking(rev);
     if (!(answer instanceof Promise)) return answer;
     const kept = phone();
     if (!kept) return answer.catch(failed);
@@ -162,7 +181,7 @@ export function read<Q extends Query, T>(
 }
 
 let dials = 0;
-let heardOn = 0;
+let heardOn = -1;
 let asks = 0;
 export function dial() {
   dials++;
@@ -175,8 +194,9 @@ export async function askLift<Q extends Query>(ref: Q, args: FunctionArgs<Q>): P
   refuseWhileOpening();
   const on = dials;
   try {
-    await cx.query(0, api.workouts.list, { paginationOpts: { numItems: 1, cursor: null, id: ++asks } });
-    const answer = await cx.query(0, ref, args);
+    if (!heardFromLift())
+      await untilAnswered(api.workouts.list, { paginationOpts: { numItems: 1, cursor: null, id: ++asks } });
+    const answer = await untilAnswered(ref, args);
     heardOn = on;
     return answer;
   } catch (e) {

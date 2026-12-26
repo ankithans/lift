@@ -971,7 +971,7 @@ test.each([
   else expect(unsent).toEqual([]);
 });
 
-test('a waiting set is sent over what an active workout has, and waits if Lift can’t say what it has', async () => {
+test('a waiting set waits if Lift can’t say what it has, and is not sent over a newer one in an active workout', async () => {
   const { storage, kept } = await loggedOffline();
   const app = await launch();
   const { LiftError } = await import('../../mobile/data/core.ts');
@@ -982,9 +982,10 @@ test('a waiting set is sent over what an active workout has, and waits if Lift c
   expect(await app.workoutFlush(['ann', false], store, storage)).toMatchObject({ queued: 1, unsent: 0 });
   expect(kept()).toEqual(['set1']);
   lift.askFails = null;
-  lift.ended = { ...push([{ ...set('set1', true, NOW), reps: 3 }]), status: 'active' };
-  expect(await app.workoutFlush(['ann', false], store, storage)).toMatchObject({ queued: 0, unsent: 0 });
-  expect(sent()).toEqual(['set1']);
+  lift.ended = { ...push([{ ...set('set1', true, NOW), weightKg: 60, reps: 10 }]), status: 'active' };
+  expect(await app.workoutFlush(['ann', false], store, storage)).toMatchObject({ queued: 0, unsent: 1 });
+  expect(sent()).toEqual([]);
+  expect((await openAt(app, storage, NOW)).unsent).toMatchObject([{ name: 'Bench', text: '60 kg × 8' }]);
 });
 
 test('a set whose exercise or set the person deleted on this phone needs no card', async () => {
@@ -1127,4 +1128,87 @@ test('a set is not judged by what Lift tells the next person to sign in', async 
   expect(await app.workoutFlush(['ann', false], store, storage)).toMatchObject({ queued: 1, unsent: 0 });
   expect(sent()).toEqual([]);
   expect(kept()).toEqual(['set1']);
+});
+
+const lifted = (weightKg: number, reps: number) => ({ ...set('set1', true, NOW), weightKg, reps });
+test.each([
+  ['as the phone last saw it', lifted(60, 8), ['set1', 'set1'], 0],
+  ['with the first of the two, whose answer was lost', lifted(60, 9), ['set1', 'set1'], 0],
+  ['with both already', lifted(62.5, 9), [], 0],
+  ['corrected elsewhere since', lifted(60, 12), [], 1],
+])('corrections made offline to a done set of an active workout, which Lift has %s', async (_how, is, sends, cards) => {
+  const { storage, kept } = phone();
+  let app = await launch();
+  lift.workout = push([lifted(60, 8)]);
+  await openAt(app, storage, NOW);
+  lift.online = false;
+  await edit(app, storage, 'set1', '9');
+  await app.workoutEditSet(['set1', 'weight', '62.5001', 'weight_reps', 'kg', 'ann', NOW], store, storage);
+  await liftHas('set1');
+  lift.workout = push([is]);
+  app = await launch();
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: cards });
+  expect(sent()).toEqual(sends);
+  expect(kept()).toHaveLength(2 * cards);
+});
+
+test('an exercise swapped elsewhere while the phone is sending takes no more of its waiting sets', async () => {
+  const { storage } = await loggedOffline();
+  const app = await launch();
+  await openAt(app, storage, NOW);
+  await app.workoutLogSet(['set2', '60', '7', '', '', 'weight_reps', 'kg', 'Bench', 'ann', NOW], store, storage);
+  lift.online = true;
+  lift.afterRun = () => {
+    lift.workout = squats([lifted(60, 8), set('set2', false)]);
+  };
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: 1 });
+  expect(sent()).toEqual(['set1']);
+  expect((await openAt(app, storage, NOW, 2)).unsent).toMatchObject([{ name: 'Bench', text: '60 kg × 7' }]);
+});
+
+test('a set ticked while others are being sent is checked too, and one ticked alone is not held up', async () => {
+  const { storage } = await loggedOffline();
+  const app = await launch();
+  await openAt(app, storage, NOW);
+  lift.online = true;
+  const first = gate();
+  lift.answered = first.shut;
+  const flushing = app.workoutFlush(['ann', true], store, storage);
+  await vi.waitFor(() => expect(sent()).toEqual(['set1']));
+  const tick = app.workoutLogSet(['set2', '60', '7', '', '', 'weight_reps', 'kg', 'Bench', 'ann', NOW], store, storage);
+  await vi.waitFor(async () => expect((await openAt(app, storage, NOW, 2)).queued).toBe(2));
+  lift.workout = squats([lifted(60, 8), set('set2', false)]);
+  first.open();
+  await flushing;
+  expect(await tick).toMatchObject({ ok: false, error: expect.stringContaining('not sent') });
+  expect(sent()).toEqual(['set1']);
+});
+
+test('a correction to a set just sent is sent too, though the screen has not read the set again', async () => {
+  const { storage, kept } = phone();
+  let app = await launch();
+  lift.workout = push([set('set1', false)]);
+  await openAt(app, storage, NOW);
+  await app.workoutLogSet(['set1', '60', '8', '', '', 'weight_reps', 'kg', 'Bench', 'ann', NOW], store, storage);
+  lift.online = false;
+  await edit(app, storage, 'set1', '9');
+  await liftHas('set1');
+  lift.workout = push([lifted(60, 8)]);
+  app = await launch();
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: 0 });
+  expect(sent()).toEqual(['set1']);
+  expect(kept()).toEqual([]);
+});
+
+test('numbers typed offline for an open set do not change it once it was logged elsewhere', async () => {
+  const { storage } = phone();
+  const app = await launch();
+  lift.workout = push([{ ...lifted(60, 8), done: false }]);
+  await openAt(app, storage, NOW);
+  lift.online = false;
+  await edit(app, storage, 'set1', '9');
+  await liftHas('set1');
+  lift.workout = push([lifted(60, 8)]);
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: 1 });
+  expect(sent()).toEqual([]);
 });

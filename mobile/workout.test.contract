@@ -311,9 +311,7 @@ test "a set queued offline that Lift then refuses is dropped, and the toast says
   clock data
   clock +1000
   clock data
-  clock +1000
-  clock data
-  clock +1000
+  clock +2500 real
   clock data
   expect text "toast-text" == "That rep count looks wrong (max 500)."
   expect tree missing "workout-offline"
@@ -692,9 +690,7 @@ test "a set waiting for a workout that another one replaced is kept, shown as no
   clock data
   clock +2000
   clock data
-  clock +2000
-  clock data
-  clock +2000
+  clock +4000 real
   clock data
   expect text "workout-title" == "Legs"
   expect tree missing "workout-offline-note"

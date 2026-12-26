@@ -430,7 +430,8 @@ type SetArgs = {
   uncompleteSet: FunctionArgs<typeof api.workouts.uncompleteSet>;
 };
 type Call = { [N in keyof SetArgs]: { name: N; args: SetArgs[N] } }[keyof SetArgs];
-/** `at`: when it was made (the view's clock); `workoutId`: the workout shown then. */
+type SetIs = Pick<RawSet, 'done' | (typeof FIELDS)[number]>;
+/** `at`: when it was made (the view's clock); `workoutId` and `base`: the workout and its set shown then. */
 type Op = Call & {
   id: number;
   user: string;
@@ -439,6 +440,7 @@ type Op = Call & {
   exercise?: string;
   exerciseId?: string;
   workout?: string;
+  base?: SetIs;
   unsent?: true;
 };
 type Outcome = { state: 'sent'; isPr: boolean } | { state: 'waiting' } | { state: 'refused'; error: string };
@@ -469,7 +471,7 @@ let untold: { user: string; why: string }[] = [];
 /** The workout the workout screen last showed: the one a new op belongs to. */
 let shownId = '';
 let finishingId = '';
-let exerciseOf = new Map<string, { row: string; exercise: string; exerciseId: string }>();
+let exerciseOf = new Map<string, { row: string; exercise: string; exerciseId: string; is: RawSet }>();
 let signedIn: string | null = null;
 const ANYONE = '';
 /** Who signed out, and has not signed in since: a set they were still logging is not kept. */
@@ -551,11 +553,12 @@ let unsaved = 0;
 const add = (storage: Storage, op: Op) =>
   writeInTurn(async () => {
     if (left.has(op.user) || left.has(ANYONE)) return false;
-    if (!(await saved(storage, [...outbox, op]))) {
+    const ops = [...outbox, { ...op, base: baseOf(op) }];
+    if (!(await saved(storage, ops))) {
       unsaved++;
       return false;
     }
-    outbox = [...outbox, op];
+    outbox = ops;
     fileBehind = false;
     return true;
   });
@@ -631,9 +634,26 @@ function together(ops: Op[]): { undone: boolean; values: Prev & { kind?: string 
   return { undone, values: Object.assign({}, ...ops.map((o) => o.args)) };
 }
 const FIELDS = ['weightKg', 'reps', 'rir', 'durationSec', 'kind'] as const;
+const GRAMS = 1000;
+const inGrams = (v: unknown) => (typeof v === 'number' ? Math.round(v * GRAMS) : (v ?? null));
+const differs = (a: Partial<SetIs>, b: Partial<SetIs>) => FIELDS.some((f) => f in a && inGrams(a[f]) !== inGrams(b[f]));
 function changes(ops: Op[], s: RawSet): boolean {
   const { undone, values } = together(ops);
-  return undone || FIELDS.some((f) => values[f] !== undefined && (values[f] ?? null) !== (s[f] ?? null));
+  return undone || differs(values, s);
+}
+const isAsShown = ({ base }: Op, s: RawSet) => base !== undefined && base.done && !differs(base, s);
+function baseOf(op: Op): SetIs | undefined {
+  const shown = exerciseOf.get(op.args.setId);
+  if (!shown) return undefined;
+  const { done, weightKg, reps, rir, durationSec, kind } = withWaiting(shown.is, shown.exerciseId);
+  return {
+    done,
+    weightKg: weightKg ?? null,
+    reps: reps ?? null,
+    rir: rir ?? null,
+    durationSec: durationSec ?? null,
+    kind,
+  };
 }
 
 const hasNumbers = ({ name, args }: Op) =>
@@ -642,25 +662,31 @@ const hasNumbers = ({ name, args }: Op) =>
 /** Send what waits, oldest first, one at a time, until one cannot be sent now. */
 const drain = (storage: Storage, user: string) =>
   sendInTurn(async () => {
-    const asked = new Map<string, There>();
+    const cleared = new Set<number>();
+    let first = true;
     let op: Op | undefined;
-    while ((op = waitingOf(user)[0])) {
+    while ((op = waitingOf(user).find((o) => cleared.has(o.id)) ?? waitingOf(user)[0])) {
       const { id, workoutId } = op;
+      const tapped = first && awaited.has(id) && workoutId === shownId && heardFromLift();
+      first = false;
       let decided = [op];
       let keep = false;
+      let has = false;
       try {
-        let there = asked.get(workoutId);
-        const tapped = awaited.has(id) && workoutId === shownId && heardFromLift();
-        if (!there && workoutId && !tapped) asked.set(workoutId, (there = await askWorkout(workoutId, user)));
+        const there = tapped || cleared.has(id) || !workoutId ? undefined : await askWorkout(workoutId, user);
         const now = there?.sets.get(op.args.setId);
-        const settled = now !== undefined && there?.ended === true && now.is.done;
         if (now && moved(op, now.exerciseId)) keep = true;
-        else if (now && settled) {
-          decided = waitingOf(user).filter(sameSet(op));
-          keep = changes(decided, now.is);
+        else if (there && now) {
+          const itsOps = waitingOf(user).filter(sameSet(op));
+          has = now.is.done && !changes(itsOps, now.is);
+          keep = now.is.done && !has && (there.ended || !itsOps.some((o) => isAsShown(o, now.is)));
+          if (has || keep) decided = itsOps;
+          else for (const o of itsOps) cleared.add(o.id);
         }
         if (!keep) {
-          const value = settled ? null : await sendOp(op);
+          const value = has ? null : await sendOp(op);
+          const shown = exerciseOf.get(op.args.setId);
+          if (shown) exerciseOf.set(op.args.setId, { ...shown, is: withOp(shown.is, op) });
           for (const o of decided)
             if (awaited.has(o.id))
               outcomes.set(o.id, { state: 'sent', isPr: Boolean((value as { isPr?: boolean } | null)?.isPr) });
@@ -725,7 +751,7 @@ function takeUntold(user: string): string {
 function nameWaiting(w: RawWorkout) {
   exerciseOf = new Map(
     w.exercises.flatMap((x) =>
-      x.sets.map((s) => [s._id, { row: x._id, exercise: x.exercise.name, exerciseId: x.exerciseId }] as const),
+      x.sets.map((s) => [s._id, { row: x._id, exercise: x.exercise.name, exerciseId: x.exerciseId, is: s }] as const),
     ),
   );
   outbox = outbox.map((o) => {
@@ -736,25 +762,23 @@ function nameWaiting(w: RawWorkout) {
   });
 }
 
+function withOp(s: RawSet, op: Op): RawSet {
+  const v: Partial<RawSet> = {};
+  for (const [k, val] of Object.entries(op.args))
+    if (k !== 'setId' && val !== undefined) (v as Record<string, unknown>)[k] = val;
+  if (op.name === 'completeSet') return { ...s, ...v, done: true, doneAt: op.at };
+  if (op.name === 'uncompleteSet') return { ...s, done: false, isPr: false, doneAt: undefined };
+  return { ...s, ...v };
+}
+const withWaiting = (s: RawSet, exerciseId: string): RawSet =>
+  outbox.filter((o) => !o.unsent && o.args.setId === s._id && !moved(o, exerciseId)).reduce(withOp, s);
 /** The waiting ops applied to Lift's answer, so the screen shows them until Lift has them. */
 function applyOutbox(w: RawWorkout): RawWorkout {
   if (!outbox.length) return w;
-  const patch =
-    (exerciseId: string) =>
-    (s: RawSet): RawSet => {
-      let out = s;
-      for (const op of outbox) {
-        if (op.unsent || op.args.setId !== s._id || moved(op, exerciseId)) continue;
-        const v: Partial<RawSet> = {};
-        for (const [k, val] of Object.entries(op.args))
-          if (k !== 'setId' && val !== undefined) (v as Record<string, unknown>)[k] = val;
-        if (op.name === 'completeSet') out = { ...out, ...v, done: true, doneAt: op.at };
-        else if (op.name === 'uncompleteSet') out = { ...out, done: false, isPr: false, doneAt: undefined };
-        else out = { ...out, ...v };
-      }
-      return out;
-    };
-  return { ...w, exercises: w.exercises.map((x) => ({ ...x, sets: x.sets.map(patch(x.exerciseId)) })) };
+  return {
+    ...w,
+    exercises: w.exercises.map((x) => ({ ...x, sets: x.sets.map((s) => withWaiting(s, x.exerciseId)) })),
+  };
 }
 
 function cardsOf(user: string): Map<string, Op[]> {
