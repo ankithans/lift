@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-here=$(cd "$(dirname "$0")" && pwd)
 args=()
 for arg in "$@"; do
   arg=${arg/%profile.release.lto=\"fat\"/profile.release.lto=\"thin\"}
   args+=("${arg/%profile.release.codegen-units=1/profile.release.codegen-units=16}")
 done
-PATH=:$PATH:
-while [[ $PATH == *":$here:"* ]]; do PATH=${PATH//:$here:/:}; done
-PATH=${PATH#:}
-export PATH=${PATH%:}
+IFS=: read -ra folders <<< "$PATH"
+others=()
+for folder in "${folders[@]}"; do
+  [[ ${folder:-.}/cargo -ef $0 ]] || others+=("$folder")
+done
+PATH=$(IFS=: && echo "${others[*]}"):${CARGO_HOME:-$HOME/.cargo}/bin
+export PATH
 exec cargo "${args[@]}"
