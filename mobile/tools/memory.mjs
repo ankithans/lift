@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,12 +27,12 @@ export function releaseEnv(env, thin) {
           : `close something first, or add --thin-lto (${THIN_LTO_GB} GB, for an app about 9 MB larger)`),
     );
   if (!thin) return env;
-  const tmp = join(tools, '../target/tmp');
-  mkdirSync(tmp, { recursive: true });
+  const tmpOutsideAnyCheckout = join(homedir(), '.cache/lift/build-tmp');
+  mkdirSync(tmpOutsideAnyCheckout, { recursive: true });
   return {
     CARGO_BUILD_JOBS: '2',
     ...env,
-    TMPDIR: tmp,
+    TMPDIR: tmpOutsideAnyCheckout,
     PATH: [join(tools, 'thin-lto'), env.PATH].filter(Boolean).join(delimiter),
   };
 }
