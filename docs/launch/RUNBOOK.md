@@ -49,7 +49,7 @@ These block submission. Each is owned elsewhere or is a decision only you can ma
 
 ## P. Ship the web pages and the beta backend (you approve)
 
-After this PR is merged into `exact-app`, and with your go-ahead:
+After this PR is merged into `main`, and with your go-ahead:
 
 ```sh
 cd ~/Documents/personal/lift && git pull
@@ -169,7 +169,7 @@ English (U.S.), bundle ID `com.ankithans.lift`, SKU `lift-ios`, full access.
 **B6. Set up the Mac once.** You need Xcode 27.1 or newer, Bun 1.4.2, rustup and Node:
 
 ```sh
-cd ~/src && git clone https://github.com/ankithans/lift && cd lift && git checkout exact-app
+cd ~/src && git clone https://github.com/ankithans/lift && cd lift
 bun install && (cd mobile && bun install)
 git clone https://github.com/expo/exact ~/src/exact && git -C ~/src/exact checkout e63fcbb05
 mkdir -p mobile/.exact && ln -sfn ~/src/exact mobile/.exact/checkout
