@@ -50,6 +50,7 @@ const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const read = (file) => readFileSync(file, 'utf8');
 const seen = (what, path) => {
   try {
+    if (what === 'bytes') return sha256(readFileSync(path));
     if (what === 'text') return sha256(read(path).replace(/^\uFEFF/, ''));
     if (what === 'folders') return readdirSync(path).sort().join('/');
     const found = statSync(path);
@@ -66,7 +67,7 @@ const surroundings = () =>
       out,
       join(root, 'convex/tsconfig.json'),
       join(root, 'node_modules/typescript/package.json'),
-    ].map((file) => seen('text', file)),
+    ].map((file) => seen('bytes', file)),
   ].join(' ');
 const passed = () => {
   try {
@@ -83,14 +84,8 @@ if (checking && passed()) process.exit(0);
 const before = checking && surroundings();
 
 const { default: ts } = await import('typescript');
-const config = ts.getParsedCommandLineOfConfigFile(
-  join(root, 'convex/tsconfig.json'),
-  {},
-  { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
-);
-const host = ts.createCompilerHost(config.options);
 const looked = new Map();
-const watch = (method, what, answer) => {
+const watch = (host, method, what, answer) => {
   const ask = host[method].bind(host);
   host[method] = (path, ...rest) => {
     const got = ask(path, ...rest);
@@ -98,10 +93,19 @@ const watch = (method, what, answer) => {
     return got;
   };
 };
-watch('readFile', 'text', (text) => text !== undefined && sha256(text));
-watch('fileExists', 'file', (found) => found);
-watch('directoryExists', 'folder', (found) => found);
-watch('getDirectories', 'folders', (_, path) => seen('folders', path));
+const watched = (host) => {
+  watch(host, 'readFile', 'text', (text) => text !== undefined && sha256(text));
+  watch(host, 'fileExists', 'file', (found) => found);
+  watch(host, 'directoryExists', 'folder', (found) => found);
+  watch(host, 'getDirectories', 'folders', (_, path) => seen('folders', path));
+  return host;
+};
+const config = ts.getParsedCommandLineOfConfigFile(
+  join(root, 'convex/tsconfig.json'),
+  {},
+  watched({ ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} }),
+);
+const host = watched(ts.createCompilerHost(config.options));
 const program = ts.createProgram({ rootNames: [apiFile], options: config.options, host });
 const checker = program.getTypeChecker();
 const source = program.getSourceFile(apiFile);
