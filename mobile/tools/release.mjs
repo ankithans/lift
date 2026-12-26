@@ -10,7 +10,7 @@ const USAGE = `Store builds of Lift's native app, through Exact's own release pa
   node tools/release.mjs check [android|ios]   what a store build still lacks (names only, never a secret's value)
   node tools/release.mjs android [--build N]   a signed Android App Bundle (.aab) for Google Play  (Linux or Mac)
   node tools/release.mjs android --apk         a signed APK of the same build, to sideload        (Linux or Mac)
-  node tools/release.mjs android --thin-lto    …with 4.5 GB of memory instead of 6.5; about 9 MB larger
+  node tools/release.mjs android --thin-lto    …with 5 GB of memory free instead of 7; about 9 MB larger
   node tools/release.mjs ios [--build N]       a signed App Store .ipa                            (Mac only)
   node tools/release.mjs ios --upload          …and upload it to App Store Connect with an API key (Mac only)
   node tools/release.mjs number                the build number a build made now would get
