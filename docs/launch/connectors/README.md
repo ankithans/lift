@@ -19,7 +19,7 @@ submits, after the production deploy below.
 
 The OAuth endpoints exist only after a production deploy. In order:
 
-1. **Merge** the PR into `exact-app`.
+1. **Merge** the PR into `main`.
 2. **Convex prod** (`ardent-butterfly-982`): `./node_modules/.bin/convex deploy -y`. This adds four tables
    (`oauthClients`, `oauthRequests`, `oauthGrants`, `oauthTokens`), the hourly cleanup cron and the new
    functions. No data migration.

@@ -2,6 +2,7 @@ import { internal } from './_generated/api';
 import { internalMutation } from './_generated/server';
 import * as c from './core/activity';
 import { userMutation, userQuery } from './lib/commands';
+import { isApplied, setApplied } from './lib/applied';
 import { markRow, MARK_DAYS, pruneMarks } from './lib/marks';
 import { KEEP_CHANGES_MS } from './lib/undo';
 import { v } from 'convex/values';
@@ -25,10 +26,13 @@ export const prune = internalMutation({
   },
 });
 
+const MARKS_VERSION = '1';
+
 export const backfillMarks = internalMutation({
   args: { before: v.optional(v.number()) },
   returns: v.null(),
   handler: async (ctx, { before }) => {
+    if (before === undefined && (await isApplied(ctx, 'agentMarks', MARKS_VERSION))) return null;
     const rows = await ctx.db
       .query('activity')
       .withIndex('by_creation_time', (q) =>
@@ -41,6 +45,7 @@ export const backfillMarks = internalMutation({
     for (const row of rows) await markRow(ctx, row);
     if (rows.length === 500)
       await ctx.scheduler.runAfter(0, internal.activity.backfillMarks, { before: rows[rows.length - 1]._creationTime });
+    else await setApplied(ctx, 'agentMarks', MARKS_VERSION);
     return null;
   },
 });

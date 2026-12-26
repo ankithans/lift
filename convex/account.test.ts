@@ -18,6 +18,8 @@ afterEach(() => {
 
 const SHARED_TABLES: Partial<Record<TableNames, string>> = {
   users: 'the person themselves: deleted last',
+  appliedVersions: 'which library and backfill this database already has: names no person',
+  exerciseCards: 'the shared library in brief: a custom exercise never has one',
   oauthClients: 'an app (ChatGPT, Claude): names no person',
   signInNonces: 'a one-time Sign in with Apple nonce: names no person, gone within minutes',
   oauthRequests: 'an authorization request before anyone consents: names no person, gone within minutes',
