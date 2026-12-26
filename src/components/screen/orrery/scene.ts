@@ -255,13 +255,13 @@ export function mountDial(canvas: HTMLCanvasElement, metal: boolean, initial: Di
     if (still.matches) resume()
   }
   function tick(now: number) {
-    if (disposed || document.hidden) return
+    if (disposed || document.hidden || loaded !== 2) return
     if (!still.matches) frame = requestAnimationFrame(tick)
     const { plan, t } = state
     const elapsed = Math.min(999, Math.max(0, now - stamp + (t.at % 1000)))
     const min = t.minutes + (still.matches ? 0 : elapsed / 60000)
     const pose = cameraPose(min, still.matches, strength)
-    if (loaded !== 2 || (!still.matches && now - prev < (pose.close > 0 ? 15 : 32))) return
+    if (!still.matches && now - prev < (pose.close > 0 ? 15 : 32)) return
     prev = now
     const { angle, focus, direction, tilt, width } = pose
     if (raised && !metal && plan.current) {
