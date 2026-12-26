@@ -243,7 +243,7 @@ async function message(s: Session, m: Record<string, any>) {
       m.type === 'Mutation' ? (answered.get(s.client) ?? answered.set(s.client, new Map()).get(s.client)!) : undefined;
     const first = seen?.get(m.requestId);
     if (first !== undefined) return s.send(JSON.parse(first));
-    if (m.type === 'Mutation' && held) await held;
+    if (held) await held;
     const outcome = await call(m.type === 'Mutation' ? 'mutation' : 'action', m.udfPath, m.args[0] ?? {}, s.identity);
     const ts = outcome.ok ? wireTs(++clock) : undefined;
     const response = outcome.ok

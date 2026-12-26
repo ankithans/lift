@@ -1,13 +1,15 @@
 import type { FunctionArgs } from 'convex/server';
 import { api, explain, isBake, LiftError, mutate, ok, refusal, type Reply } from './core.ts';
 
-const GIVE_UP_MS = 8000;
+export const GIVE_UP_MS = 8000;
 const NO_ANSWER = 'Lift isn’t answering. Check your connection and try again.';
 const UNCONFIRMED = 'Lift didn’t answer in time, so the workout may have started. Tapping Start again is safe.';
 const notStarted = (why: string) => refusal(`The workout hasn’t started. ${why}`);
 const neverLeft = (why: LiftError) => why.code !== 'offline' || why.message.startsWith('Can’t reach Lift');
 
-export async function startWorkout(args: FunctionArgs<typeof api.workouts.start>): Promise<Reply> {
+export async function startWorkout(args: FunctionArgs<typeof api.workouts.start>, waitedMs = 0): Promise<Reply> {
+  const left = GIVE_UP_MS - waitedMs;
+  if (waitedMs < 0 || left <= 0) return notStarted(NO_ANSWER);
   let gaveUp = false;
   let sent = false;
   const stillWanted = () => {
@@ -18,7 +20,7 @@ export async function startWorkout(args: FunctionArgs<typeof api.workouts.start>
     setTimeout(() => {
       gaveUp = true;
       answer(sent ? refusal(UNCONFIRMED) : notStarted(NO_ANSWER));
-    }, GIVE_UP_MS);
+    }, left);
   });
   const start = async (): Promise<Reply> => {
     try {

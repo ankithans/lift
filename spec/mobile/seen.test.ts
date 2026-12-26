@@ -34,7 +34,8 @@ vi.mock('../../mobile/node_modules/@exact/convex/index.ts', () => {
 
 const files = new Map<string, Uint8Array>();
 const fs = {
-  readFile: async (path: string) => files.get(path)?.slice().buffer ?? Promise.reject(new Error('no such file')),
+  readFile: async (path: string) =>
+    files.get(path)?.slice().buffer ?? Promise.reject(Object.assign(new Error('no such file'), { code: 'ENOENT' })),
   atomicWriteFile: async (path: string, data: Uint8Array) => void files.set(path, data),
 };
 const storage = { fs } as unknown as Storage;
@@ -97,7 +98,7 @@ test('signing out leaves none of it for the next person', async () => {
   for (const [, look] of SCREENS) look(app);
   lift.live.clear();
   for (const [, look] of SCREENS) expect(look(app)).toEqual(['private']);
-  await app.sources.accountSignOut([true], store, storage, native);
+  expect(await app.sources.accountSignOut([true, 0], store, storage, native)).toMatchObject({ ended: true });
   for (const [, look] of SCREENS) expect(look(app)).toBeInstanceOf(Promise);
 });
 

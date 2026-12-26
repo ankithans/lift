@@ -24,6 +24,7 @@ import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { Sheet } from '#/components/Sheet'
 import { tap } from '#/lib/haptics'
+import { useUpdateBlock } from '#/lib/ticks'
 import { toast } from '#/lib/toast'
 import { useMe } from '#/lib/me'
 import { AgentChip } from '#/components/activity/AgentChip'
@@ -99,7 +100,7 @@ export function BlockSheet({
   areas: Area[]
   day: DayData | undefined
 }) {
-  const update = useMutation(api.planner.updateBlock)
+  const update = useUpdateBlock()
   const add = useMutation(api.planner.addBlock)
   const remove = useMutation(api.planner.removeBlock)
   const swap = useMutation(api.planner.swapBlocks)

@@ -366,7 +366,6 @@ export default defineSchema({
     codeChallenge: v.optional(v.string()),
   })
     .index('by_tokenHash', ['tokenHash'])
-    .index('by_grantId', ['grantId'])
     .index('by_userId', ['userId'])
     .index('by_expiresAt', ['expiresAt']),
 

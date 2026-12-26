@@ -1,4 +1,4 @@
-import { useAction, useMutation, useQuery } from 'convex/react'
+import { useAction, useMutation } from 'convex/react'
 import { CalendarDays, ChevronRight, ExternalLink, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
@@ -6,12 +6,13 @@ import { Sheet } from '#/components/Sheet'
 import { useOnline } from '#/lib/convex'
 import { useMe } from '#/lib/me'
 import { toast } from '#/lib/toast'
+import { useKeptQuery } from '#/lib/kept'
 
 /** Google Cloud project number behind Lift's OAuth client (for the 'enable the API' link). */
 const GCP_PROJECT = '27656444172'
 
 export function useCalendarStatus() {
-  return useQuery(api.calendar.status, {})
+  return useKeptQuery(api.calendar.status, {})
 }
 
 export function ConnectCalendarButton({
