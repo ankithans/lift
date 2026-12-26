@@ -27,7 +27,7 @@ function split(n) {
       return {
         file: relative(mobile, path),
         weight: 30 + lines.filter((l) => l.trim()).length,
-        tests: lines.filter((l) => /^\s*test "/.test(l)).length,
+        tests: lines.filter((l) => /^\s*test\s+"/.test(l)).length,
       };
     })
     .sort((a, b) => b.weight - a.weight);
@@ -60,7 +60,7 @@ async function run(part, name, env) {
   let passed = 0;
   for (const stream of [child.stdout, child.stderr])
     createInterface({ input: stream }).on('line', (line) => {
-      passed += Number(line.match(/^(\d+) passed, \d+ failed/)?.[1] ?? 0);
+      if (stream === child.stdout) passed += Number(line.match(/^(\d+) passed, \d+ failed/)?.[1] ?? 0);
       console.log(`${name}${line}`);
     });
   const code = await new Promise((done) => child.on('error', () => done(1)).on('close', done));
@@ -79,9 +79,12 @@ if (option('--list')) {
   if (!parts[index - 1]) throw new Error(`--shard ${index}/${of}: there are ${parts.length} parts`);
   process.exitCode = (await run(parts[index - 1], '', {})) ? 0 : 1;
 } else {
-  // Each part's app calls its own backend, whose address its build holds.
+  // Each part has its own backend, and its own build of the app, which holds that backend's address.
   const runs = parts.map(async (part, i) =>
-    run(part, `[${i + 1}] `, { LIFT_CONVEX: `ws://127.0.0.1:${await freePort()}` }),
+    run(part, `[${i + 1}] `, {
+      LIFT_CONVEX: `ws://127.0.0.1:${await freePort()}`,
+      EXACT_WEB_DIST: join(mobile, `target/web-dist-${i + 1}`),
+    }),
   );
   process.exitCode = (await Promise.all(runs)).every(Boolean) ? 0 : 1;
 }
