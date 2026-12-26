@@ -307,7 +307,6 @@ export const sources: Pick<
 
   // End the session on Lift too, so a lost phone holds nothing that works; offline, `localOnly` ends it
   // here alone. `ended`: this phone's session is over; ok only once the widgets' snapshot is cleared on disk.
-  // Nothing ends if it would delete more sets than the `agreed` the person was shown: `sets` and `error` say how many.
   accountSignOut: ([localOnly, agreed], store, storage): Promise<SignOutReply> =>
     unlessSilent(async (attempt) => {
       const askedIn = signIns;
