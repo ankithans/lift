@@ -48,18 +48,17 @@ export async function loadAreas(ctx: Ctx, userId: Id<'users'>) {
   return rows.sort((a, b) => a.order - b.order);
 }
 
-export async function loadRhythm(ctx: Ctx, userId: Id<'users'>) {
-  return await ctx.db
+const blocksOf = (ctx: Ctx, userId: Id<'users'>, variant: Doc<'rhythmBlocks'>['variant']) =>
+  ctx.db
     .query('rhythmBlocks')
-    .withIndex('by_userId', (q) => q.eq('userId', userId))
+    .withIndex('by_userId_and_variant', (q) => q.eq('userId', userId).eq('variant', variant))
     .take(300);
-}
 
-async function loadUsualWeek(ctx: Ctx, userId: Id<'users'>) {
-  return await ctx.db
-    .query('rhythmBlocks')
-    .withIndex('by_userId_and_variant', (q) => q.eq('userId', userId).eq('variant', 'standard'))
-    .take(300);
+const loadUsualWeek = (ctx: Ctx, userId: Id<'users'>) => blocksOf(ctx, userId, 'standard');
+
+export async function loadRhythm(ctx: Ctx, userId: Id<'users'>) {
+  const [usual, minimum] = [await loadUsualWeek(ctx, userId), await blocksOf(ctx, userId, 'minimum')];
+  return [...usual, ...minimum].sort((a, b) => a._creationTime - b._creationTime);
 }
 
 async function dayRow(ctx: Ctx, userId: Id<'users'>, date: string) {
