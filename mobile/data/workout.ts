@@ -464,7 +464,7 @@ const waitingOf = (user: string) => outbox.filter((o) => o.user === user && !o.u
 const stuck = new Map<string, 'offline' | 'server'>();
 let opSeq = 0;
 let replySeq = 0;
-/** The ops a send is waiting on, and what became of them. Any other refusal is told by the next reply. */
+/** The ops a send is waiting on, and what became of them. Any other refusal is told by the next refusal or flush. */
 const awaited = new Set<number>();
 const outcomes = new Map<number, Outcome>();
 let untold: { user: string; why: string }[] = [];
@@ -609,7 +609,7 @@ const refusedWords = (message: string) => (isGone(message) ? DELETED : message |
 
 function tell({ id, user }: Op, why: string) {
   if (awaited.has(id)) outcomes.set(id, { state: 'refused', error: why });
-  else untold.push({ user, why });
+  else if (why !== KEPT) untold.push({ user, why });
 }
 
 type There = { ended: boolean; sets: Map<string, { exerciseId: string; is: RawSet }> };
@@ -644,6 +644,9 @@ function changes(ops: Op[], s: RawSet): boolean {
   const { undone, values } = together(ops);
   return undone || differs(values, s);
 }
+const OUR_TICK_AT_LIFTS_TIME = undefined;
+const withTickSent = <T extends { doneAt?: number }>(is: T, at: number | undefined): T =>
+  is.doneAt === at ? { ...is, doneAt: OUR_TICK_AT_LIFTS_TIME } : is;
 const isAsShown = ({ base }: Op, s: RawSet) => base !== undefined && base.done === s.done && !differs(base, s);
 function overwrites(ops: Op[], s: RawSet): boolean {
   const { base } = ops[0];
@@ -681,6 +684,8 @@ const drain = (storage: Storage, user: string) =>
       let decided = [op];
       let keep = false;
       let has = false;
+      let tickSent: number | undefined;
+      let theirs: RawSet | undefined;
       try {
         const there = tapped || !workoutId ? undefined : await askWorkout(workoutId, user);
         const now = there?.sets.get(op.args.setId);
@@ -689,8 +694,8 @@ const drain = (storage: Storage, user: string) =>
           const itsOps = waitingOf(user).filter(sameSet(op));
           const next = itsOps.map((o) => isAsShown(o, now.is)).lastIndexOf(true);
           const ended = there.ended && !cleared.has(id);
-          const itsTick =
-            (cleared.has(id) && next === 0) || (itsOps[0].base?.done && itsOps[0].base.doneAt === now.is.doneAt);
+          const { base } = itsOps[0];
+          const itsTick = !!base?.done && (base.doneAt ?? now.is.doneAt) === now.is.doneAt;
           const unsure = !itsTick && together(itsOps).undone;
           has = now.is.done && !changes(itsOps, now.is);
           keep = !has && (now.is.done ? ended || next < 0 || unsure : next < 0 && overwrites(itsOps, now.is));
@@ -698,12 +703,18 @@ const drain = (storage: Storage, user: string) =>
           else if (next > 0) {
             has = true;
             decided = itsOps.slice(0, next);
+            if (itsTick) tickSent = itsOps[next].base?.doneAt;
           } else for (const o of itsOps) cleared.add(o.id);
+          if (has) theirs = now.is;
         }
         if (!keep) {
           const value = has ? null : await sendOp(op);
+          if (!has && op.name === 'completeSet') tickSent = op.at;
           const shown = exerciseOf.get(op.args.setId);
-          if (shown) exerciseOf.set(op.args.setId, { ...shown, is: decided.reduce(withOp, shown.is) });
+          if (shown) {
+            const is = theirs ?? withTickSent(decided.reduce(withOp, shown.is), tickSent);
+            exerciseOf.set(op.args.setId, { ...shown, is });
+          }
           for (const o of decided)
             if (awaited.has(o.id))
               outcomes.set(o.id, { state: 'sent', isPr: Boolean((value as { isPr?: boolean } | null)?.isPr) });
@@ -725,7 +736,14 @@ const drain = (storage: Storage, user: string) =>
       if (keep) {
         for (const o of decided) tell(o, KEPT);
         await change(storage, (ops) => ops.map((o) => (ids.has(o.id) ? { ...o, unsent: true } : o)));
-      } else await drop(storage, (o) => ids.has(o.id));
+      } else {
+        const itsNext = sameSet(op);
+        await change(storage, (ops) =>
+          ops
+            .filter((o) => !ids.has(o.id))
+            .map((o) => (o.base && itsNext(o) ? { ...o, base: withTickSent(o.base, tickSent) } : o)),
+        );
+      }
     }
     stuck.delete(user);
   });
@@ -758,7 +776,7 @@ async function send(storage: Storage, user: string, at: number, call: Call, name
   return out;
 }
 
-/** Refusals of ops no send was waiting on (sent after a reconnect), for the next reply to tell. */
+/** Refusals of ops no send was waiting on (sent after a reconnect), for the next refusal or flush to tell. */
 function takeUntold(user: string): string {
   const told = [...new Set(untold.filter((u) => u.user === user).map((u) => u.why))].join(' ');
   untold = untold.filter((u) => u.user !== user);
@@ -852,8 +870,8 @@ const KINDS = ['working', 'warmup', 'drop', 'failure'] as const;
 
 function reply(user: string, out: Outcome, id: string, name: string): Reply {
   const seq = ++replySeq;
-  const told = takeUntold(user);
-  if (out.state === 'refused')
+  if (out.state === 'refused') {
+    const told = takeUntold(user);
     return {
       ok: false,
       error: told ? `${out.error} ${told}` : out.error,
@@ -863,9 +881,10 @@ function reply(user: string, out: Outcome, id: string, name: string): Reply {
       queued: false,
       name,
     };
+  }
   return {
     ok: true,
-    error: told,
+    error: '',
     isPr: out.state === 'sent' && out.isPr,
     setId: id,
     seq,
@@ -1103,9 +1122,12 @@ export const sources: Pick<
   // Sends what waits (the screen asks when the connection returns, and again with a backoff).
   workoutFlush: async ([user, told], _store, storage) => {
     await loadOutbox(storage);
+    const notSent = () => outbox.filter((o) => o.unsent && o.user === user).length;
+    const before = notSent();
     await drainQuietly(storage, user);
     const { queued, waiting, unsent } = sending(user, '');
-    return { queued, waiting, unsent: unsent.length, error: told ? takeUntold(user) : '' };
+    const kept = notSent() > before ? [KEPT] : [];
+    return { queued, waiting, unsent: unsent.length, error: told ? [...kept, takeUntold(user)].join(' ').trim() : '' };
   },
 
   workoutDropUnsent: async ([id, user], _store, storage) => {

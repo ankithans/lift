@@ -1383,3 +1383,169 @@ test('an undo is not sent to a set logged elsewhere between the numbers and the 
   expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: 1 });
   expect(names()).toEqual(['updateSet']);
 });
+
+/** Lift keeps each write to its one set, stamping a tick with its own time; `then` runs after each answer. */
+function liftKeeps(first: object, then = (_runs: number) => {}) {
+  let is: Record<string, unknown> = { ...set('set1', false), ...first };
+  lift.workout = push([is]);
+  lift.afterRun = () => {
+    const { args } = lift.ran[lift.ran.length - 1];
+    const name = names().at(-1);
+    is = { ...is, ...(args as object) };
+    if (name === 'completeSet') is = { ...is, done: true, doneAt: is.doneAt ?? NOW + 3_600_000 + lift.ran.length };
+    if (name === 'uncompleteSet') is = { ...is, done: false, doneAt: undefined };
+    lift.workout = push([is]);
+    then(lift.ran.length);
+  };
+  return { done: () => is.done };
+}
+/** Taps on the one set, a minute apart: a tick, an un-tick, or new reps. */
+async function taps(app: Awaited<ReturnType<typeof launch>>, storage: Storage, all: string[]) {
+  for (const [i, tap] of all.entries()) {
+    const at = NOW + i * 60_000;
+    if (tap === 'tick')
+      await app.workoutLogSet(['set1', '60', '8', '', '', 'weight_reps', 'kg', 'Bench', 'ann', at], store, storage);
+    else if (tap === 'un-tick') await app.workoutUnlogSet(['set1', 'ann', at], store, storage);
+    else await app.workoutEditSet(['set1', 'reps', tap, 'weight_reps', 'kg', 'ann', at], store, storage);
+  }
+}
+
+test('a tick taken back before its answer is back is taken back in Lift too', async () => {
+  const { storage, kept } = phone();
+  const app = await launch();
+  const there = liftKeeps({});
+  await openAt(app, storage, NOW);
+  const answer = gate();
+  lift.answered = answer.shut;
+  const tick = taps(app, storage, ['tick']);
+  await vi.waitFor(() => expect(names()).toEqual(['completeSet']));
+  const back = app.workoutUnlogSet(['set1', 'ann', NOW + 5000], store, storage);
+  await vi.waitFor(() => expect(kept()).toEqual(['set1', 'set1']));
+  answer.open();
+  await tick;
+  expect(await back).toMatchObject({ ok: true, error: '', queued: false });
+  expect(there.done()).toBe(false);
+  expect((await openAt(app, storage, NOW, 2)).unsent).toEqual([]);
+});
+
+const TAPS = [
+  ['tick, un-tick', {}, ['tick', 'un-tick']],
+  ['tick, un-tick, tick, un-tick', {}, ['tick', 'un-tick', 'tick', 'un-tick']],
+  ['tick, reps 9, reps 8, un-tick', {}, ['tick', '9', '8', 'un-tick']],
+  ['un-tick, tick, un-tick', lifted(60, 8), ['un-tick', 'tick', 'un-tick']],
+] as const;
+test.each(
+  TAPS.flatMap(([title, first, all]) =>
+    ['holds', 'drops after each answer', 'drops, and the app is killed, after each answer'].map(
+      (how) => [title, how, first, all] as const,
+    ),
+  ),
+)('taps offline on one set (%s) leave it open in Lift, when the connection %s', async (_title, how, first, all) => {
+  const { storage, kept } = phone();
+  let app = await launch();
+  const there = liftKeeps(first, () => {
+    lift.online = how === 'holds';
+  });
+  await openAt(app, storage, NOW);
+  lift.online = false;
+  await taps(app, storage, [...all]);
+  let flushed;
+  for (let i = 0; i < 5; i++) {
+    if (how.includes('killed')) app = await launch();
+    lift.online = true;
+    flushed = await app.workoutFlush(['ann', true], store, storage);
+  }
+  expect(flushed).toMatchObject({ queued: 0, unsent: 0 });
+  expect(there.done()).toBe(false);
+  expect(names().at(-1)).toBe('uncompleteSet');
+  expect(kept()).toEqual([]);
+});
+
+test('a tick this phone sent, logged elsewhere since with other numbers, is not taken back', async () => {
+  const { storage } = phone();
+  const app = await launch();
+  liftKeeps({}, () => {
+    lift.online = false;
+  });
+  await openAt(app, storage, NOW);
+  lift.online = false;
+  await taps(app, storage, ['tick', 'un-tick']);
+  lift.online = true;
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 1, unsent: 0 });
+  lift.online = true;
+  lift.workout = push([lifted(60, 10)]);
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: 1 });
+  expect(names()).toEqual(['completeSet']);
+});
+
+test('a tick Lift has from elsewhere is not taken for this phone’s, though it had the same numbers', async () => {
+  const { storage } = phone();
+  const app = await launch();
+  liftKeeps({});
+  await openAt(app, storage, NOW);
+  lift.online = false;
+  await taps(app, storage, ['tick', '9']);
+  lift.online = true;
+  lift.workout = push([{ ...lifted(60, 8), doneAt: NOW + 30_000 }]);
+  let looks = 0;
+  lift.asking = async () => {
+    if (++looks === 1) lift.online = false;
+  };
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 1, unsent: 0 });
+  await app.workoutUnlogSet(['set1', 'ann', NOW + 120_000], store, storage);
+  lift.online = true;
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: 1 });
+  expect(names()).toEqual([]);
+});
+
+test.each([
+  ['sent', {}, ['tick']],
+  ['already in Lift', lifted(60, 8), ['un-tick', 'tick']],
+])('a tick %s is taken back offline before the screen has read it again', async (_how, first, before) => {
+  const { storage } = phone();
+  const app = await launch();
+  const there = liftKeeps(first);
+  await openAt(app, storage, NOW);
+  lift.online = false;
+  await taps(app, storage, before);
+  lift.online = true;
+  await app.workoutFlush(['ann', true], store, storage);
+  expect(there.done()).toBe(true);
+  lift.online = false;
+  await taps(app, storage, ['un-tick']);
+  lift.online = true;
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: 0 });
+  expect(there.done()).toBe(false);
+});
+
+test('a good tick says nothing of another set that was kept as not sent before it', async () => {
+  const { storage } = await loggedOffline();
+  const app = await launch();
+  await liftHas('set2', 'set9');
+  lift.workout = legs;
+  lift.ended = { ...push([set('set2', true, NOW)]), status: 'completed' };
+  await openAt(app, storage, NOW);
+  expect(await app.workoutFlush(['ann', false], store, storage)).toMatchObject({ queued: 0, unsent: 1 });
+  const tick = await app.workoutLogSet(
+    ['set9', '90', '5', '', '', 'weight_reps', 'kg', 'Squat', 'ann', NOW],
+    store,
+    storage,
+  );
+  expect(tick).toMatchObject({ ok: true, error: '' });
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ unsent: 1, error: '' });
+});
+
+test('a good tick says nothing of a set refused before it; the next send of what waited does', async () => {
+  const { app, storage } = await twoSetsOffline();
+  const { LiftError } = await import('../../mobile/data/core.ts');
+  lift.online = true;
+  lift.workout = null;
+  lift.afterRun = () => {
+    if (sent().at(-1) !== 'set9') throw new LiftError('refused', 'That set was already removed.');
+  };
+  await app.workoutFlush(['ann', false], store, storage);
+  expect(await edit(app, storage, 'set9')).toMatchObject({ ok: true, error: '' });
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({
+    error: 'That set was already removed.',
+  });
+});
