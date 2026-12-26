@@ -74,6 +74,7 @@ function once(name, make, whole = existsSync) {
     const into = join(folder, 'out');
     make(folder, into);
     try {
+      if (existsSync(place) && !whole(place)) renameSync(place, join(folder, 'broken'));
       renameSync(into, place);
     } catch (e) {
       if (!existsSync(place) || !whole(place)) throw e;
@@ -98,16 +99,18 @@ export const tlaJar = () =>
     (jar) => sha256(jar) === TLA_JAR.sha256,
   );
 
+const javaIn = (home) => [join(home, 'bin/java'), join(home, 'Contents/Home/bin/java')].find((p) => existsSync(p));
+
 /** Temurin's JRE. */
 export function java() {
-  const home = once(`jre-${JRE.file}`, (folder, into) => {
+  const make = (folder, into) => {
     const name = `OpenJDK21U-jre_${arch().jre}_${os().jre}_hotspot_${JRE.file}.tar.gz`;
     const url = `https://github.com/adoptium/temurin21-binaries/releases/download/${encodeURIComponent(JRE.release)}/${name}`;
     download(url, join(folder, name), publishedSha(`${url}.sha256.txt`));
     mkdirSync(into);
     run('tar', ['-xzf', join(folder, name), '-C', into, '--strip-components=1']);
-  });
-  return [join(home, 'bin/java'), join(home, 'Contents/Home/bin/java')].find((p) => existsSync(p));
+  };
+  return javaIn(once(`jre-${JRE.file}`, make, javaIn));
 }
 
 const elanEnv = (home) => ({ ...process.env, ELAN_HOME: home, PATH: `${join(home, 'bin')}:${process.env.PATH}` });
@@ -115,7 +118,7 @@ const elanEnv = (home) => ({ ...process.env, ELAN_HOME: home, PATH: `${join(home
 /** elan with the Lean that spec/lean/lean-toolchain names. */
 export function elan() {
   const lean = readFileSync(join(root, 'spec/lean/lean-toolchain'), 'utf8').trim();
-  const home = once(`elan-${ELAN.release}-${lean.replace(/\W+/g, '-')}`, (folder, into) => {
+  const make = (folder, into) => {
     const target = `${arch().elan}-${os().elan}`;
     const url = `https://github.com/leanprover/elan/releases/download/${ELAN.release}/elan-${target}.tar.gz`;
     const tarball = join(folder, 'elan.tar.gz');
@@ -124,6 +127,7 @@ export function elan() {
     const env = elanEnv(into);
     run(join(folder, 'elan-init'), ['-y', '--no-modify-path', '--default-toolchain', 'none'], { env });
     run('elan', ['toolchain', 'install', lean], { env });
-  });
-  return elanEnv(home);
+  };
+  const whole = (home) => ['elan', 'lake', 'lean'].every((name) => existsSync(join(home, 'bin', name)));
+  return elanEnv(once(`elan-${ELAN.release}-${lean.replace(/\W+/g, '-')}`, make, whole));
 }
