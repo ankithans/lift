@@ -1,4 +1,4 @@
-import { useConvex, useQuery, type ConvexReactClient } from 'convex/react'
+import { useConvex, useQuery_experimental, type ConvexReactClient } from 'convex/react'
 import { getFunctionName, makeFunctionReference, type FunctionArgs, type FunctionReference } from 'convex/server'
 import { convexToJson, jsonToConvex, type JSONValue, type Value } from 'convex/values'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -21,6 +21,7 @@ export const queryKey = (query: FunctionReference<'query'>, args: Record<string,
 
 export class KeptQueries {
   private readonly held = new Map<string, Held>()
+  private readonly failedBefore = new Set<string>()
   constructor(private readonly client: Watcher) {}
 
   hold(key: string) {
@@ -39,6 +40,10 @@ export class KeptQueries {
     }
   }
 
+  waitsForNewAnswer(key: string) {
+    return this.failedBefore.has(key)
+  }
+
   forget(name: string) {
     for (const [key, held] of [...this.held])
       if (held.screens === 0 && (JSON.parse(key) as [string])[0] === name) this.drop(key)
@@ -46,6 +51,7 @@ export class KeptQueries {
 
   endAll() {
     for (const key of [...this.held.keys()]) this.drop(key)
+    this.failedBefore.clear()
   }
 
   private start(key: string) {
@@ -63,6 +69,7 @@ export class KeptQueries {
       }
     }
     const end = watch.onUpdate(() => {
+      this.failedBefore.delete(key)
       if (held.screens === 0 && (failed() || ++held.unseen > UNSEEN_CHANGES)) this.drop(key)
     })
     const held: Held = { screens: 0, unseen: 0, end, failed }
@@ -73,6 +80,7 @@ export class KeptQueries {
   private drop(key: string) {
     const held = this.held.get(key)
     if (!held) return
+    if (held.failed()) this.failedBefore.add(key)
     this.held.delete(key)
     clearTimeout(held.timer)
     held.end()
@@ -106,7 +114,9 @@ export function useKeptQuery<Query extends FunctionReference<'query'>>(
     const release = kept.hold(key)
     return () => release(screenLeft.current)
   }, [kept, key])
-  return useQuery(query, args)
+  const answer = useQuery_experimental({ query, args })
+  if (answer.status === 'error' && !(key !== null && kept?.waitsForNewAnswer(key))) throw answer.error
+  return answer.status === 'success' ? answer.data : undefined
 }
 
 export function useForgetKept(query: FunctionReference<'query'>) {

@@ -7,6 +7,7 @@ type Change = { person?: string; tab?: string; date?: string };
 type Lift = {
   show: (change: Change) => string;
   answer: () => string;
+  fail: () => string;
   server: () => { asked: number; live: string[] };
 };
 const root = join(import.meta.dirname, '../..');
@@ -69,4 +70,21 @@ test('another person on the same page sees nothing of the first, whose subscript
   expect((await lift('server')).live).toEqual([]);
   expect(await lift('show', { tab: 'today' })).toBe('waiting');
   expect(await lift('answer')).toBe('Bob on Monday');
+});
+
+test('a question that failed while its tab was away is waited for on return, and never breaks the screen', async () => {
+  const lift = await open();
+  await lift('show', { tab: 'train' });
+  expect(await lift('fail')).toBe('another tab');
+  expect((await lift('server')).live).toEqual([]);
+  expect(await lift('show', { tab: 'today' })).toBe('waiting');
+  expect(await lift('answer')).toBe('Ann on Monday');
+});
+
+test('a question that fails again on return breaks the screen, as any failed question does', async () => {
+  const lift = await open();
+  await lift('show', { tab: 'train' });
+  await lift('fail');
+  await lift('show', { tab: 'today' });
+  expect(await lift('fail')).toBe('');
 });
