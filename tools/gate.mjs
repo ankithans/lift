@@ -9,7 +9,7 @@
 //
 // Steps run side by side, a few at a time (6 to 7 GB of memory in all); what a step says is printed when it ends, with
 // its time.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +18,6 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const mobile = join(root, 'mobile');
 const env = { ...process.env, LIFT_CONVEX: 'ws://127.0.0.1:3210' };
 const APP_BUILD = 'app build';
-const SMOKE = 'web smoke';
 // The app's build comes first: the steps that name it last wait for it.
 const quick = [
   [APP_BUILD, 'bun', ['exact.mjs', 'contract', 'build', 'app.contract', '--errors-only'], mobile],
@@ -34,7 +33,7 @@ const quick = [
 // Not beside the quick ones: the web smoke's server writes src/routeTree.gen.ts, which the web types read.
 const slow = [
   ['app tests', 'bun', ['tools/app-tests.mjs'], root],
-  [SMOKE, 'node', ['tools/verify-web.mjs', 'run', 'tools/web-smoke.json', '--fresh'], root],
+  ['web smoke', 'node', ['tools/verify-web.mjs', 'run', 'tools/web-smoke.json', '--fresh'], root],
   ['models (TLA+)', 'node', ['tools/tla.mjs'], root],
   ['proofs (Lean)', 'node', ['tools/lean.mjs'], root],
 ];
@@ -63,13 +62,11 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'])
   process.once(signal, () => {
     for (const child of children.values()) {
       try {
-        process.kill(-child.pid, 'SIGTERM');
+        if (child.pid) process.kill(-child.pid, 'SIGTERM');
       } catch (e) {
         if (e.code !== 'ESRCH') throw e;
       }
     }
-    // The web smoke's session is in a group of its own.
-    if (children.has(SMOKE)) spawnSync('node', ['tools/verify-web.mjs', 'stop'], { cwd: root, env });
     console.log(`\ngate: stopped (${signal}) during ${[...children.keys()].join(', ')}`);
     process.exit(1);
   });
