@@ -1,4 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
+import { edgeGap } from './sector'
+import { RaisedSlice } from './RaisedSlice'
 import { alpha, areaColor, span } from './colors'
 
 export type DialBlock = {
@@ -19,7 +21,7 @@ const TAU = Math.PI * 2
  * The day as a live 24-hour clock: noon at the top, midnight at the bottom.
  * Blocks are arcs in their area colour (what's past fades, the current one
  * fills as it runs), other calendar events are a thin inner ring, the night is
- * a dotted arc, and a hand points at now. `nowMin` may be fractional (seconds).
+ * a darker arc, and a hand points at now. `nowMin` may be fractional (seconds).
  */
 export function DayDial({
   blocks,
@@ -32,6 +34,7 @@ export function DayDial({
   center,
   onTapBlock,
   selectedKey,
+  raisedKey,
 }: {
   blocks: DialBlock[]
   busy?: DialBusy[]
@@ -45,9 +48,10 @@ export function DayDial({
   center?: ReactNode
   onTapBlock?: (key: string) => void
   selectedKey?: string | null
+  raisedKey?: string
 }) {
   const c = size / 2
-  const w = thickness ?? Math.max(14, size * 0.075)
+  const w = thickness ?? size * 0.058
   const r = c - w / 2 - size * 0.075
   const inner = r - w / 2 - Math.max(4, size * 0.02)
   const point = (m: number, rad: number) => {
@@ -61,10 +65,10 @@ export function DayDial({
     return `M${x1.toFixed(2)} ${y1.toFixed(2)} A${rad} ${rad} 0 ${end - s > 720 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`
   }
   const live = useMemo(() => blocks.filter((b) => b.status !== 'skipped').sort((a, b) => a.start - b.start), [blocks])
-  const gapMin = Math.min(6, 1440 * (1.6 / (TAU * r)) * 6) // ~1.6px visual gap between touching blocks
+  const layers = raisedKey ? [...live].sort((a, b) => Number(a.key === raisedKey) - Number(b.key === raisedKey)) : live
   const first = live[0]?.start
   const last = live.length ? Math.max(...live.map((b) => b.end)) : undefined
-  const tickOuter = r + w / 2 + size * 0.018
+  const tickOuter = r + w / 2 + size * 0.016
   const labelR = r + w / 2 + size * 0.05
 
   return (
@@ -79,7 +83,6 @@ export function DayDial({
       >
         {/* track */}
         <circle cx={c} cy={c} r={r} fill="none" stroke="var(--color-dial-track)" strokeWidth={w} />
-        {/* night: from the day's last block to its first */}
         {/* night: a darker stretch of the track, from the later of 22:00 / the last block to the earlier of 07:00 / the first */}
         {(() => {
           const from = Math.max(last ?? 0, 22 * 60)
@@ -87,20 +90,22 @@ export function DayDial({
           if (from >= 1440 || to <= 0) return null
           return <path d={arc(from, 1440 + to, r)} fill="none" stroke="var(--color-dial-night)" strokeWidth={w} />
         })()}
-        {/* hour ticks */}
-        {Array.from({ length: 24 }, (_, h) => {
-          const [x1, y1] = point(h * 60, tickOuter)
-          const major = h % 3 === 0
-          const [x2, y2] = point(h * 60, tickOuter + (major ? size * 0.026 : size * 0.012))
+        {/* One mark per quarter hour, with longer strokes on the hour. */}
+        {Array.from({ length: 96 }, (_, i) => {
+          const major = i % 12 === 0
+          const hour = i % 4 === 0
+          const [x1, y1] = point(i * 15, tickOuter)
+          const [x2, y2] = point(i * 15, tickOuter + size * (major ? 0.029 : hour ? 0.018 : 0.007))
           return (
             <line
-              key={h}
+              key={i}
               x1={x1}
               y1={y1}
               x2={x2}
               y2={y2}
-              stroke={major ? '#5c5c64' : '#2e2e33'}
-              strokeWidth={major ? 1.5 : 1}
+              stroke="var(--color-muted)"
+              strokeOpacity={major ? 1 : hour ? 0.75 : 0.45}
+              strokeWidth={size * (major ? 0.0045 : 0.003)}
               strokeLinecap="round"
             />
           )
@@ -117,7 +122,7 @@ export function DayDial({
                   y={y}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fill="#7b7b84"
+                  fill="var(--color-muted)"
                   fontSize={Math.max(9, size * 0.032)}
                   fontWeight={600}
                   style={{ fontVariantNumeric: 'tabular-nums' }}
@@ -141,11 +146,17 @@ export function DayDial({
           </path>
         ))}
         {/* blocks */}
-        {live.map((b) => {
+        {layers.map((b) => {
           const color = b.color ?? areaColor(b.colorId)
-          const s = b.start + gapMin / 2
-          const e = Math.max(s + 1, b.end - gapMin / 2)
-          const current = b.status === 'planned' && nowMin !== null && b.start <= nowMin && b.end > nowMin
+          const gap = edgeGap(b.start, b.end)
+          const s = b.start + gap
+          const e = b.end - gap
+          const current =
+            b.status === 'planned' &&
+            nowMin !== null &&
+            b.start <= nowMin &&
+            b.end > nowMin &&
+            (!raisedKey || b.key === raisedKey)
           const past = b.status === 'done' || (nowMin !== null && b.end <= nowMin)
           const selected = selectedKey === b.key
           const width = current || selected ? w * 1.28 : w
@@ -167,8 +178,10 @@ export function DayDial({
               }
               className={onTapBlock ? 'cursor-pointer focus-visible:outline-2 focus-visible:outline-accent' : undefined}
             >
-              <path d={arc(s, e, r)} fill="none" stroke="transparent" strokeWidth={w * 1.8} />
-              {current ? (
+              <path d={arc(s, e, r)} fill="none" stroke="transparent" strokeWidth={Math.max(w * 1.8, size * 0.135)} />
+              {current && b.key === raisedKey ? (
+                <RaisedSlice block={b} nowMin={nowMin} color={color} size={size} />
+              ) : current ? (
                 <>
                   <path d={arc(s, e, r)} fill="none" stroke={alpha(color, 0.38)} strokeWidth={width} />
                   <path
@@ -196,9 +209,8 @@ export function DayDial({
         {nowMin !== null && (
           <NowHand
             point={point}
-            c={c}
-            from={inner - Math.max(6, size * 0.03)}
-            to={tickOuter + size * 0.035}
+            from={inner - size * 0.023}
+            to={tickOuter + size * 0.016}
             nowMin={nowMin}
             size={size}
             seconds={seconds}
@@ -221,7 +233,6 @@ function NowHand({
   r,
 }: {
   point: (m: number, rad: number) => readonly [number, number]
-  c: number
   from: number
   to: number
   nowMin: number
@@ -234,7 +245,7 @@ function NowHand({
   const sec = (nowMin % 1) * 60
   const [sx, sy] = point((sec / 60) * 1440, r)
   return (
-    <g>
+    <g className="pointer-events-none">
       <line
         x1={x1}
         y1={y1}

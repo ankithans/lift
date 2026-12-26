@@ -7,7 +7,7 @@ for iOS, a Material 3 app for Android, and a DOM web app.
 It is the same account as lift.ankithans.com. The app asks Lift's own Convex functions over one
 live socket (Exact's `@exact/convex`), signed in with a session of its own, so every screen shows a
 change from anywhere (this phone, the web, an agent) as it lands, with no polling.
-`mobile/AGENTS.md` is the working guide: the loop, the feature map, and the rules with what enforces them.
+`mobile/AGENTS.md` is the working guide: the loop, the feature map, and the rules to know before you start.
 
 ## What's in it
 

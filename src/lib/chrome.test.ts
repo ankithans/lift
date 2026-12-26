@@ -40,7 +40,6 @@ const ELSEWHERE = [
   '/medical',
   '/pair',
   '/pair/ABC123',
-  '/notes',
 ]
 
 describe('the tab bar and the + button', () => {

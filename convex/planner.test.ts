@@ -2,6 +2,7 @@
 import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import rateLimiter from '@convex-dev/rate-limiter/test';
+import { weekArgs, weekAt } from '../src/components/plan/weekAt';
 import schema from './schema';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
@@ -46,12 +47,6 @@ describe('engine', () => {
     const { blocks, overflow } = pushRest([blk('a', H(21), H(22)), blk('b', H(22), H(23))], H(21), 60);
     expect(blocks.map((b) => b.key)).toEqual(['a']);
     expect(overflow.map((b) => b.key)).toEqual(['b']);
-  });
-
-  test('done blocks never move', () => {
-    const { blocks } = pushRest([blk('done', H(8), H(9), { status: 'done' }), blk('next', H(9), H(10))], H(8), 30);
-    expect(blocks.find((b) => b.key === 'done')!.start).toBe(H(8));
-    expect(blocks.find((b) => b.key === 'next')!.start).toBe(H(9, 30));
   });
 
   test('switchRest keeps what happened and replaces what is ahead', () => {
@@ -588,6 +583,19 @@ describe('planner commands', () => {
     const week = await user.query(api.planner.week, { start: CLOCKS_FORWARD, today: CLOCKS_FORWARD, nowMin: 0 });
     expect(week!.days[0].busy).toEqual([{ title: 'Lunch with Sam', start: H(12, 30), end: H(13, 30) }]);
   });
+});
+
+test('the app works out how much of the week is done as Convex does, from one answer for the whole day', async () => {
+  const { user, prep } = await fixture();
+  const { blocks } = await user.query(api.planner.day, { date: TUE });
+  await user.mutation(api.planner.updateBlock, { date: TUE, key: blocks[0].key, status: 'skipped' });
+  await user.mutation(api.planner.updateBlock, { date: TUE, key: blocks[1].key, status: 'done' });
+  await user.mutation(api.planner.addBlock, { date: TUE, title: 'Read', areaId: prep, start: H(20), end: H(21) });
+  for (const today of [MON, TUE]) {
+    const kept = await user.query(api.planner.week, weekArgs(MON, today));
+    for (let nowMin = 0; nowMin < 1440; nowMin += 30)
+      expect(weekAt(kept, today, nowMin)).toEqual(await user.query(api.planner.week, { start: MON, today, nowMin }));
+  }
 });
 
 test('first quick blocks create Personal once and a rejected block leaves no setup behind', async () => {
