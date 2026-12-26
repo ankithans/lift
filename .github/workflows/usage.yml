@@ -1,7 +1,3 @@
-# Twice a day: is Convex's free month being used too fast? A failed run means yes, and GitHub mails whoever last
-# changed the schedule below (their Settings, Notifications, Actions). The rules are in tools/usage-watch.mjs. It reads
-# production's own usage meter with the deploy key: that runs no Lift function and costs no database reads. Convex counts
-# its limits for the whole team, so other projects and development deployments come on top.
 name: usage
 on:
   schedule:

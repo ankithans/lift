@@ -1,8 +1,3 @@
-// Says when Convex's free month is being used too fast, long before it runs out: exits 1, so the scheduled run
-// (.github/workflows/usage.yml) fails and GitHub mails about it. It reads Convex's own meter, which runs none of
-// Lift's functions and costs no reads:
-//
-//   npx convex deployment usage --json | node tools/usage-watch.mjs
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -16,7 +11,7 @@ const LIMITS = [
 const DAY_SHARE = 0.05;
 const MONTH_SHARE = 0.5;
 const PACE_SHARE = 0.6;
-const PACE_AFTER_DAYS = 3;
+const PACE_AFTER_DAYS = 2;
 const DAY_MS = 86_400_000;
 
 const percent = (share) => `${(share * 100).toFixed(1)}%`;
@@ -26,9 +21,9 @@ export function watch(usage, now) {
   const from = Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1);
   const to = Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1);
   const days = (now - from) / DAY_MS;
-  const lines =
-    usage.seedStatus === 'complete' ? [] : [`Convex's history is ${usage.seedStatus}: the real numbers may be higher`];
-  const warnings = [];
+  const partial = `Convex's own count is ${usage.seedStatus}, so the real numbers may be higher`;
+  const lines = usage.seedStatus === 'complete' ? [] : [partial];
+  const warnings = [...lines];
   for (const { name, of, limit } of LIMITS) {
     const share = (window) =>
       of.reduce((sum, metric) => {

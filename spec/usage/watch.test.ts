@@ -32,11 +32,17 @@ test('December 2026 would have warned on its first day, three weeks before Conve
 
 test('a slow leak warns by its pace, and half a month used warns by itself', () => {
   expect(warned(meter([0.022, 0.09]), at('2027-01-05T00:00:00Z'))).toEqual([IO]);
+  expect(warned(meter([0.02, 0.045]), at('2027-01-03T00:00:00Z'))).toEqual([IO]);
+  expect(warned(meter([0.02, 0.045]), at('2027-01-02T23:20:00Z'))).toEqual([]);
   expect(warned(meter([0.018, 0.51]), at('2027-01-29T00:00:00Z'))).toEqual([IO]);
 });
 
 test('each limit is watched on its own', () => {
   expect(warned(meter([0.01, 0.1], [60_000, 90_000]), at('2027-01-10T00:00:00Z'))).toEqual(['function calls']);
+});
+
+test.each(['pending', 'partial', 'failed'])('a count Convex calls %s is a warning, however low', (seedStatus) => {
+  expect(watch({ ...meter([0, 0]), seedStatus }, at('2027-01-10T00:00:00Z')).warnings).toHaveLength(1);
 });
 
 test('a meter that no longer has what is watched is an error, not silence', () => {
