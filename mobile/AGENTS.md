@@ -93,7 +93,7 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 |---|---|---|---|---|---|
 | Sign-in, session | (root) | `app.contract`, `screens/signin.contract` | `data/account.ts`, `data/signin.ts` | `pairing`, `auth`, `signin`, `profile` | `app.test.contract` |
 | Onboarding | (root, before Today) | `screens/onboarding.contract` | `data/settings.ts` | `profile`, `programs` | `app.test.contract` |
-| Delete account | `settingsDelete` | `screens/account.contract` | `data/account.ts` | `account` | `app.test.contract` |
+| Delete account | (sheet in `settings`) | `screens/settings.contract`, `screens/settings-goodbye.contract` | `data/settings.ts` | `account` | `settings.test.contract` |
 | Today | `today`, `today*` | `screens/today*.contract`, `screens/planner.contract` | `data/today.ts` | `planner`, `programs`, `native` | `planner.test.contract` |
 | Quick add (the +) | `todayQuick` | `screens/quickadd.contract` | `data/plan.ts` (`planQuick`), `data/shared.gen.ts` (from `../shared/`, by `tools/shared.mjs`) | `planner`, `inbox` | `planner.test.contract`, `../shared/quickadd.test.ts` |
 | Plan, the usual week | `plan*`, `rhythm*` | `screens/plan*.contract`, `screens/planner.contract` | `data/plan.ts` | `planner`, `calendar` | `planner.test.contract` |
@@ -110,34 +110,26 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 | Partners (from Settings): the daily head-to-head (you and a partner side by side), invites, what each side shares, big screens | `partners` | `screens/partners.contract` | `data/partners.ts`, `data/shared.gen.ts` (scoring, from `../shared/partners.ts`) | `partners` (`docs/partners.md`) | `partners.test.contract`, `../convex/partners.test.ts` |
 | Notes (a page that saves itself, Markdown as you write: `../docs/notes.md`), the 60-second journal (from Today's card, Close the day, Settings) | `notes*` | `screens/notes.contract`, `screens/note.contract`, `screens/close-day.contract` | `data/notes.ts`, `data/notes-format.ts`, `data/plan.ts` (`planClose`), `tools/editor.mjs` (the editor's page, from `../src/components/notes/embed.ts`) | `notes` | `notes.test.contract`, `../spec/mobile/notes.test.ts`, `../spec/mobile/note-editor.test.ts`, `tools/note-drive.mjs` |
 
-## Rules and what enforces them
+## Rules
 
-| Rule | Enforced by |
-|---|---|
-| A file is at most 1,500 lines | `../tools/check.mjs` file-length |
-| Lift is reached only through `data/core.ts` (no `fetch`, no `cx.*` elsewhere) | check.mjs one-door |
-| The device's zone and locale come from `exactTime()` (`time.timeZone`), never the platform's `Intl` in `data/`, so a test's `time-zone` holds on any machine | check.mjs device-facts |
-| Calls are typed: no `any` (check.mjs no-any); casts only fall (no-cast ratchet) | check.mjs; TypeScript in the build |
-| `data/api.gen.ts` matches `convex/` | check.mjs (runs `tools/api.mjs --check`); CI |
-| `data/shared.gen.ts` matches `../shared/` (logic the web and the app share) | check.mjs (runs `tools/shared.mjs --check`) |
-| Sources are prefixed by area | check.mjs source-prefix |
-| Nothing polls Lift or bumps a refresh counter | check.mjs no-refresh-counter |
-| Colours are app.forma tokens (light and dark) | check.mjs colour-token |
-| Type is a text style or rem, so it follows the person's text size | check.mjs type-px (a ratchet: may fall, never rise) |
-| Inside an svg, text is sized in the drawing's numbers and filled with a colour | check.mjs svg-type, svg-text-fill |
-| A time is rounded to whole minutes once, then split (`hoursMinutes`): 7:59:45 is 8:00 | check.mjs minutes-carry |
-| A local day is 23 to 25 hours: its end comes from the calendar, and days compare by date | check.mjs local-day-end |
-| A form closes only on an ok reply | the area's tests |
-| Tests and drives never reach production | the default `LIFT_CONVEX` is the local stand-in (check.mjs safe-default); production is named explicitly |
-| Every build (ios, share, android, contract build, test, CI) applies `patches/`, through one helper | app.json `before_build` runs `tools/patches.mjs`; check.mjs patches-before-build, one-patcher |
+`../tools/check.mjs` enforces these; knowing them first saves the failed run:
 
-A rule that is only prose here is a candidate for a check; add one when a mistake repeats.
+- No `fetch` and no `cx.*` outside `data/core.ts`; nothing polls Lift or bumps a refresh counter.
+- Calls are typed: no `any`, no new casts. A source's name starts with its area (`PREFIX` in check.mjs).
+- The device's zone and locale come from `exactTime()` (`time.timeZone`), never `Intl`, in `data/`.
+- After a change in `convex/` or `../shared/`, rewrite the copies: `node tools/api.mjs`, `node tools/shared.mjs`.
+- Colours are `app.forma` tokens; type is a text style or rem. Text inside an svg takes a plain
+  number and a colour: Android draws nothing for svg text in rem or a text style, or filled with a gradient.
+- Round a time to whole minutes once, then split it (`hoursMinutes`). A local day is 23 to 25 hours: take its end from
+  the calendar.
+- `patches/` go on only through `tools/patches.mjs`, which app.json's `before_build` runs before every build.
+
+A form closes only on an ok reply.
 
 ## Never
 
-- Point a test, drive or build at production without meaning to: production is `LIFT_CONVEX=wss://ardent-butterfly-982.convex.cloud` (or `tools/android.mjs --prod`).
-- Write to production data while testing; deploy without the person's go-ahead.
-- Kill processes by name; stop only the PIDs you started.
+- What the root `AGENTS.md` lists. Here, production is also `tools/release.mjs` and `tools/android.mjs --prod`.
+- Point a test or a drive at production, or write to its data while testing.
 - Print or log a token or a refresh token (`console.log` reaches the device log in release builds).
 
 ## Pitfalls, as met
@@ -147,8 +139,6 @@ A rule that is only prose here is a candidate for a check; add one when a mistak
 - **Lucide's stroke icons do not draw on Android.** Icons in `assets/icons/` are filled outlines.
 - **Back left the app on some Android phones** (vivo's OriginOS ignores the back callback):
   `patches/exact-android-legacy-back.patch`, applied by `tools/patches.mjs`; it belongs upstream.
-- **Android draws nothing for svg text in rem or a text style, or filled with a gradient** (a
-  clock face vanished): check.mjs's svg-type and svg-text-fill.
 - **Grants are literal**: `app.ts`'s `grants` may join constants, not call code.
 - **Two copies of `convex`** fail the build: `mobile/` uses the repository's.
 - **`CLAUDE.md` is a symlink to this file**: write here, never through it.

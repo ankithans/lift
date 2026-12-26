@@ -174,7 +174,7 @@ component TodayHome
       haptic("success")
       open("/workout")
   action markDone(b: TodayBlock)
-    haptic("success")
+    haptic("selection")
     hideError = false
     send acted = planStatus(today, b.key, "done", b.title)
   action plus15(b: TodayBlock)

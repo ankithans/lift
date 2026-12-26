@@ -176,3 +176,86 @@ test "start a workout without changing the program, then find a lift outside Rec
   clock data
   clock settle
   expect tree has "workout-header"
+
+test "a start with no connection says at once that the workout has not started"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "tab-train"
+  clock data
+  drop stream "ws://127.0.0.1"
+  tap "train-free"
+  expect text "train-toast" == "The workout hasn’t started. Can’t reach Lift. Check your connection and try again."
+  expect tree missing "route-workout"
+  expect enabled "train-free"
+
+test "a start Lift is slow to answer gives up, and trying again opens the one workout"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "tab-train"
+  clock data
+  request POST "/test/hold" {} as ann
+  tap "hero-start"
+  clock +7000
+  expect text "hero-start" == "Starting…"
+  expect tree missing "route-workout"
+  clock +1100
+  expect text "train-toast" == "Lift didn’t answer in time, so the workout may have started. Tapping Start again is safe."
+  expect tree missing "route-workout"
+  expect enabled "hero-start"
+  tap "hero-start"
+  request POST "/test/release" {} as ann
+  clock data
+  clock settle
+  expect tree has "route-workout"
+  tap "discard"
+  clock settle
+  tap "discard-confirm"
+  clock data
+  clock settle
+  expect tree missing "route-workout"
+  expect enabled "hero-start"
+  expect tree missing "hero-resume"
+
+test "a workout's preview says when a start did not go through"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "tab-train"
+  clock data
+  tap "hero-title"
+  clock data
+  clock settle
+  drop stream "ws://127.0.0.1"
+  tap "day-start"
+  expect text "train-toast" == "The workout hasn’t started. Can’t reach Lift. Check your connection and try again."
+  expect tree missing "route-workout"
+  expect enabled "day-start"

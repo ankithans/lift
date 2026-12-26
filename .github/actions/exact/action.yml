@@ -38,5 +38,4 @@ runs:
     - shell: bash
       working-directory: mobile
       run: bun install && bun .exact/checkout/scripts/exact.mjs setup --platform web
-    - run: npx playwright install --with-deps chromium
-      shell: bash
+    - uses: ./.github/actions/browser
