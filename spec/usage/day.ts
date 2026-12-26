@@ -8,6 +8,7 @@ import type { MutationCtx } from '../../convex/_generated/server';
 import crons from '../../convex/crons';
 import schema from '../../convex/schema';
 import { marksArgs } from '../../src/components/activity/marks';
+import { weekArgs } from '../../src/components/plan/weekAt';
 import { Meter } from './meter';
 
 const MIN = 60_000;
@@ -282,7 +283,6 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
   await meter.settle();
   meter.tally.clear();
 
-  const todayArgs = (m: number) => ({ start: '2026-11-30', today: DATE, nowMin: Math.floor(m / 30) * 30 });
   const page = async (m: number) => {
     const marks = marksArgs(Math.floor((MIDNIGHT + m * MIN) / DAY));
     const stops: (() => void)[] = [];
@@ -291,7 +291,7 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
       ['planner:rhythm', {}],
       ['planner:day', { date: DATE }],
       ['planner:day', { date: '2026-12-03' }],
-      ['planner:week', todayArgs(m)],
+      ['planner:week', weekArgs('2026-11-30', DATE)],
       ['habits:week', { today: DATE }],
       ['inbox:summary', {}],
       ['notes:forDay', { date: DATE }],
