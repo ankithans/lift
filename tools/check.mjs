@@ -449,6 +449,7 @@ if (!fast) {
   const cacheFile = join(root, `node_modules/.cache/lift/eslint-${lock.slice(0, 16)}.json`);
   const ownCache = `${cacheFile}.${process.pid}`;
   mkdirSync(dirname(cacheFile), { recursive: true });
+  rmSync(ownCache, { force: true });
   if (existsSync(cacheFile)) copyFileSync(cacheFile, ownCache);
   const started = Date.now() - 1000;
   const eslint = spawnSync(
