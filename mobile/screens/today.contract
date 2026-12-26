@@ -208,13 +208,16 @@ component TodayHome
   action energy(e: number)
     haptic("selection")
     hideError = false
+    tickError = ""
     send checked = todayCheckIn(today, e)
   action start(pid: string)
     if not pending(started)
       hideError = false
+      tickError = ""
       send started = planStartWorkout(pid)
   action dismissError
     hideError = true
+    tickError = ""
   action openBlock(key: string)
     open(`/today/block/${key}`)
   action add(at: number)
@@ -235,6 +238,7 @@ component TodayHome
       send browsed = openBrowser(url="https://calendar.google.com/calendar/r")
     else if not pending(connected)
       hideError = false
+      tickError = ""
       send connected = planConnectCalendar()
   action afterConnect
     match connected

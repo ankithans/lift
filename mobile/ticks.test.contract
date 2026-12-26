@@ -446,6 +446,12 @@ test "Done with no connection is put back and says why"
   clock data
   clock +1000
   clock data
+  tap "plan-toast-close"
+  clock settle
+  tap "today-energy-3"
+  clock data
+  clock settle
+  expect tree missing "plan-toast"
   tap "today-now-done"
   clock data
   clock +10
