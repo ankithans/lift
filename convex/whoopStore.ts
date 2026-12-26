@@ -95,9 +95,8 @@ export const install = internalMutation({
     return null;
   },
 });
-export function syncFrom(c: Pick<Doc<'whoopConnections'>, 'backfilledAt' | 'lastSyncedAt' | 'syncedTo'>, now: number) {
-  if (!c.backfilledAt) return now - 60 * DAY;
-  return Math.max(now - 60 * DAY, Math.min(now - 3 * DAY, (c.syncedTo ?? c.lastSyncedAt ?? now) - DAY));
+export function syncFrom(c: Pick<Doc<'whoopConnections'>, 'syncedTo'>, now: number) {
+  return Math.max(now - 60 * DAY, Math.min(now - 3 * DAY, (c.syncedTo ?? 0) - DAY));
 }
 async function startSync(ctx: MutationCtx, c: Doc<'whoopConnections'>) {
   if (c.status === 'reconnect' || c.status === 'disconnecting') return;
@@ -186,11 +185,12 @@ export const finishPage = internalMutation({
     records: v.array(record),
     seen: v.optional(v.array(v.string())),
     nextJob: v.optional(job),
+    waitMs: v.optional(v.number()),
     eventDoneId: v.optional(v.id('whoopEvents')),
     remove: v.optional(v.object({ kind, externalId: v.string() })),
   },
   returns: v.null(),
-  handler: async (ctx, { connectionId, lease, records, seen, nextJob, eventDoneId, remove }) => {
+  handler: async (ctx, { connectionId, lease, records, seen, nextJob, waitMs, eventDoneId, remove }) => {
     const c = await ctx.db.get(connectionId);
     if (!c || c.lease !== lease || c.status !== 'syncing') return null;
     let recovered = remove?.kind === 'sleep' || remove?.kind === 'recovery';
@@ -258,7 +258,9 @@ export const finishPage = internalMutation({
       const event = await ctx.db.get(eventDoneId);
       if (event?.userId === c.userId) await ctx.db.patch(eventDoneId, { done: true });
     }
-    const syncedTo = !nextJob && c.job && !c.job.target ? c.job.end : (c.syncedTo ?? c.lastSyncedAt);
+    const range = !nextJob && c.job && !c.job.target ? c.job : null;
+    const joinsUp = range && range.start <= Math.max(c.syncedTo ?? 0, Date.now() - 59 * DAY);
+    const syncedTo = joinsUp ? range.end : c.syncedTo;
     if (!nextJob) {
       const event = await ctx.db
         .query('whoopEvents')
@@ -290,7 +292,7 @@ export const finishPage = internalMutation({
         ? {}
         : { status: 'connected' as const, lastSyncedAt: Date.now(), backfilledAt: c.backfilledAt ?? Date.now() }),
     });
-    if (nextJob) await ctx.scheduler.runAfter(1100, internal.whoopSync.page, { connectionId });
+    if (nextJob) await ctx.scheduler.runAfter(Math.max(1100, waitMs ?? 0), internal.whoopSync.page, { connectionId });
     // Fresh recovery shows on today's gym event.
     if (recovered) await requestCalendarSync(ctx, c.userId, 5000, { routine: true });
     return null;

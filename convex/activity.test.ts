@@ -685,15 +685,21 @@ describe('the by-Claude chips', () => {
   test('a crowded day keeps the same chips in whatever order its changes are read', async () => {
     const { t, userId } = await fixture();
     const sizes = [1, ...Array.from({ length: 10 }, () => 60), 30];
+    const rows = await t.run((ctx) =>
+      Promise.all(
+        sizes.map(async (_, i) => {
+          const at = Date.UTC(2026, 11, 3) + Math.floor(i / 2);
+          const row = { userId, actor: 'agent' as const, command: 'x', summary: 'x', at };
+          return { _id: await ctx.db.insert('activity', row), userId, at, actorName: 'Claude' };
+        }),
+      ),
+    );
     const kept = async (order: (rows: number[]) => number[]) =>
       await t.run(async (ctx) => {
         for (const m of await ctx.db.query('agentMarks').collect()) await ctx.db.delete(m._id);
         for (const i of order(sizes.map((_, n) => n))) {
-          const at = Date.UTC(2026, 11, 3) + i;
-          const row = { userId, actor: 'agent' as const, command: 'x', summary: 'x', at };
-          const _id = await ctx.db.insert('activity', row);
           const ids = Array.from({ length: sizes[i] }, (_, n) => `${i}-${n}`);
-          await addMark(ctx, { _id, userId, at, actorName: 'Claude' }, ids);
+          await addMark(ctx, rows[i], ids);
         }
         const [day] = await ctx.db.query('agentMarks').collect();
         expect(day.trimmed).toBe(true);

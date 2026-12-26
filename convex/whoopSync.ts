@@ -118,10 +118,12 @@ export const page = internalAction({
       };
       const records: SensorRecord[] = [];
       let nextJob: Job | undefined;
+      let waitMs: number | undefined;
       for (let resource = task.resource; resource < resources.length && !nextJob; resource++) {
         const first = resource === task.resource;
         const page = await pageOf(resource, first ? task.nextToken : undefined).catch((e: unknown) => {
           if (first) throw e;
+          waitMs = e instanceof WhoopError ? e.retryMs : undefined;
           return null;
         });
         records.push(...(page?.records ?? []));
@@ -135,6 +137,7 @@ export const page = internalAction({
         records: records.filter((_, i) => !known.has(seen[i])),
         seen: nextJob || task.nextToken || task.resource ? undefined : seen,
         nextJob,
+        waitMs,
       });
     } catch (e) {
       if (e instanceof WhoopError && e.status === 404 && c.job.target) {
