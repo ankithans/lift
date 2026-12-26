@@ -124,6 +124,7 @@ component Mobile
   state forgetTags: string[] = []
   state intent = ""
   state intentData = ""
+  state intentAt = 0.0
   state pairing = false
   state clearTry = 0
   state signinError = ""
@@ -232,8 +233,12 @@ component Mobile
     after(1, finishPair)
   task pairExpired when pairing and pairStatus.status == "expired"
     after(1, expirePair)
-  task notifiedAct when ready and connected and intent != ""
+  task stamped when intent != "" and intentAt == 0
+    after(1, stampIntent)
+  task notifiedAct when ready and connected and intent != "" and intentAt > 0
     after(1, runIntent)
+  task startUnheard when intent == "start" and intentAt > 0 and not (ready and connected)
+    after(8000, runIntent)
   task hideCaptureToast when captureToast != "" key=captureToastKey
     after(4500, clearCaptureToast)
 
@@ -320,11 +325,14 @@ component Mobile
         if a == "start" or (a == "rest30" and d != "")
           intent = a
           intentData = d
+          intentAt = 0
       case none
         signinError = signinError
+  action stampIntent
+    intentAt = time.epochAtZero + performanceNow()
   action runIntent
     if intent == "start"
-      send kicked = trainStart(intentData)
+      send kicked = trainStartReminded(intentData, time.epochAtZero + performanceNow() - intentAt)
     else
       send restMore = workoutRest(intentData, 30, false)
     intent = ""
@@ -335,6 +343,9 @@ component Mobile
           nav = go(select(nav, "train"), "/workout")
         else
           nav = go(select(nav, "train"), intentData != "" ? path("day", intentData) : "/train")
+          captureToast = r.error
+          captureLink = ""
+          captureToastKey = captureToastKey + 1
       case none
         signinError = signinError
   action afterRest
@@ -607,7 +618,7 @@ component Mobile
             width=48 height=48 border-radius=17 background-color="accent.fill"
             box-shadow="0 4px 12px var(--shadow)" display="flex" align-items="center" justify-content="center"
             image "symbol:icon.plus" color="accent.ink" font-size="min(-exact-title3, 26px)"
-      if disconnected and live.status == "failed" and wait > 4 and not pending(live)
+      if captureToast == "" and disconnected and live.status == "failed" and wait > 4 and not pending(live)
         row position="absolute" left=16 right=16 bottom="calc(82px + var(--exact-safe-area-inset-bottom))"
           background-color="raised" padding="8px 16px" border-radius=16 align-items="center" gap=12 testId="connection-failed"
           text "Lift couldn’t reconnect." flex=1 min-width=0 font="-exact-subheadline" color="ink" role="alert"
@@ -629,7 +640,7 @@ component Mobile
           border-width=1 border-style="solid" border-color="line.strong" box-shadow="0 8px 28px var(--shadow)"
           align-items="center" gap=12 aria-live="polite" role="status" testId="capture-toast"
           text captureToast flex=1 min-width=0 font="-exact-subheadline" font-weight=500 color="ink" testId="capture-toast-text"
-          if shownRoute != "inbox" or captureLink != "/inbox"
+          if captureLink != "" and (shownRoute != "inbox" or captureLink != "/inbox")
             button appearance="none" press=openInboxFromToast testId="capture-toast-open" height=32 padding="0 12px" border-radius=16
               background-color="accent.dim" display="flex" align-items="center" justify-content="center"
               text (captureLink == "/inbox" ? "Inbox" : "View") font="-exact-footnote" font-weight=650 color="accent"
