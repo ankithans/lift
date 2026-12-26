@@ -3,12 +3,14 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSyn
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { releaseEnv } from './memory.mjs';
 
 const USAGE = `Store builds of Lift's native app, through Exact's own release path (no EAS): docs/launch/RUNBOOK.md.
 
   node tools/release.mjs check [android|ios]   what a store build still lacks (names only, never a secret's value)
   node tools/release.mjs android [--build N]   a signed Android App Bundle (.aab) for Google Play  (Linux or Mac)
   node tools/release.mjs android --apk         a signed APK of the same build, to sideload        (Linux or Mac)
+  node tools/release.mjs android --thin-lto    …with 4.5 GB of memory instead of 6.5; about 9 MB larger
   node tools/release.mjs ios [--build N]       a signed App Store .ipa                            (Mac only)
   node tools/release.mjs ios --upload          …and upload it to App Store Connect with an API key (Mac only)
   node tools/release.mjs number                the build number a build made now would get
@@ -161,7 +163,14 @@ else if (verb === 'check') {
   if (!report('android')) fail('set what is MISSING above (RUNBOOK, part A), then run this again');
   const build = number();
   const apk = flag('--apk');
+  let memory;
+  try {
+    memory = releaseEnv(env, flag('--thin-lto'));
+  } catch (e) {
+    fail(e.message);
+  }
   const out = exact(apk ? ['android', '--release', '--no-install', '--json'] : ['android', '--bundle', '--json'], {
+    ...memory,
     ...baked(build),
     ...(apk ? { EXACT_UPDATE_TRUST: 'production' } : {}),
   });
