@@ -5,9 +5,10 @@ description: Playwright's Chromium, with its Ubuntu packages
 runs:
   using: composite
   steps:
+    # On a runner that does not name its image, the copy is this run's alone.
     - id: versions
       shell: bash
-      run: echo "key=$ImageOS-$ImageVersion-playwright-$(npx playwright --version | tr -dc '0-9.')" >> "$GITHUB_OUTPUT"
+      run: echo "key=${ImageOS:-}-${ImageVersion:-run-$GITHUB_RUN_ID}-playwright-$(npx playwright --version | tr -dc '0-9.')" >> "$GITHUB_OUTPUT"
     - uses: actions/cache@v4
       with:
         path: ~/.cache/browser-debs
