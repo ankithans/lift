@@ -194,9 +194,9 @@ component WorkoutScreen
       case some(r)
         if r.error != ""
           say(r.error, "error", "")
-          // A delete that failed leaves the set there: show it again.
+          // What was refused is not so: show the set as Lift, and what waits, have it.
           if not r.ok
-            echo = echo.filter(e => not (e.setId == r.setId and e.key == "gone"))
+            echo = echo.filter(e => e.setId != r.setId)
         else if r.isPr
           haptic("impact-heavy")
           prFlash = now
