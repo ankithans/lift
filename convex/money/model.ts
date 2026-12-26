@@ -160,9 +160,7 @@ export const moneyTables = {
   })
     .index('by_userId_and_date', ['userId', 'date'])
     .index('by_userId_and_dedupHash', ['userId', 'dedupHash'])
-    .index('by_userId_and_upiRef', ['userId', 'upiRef'])
-    .index('by_userId_and_categoryKey_and_date', ['userId', 'categoryKey', 'date'])
-    .index('by_statementId', ['statementId']),
+    .index('by_userId_and_upiRef', ['userId', 'upiRef']),
 
   moneyStatements: defineTable({
     userId: v.id('users'),
@@ -248,6 +246,5 @@ export const moneyTables = {
     createdAt: v.number(),
   })
     .index('by_userId_and_fingerprint', ['userId', 'fingerprint'])
-    .index('by_userId_and_createdAt', ['userId', 'createdAt'])
-    .index('by_statementId', ['statementId']),
+    .index('by_userId_and_createdAt', ['userId', 'createdAt']),
 };
