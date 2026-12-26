@@ -9,6 +9,11 @@ shape SignOut
   ok: bool
   error: string
   ended: bool
+  sets: number
+
+shape SetsLeft
+  sets: number
+  note: string
 
 shape Account
   signedIn: bool

@@ -7,7 +7,7 @@ use LifeMenu from "./screens/menu.contract"
 //
 // Every query is live: a screen's resources take `rev` (this root's `live.rev`) and show a change
 // from anywhere (this phone, the web, an agent) as it lands. Nothing polls, and a write needs no refresh.
-use Reply, SignOut, Account, ActiveBrief, AnswersKept, Pairing, PairStatus, SavedAnswers, Session, Stored, Time, Page, WidgetsSaved from "./shapes.contract"
+use Reply, SignOut, Account, ActiveBrief, AnswersKept, Pairing, PairStatus, SavedAnswers, Session, SetsLeft, Stored, Time, Page, WidgetsSaved from "./shapes.contract"
 use elapsed, PrimaryButton from "./parts.contract"
 use ConvexLive from "@exact/convex"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
@@ -179,7 +179,8 @@ component Mobile
   derive pairUrl = match paired { case some(p) => p.url, case none => "" }
   derive pairError = match paired { case some(p) => p.error, case none => "" }
   derive resumeError = match resumed { case some(r) => r.error, case none => "" }
-  derive signOutError = match signedOut { case some(r) => r.error, case none => "" }
+  derive signOutError = pending(signedOut) ? "" : match signedOut { case some(r) => r.error, case none => "" }
+  derive signOutSets = pending(signedOut) ? 0 : match signedOut { case some(r) => r.sets, case none => 0 }
   derive deleteError = match removed { case some(r) => r.error, case none => "" }
   derive closing = pending(removed)
   derive gone = match removed { case some(r) => r, case none => SettingsGone(ok=false, error="", deleted=0, revoked=[]) }
@@ -481,8 +482,9 @@ component Mobile
     signinError = "That code expired. Sign in with your browser for a new one."
   action cancelPair
     pairing = false
-  action signOut(localOnly: bool)
-    send signedOut = accountSignOut(localOnly)
+  action signOut(localOnly: bool, agreed: number)
+    if not pending(signedOut)
+      send signedOut = accountSignOut(localOnly, agreed)
   action deleteAccount(confirm: string)
     if not pending(removed)
       send removed = settingsDeleteAccount(confirm)
@@ -492,7 +494,7 @@ component Mobile
         if r.ok
           goodbye = true
           onboardingStep = 0
-          send signedOut = accountSignOut(true)
+          send signedOut = accountGone()
       case none
         goodbye = false
   action leaveGoodbye
@@ -518,7 +520,7 @@ component Mobile
         SignIn(pairing=pairing, code=pairCode, busy=(pending(paired) or pending(finished)), connected=connected, platform=page.platform,
           error=signinError, notice=signinNotice, startPair=startPair, reopen=reopen, cancelPair=cancelPair, done=signedInHere)
       else if not shown and not closing
-        Connecting(offline=disconnected, error=resumeError, signOut=signOut(true))
+        Connecting(offline=disconnected, error=resumeError, signOut=signOut, signOutBusy=pending(signedOut), signOutError=signOutError, signOutSets=signOutSets)
       else if not me.onboarded and not closing
         Onboarding(me=me, rev=live.rev, platform=page.platform, step=onboardingStep, setStep=setOnboardingStep)
       // Mounted only once signed in: UIKit presents a route's screen even under display="none".
@@ -561,7 +563,7 @@ component Mobile
                     PartnerScreens(entry=e.id, me=me, now=now, rev=live.rev, back=back)
                   if (shown or closing) and e.name.startsWith("settings")
                     SettingsScreens(route=e.name, entry=e.id, me=me, now=now, rev=live.rev, appearance=appearance,
-                      open=fromSettings, back=back, setAppearance=setAppearance, signOut=signOut, signOutError=signOutError,
+                      open=fromSettings, back=back, setAppearance=setAppearance, signOut=signOut, signOutBusy=pending(signedOut), signOutError=signOutError, signOutSets=signOutSets,
                       deleteAccount=deleteAccount, deleteError=deleteError, deleting=closing,
                       notify=notifyPrefs, setNotify=setNotify)
                   if shown and e.name == "activity"
@@ -651,11 +653,22 @@ component Connecting
     offline: bool
     error: string
     signOut: action
+    signOutBusy: bool
+    signOutError: string
+    signOutSets: number
   state waited = 0
+  state leaving = false
+  resource setsLeft = accountSetsLeft(0) with `${waited}` when waited >= 5 as shape SetsLeft else empty(sets=0, note="")
+  derive told = leaving and signOutSets != 0
+  derive sets = told ? signOutSets : (current(setsLeft) ? setsLeft.sets : 0)
+  derive setsNote = told ? signOutError : (current(setsLeft) ? setsLeft.note : "")
   task count when waited < 10
     every(1000, tick)
   action tick
     waited = waited + 1
+  action leave
+    signOut(true, sets)
+    leaving = true
   view
     column flex=1 min-height=0 align-items="center" justify-content="center" gap=16 padding=24 testId="connecting"
       if waited > 0
@@ -664,5 +677,9 @@ component Connecting
         text (offline ? "Lift opens as soon as this phone is back online." : (waited >= 10 and error != "" ? error : "Just this once. Next time it opens straight away.")) font="-exact-subheadline" color="muted" text-align="center"
           max-width="20rem" testId="connecting-note"
         if waited >= 5
-          button appearance="none" press=signOut testId="connecting-signout" min-height=44 padding="0 16px"
+          if setsNote != ""
+            text setsNote font="-exact-subheadline" color="warning" text-align="center" max-width="20rem" testId="connecting-sets"
+          if leaving and signOutError != "" and not told
+            text signOutError font="-exact-subheadline" color="danger" text-align="center" max-width="20rem" role="alert" testId="connecting-error"
+          button appearance="none" press=leave disabled=signOutBusy testId="connecting-signout" min-height=44 padding="0 16px"
             text "Sign out on this phone" font="-exact-subheadline" font-weight=600 color="muted"
