@@ -4,7 +4,7 @@
 // over a newer edit.
 import { getFunctionName, type FunctionReference } from 'convex/server';
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { Storage, Store } from '../../mobile/app.contract.d.ts';
+import type { NativeModule, Storage, Store } from '../../mobile/app.contract.d.ts';
 
 const lift = vi.hoisted(() => ({
   online: true,
@@ -108,31 +108,33 @@ test('while the phone cannot save the outbox, a newer edit is refused, so a rela
   expect(lift.ran.map((r) => r.name)).not.toContain('workouts:uncompleteSet');
 });
 
+const set = (id: string, done: boolean, doneAt?: number) => ({
+  _id: id,
+  done,
+  order: id === 'set1' ? 0 : 1,
+  kind: 'working',
+  ...(doneAt ? { doneAt } : {}),
+});
+const push = (sets: object[]) => ({
+  _id: 'w1',
+  title: 'Push',
+  startedAt: NOW - 3_600_000,
+  exercises: [
+    {
+      _id: 'we1',
+      exerciseId: 'ex1',
+      order: 0,
+      restSec: 90,
+      exercise: { _id: 'ex1', name: 'Bench', tracking: 'weight_reps' },
+      sets,
+      previous: [],
+      best: null,
+    },
+  ],
+});
+
 test('a set completed offline is the workout’s last set, at the time it was logged', async () => {
-  const set = (id: string, done: boolean, doneAt?: number) => ({
-    _id: id,
-    done,
-    order: id === 'set1' ? 0 : 1,
-    kind: 'working',
-    ...(doneAt ? { doneAt } : {}),
-  });
-  lift.workout = {
-    _id: 'w1',
-    title: 'Push',
-    startedAt: NOW - 3_600_000,
-    exercises: [
-      {
-        _id: 'we1',
-        exerciseId: 'ex1',
-        order: 0,
-        restSec: 90,
-        exercise: { _id: 'ex1', name: 'Bench', tracking: 'weight_reps' },
-        sets: [set('set1', true, NOW - 600_000), set('set2', false)],
-        previous: [],
-        best: null,
-      },
-    ],
-  };
+  lift.workout = push([set('set1', true, NOW - 600_000), set('set2', false)]);
   const { storage } = phone();
   const app = await launch();
   lift.online = false;
@@ -204,12 +206,12 @@ test('a tap on values shown while the waiting sets were unread does not replace 
   const app = await launch();
   lift.workout = null;
   const open = (rev: number) => app.workoutActive(['kg', 'ann', Math.floor(NOW / 3_600_000), rev], store, storage);
-  expect(await open(1)).toMatchObject({ queued: 1, waiting: true });
+  expect(await open(1)).toMatchObject({ queued: 1, waiting: true, unread: true });
   disk.locked = false;
   lift.online = true;
   expect(await edit(app, storage, 'set1', '5')).toMatchObject({ ok: false });
   expect(kept()).toEqual(['set1', 'set2']);
-  expect(await open(2)).toMatchObject({ queued: 2 });
+  expect(await open(2)).toMatchObject({ queued: 2, unread: false });
   expect(await edit(app, storage, 'set1', '9')).toMatchObject({ ok: true });
   expect(lift.ran.map((r) => (r.args as { reps: number }).reps)).toEqual([8, 8, 9]);
 });
@@ -220,9 +222,9 @@ test('the workout still opens while the phone cannot read its waiting sets, and 
   const app = await launch();
   lift.workout = null;
   const open = (rev: number) => app.workoutActive(['kg', 'ann', Math.floor(NOW / 3_600_000), rev], store, storage);
-  expect(await open(1)).toMatchObject({ queued: 1, waiting: true });
+  expect(await open(1)).toMatchObject({ queued: 1, waiting: true, unread: true });
   disk.locked = false;
-  expect(await open(2)).toMatchObject({ queued: 2 });
+  expect(await open(2)).toMatchObject({ queued: 2, unread: false });
 });
 
 test('a session that ends while sets are being sent keeps the rest for the next sign-in', async () => {
@@ -313,6 +315,25 @@ test('a tap while the found sets are still being sent does not replace them with
   expect(await newer).toMatchObject({ ok: true });
   expect(lift.ran.map((r) => (r.args as { reps: number }).reps)).toEqual([8, 8, 9]);
   expect(kept()).toEqual([]);
+});
+
+test('a notification that reads the found sets does not count as the screen showing them', async () => {
+  const { storage, disk, kept } = await twoSetsOffline();
+  disk.locked = true;
+  const app = await launch();
+  const { sources: notices } = await import('../../mobile/data/notify.ts');
+  lift.workout = push([{ ...set('set1', false), reps: 5, weightKg: 60 }, set('set2', false)]);
+  const hour = Math.floor(NOW / 3_600_000);
+  const stale = await app.workoutActive(['kg', 'ann', hour, 1], store, storage);
+  expect(stale.blocks[0].items[0].sets[0].reps).toBe('5');
+  disk.locked = false;
+  await notices.notifyWorkout(['kg', 'ann', hour, 1], store, storage, {} as NativeModule);
+  expect(await edit(app, storage, 'set1', '5')).toMatchObject({ ok: false });
+  expect(kept()).toEqual(['set1', 'set2']);
+  const shown = await app.workoutActive(['kg', 'ann', hour, 2], store, storage);
+  expect(shown).toMatchObject({ queued: 2, unread: false });
+  expect(shown.blocks[0].items[0].sets[0].reps).toBe('8');
+  expect(await edit(app, storage, 'set1', '9')).toMatchObject({ ok: true, queued: true });
 });
 
 test('why a set was refused is told to the person who logged it, not to the next one', async () => {

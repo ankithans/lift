@@ -29,7 +29,7 @@ type SetV = Ex['sets'][number];
 type Reply = Result<'workoutLogSet'>;
 type Done = Result<'workoutEdit'>;
 type Info = Result<'workoutInfo'>;
-type Sending = { queued: number; offline: boolean; waiting: boolean };
+type Sending = { queued: number; offline: boolean; waiting: boolean; unread: boolean };
 
 // --- The server's workout (convex/core/workouts.ts loadWorkout), loosened where the outbox writes null
 
@@ -657,7 +657,12 @@ function applyOutbox(w: RawWorkout): RawWorkout {
 function sending(): Sending {
   const untilRead = 1;
   const queued = loaded ? mine().length : untilRead;
-  return { queued, offline: queued > 0 && stuck === 'offline', waiting: queued > 0 && (!loaded || stuck === 'server') };
+  return {
+    unread: !loaded,
+    queued,
+    offline: queued > 0 && stuck === 'offline',
+    waiting: queued > 0 && (!loaded || stuck === 'server'),
+  };
 }
 
 // --- Values typed on the keypad ------------------------------------------------------------------
@@ -826,6 +831,23 @@ const EDITS = {
 };
 const isEdit = (name: string): name is keyof typeof EDITS => Object.hasOwn(EDITS, name);
 
+/** The workout in progress, live, with what waits to be sent applied. `hour` (the view's clock in
+ *  hours) dates stale ops. Only the first ask waits, for the outbox's file. */
+export function activeWorkout(
+  [unit, user, hour, rev]: Parameters<Sources['workoutActive']>[0],
+  storage: Storage,
+  onScreen = () => {},
+): View | Promise<View> {
+  const ask = () =>
+    read(rev, api.workouts.active, {}, (w) => {
+      shownId = w?._id ?? '';
+      onScreen();
+      expire(w, hour);
+      return present(w ? applyOutbox(w) : null, unit, sending());
+    });
+  return owner === user && loaded ? ask() : loadOutbox(storage, user).then(ask);
+}
+
 export const sources: Pick<
   Sources,
   | 'workoutActive'
@@ -842,18 +864,10 @@ export const sources: Pick<
   | 'workoutDiscard'
   | 'workoutInfo'
 > = {
-  // The workout in progress, live, with what waits to be sent applied. `hour` (the view's clock in
-  // hours) dates stale ops. Only the first ask waits, for the outbox's file.
-  workoutActive: ([unit, user, hour, rev], _store, storage) => {
-    const ask = () =>
-      read(rev, api.workouts.active, {}, (w) => {
-        shownId = w?._id ?? '';
-        if (loaded) screenMissesOps = false;
-        expire(w, hour);
-        return present(w ? applyOutbox(w) : null, unit, sending());
-      });
-    return owner === user && loaded ? ask() : loadOutbox(storage, user).then(ask);
-  },
+  workoutActive: (args, _store, storage) =>
+    activeWorkout(args, storage, () => {
+      if (loaded) screenMissesOps = false;
+    }),
 
   workoutLogSet: async ([id, weight, reps, rir, dur, tracking, unit, name, user, now], _store, storage) => {
     const args: SetArgs['completeSet'] = { setId: setId(id) };

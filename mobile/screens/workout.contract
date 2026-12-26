@@ -151,6 +151,10 @@ component WorkoutScreen
 
   action retryWorkout
     refresh wk
+  // What waits could not be read: the sets on screen may be older, so none is changed from here.
+  action missesSets
+    say("Your waiting sets aren’t open yet. Try again in a moment.", "error", "")
+    refresh wk
 
   // --- The rest timer ---
   action fireRest
@@ -258,7 +262,9 @@ component WorkoutScreen
         case none
           seenSeq = seenSeq
   action openCell(xId: string, sId: string, f: string, text: string)
-    if kSet != "" and kBlocked
+    if wk.unread
+      missesSets()
+    else if kSet != "" and kBlocked
       stopDraft()
     else
       saveDraft()
@@ -358,7 +364,9 @@ component WorkoutScreen
   // --- Logging a set (the web's logSet): the values, the tick, the rest, and where the keypad goes ---
   action tick(x: WorkoutEx, s: WorkoutSet)
     // A double tap must not log and at once un-log the set.
-    if not (tapId == s.id and performanceNow() - tapAt < 600)
+    if wk.unread
+      missesSets()
+    else if not (tapId == s.id and performanceNow() - tapAt < 600)
       tapId = s.id
       tapAt = performanceNow()
       if wDone(echo, s)
@@ -467,7 +475,9 @@ component WorkoutScreen
   action addSet(weId: string)
     send saved = workoutAddSet(weId, me.userId)
   action swipeSet(weId: string, setId: string)
-    if allSets.filter(s => s.id == setId and wDone(echo, s)).length > 0
+    if wk.unread
+      missesSets()
+    else if allSets.filter(s => s.id == setId and wDone(echo, s)).length > 0
       openSheet("removeSet", weId, setId)
     else
       removeSet(setId)
@@ -494,7 +504,9 @@ component WorkoutScreen
 
   // --- Sheets ---
   action openSheet(kind: string, weId: string, setId: string)
-    if kSet != "" and kBlocked
+    if wk.unread and kind == "set"
+      missesSets()
+    else if kSet != "" and kBlocked
       stopDraft()
     else
       saveDraft()
