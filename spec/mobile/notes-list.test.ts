@@ -17,7 +17,7 @@ type Send = { send(data: string): void; close(): void };
 type Frame = {
   type: string;
   newVersion: number;
-  modifications: { type: string; queryId: number; udfPath: string; args: { part?: string }[] }[];
+  modifications: { type: string; queryId: number; udfPath: string; args: { part?: string; cut?: number }[] }[];
 };
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -30,20 +30,24 @@ afterEach(() => {
 
 const wireTs = (n: number) => Buffer.from(new BigUint64Array([BigInt(n)]).buffer).toString('base64');
 
+type Asked = { path: string; args: { part?: string; cut?: number } };
+
 async function phone(opened: number) {
   vi.stubEnv('LIFT_VAULT_KEY', 'dGVzdC1vbmx5LXZhdWx0LWtleS0zMi1ieXRlcy1sbmc');
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(START);
   vi.resetModules();
-  const t = convexTest(schema, modules);
+  const t = convexTest({ schema, modules, transactionLimits: true });
   const userId = await t.run((ctx) => ctx.db.insert('users', {}));
   const user = t.withIdentity({ subject: `${userId}|session` });
 
-  const queries = new Map<number, { path: string; args: { part?: string }; last: string }>();
+  const queries = new Map<number, { path: string; args: Asked['args']; last: string }>();
   let version = { querySet: 0, identity: 0, ts: wireTs(0) };
   let clock = 1;
   let rev = 0;
   let sent = 0;
+  let fails = (_q: Asked): string | false => false;
+  const asked: Asked[] = [];
   let held: ((path: string, args: { part?: string }) => boolean) | null = null;
   let inbox: Frame[] = [];
   let toPhone = (_event: Event): { rev: number } => ({ rev: 0 });
@@ -55,27 +59,39 @@ async function phone(opened: number) {
 
   const { cx } = await import('../../mobile/data/core.ts');
   const { sources } = await import('../../mobile/data/notes.ts');
-  const list = (kind = 'note') => sources.notesList([kind, '', false, TODAY, opened, rev], store, storage, native);
+  const list = (kind = 'note', since = opened) =>
+    sources.notesList([kind, '', false, TODAY, since, rev], store, storage, native);
 
   const deliver = async () => {
     for (const frame of inbox.splice(0)) {
       if (frame.type !== 'ModifyQuerySet') continue;
       for (const m of frame.modifications)
-        if (m.type === 'Add') queries.set(m.queryId, { path: m.udfPath, args: m.args[0], last: '' });
-        else queries.delete(m.queryId);
+        if (m.type === 'Add') {
+          asked.push({ path: m.udfPath, args: m.args[0] });
+          queries.set(m.queryId, { path: m.udfPath, args: m.args[0], last: '' });
+        } else queries.delete(m.queryId);
       await transition({ querySet: frame.newVersion });
+    }
+  };
+  const answerTo = async (q: Asked) => {
+    try {
+      const why = fails(q);
+      if (why) throw new Error(why);
+      return { type: 'QueryUpdated', value: await user.query(makeFunctionReference<'query'>(q.path), q.args) };
+    } catch (e) {
+      return { type: 'QueryFailed', errorMessage: String(e) };
     }
   };
   const transition = async (end: Partial<typeof version> = {}, between?: (parts: string[]) => void) => {
     const modifications = [];
     for (const [queryId, q] of queries) {
       if (held?.(q.path, q.args)) continue;
-      const value = await user.query(makeFunctionReference<'query'>(q.path), q.args);
-      const text = JSON.stringify(value);
+      const result = await answerTo(q);
+      const text = JSON.stringify(result);
       if (text === q.last) continue;
       q.last = text;
       sent += text.length;
-      modifications.push({ type: 'QueryUpdated', queryId, value, logLines: [], journal: null });
+      modifications.push({ ...result, queryId, logLines: [], journal: null });
     }
     const startVersion = version;
     version = { ...version, ...end, ts: wireTs(++clock) };
@@ -92,10 +108,15 @@ async function phone(opened: number) {
     held = which;
   };
 
+  const failing = (which: typeof fails) => {
+    fails = which;
+  };
+  const close = () => void ({ rev } = toPhone({ type: 'close' }));
+
   void cx.live();
   ({ rev } = toPhone({ type: 'open' }));
   await deliver();
-  return { user, list, deliver, transition, hold, sent: () => sent, queries };
+  return { t, userId, user, list, deliver, transition, hold, failing, close, asked, sent: () => sent, queries };
 }
 type Phone = Awaited<ReturnType<typeof phone>>;
 
@@ -203,4 +224,107 @@ test('the journal keeps its days in order, and tonight’s entry is a small save
   await app.transition();
   expect(ids(now(app.list('journal')))).toEqual(await today(app, 'journal'));
   expect(app.sent() - before).toBeLessThan(5000);
+});
+
+const paths = (app: Phone) => [...app.queries.values()].map((q) => q.path);
+const halvesAsked = (app: Phone) => app.asked.filter((q) => q.path === 'notes:listPart').length;
+const three = async (app: Phone) => {
+  for (const title of ['One', 'Two', 'Three']) await app.user.mutation(api.notes.create, { title });
+  vi.setSystemTime(START + 60_000);
+};
+const opens = async (app: Phone, kind?: string, since?: number) => {
+  const first = app.list(kind, since);
+  if (first instanceof Promise) first.catch(() => {});
+  for (let i = 0; i < 3; i++) {
+    await app.deliver();
+    await new Promise((done) => setTimeout(done, 0));
+  }
+  return await first;
+};
+
+test('a list too heavy for one half still opens: 200 notes, 51 journals, 349 notes of 50,000 characters', async () => {
+  const app = await phone(START + 10_000);
+  const write = (i: number) =>
+    app.t.run(async (ctx) => {
+      const at = START - i * 60_000;
+      const journal = i >= 200 && i < 251;
+      const body = i > 250 ? 'x'.repeat(50_000) : 'short';
+      const text = { title: `Entry ${i}`, body, snippet: 'words', words: 1, itemIds: [], source: 'user' as const };
+      const day = journal ? { date: new Date(START - i * 86_400_000).toISOString().slice(0, 10) } : {};
+      const kind = journal ? 'journal' : 'note';
+      await ctx.db.insert('notes', { userId: app.userId, kind, ...text, ...day, createdAt: at, updatedAt: at });
+    });
+  for (let i = 0; i < 600; i++) await write(i);
+  const since = START - 1 + 10_000;
+  const older = { kind: 'note', part: 'older', cut: since - 10_000 } as const;
+  await expect(app.user.query(api.notes.listPart, older)).rejects.toThrow(/Read too much data/);
+  const shown = ids(await opens(app, 'note', since));
+  expect(shown).toHaveLength(200);
+  expect(shown).toEqual(await today(app));
+});
+
+test.each(['recent', 'older', 'both', 'missing'])(
+  'when the halves fail (%s), the phone shows notes:list and stays on it until the list is opened again',
+  async (which) => {
+    const app = await phone(START + 10_000);
+    await three(app);
+    app.failing((q) => {
+      if (q.path !== 'notes:listPart') return false;
+      if (which === 'missing') return `Could not find public function for 'notes:listPart'`;
+      return (which === 'both' || q.args.part === which) && 'Boom';
+    });
+    expect(ids(await opens(app))).toEqual(await today(app));
+    expect(app.asked.at(-1)).toEqual({ path: 'notes:list', args: { kind: 'note', limit: 200 } });
+    for (let i = 0; i < 3; i++) {
+      await app.user.mutation(api.notes.create, { title: `Later ${i}` });
+      await app.transition();
+      expect(ids(now(app.list()))).toEqual(await today(app));
+      await app.deliver();
+    }
+    expect(paths(app)).toEqual(['notes:list']);
+    expect(halvesAsked(app)).toBe(2);
+    app.failing(() => false);
+    expect(ids(await opens(app, 'note', Date.now()))).toEqual(await today(app));
+    expect(halvesAsked(app)).toBe(4);
+  },
+);
+
+test('a half that fails under an open list, or while the split moves, hands over to notes:list', async () => {
+  for (const when of ['on screen', 'moving']) {
+    const app = await phone(START + 10_000);
+    await three(app);
+    await settled(app);
+    const [first] = app.asked;
+    app.failing((q) => q.args.part === 'older' && (when === 'on screen' || q.args.cut !== first.args.cut) && 'Boom');
+    for (let i = 0; i < 25; i++) {
+      vi.setSystemTime(Date.now() + 700);
+      await app.user.mutation(api.notes.create, { title: `New ${i}` });
+    }
+    await app.transition();
+    for (let i = 0; i < 5; i++) {
+      await opens(app);
+      await app.transition();
+    }
+    expect(ids(now(app.list()))).toEqual(await today(app));
+    expect(paths(app)).toEqual(['notes:list']);
+    expect(halvesAsked(app)).toBe(when === 'moving' ? 4 : 2);
+  }
+});
+
+test('when notes:list fails too, its error is the one that shows', async () => {
+  const app = await phone(START + 10_000);
+  await three(app);
+  app.failing((q) => (q.path === 'notes:list' ? 'whole' : 'half'));
+  await expect(opens(app)).rejects.toMatchObject({ code: 'server', message: 'Lift had a problem. Try again.' });
+  expect(app.asked.at(-1)?.path).toBe('notes:list');
+});
+
+test('a dropped connection is not a failed half: it says so, and the halves are asked again', async () => {
+  const app = await phone(START + 10_000);
+  await three(app);
+  const first = app.list();
+  app.close();
+  await expect(first).rejects.toMatchObject({ code: 'offline' });
+  expect(() => app.list()).toThrow(/Can’t reach Lift/);
+  expect(app.asked.filter((q) => q.path === 'notes:list')).toEqual([]);
 });

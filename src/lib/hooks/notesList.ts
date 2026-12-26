@@ -1,8 +1,15 @@
-import { useQueries } from 'convex/react'
+import { useQueries, useQuery } from 'convex/react'
 import type { FunctionArgs, FunctionReturnType } from 'convex/server'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
-import { notesCutAt, notesFirstCut, notesListed, type NotesCut, type NotesKind } from '../../../shared/notes'
+import {
+  notesCutAt,
+  notesFirstCut,
+  notesListed,
+  notesMerged,
+  type NotesCut,
+  type NotesKind,
+} from '../../../shared/notes'
 
 type Half = FunctionReturnType<typeof api.notes.listPart>
 type Args = FunctionArgs<typeof api.notes.listPart>
@@ -31,27 +38,19 @@ const partsOf = (kind: NotesKind, at: number, next: number | null) => ({
       }),
 })
 
+type Listing = { cut: NotesCut; last: { recent: Half; older: Half } | null; whole: boolean }
+const opened = (kind: NotesKind): Listing => ({ cut: savedCut(kind), last: null, whole: false })
+
 export function useNotesList(kind: NotesKind, on: boolean): Half['rows'] | undefined {
-  const [cuts, setCuts] = useState(() => ({ note: savedCut('note'), journal: savedCut('journal') }))
-  const was = cuts[kind]
-  const { at, next } = was
+  const [listings, setListings] = useState(() => ({ note: opened('note'), journal: opened('journal') }))
+  const was = listings[kind]
+  const { last, whole } = was
+  const { at, next } = was.cut
   // Protocol: Convex applies a whole Transition before it tells anyone, so useQueries reads both halves at one moment.
   const got: Record<string, Half | Error | undefined> = useQueries(
-    useMemo(() => (on ? partsOf(kind, at, next) : {}), [on, kind, at, next]),
+    useMemo(() => (on && !whole ? partsOf(kind, at, next) : {}), [on, whole, kind, at, next]),
   )
-  const answer = (part: string) => {
-    const half = got[part]
-    if (!(half instanceof Error)) return half
-    if (part.startsWith('next')) return undefined
-    throw half
-  }
-  const { rows, cut } = notesListed(kind, was, {
-    recent: answer('recent'),
-    older: answer('older'),
-    nextRecent: answer('nextRecent'),
-    nextOlder: answer('nextOlder'),
-  })
-  if (cut !== was) setCuts({ ...cuts, [kind]: cut })
+  const list = useQuery(api.notes.list, on && whole ? { kind, limit: 200 } : 'skip')
   useEffect(() => {
     try {
       localStorage.setItem(keyOf(kind), String(at))
@@ -59,5 +58,22 @@ export function useNotesList(kind: NotesKind, on: boolean): Half['rows'] | undef
       console.warn('The split of the notes list was not remembered', e)
     }
   }, [kind, at])
+
+  const become = (now: Partial<Listing>) => setListings({ ...listings, [kind]: { ...was, ...now } })
+  if (whole) {
+    if (last && (list || !on)) become({ last: null })
+    return list ?? (last ? notesMerged(kind, last.recent, last.older) : undefined)
+  }
+  const answer = (part: string) => (got[part] instanceof Error ? undefined : got[part])
+  const [recent, older] = [answer('recent'), answer('older')]
+  const { rows, cut } = notesListed(kind, was.cut, {
+    recent,
+    older,
+    nextRecent: answer('nextRecent'),
+    nextOlder: answer('nextOlder'),
+  })
+  const both = recent && older ? { recent, older } : null
+  if (Object.values(got).some((half) => half instanceof Error)) become({ whole: true })
+  else if (cut !== was.cut || both?.recent !== last?.recent || both?.older !== last?.older) become({ cut, last: both })
   return rows
 }

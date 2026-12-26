@@ -114,6 +114,8 @@ const partsAt = (kind: Kind, cut: number) =>
     { ref: api.notes.listPart, args: { kind, part: 'older', cut } },
   ] as const;
 
+const isOffline = (e: unknown) => !isBake(e) && explain(e).code === 'offline';
+
 function nextParts(rev: number, kind: Kind, next: number | null) {
   if (next === null) return {};
   try {
@@ -121,13 +123,12 @@ function nextParts(rev: number, kind: Kind, next: number | null) {
     if (!(got instanceof Promise)) return got;
     got.catch((e) => console.log(`the notes list keeps its earlier split: ${String(e)}`));
   } catch (e) {
-    if (isBake(e)) throw e;
-    console.log(`the notes list keeps its earlier split: ${String(e)}`);
+    if (!isOffline(e)) throw e;
   }
   return {};
 }
 
-function mainList(rev: number, kind: Kind, today: string, opened: number) {
+function halvesList(rev: number, kind: Kind, today: string, opened: number) {
   const cut = cuts.get(kind) ?? notesFirstCut(opened);
   cuts.set(kind, cut);
   return readPair(rev, ...partsAt(kind, cut.at), (recent, older) => {
@@ -135,6 +136,33 @@ function mainList(rev: number, kind: Kind, today: string, opened: number) {
     if (cuts.get(kind) === cut) cuts.set(kind, list.cut);
     return groupsOf(list.rows ?? [], today);
   });
+}
+
+const wholeSince = new Map<Kind, number>();
+type Groups = Result<'notesList'>;
+
+async function orElse(answer: Promise<Groups>, instead: (e: unknown) => Groups | Promise<Groups>): Promise<Groups> {
+  try {
+    return await answer;
+  } catch (e) {
+    return await instead(e);
+  }
+}
+
+function mainList(rev: number, kind: Kind, today: string, opened: number): Groups | Promise<Groups> {
+  const whole = () => read(rev, api.notes.list, { limit: 200, kind }, (rows) => groupsOf(rows, today));
+  if (wholeSince.get(kind) === opened) return whole();
+  const instead = (e: unknown) => {
+    if (isBake(e) || isOffline(e)) throw e;
+    wholeSince.set(kind, opened);
+    return whole();
+  };
+  try {
+    const answer = halvesList(rev, kind, today, opened);
+    return answer instanceof Promise ? orElse(answer, instead) : answer;
+  } catch (e) {
+    return instead(e);
+  }
 }
 
 function blocksOf(body: string): Result<'notesGet'>['blocks'] {

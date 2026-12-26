@@ -75,11 +75,20 @@ them; the merge then stops where the whole list would, wherever the split is. It
 - once more than 20 entries of any kind changed after it, shown or not, it moves to the newest change, a time the server wrote;
 - a clock that runs ahead puts a save in `older`; the split then moves to that save's own time.
 
-While it moves, the old halves stay on screen until both new ones are in. The first save of a note that was in
-`older` reads that half once more; the saves after it read only `recent`. A journal entry more than a week old
-stays in `older`, so each of its saves rereads that half while the Journal tab is open.
+While it moves, the old halves stay on screen until both new ones are in. A save that rereads and resends only
+`recent` is cheap. These still cost what the whole list did:
 
-`notes:list` stays for installed apps, for agents (`list_notes`), Recently deleted, and one day or area.
+- the first save of a note that is in `older`. A move of the split can put the note being edited back there, so its
+  next save costs that once more;
+- every save of a journal entry dated a week or more before the saved split (not before today), with the Journal tab open;
+- in a journal with many entries dated after that day, such as days still to come: `recent` keeps them all and each
+  save of one resends them.
+
+If either half fails, for any reason but a lost connection, the web and the app ask `notes:list` instead, as they did
+before there were halves, and stay on it for that tab until the list is opened again. So a list that `notes:list` can
+read always opens, also on a backend that has no `notes:listPart` yet.
+
+`notes:list` also stays for installed apps, for agents (`list_notes`), Recently deleted, and one day or area.
 
 ## Deleting
 
