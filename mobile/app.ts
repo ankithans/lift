@@ -30,7 +30,8 @@ import { WIDGETS_FILE, sources as widgets } from './data/widgets.ts';
 
 export const grants = [
   `net.websocket ${CONVEX}`,
-  ...(HOME ? [`net.websocket ${HOME}`, `secret.keep ${SERVER}`] : []),
+  `net.websocket ${HOME}`,
+  `secret.keep ${SERVER}`,
   `secret.keep ${SESSION}`,
   `secret.keep ${PAIR}`,
   `secret.keep ${SMS_OWNER}`,

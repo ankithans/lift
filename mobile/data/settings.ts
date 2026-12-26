@@ -13,7 +13,6 @@ import {
   CONVEX,
   dayKeyOf,
   explain,
-  HOME,
   isBake,
   localDay,
   mutate,
@@ -24,6 +23,7 @@ import {
   SERVER,
   serverNow,
   serverSaved,
+  TWO_SERVERS,
   whenLabel,
   write,
   type Reply,
@@ -218,9 +218,9 @@ export const sources: Pick<
     });
   },
 
-  settingsServer: (_args, store) => ({ choice: HOME !== '', now: serverNow(), next: serverSaved(store) }),
+  settingsServer: (_args, store) => ({ choice: TWO_SERVERS, now: serverNow(), next: serverSaved(store) }),
   settingsServerPick: async ([next], store): Promise<Reply> => {
-    if (!HOME || (next !== 'home' && next !== 'cloud')) return refusal('This app has one server.');
+    if (!TWO_SERVERS || (next !== 'home' && next !== 'cloud')) return refusal('This app has one server.');
     store.set(SERVER, next);
     return ok;
   },

@@ -20,17 +20,18 @@ export { api };
 // (server.ts) unless a build names another: production is never reached by accident.
 // Production: LIFT_CONVEX=wss://ardent-butterfly-982.convex.cloud; dev: wss://giddy-goldfish-291.convex.cloud.
 export const CONVEX = import.meta.env.LIFT_CONVEX ?? 'ws://127.0.0.1:3210';
-export const HOME: string = import.meta.env.LIFT_HOME ?? '';
+export const HOME = import.meta.env.LIFT_HOME ?? 'ws://127.0.0.1:3210';
+export const TWO_SERVERS = HOME !== 'ws://127.0.0.1:3210';
 const IDLE_TIMEOUT_MS = 30000;
 const clientOf = (address: string) =>
   convex(address, { getFunctionName, convexToJson, jsonToConvex }, { idleTimeoutMs: IDLE_TIMEOUT_MS });
 
 export const SERVER = 'lift.server';
 export type Server = 'home' | 'cloud';
-export const serverSaved = (store: Store): Server => (HOME && store.get(SERVER) !== 'cloud' ? 'home' : 'cloud');
+export const serverSaved = (store: Store): Server => (TWO_SERVERS && store.get(SERVER) !== 'cloud' ? 'home' : 'cloud');
 let server: Server = 'cloud';
 let client = clientOf(CONVEX);
-let settled = !HOME;
+let settled = !TWO_SERVERS;
 export function settleServer(store: Store): void {
   if (settled) return;
   server = serverSaved(store);

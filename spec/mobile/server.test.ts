@@ -42,7 +42,10 @@ test('a public build knows one server, and nothing on the phone can change it', 
   const app = await launch(undefined, store);
   await app.ask('live');
   expect(sent).toEqual([CLOUD]);
-  expect(app.grants).not.toContain('lift.server');
+  expect(app.grants.split('\n').filter((g: string) => g.startsWith('net.websocket '))).toEqual([
+    `net.websocket ${CLOUD}`,
+    'net.websocket ws://127.0.0.1:3210',
+  ]);
   expect(await app.ask('settingsServer')).toEqual({ choice: false, now: 'cloud', next: 'cloud' });
   expect(await app.ask('settingsServerPick', ['cloud'])).toMatchObject({ ok: false });
   expect(kept.get('lift.server')).toBe('home');

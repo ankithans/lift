@@ -141,6 +141,9 @@ function exact(args, extra) {
   return out;
 }
 
+if (env.LIFT_HOME && (verb === 'ios' || (verb === 'android' && !flag('--apk'))))
+  fail('LIFT_HOME is set: a build with a home server is for its owner’s phone (--apk), never for a store');
+
 const baked = (build) => ({
   LIFT_CONVEX: release.convex,
   EXACT_VERSION: release.version,
