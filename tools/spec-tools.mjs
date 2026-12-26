@@ -5,11 +5,11 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const toolsDir = process.env.LIFT_SPEC_TOOLS || join(homedir(), '.cache/lift/spec-tools');
+export const toolsDir = resolve(process.env.LIFT_SPEC_TOOLS || join(homedir(), '.cache/lift/spec-tools'));
 
 // The newest finished release. v1.8.0 is upstream's rolling build: its jar is replaced under the same URL. The release
 // notes give this one's SHA-1, bee4a54f3ee3d4afc347c3240ec2d9e93b075104; the SHA-256 is of the file with that SHA-1.
@@ -54,10 +54,10 @@ function download(url, dest, expected) {
   if (got !== expected) throw new Error(`spec tools: ${url} has SHA-256 ${got}, expected ${expected}`);
 }
 
-/** The tool called `name`, made by `make(folder, into)` when it is not there yet. */
-function once(name, make) {
+/** The tool called `name`, made by `make(folder, into)` when it is not there yet or not `whole`. */
+function once(name, make, whole = existsSync) {
   const place = join(toolsDir, name);
-  if (existsSync(place)) return place;
+  if (existsSync(place) && whole(place)) return place;
   mkdirSync(toolsDir, { recursive: true });
   for (const left of readdirSync(toolsDir).filter((f) => f.startsWith('.making-'))) {
     const old = join(toolsDir, left);
@@ -71,7 +71,7 @@ function once(name, make) {
     try {
       renameSync(into, place);
     } catch (e) {
-      if (!existsSync(place)) throw e;
+      if (!existsSync(place) || !whole(place)) throw e;
     }
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -87,7 +87,11 @@ function publishedSha(url) {
 }
 
 export const tlaJar = () =>
-  once(`tla2tools-${TLA_JAR.sha256.slice(0, 12)}.jar`, (_, into) => download(TLA_JAR.url, into, TLA_JAR.sha256));
+  once(
+    `tla2tools-${TLA_JAR.sha256.slice(0, 12)}.jar`,
+    (_, into) => download(TLA_JAR.url, into, TLA_JAR.sha256),
+    (jar) => sha256(jar) === TLA_JAR.sha256,
+  );
 
 /** Temurin's JRE. */
 export function java() {
