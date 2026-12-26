@@ -92,14 +92,15 @@ Check the installed signing certificate before switching channels. A Play app-si
 the upload key used for a signed APK. If a change of key requires a fresh install, sync offline sets and
 save local drafts first. Confirm the next sign-in method while the current installation is still available.
 
-**A3. Build the bundle.** It runs under the shared build lock and memory cap, like every Lift native build:
+**A3. Build the bundle.** `turn` runs it when no other heavy job does. With less than 7 GB of memory available
+it refuses to start; `--thin-lto` asks for 5 GB, for an app about 9 MB larger. Past 7 GB the build stops, not the laptop:
 
 ```sh
 cd ~/Documents/personal/lift/mobile
 node tools/release.mjs check android            # every row "ok"
 . ~/.local/opt/exact-android-env.sh
-flock /tmp/lift-build.lock systemd-run --user --scope -q -p MemoryMax=7G -p MemorySwapMax=2G \
-  env CARGO_BUILD_JOBS=4 GRADLE_OPTS="-Dorg.gradle.workers.max=2 -Xmx1536m" \
+turn --memory 7G --limit 45m -- \
+  env CARGO_BUILD_JOBS=2 GRADLE_OPTS="-Dorg.gradle.workers.max=1 -Xmx1024m" \
   node tools/release.mjs android > /tmp/lift-aab.log 2>&1
 tail -1 /tmp/lift-aab.log                        # {"path": ".../mobile/dist/release/lift-1.0.0-<build>.aab", …}
 ```
