@@ -422,7 +422,7 @@ test('signing out keeps nothing that was still being logged or read', async () =
   await vi.waitFor(() => expect(sent()).toEqual(['set1']));
   const late = edit(app, storage, 'set3');
   await signIn(null);
-  await forgetOutbox(storage, 'ann');
+  await forgetOutbox(storage, 'ann', 9);
   answer.open();
   await flushing;
   expect(await late).toMatchObject({ ok: false });
@@ -434,7 +434,7 @@ test('signing out keeps nothing that was still being logged or read', async () =
   const read = gate();
   next.disk.slow = read.shut;
   const reading = again.workoutFlush(['ann', false], store, next.storage);
-  const forgetting = module.forgetOutbox(next.storage, 'ann');
+  const forgetting = module.forgetOutbox(next.storage, 'ann', 9);
   read.open();
   await forgetting;
   expect(await reading).toMatchObject({ queued: 0 });
@@ -453,7 +453,7 @@ test('one person signing out keeps what another has waiting, and what they were 
   const late = edit(app, storage, 'set3');
   const bobs = edit(app, storage, 'set9', '5', 'bob');
   await signIn(null);
-  await forgetOutbox(storage, 'bob');
+  await forgetOutbox(storage, 'bob', 9);
   answer.open();
   await flushing;
   expect(await late).toMatchObject({ ok: true, queued: true });
@@ -466,7 +466,7 @@ test('signing out does not overwrite waiting sets the phone cannot read', async 
   disk.locked = true;
   await launch('bob');
   const { forgetOutbox } = await import('../../mobile/data/workout.ts');
-  await forgetOutbox(storage, 'bob');
+  await forgetOutbox(storage, 'bob', 9);
   expect(kept()).toEqual(['set1', 'set2']);
 });
 
@@ -662,7 +662,7 @@ test('a set the phone could not save is not written later by someone else signin
   });
   const logging = edit(app, storage, 'set1');
   await vi.waitFor(() => expect(disk.nextWrite).toBeNull());
-  const forgetting = forgetOutbox(storage, 'bob');
+  const forgetting = forgetOutbox(storage, 'bob', 9);
   await new Promise((resolve) => setTimeout(resolve));
   write.open();
   expect(await logging).toMatchObject({ ok: false });
@@ -678,7 +678,7 @@ test.each(['ann', null])(
     const { forgetOutbox } = await import('../../mobile/data/workout.ts');
     const read = gate();
     disk.slow = read.shut;
-    const forgetting = forgetOutbox(storage, who);
+    const forgetting = forgetOutbox(storage, who, 9);
     const late = edit(app, storage, 'set3');
     read.open();
     await forgetting;
@@ -949,6 +949,29 @@ test('a set app 1.0.0 kept, which something newer in Lift holds back, is named b
   expect((await openAt(app, storage, NOW)).unsent).toMatchObject([{ name: 'Bench', text: '60 kg × 9' }]);
   const again = await launch();
   expect((await openAt(again, storage, NOW)).unsent).toMatchObject([{ name: 'Bench' }]);
+});
+
+test('the name Lift gave a kept set outlives another set being saved at that moment', async () => {
+  const { disk, storage } = phone();
+  await storage.fs.atomicWriteFile('', new TextEncoder().encode(V1_FILE));
+  const app = await launch();
+  await liftHas('set1');
+  lift.workout = null;
+  lift.ended = { ...push([{ ...set('set1', true, NOW), weightKg: 60, reps: 12 }]), status: 'completed' };
+  const [asked, saving] = [gate(), gate()];
+  const asking = vi.fn(() => asked.shut);
+  lift.asking = asking;
+  const flushing = app.workoutFlush(['ann', true], store, storage);
+  await vi.waitFor(() => expect(asking).toHaveBeenCalled());
+  disk.nextWrite = saving.shut;
+  const editing = edit(app, storage, 'set2');
+  await vi.waitFor(() => expect(disk.nextWrite).toBeNull());
+  asked.open();
+  await new Promise((resolve) => setTimeout(resolve));
+  saving.open();
+  await Promise.all([flushing, editing]);
+  const { unsent } = await openAt(app, storage, NOW);
+  expect(unsent.find((s) => s.text === '60 kg × 9')).toMatchObject({ name: 'Bench' });
 });
 
 const oneTick = JSON.stringify(JSON.parse(V1_FILE).slice(0, 1));

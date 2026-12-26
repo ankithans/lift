@@ -18,8 +18,6 @@ fn elapsed(ms: number): string = ms < 3600000 ? `${floor(ms / 60000)}:${pad2(flo
 // A duration in minutes as "1h 30m".
 fn dur(min: number): string = round(min) < 60 ? `${round(min)}m` : (round(min) % 60 == 0 ? `${floor(round(min) / 60)}h` : `${floor(round(min) / 60)}h ${round(min) % 60}m`)
 fn plural(n: number, one: string, many: string): string = n == 1 ? `1 ${one}` : `${n} ${many}`
-// What signing out would delete.
-fn setsLeftNote(n: number): string = n == 1 ? "1 set hasn’t been sent to Lift. Signing out deletes it from this phone." : `${n} sets haven’t been sent to Lift. Signing out deletes them from this phone.`
 fn agentBy(marks: AgentMark[], id: string): string = marks.filter(m => m.id == id).map(m => m.by).join("")
 
 // A screen's large header: an eyebrow line over a bold title, as PageHeader draws it.

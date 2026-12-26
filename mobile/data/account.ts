@@ -30,7 +30,7 @@ import {
 } from './core.ts';
 import { eraseAnswers, forgetAnswers, loadAnswers, saveAnswers } from './answers.ts';
 import { forgetMusic } from './music.ts';
-import { currentExercise, forgetOutbox, sendSetsAs, setsToForget } from './workout.ts';
+import { currentExercise, forgetOutbox, isAgreed, sendSetsAs, setsToForget, UNREADABLE } from './workout.ts';
 import { closeWidgets, forgetWidgets, openWidgets } from './widgets.ts';
 
 export const SESSION = 'lift.session';
@@ -112,7 +112,7 @@ async function clearAnswers(storage: Storage): Promise<boolean> {
   }
 }
 
-async function endHere(store: Store, storage: Storage): Promise<SignOutReply> {
+async function endHere(store: Store, storage: Storage, agreed: number): Promise<SignOutReply> {
   cx.setAuth(undefined);
   sendSetsAs(null);
   openSession();
@@ -123,19 +123,28 @@ async function endHere(store: Store, storage: Storage): Promise<SignOutReply> {
   const erased = clearAnswers(storage);
   const leaving = person;
   person = NOBODY;
-  const setsErased = leaving === NOBODY || (await forgetOutbox(storage, leaving ?? null));
+  const setsErased = leaving === NOBODY || (await forgetOutbox(storage, leaving ?? null, agreed));
   try {
     await cleared;
   } catch (e) {
     if (isBake(e)) throw e;
     console.log(`account: the widgets' snapshot was not cleared: ${String(e)}`);
-    return { ...refusal(WIDGETS_KEPT), ended: true };
+    return { ...refusal(WIDGETS_KEPT), ended: true, sets: 0 };
   }
-  if (!(await erased)) return { ...refusal(ANSWERS_KEPT), ended: true };
-  if (!setsErased) return { ...refusal(SETS_KEPT), ended: true };
-  return { ...ok, ended: true };
+  if (!(await erased)) return { ...refusal(ANSWERS_KEPT), ended: true, sets: 0 };
+  if (!setsErased) return { ...refusal(SETS_KEPT), ended: true, sets: 0 };
+  return { ...ok, ended: true, sets: 0 };
 }
 type SignOutReply = Result<'accountSignOut'>;
+const setsLeft = async (storage: Storage) => (person === NOBODY ? 0 : await setsToForget(storage, person ?? null));
+function setsLeftNote(sets: number): string {
+  if (sets === UNREADABLE)
+    return 'This phone can’t tell if it still has sets to send to Lift. Signing out may delete them.';
+  if (sets === 0) return '';
+  return sets === 1
+    ? '1 set hasn’t been sent to Lift. Signing out deletes it from this phone.'
+    : `${sets} sets haven’t been sent to Lift. Signing out deletes them from this phone.`;
+}
 export const WIDGETS_KEPT =
   'Signed out, but this phone’s widgets still show your day: Lift clears them as soon as it can write to this phone.';
 export const ANSWERS_KEPT =
@@ -157,6 +166,7 @@ export const sources: Pick<
   | 'accountPairFinish'
   | 'accountSignOut'
   | 'accountSetsLeft'
+  | 'accountGone'
   | 'account'
   | 'activeBrief'
   | 'accountMarks'
@@ -268,10 +278,13 @@ export const sources: Pick<
 
   // End the session on Lift too, so a lost phone holds nothing that works; offline, `localOnly` ends it
   // here alone. `ended`: this phone's session is over; ok only once the widgets' snapshot is cleared on disk.
-  accountSignOut: async ([localOnly], store, storage): Promise<SignOutReply> => {
+  // Nothing ends if it would delete more sets than the `agreed` the person was shown: `sets` and `error` say how many.
+  accountSignOut: async ([localOnly, agreed], store, storage): Promise<SignOutReply> => {
+    const askedIn = signIns;
+    const asked = generation;
+    const sets = await setsLeft(storage);
+    if (!isAgreed(sets, agreed)) return { ...refusal(setsLeftNote(sets)), ended: false, sets };
     if (!localOnly) {
-      const askedIn = signIns;
-      const asked = generation;
       let failed = '';
       try {
         await act(api.auth.signOut, {});
@@ -280,17 +293,20 @@ export const sources: Pick<
         failed = `${explain(e).message} Until Lift hears from this phone, its session stays open.`;
       }
       const signedInSince = askedIn !== signIns;
-      if (signedInSince) return { ...ok, ended: false };
+      if (signedInSince) return { ...ok, ended: false, sets: 0 };
       const alreadyOver = asked !== generation;
-      if (alreadyOver && person === NOBODY) return { ...ok, ended: true };
-      if (failed && !alreadyOver) return { ...refusal(failed), ended: false };
+      if (alreadyOver && person === NOBODY) return { ...ok, ended: true, sets: 0 };
+      if (failed && !alreadyOver) return { ...refusal(failed), ended: false, sets: 0 };
     }
-    return await endHere(store, storage);
+    return await endHere(store, storage, agreed);
   },
 
-  accountSetsLeft: async (_args, _store, storage) => ({
-    sets: person === NOBODY ? 0 : await setsToForget(storage, person ?? null),
-  }),
+  accountSetsLeft: async (_args, _store, storage) => {
+    const sets = await setsLeft(storage);
+    return { sets, note: setsLeftNote(sets) };
+  },
+
+  accountGone: (_args, store, storage) => endHere(store, storage, Infinity),
 
   // `hour` (the view's clock in hours) re-reads the zone's offset as it changes (DST, travel).
   account: ([rev, hour]) => {

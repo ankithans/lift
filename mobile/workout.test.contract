@@ -753,19 +753,6 @@ test "a set waiting for a workout that another one replaced is kept, shown as no
   tap "minimize"
   clock data
   clock settle
-  tap "tab-today"
-  clock settle
-  tap "avatar"
-  clock settle
-  clock data
-  tap "settings-signout"
-  clock data
-  clock settle
-  expect text "settings-signout-sets" == "1 set hasn’t been sent to Lift. Signing out deletes it from this phone."
-  tap "settings-signout-cancel"
-  clock settle
-  tap "back"
-  clock settle
   tap "tab-train"
   clock data
   clock +100

@@ -9,10 +9,12 @@ shape SignOut
   ok: bool
   error: string
   ended: bool
+  sets: number
 
-// Sets on this phone that Lift doesn't have yet, which signing out deletes.
+// Sets on this phone that Lift doesn't have yet, which signing out deletes; -1 when the phone can't read them.
 shape SetsLeft
   sets: number
+  note: string
 
 shape Account
   signedIn: bool

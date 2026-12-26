@@ -3,7 +3,7 @@
 // account. Each sub-page is its own route under Today: /settings/ai, /settings/whoop,
 // /settings/calendar, /settings/clock.
 use Account, ActiveBrief, Reply, SetsLeft from "../shapes.contract"
-use dur, setsLeftNote, PageTitle, TopBar, PrimaryButton, SecondaryButton, Empty, Loading, ErrorLine from "../parts.contract"
+use dur, PageTitle, TopBar, PrimaryButton, SecondaryButton, Empty, Loading, ErrorLine from "../parts.contract"
 use MusicConnections from "./music.contract"
 use SettingsSearch, SettingsShortcut, settingsMatch from "./settings-find.contract"
 use SettingsBasicsScreen from "./settings-basics.contract"
@@ -127,10 +127,11 @@ component SettingsScreens
     open: action
     back: action
     setAppearance: action
-    // Sign out (the root's): `signOut(false)` ends the session on Lift too; `signOut(true)` on this
-    // phone alone, when Lift can't be reached. `signOutError` is why the last one did not happen.
+    // Sign out (the root's): `signOut(false, sets)` ends the session on Lift too; `signOut(true, sets)` on this phone
+    // alone. `sets` is what the person was told it deletes; `signOutSets` is how many it would, when that is more.
     signOut: action
     signOutError: string
+    signOutSets: number
     deleteAccount: action
     deleteError: string
     deleting: bool
@@ -163,7 +164,7 @@ component SettingsScreens
             Loading()
       else
         SettingsHome(me=me, now=now, rev=rev, appearance=appearance, open=open, back=back,
-          setAppearance=setAppearance, signOut=signOut, signOutError=signOutError, deleteAccount=deleteAccount, deleteError=deleteError,
+          setAppearance=setAppearance, signOut=signOut, signOutError=signOutError, signOutSets=signOutSets, deleteAccount=deleteAccount, deleteError=deleteError,
           deleting=deleting, notify=notify, setNotify=setNotify)
 
 // --- Settings ---------------------------------------------------------------------------------
@@ -179,6 +180,7 @@ component SettingsHome
     setAppearance: action
     signOut: action
     signOutError: string
+    signOutSets: number
     deleteAccount: action
     deleteError: string
     deleting: bool
@@ -216,7 +218,10 @@ component SettingsHome
   // Sign out was confirmed in this sheet: its outcome (the root's) is this sheet's to show.
   state signingOut = false
   state signOutAsked = 0
-  resource setsLeft = accountSetsLeft(rev, signOutAsked) when signOutAsked > 0 as shape SetsLeft else empty(sets=0)
+  resource setsLeft = accountSetsLeft(signOutAsked) with `${rev} ${signOutSets}` when signOutAsked > 0 as shape SetsLeft else empty(sets=0, note="")
+  derive setsTold = signingOut and signOutSets != 0
+  derive setsShown = setsTold ? signOutSets : (current(setsLeft) ? setsLeft.sets : 0)
+  derive setsNote = setsTold ? signOutError : (current(setsLeft) ? setsLeft.note : "")
   state exportNote = ""
   state confirmText = ""
   state deleteAsked = false
@@ -305,11 +310,11 @@ component SettingsHome
     close("settings-signout")
   // The sheet stays open until the root signs out (and Settings goes with it), or says why not.
   action confirmSignOut
+    signOut(false, setsShown)
     signingOut = true
-    signOut(false)
   action signOutHere
+    signOut(true, setsShown)
     signingOut = true
-    signOut(true)
   action askExport
     exportNote = ""
     showModal("settings-export")
@@ -584,15 +589,15 @@ component SettingsHome
         column padding="24px 20px 16px 20px" gap=8
           text "Sign out of Lift on this device?" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
           text "Your data stays in your account. You can sign in again any time." font="-exact-subheadline" line-height=1.45 color="muted"
-          if setsLeft.sets > 0
-            text setsLeftNote(setsLeft.sets) font="-exact-subheadline" line-height=1.45 color="warning" testId="settings-signout-sets"
-          if signingOut and signOutError != ""
+          if setsNote != ""
+            text setsNote font="-exact-subheadline" line-height=1.45 color="warning" testId="settings-signout-sets"
+          if signingOut and signOutError != "" and not setsTold
             text signOutError font-size="0.875rem" line-height=1.45 color="danger" role="alert" testId="settings-signout-error"
           row gap=8 padding-top=12
             SettingsButton(label="Cancel", tone="", press=closeSignOut, disabled=false, tid="settings-signout-cancel")
-            SettingsButton(label=(signingOut and signOutError == "" ? "Signing out…" : (signingOut ? "Try again" : "Sign out")), tone="danger", press=confirmSignOut,
+            SettingsButton(label=(signingOut and signOutError == "" ? "Signing out…" : (signingOut and not setsTold ? "Try again" : "Sign out")), tone="danger", press=confirmSignOut,
               disabled=(signingOut and signOutError == ""), tid="settings-signout-confirm")
-          if signingOut and signOutError != ""
+          if signingOut and signOutError != "" and not setsTold
             button appearance="none" press=signOutHere testId="settings-signout-local" min-height=48
               text "Sign out on this phone only" font="-exact-subheadline" font-weight=600 color="danger"
 
