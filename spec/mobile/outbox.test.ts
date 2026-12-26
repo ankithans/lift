@@ -689,3 +689,29 @@ test.each(['removeExercise', 'swapExercise'])('%s waits until the screen shows t
   await open(2);
   expect(await change()).toMatchObject({ ok: true });
 });
+
+test.each(['kept', 'refused'])('finishing waits for a set still being saved on the phone, then %s', async (then) => {
+  const { storage, disk } = phone();
+  const app = await launch();
+  lift.workout = push([set('set1', false)]);
+  await app.workoutActive(['kg', 'ann', Math.floor(NOW / 3_600_000), 1], store, storage);
+  const write = gate();
+  disk.nextWrite = write.shut.then(() => {
+    if (then === 'refused') throw Object.assign(new Error('no space left'), { code: 'ENOSPC' });
+  });
+  const logging = edit(app, storage, 'set1');
+  await vi.waitFor(() => expect(disk.nextWrite).toBeNull());
+  const finish = () => app.workoutFinish(['w1', '', 'ann'], store, storage);
+  const finishing = finish();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(lift.ran).toEqual([]);
+  write.open();
+  const kept = then === 'kept';
+  expect(await logging).toMatchObject({ ok: kept });
+  const finished = await finishing;
+  expect(finished).toMatchObject({ ok: kept });
+  expect(finished.error === '').toBe(kept);
+  const names = () => lift.ran.map((r) => r.name);
+  expect(names()).toEqual(kept ? ['workouts:updateSet', 'workouts:finish'] : []);
+  if (!kept) expect(await finish()).toMatchObject({ ok: true });
+});

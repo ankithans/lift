@@ -519,10 +519,15 @@ async function saved(storage: Storage, ops: Op[]): Promise<boolean> {
     return false;
   }
 }
+const writesSettled = () => writeInTurn(async () => {});
+let unsaved = 0;
 const add = (storage: Storage, op: Op) =>
   writeInTurn(async () => {
     if (left.has(op.user) || left.has(ANYONE)) return false;
-    if (!(await saved(storage, [...outbox, op]))) return false;
+    if (!(await saved(storage, [...outbox, op]))) {
+      unsaved++;
+      return false;
+    }
     outbox = [...outbox, op];
     fileBehind = false;
     return true;
@@ -935,8 +940,11 @@ export const sources: Pick<
   },
 
   workoutFinish: async ([workoutId, notes, user], _store, storage) => {
+    const unsavedBefore = unsaved;
     await loadOutbox(storage);
     if (!loaded) return notDone(UNREAD);
+    await writesSettled();
+    if (unsaved > unsavedBefore) return notDone(UNSAVED);
     await drainQuietly(storage, user);
     if (waitingOf(user).some((o) => o.workoutId === workoutId)) {
       return notDone(

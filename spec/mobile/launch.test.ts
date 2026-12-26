@@ -481,12 +481,13 @@ test.each([true, false])('a set begun before signing out is not sent on signing 
   const first = edit('set1');
   await vi.waitFor(() => expect(sent).toEqual(['set1']));
   const second = edit('set2');
+  await vi.waitFor(() => expect(whoseWait(p)).toEqual(['u1', 'u1']));
   if (known) await app.sources.accountSignOut([true], p.store, p.storage, native);
   else await forgetOutbox(p.storage, null);
   await signIn('s2');
   answer();
   await first;
-  expect(await second).toMatchObject({ ok: false });
+  expect(await second).toMatchObject({ ok: false, error: expect.stringContaining('was deleted') });
   expect(await edit('set3')).toMatchObject({ ok: true });
   expect(sent).toEqual(['set1', 'set3']);
 });
