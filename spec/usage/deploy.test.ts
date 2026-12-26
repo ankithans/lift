@@ -54,15 +54,22 @@ test('a library that changed writes only the exercises that differ', async () =>
       .unique();
     const row = (await ctx.db.query('exercises').take(5))[4];
     await ctx.db.patch(row._id, { name: 'An older name' });
+    const card = await ctx.db
+      .query('exerciseCards')
+      .withIndex('by_exerciseId', (q) => q.eq('exerciseId', row._id))
+      .unique();
+    await ctx.db.patch(card!._id, { name: 'An older name' });
     await ctx.db.patch(version!._id, { version: 'an older library' });
     return row.slug;
   });
   expect((await deploy()).library).toEqual({ inserted: 0, updated: 1 });
-  const now = await t.run((ctx) =>
-    ctx.db
+  const [now, cards] = await t.run(async (ctx) => [
+    await ctx.db
       .query('exercises')
       .withIndex('by_slug', (q) => q.eq('slug', slug))
       .unique(),
-  );
+    (await ctx.db.query('exerciseCards').collect()).filter((card) => card.slug === slug),
+  ]);
   expect(now?.name).not.toBe('An older name');
+  expect(cards.map((card) => card.name)).toEqual([now?.name]);
 });
