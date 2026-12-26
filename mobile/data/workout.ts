@@ -587,10 +587,10 @@ export const forgetOutbox = (storage: Storage, user: string | null, agreed: numb
   return writeInTurn(async () => {
     const sets = await countOf(storage, user);
     const theirs = ofPerson(user);
-    if (askedIn === signIns) {
-      left.add(user ?? ANYONE);
-      shownId = '';
-    }
+    const signedInSince = askedIn !== signIns;
+    const isBack = signedInSince && (user === null || user === signedIn);
+    if (!isBack) left.add(user ?? ANYONE);
+    if (!signedInSince) shownId = '';
     untold = untold.filter((u) => !theirs(u));
     if (sets === UNREADABLE || !isAgreed(sets, agreed)) return false;
     outbox = outbox.filter((o) => !theirs(o));

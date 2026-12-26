@@ -709,6 +709,28 @@ test.each(['removeExercise', 'swapExercise'])('%s waits until the screen shows t
   expect(await change()).toMatchObject({ ok: true });
 });
 
+test.each(['ann', null])(
+  'whoever signs in while the phone is still erasing the sets of %s keeps their own, and their open workout',
+  async (who) => {
+    const { app, storage, disk, kept } = await twoSetsOffline();
+    const { forgetOutbox } = await import('../../mobile/data/workout.ts');
+    const write = gate();
+    disk.nextWrite = write.shut;
+    void edit(app, storage, 'set3');
+    await signIn(null);
+    const forgetting = forgetOutbox(storage, who, 9);
+    await signIn('bob');
+    lift.workout = push([set('set4', false)]);
+    await app.workoutActive(['kg', 'bob', Math.floor(NOW / 3_600_000), 1], store, storage);
+    write.open();
+    expect(await forgetting).toBe(true);
+    expect(await edit(app, storage, 'set4', '8', 'bob')).toMatchObject({ ok: true });
+    expect(kept()).toEqual(['set4']);
+    const onDisk = new TextDecoder().decode(await storage.fs.readFile('app:/data/workout-outbox.json'));
+    expect(JSON.parse(onDisk)).toMatchObject([{ user: 'bob', workoutId: 'w1' }]);
+  },
+);
+
 test.each(['kept', 'refused'])('finishing waits for a set still being saved on the phone, then %s', async (then) => {
   const { storage, disk } = phone();
   const app = await launch();

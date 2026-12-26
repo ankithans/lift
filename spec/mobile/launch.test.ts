@@ -769,31 +769,45 @@ test('a sign-out waiting for the session to reopen is not sent as the next perso
   expect(p.kept.get('lift.session')).toBe('r|s2');
 });
 
+async function nextPersonDuringStall(p: Phone, next: string, late = () => {}) {
+  const { app, leave } = await signedInWith(p, 'u1');
+  offline();
+  let answer = () => {};
+  lift.leave = () => new Promise((resolve) => (answer = () => resolve(null)));
+  const leaving = leave(1, false);
+  await vi.waitFor(() => expect(lift.asked).toContain('auth:signOut'));
+  const { through, began } = holdSave(p);
+  void edits(p, 'set9');
+  await vi.waitFor(() => expect(began).toHaveBeenCalled());
+  answer();
+  await vi.waitFor(() => expect(p.kept.has('lift.session')).toBe(false));
+  late();
+  p.kept.set('lift.pairing', 'secret');
+  lift.renew = async () => ({ tokens: tokensOf(next, 's2') });
+  await app.sources.accountPairFinish([], p.store, p.storage, native);
+  through();
+  await leaving;
+}
+
 test.each(['u1', 'u2'])(
   'a sign-out held up by the phone’s storage does not refuse the next sets of %s',
   async (next) => {
     const p = phone();
-    const { app, leave } = await signedInWith(p, 'u1');
-    offline();
-    let answer = () => {};
-    lift.leave = () => new Promise((resolve) => (answer = () => resolve(null)));
-    const leaving = leave(1, false);
-    await vi.waitFor(() => expect(lift.asked).toContain('auth:signOut'));
-    const { through, began } = holdSave(p);
-    void edits(p, 'set9');
-    await vi.waitFor(() => expect(began).toHaveBeenCalled());
-    answer();
-    await vi.waitFor(() => expect(p.kept.has('lift.session')).toBe(false));
-    p.kept.set('lift.pairing', 'secret');
-    lift.renew = async () => ({ tokens: tokensOf(next, 's2') });
-    await app.sources.accountPairFinish([], p.store, p.storage, native);
-    through();
-    await leaving;
+    await nextPersonDuringStall(p, next);
     const before = whoseWait(p).length;
     void edits(p, 'set10', next);
     await vi.waitFor(() => expect(whoseWait(p).slice(before)).toEqual([next]));
   },
 );
+
+test('a set logged after signing out is refused, also when someone else has signed in by then', async () => {
+  const p = phone();
+  let late: unknown = null;
+  await nextPersonDuringStall(p, 'u2', () => (late = edits(p, 'set10', 'u1')));
+  const settled = await Promise.race([late, new Promise((r) => setTimeout(r, 1000, 'kept'))]);
+  expect(settled).toMatchObject({ ok: false });
+  expect(whoseWait(p)).toEqual(['u1', 'u1']);
+});
 
 test('a set logged while Lift is told of the sign-out is kept, and the person is told', async () => {
   const p = phone();
