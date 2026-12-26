@@ -20,9 +20,10 @@ env:
 jobs:
   # A merge often puts on main the very files its pull request passed with. Then this names that run, and the jobs below
   # are skipped. `tested`, at the end, leaves a record named after the files a pull request's run passed with, whatever
-  # branch it was against; only a record of exactly main's files counts, for three days. A push that changes what the
-  # caches are keyed by runs the jobs, since pull requests start from the caches main fills. If anything goes wrong
-  # here, the jobs run; so they do on "Re-run all jobs".
+  # branch it was against; only a record of exactly main's files counts, for three days, and only from a branch with
+  # main's workflows, since the workflow writes the record. A push that changes what the caches are keyed by runs the
+  # jobs, since pull requests start from the caches main fills. If anything goes wrong here, the jobs run; so they do
+  # on "Re-run all jobs".
   passed:
     if: github.event_name == 'push' && github.run_attempt == 1
     runs-on: ubuntu-latest
@@ -45,13 +46,15 @@ jobs:
           gh api "repos/$REPO/compare/$BEFORE...$SHA" > "$RUNNER_TEMP/compare.json"
           jq -e --arg keyed "$keyed" '.files | length < 300 and all(.[] | .filename, .previous_filename // ""; test($keyed) | not)' "$RUNNER_TEMP/compare.json" > /dev/null ||
             { echo "this changes what the caches are keyed by"; exit 0; }
+          workflows() { gh api "repos/$REPO/contents/.github?ref=$1" --jq 'map(.sha) | join(" ")'; }
+          ours=$(workflows "$SHA")
           tree=$(gh api "repos/$REPO/commits/$SHA" --jq .commit.tree.sha)
           runs=$(gh api "repos/$REPO/actions/artifacts?name=tested-$tree" --jq '.artifacts[] | select(.expired | not) | .workflow_run.id')
           for run in $runs; do
-            same=$(gh api "repos/$REPO/actions/runs/$run" --jq '
-              .head_repository.full_name == env.REPO and .event == "pull_request" and .conclusion == "success" and
-              (.path | startswith(".github/workflows/ci.yml"))')
-            [ "$same" = true ] || continue
+            head=$(gh api "repos/$REPO/actions/runs/$run" --jq '
+              select(.head_repository.full_name == env.REPO and .event == "pull_request" and .conclusion == "success" and
+              (.path | startswith(".github/workflows/ci.yml"))) | .head_sha')
+            [ -n "$head" ] && [ "$(workflows "$head")" = "$ours" ] || continue
             echo "run=$run" >> "$GITHUB_OUTPUT"
             echo "::notice::The same files passed in run $run"
             exit 0
