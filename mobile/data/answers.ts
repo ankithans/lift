@@ -82,7 +82,9 @@ export function answerKey(name: string, args: Record<string, unknown>): string {
 export const answersFor = () => generation;
 
 export const seenKey = (name: string, args: Record<string, unknown>): string =>
-  SEEN.has(name) && args.query === undefined && args.search === undefined ? `${name} ${JSON.stringify(args)}` : '';
+  SEEN.has(name) && args.query === undefined && args.search === undefined && !args.deleted
+    ? `${name} ${JSON.stringify(args)}`
+    : '';
 
 export const seenPairKey = (name: string, a: Record<string, unknown>, b: Record<string, unknown>): string =>
   SEEN_PAIRS.has(name) ? `${name} ${JSON.stringify([a, b])}` : '';

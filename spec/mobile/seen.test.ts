@@ -59,7 +59,7 @@ async function phone() {
 type App = Awaited<ReturnType<typeof phone>>;
 
 const SCREENS: [string, (app: App) => unknown][] = [
-  ['Notes, recently deleted', ({ api, show }) => show(api.notes.list, { deleted: true, limit: 100 })],
+  ['Notes', ({ api, show }) => show(api.notes.list, { kind: 'note', limit: 100 })],
   ['the Library', ({ api, show }) => show(api.library.search, { limit: 400 })],
   ['Money', ({ api, show }) => show(api.money.overview, { month: '2026-12', today: '2026-12-03' })],
 ];
@@ -101,6 +101,15 @@ test('signing out leaves none of it for the next person', async () => {
   for (const [, look] of SCREENS) expect(look(app)).toBeInstanceOf(Promise);
 });
 
+test('the trash is never remembered: a note put back elsewhere could be deleted for good from it', async () => {
+  const app = await phone();
+  const trash = () => app.show(app.api.notes.list, { deleted: true, limit: 100 });
+  lift.live.set('notes:list', ['deleted']);
+  expect(trash()).toEqual(['deleted']);
+  lift.live.clear();
+  expect(trash()).toBeInstanceOf(Promise);
+});
+
 test('answers a form saves back are never remembered', async () => {
   const app = await phone();
   const { api, show } = app;
@@ -133,7 +142,7 @@ test('with no connection a screen says so, as before, and does not pass old answ
 
 test('what a person’s own change made old is not shown, while it is sent or after', async () => {
   const app = await phone();
-  const notes = () => app.show(app.api.notes.list, { deleted: true, limit: 100 });
+  const notes = () => app.show(app.api.notes.list, { kind: 'note', limit: 100 });
   const money = () => app.show(app.api.money.categories);
   const seen = () => [notes, money].map((look) => !(look() instanceof Promise));
   const look = () => {
