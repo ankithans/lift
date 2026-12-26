@@ -42,7 +42,8 @@ npm run gate                 # from the repository root: everything (rules, buil
 npm run gate -- --fast       # without the web smoke and the app's tests
 npm run check                # the rules alone (../tools/check.mjs)
 node tools/api.mjs           # after changing a Convex function the app calls: rewrites data/api.gen.ts
-node tools/android.mjs --prod --no-install --release   # a production APK (every build verb applies patches/ first)
+bun exact.mjs test web habits.test.contract --only "gym habit"   # one test, by part of its name: seconds, not the file
+node tools/release.mjs android --apk   # a production APK for testers, signed with the upload key; first: release.mjs check android
 source ~/.local/opt/exact-ios-env.sh; bun exact.mjs ios   # the iOS Simulator app, cross-compiled
 ```
 
