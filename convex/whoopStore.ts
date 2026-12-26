@@ -259,7 +259,7 @@ export const finishPage = internalMutation({
       if (event?.userId === c.userId) await ctx.db.patch(eventDoneId, { done: true });
     }
     const range = !nextJob && c.job && !c.job.target ? c.job : null;
-    const joinsUp = range && range.start <= Math.max(c.syncedTo ?? 0, Date.now() - 59 * DAY);
+    const joinsUp = range && range.start <= Math.max(c.syncedTo ?? 0, range.end - 59 * DAY);
     const syncedTo = joinsUp ? range.end : c.syncedTo;
     if (!nextJob) {
       const event = await ctx.db

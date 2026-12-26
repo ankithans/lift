@@ -391,6 +391,7 @@ describe('an hourly WHOOP sync', () => {
     expect((await connection()).syncedTo).toBe(NOW - 3600_000);
     for (let i = 0; i < 5; i++) {
       later();
+      later();
       await t.action(internal.whoopSync.page, { connectionId: _id });
     }
     expect((await connection()).status).toBe('error');
@@ -453,6 +454,18 @@ describe('an hourly WHOOP sync', () => {
     expect(asked.map((x) => x.start)).toEqual([end - 3 * DAY, end - 3 * DAY]);
     await sync();
     expect(asked[0].start).toBe(end - DAY);
+  });
+
+  test('a short sync finished weeks after it began does not count as the sixty days', async () => {
+    const { t, asked, sync, connection } = await connected({});
+    const { _id } = await connection();
+    const start = Date.now() - 59.5 * DAY;
+    const job = { start, end: start + 3 * DAY, resource: 0 };
+    await t.run((ctx) => ctx.db.patch(_id, { syncedTo: undefined, job }));
+    await sync();
+    expect((await connection()).syncedTo).toBeUndefined();
+    await sync();
+    expect(asked[0].start).toBe(Date.now() - 60 * DAY);
   });
 
   test('what an older version called synced is not trusted: the first sync reads sixty days, once', async () => {
