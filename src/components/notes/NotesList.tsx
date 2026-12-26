@@ -25,6 +25,7 @@ import { ListSkeleton } from '#/components/Skeletons'
 import { areaColor } from '#/components/plan/colors'
 import { useModKey } from '#/lib/hooks/autosave'
 import { useHotkey } from '#/lib/hooks/keyboard'
+import { useNotesList } from '#/lib/hooks/notesList'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
 import { EnergyDots } from './JournalFields'
@@ -69,12 +70,10 @@ export function NotesList({ selected, hidden }: { selected: string | null; hidde
   const [query, setQuery] = useState('')
   const deferred = useDeferredValue(query)
   const searching = deferred.trim().length > 0
-  const listed = useQuery(
-    api.notes.list,
-    searching ? 'skip' : trash ? { deleted: true, limit: 100 } : { kind: tab, limit: 200 },
-  )
+  const listed = useNotesList(tab, !searching && !trash)
+  const deleted = useQuery(api.notes.list, trash && !searching ? { deleted: true, limit: 100 } : 'skip')
   const found = useQuery(api.notes.search, searching ? { kind: tab, query: deferred, limit: 50 } : 'skip')
-  const rows: Row[] | undefined = searching ? found : listed
+  const rows: Row[] | undefined = searching ? found : trash ? deleted : listed
   const pin = useMutation(api.notes.pin)
   const remove = useMutation(api.notes.remove)
   const restore = useMutation(api.notes.restore)

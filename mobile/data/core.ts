@@ -161,6 +161,26 @@ export function read<Q extends Query, T>(
   }
 }
 
+async function pairOnceAnswered<T>(answers: unknown[], again: () => T | Promise<T>): Promise<T> {
+  await Promise.all(answers);
+  return await again();
+}
+
+type Asked<Q extends Query> = { ref: Q; args: FunctionArgs<Q> };
+
+export function readPair<A extends Query, B extends Query, T>(
+  rev: number,
+  a: Asked<A>,
+  b: Asked<B>,
+  shape: (a: FunctionReturnType<A>, b: FunctionReturnType<B>) => T,
+): T | Promise<T> {
+  const first = read(rev, a.ref, a.args, (value) => ({ value }));
+  const second = read(rev, b.ref, b.args, (value) => ({ value }));
+  if (first instanceof Promise || second instanceof Promise)
+    return pairOnceAnswered([first, second], () => readPair(rev, a, b, shape));
+  return shape(first.value, second.value);
+}
+
 /** A mutation's result, or a LiftError. */
 export async function mutate<M extends Mutation>(ref: M, args: FunctionArgs<M>): Promise<FunctionReturnType<M>> {
   await admitted(getFunctionName(ref));

@@ -1,8 +1,23 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { api, areaTint, dayKeyOf, explain, isBake, MONTHS, mutate, read, shortDay, write, ymd } from './core.ts';
+import {
+  api,
+  areaTint,
+  currentZone,
+  dayKeyOf,
+  explain,
+  isBake,
+  MONTHS,
+  mutate,
+  read,
+  readPair,
+  shortDay,
+  write,
+  ymd,
+} from './core.ts';
 import { formatSource } from './notes-format.ts';
+import { notesFirstCut, notesListed, type NotesCut } from './shared.gen.ts';
 
 type Summary = FunctionReturnType<typeof api.notes.list>[number];
 type Full = FunctionReturnType<typeof api.notes.get>;
@@ -61,9 +76,22 @@ const dayNumber = (date: string) => {
   return Math.round(Date.UTC(d.y, d.m - 1, d.d) / 86_400_000);
 };
 
+type Listed = { zone: string; on: string; row: Row };
+const listed = new WeakMap<Summary, Listed>();
+
+function listedOf(n: Summary): Listed {
+  const zone = currentZone();
+  const known = listed.get(n);
+  if (known?.zone === zone) return known;
+  const on = n.kind === 'journal' && n.date ? n.date : dayKeyOf(n.updatedAt);
+  const made = { zone, on, row: rowOf(n, '') };
+  listed.set(n, made);
+  return made;
+}
+
 function groupName(n: Summary, today: string) {
   if (n.pinned) return 'Pinned';
-  const on = n.kind === 'journal' && n.date ? n.date : dayKeyOf(n.updatedAt);
+  const { on } = listedOf(n);
   const days = today ? dayNumber(today) - dayNumber(on) : 0;
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
@@ -73,10 +101,40 @@ function groupName(n: Summary, today: string) {
 function groupsOf(rows: Summary[], today: string): Result<'notesList'> {
   const out: Result<'notesList'> = [];
   for (const name of ['Pinned', 'Today', 'Yesterday', 'This week', 'Earlier']) {
-    const mine = rows.filter((n) => groupName(n, today) === name).map((n) => rowOf(n, ''));
+    const mine = rows.filter((n) => groupName(n, today) === name).map((n) => listedOf(n).row);
     if (mine.length) out.push({ name, rows: mine });
   }
   return out;
+}
+
+const cuts = new Map<Kind, NotesCut>();
+const partsAt = (kind: Kind, cut: number) =>
+  [
+    { ref: api.notes.listPart, args: { kind, part: 'recent', cut } },
+    { ref: api.notes.listPart, args: { kind, part: 'older', cut } },
+  ] as const;
+
+function nextParts(rev: number, kind: Kind, next: number | null) {
+  if (next === null) return {};
+  try {
+    const got = readPair(rev, ...partsAt(kind, next), (nextRecent, nextOlder) => ({ nextRecent, nextOlder }));
+    if (!(got instanceof Promise)) return got;
+    got.catch((e) => console.log(`the notes list keeps its earlier split: ${String(e)}`));
+  } catch (e) {
+    if (isBake(e)) throw e;
+    console.log(`the notes list keeps its earlier split: ${String(e)}`);
+  }
+  return {};
+}
+
+function mainList(rev: number, kind: Kind, today: string, opened: number) {
+  const cut = cuts.get(kind) ?? notesFirstCut(opened);
+  cuts.set(kind, cut);
+  return readPair(rev, ...partsAt(kind, cut.at), (recent, older) => {
+    const list = notesListed(kind, cut, { recent, older, ...nextParts(rev, kind, cut.next) });
+    cuts.set(kind, list.cut);
+    return groupsOf(list.rows ?? [], today);
+  });
 }
 
 function blocksOf(body: string): Result<'notesGet'>['blocks'] {
@@ -184,18 +242,18 @@ export const sources: Pick<
       };
     }),
 
-  notesList: ([kind, query, deleted, today, rev]) => {
+  notesList: ([kind, query, deleted, today, opened, rev]) => {
     const q = query.trimStart();
     const k = isKind(kind) ? { kind } : {};
     if (deleted)
       return read(rev, api.notes.list, { deleted: true, limit: 100 }, (rows) =>
         rows.length ? [{ name: 'Recently deleted', rows: rows.map((n) => rowOf(n, '')) }] : [],
       );
-    return q.trim() !== ''
-      ? read(rev, api.notes.search, { query: q, limit: 50, ...k }, (hits) =>
-          hits.length ? [{ name: `${hits.length} found`, rows: hits.map((h) => rowOf(h, h.snippet)) }] : [],
-        )
-      : read(rev, api.notes.list, { limit: 200, ...k }, (rows) => groupsOf(rows, today));
+    if (q.trim() !== '')
+      return read(rev, api.notes.search, { query: q, limit: 50, ...k }, (hits) =>
+        hits.length ? [{ name: `${hits.length} found`, rows: hits.map((h) => rowOf(h, h.snippet)) }] : [],
+      );
+    return mainList(rev, isKind(kind) ? kind : 'note', today, opened);
   },
 
   notesGet: ([id, rev]) => (isNoteId(id) ? read(rev, api.notes.get, { id }, fullOf) : missing),

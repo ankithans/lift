@@ -62,6 +62,23 @@ is held, and taken up if the text goes back to clean (an undo) or if it is still
 the save lands; the app also sends it to its live editor. A new note is created by its first
 character; a note left empty is removed.
 
+## The list beside the page
+
+A save must not reread the whole list, so the web and the app ask for the main list in two halves, split at a
+time (`notes:listPart`, `convex/notes/list.ts`): `recent` is what changed after the split, `older` the rest. The
+journal is in order of its days, so its split is a day, a week before that time. `shared/notes.ts` puts the halves
+together (pinned first, then the newest change, 200 at most) into the list `notes:list` gives, and moves the split:
+
+- it starts at the device's clock when the list first opens, and the web keeps it for the next visit;
+- once more than 20 notes changed after it, it moves to the newest change, a time the server wrote;
+- a clock that runs ahead puts a save in `older`; the split then moves to that save's own time.
+
+While it moves, the old halves stay on screen until both new ones are in. The first save of a note that was in
+`older` reads that half once more; the saves after it read only `recent`. A journal entry more than a week old
+stays in `older`, so each of its saves rereads that half while the Journal tab is open.
+
+`notes:list` stays for installed apps, for agents (`list_notes`), Recently deleted, and one day or area.
+
 ## Deleting
 
 Delete moves a note to Recently deleted (`deletedAt`); it leaves the lists, search and every MCP tool,
