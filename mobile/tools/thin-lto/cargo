@@ -6,7 +6,7 @@ for arg in "$@"; do
   args+=("${arg/%profile.release.codegen-units=1/profile.release.codegen-units=16}")
 done
 PATH=:$PATH:
-PATH=${PATH//:$here:/:}
+while [[ $PATH == *":$here:"* ]]; do PATH=${PATH//:$here:/:}; done
 PATH=${PATH#:}
 export PATH=${PATH%:}
 exec cargo "${args[@]}"

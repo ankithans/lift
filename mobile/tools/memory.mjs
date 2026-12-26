@@ -30,8 +30,8 @@ export function releaseEnv(env, thin) {
   mkdirSync(tmp, { recursive: true });
   return {
     CARGO_BUILD_JOBS: '2',
-    TMPDIR: tmp,
     ...env,
-    PATH: `${join(tools, 'thin-lto')}${delimiter}${env.PATH}`,
+    TMPDIR: tmp,
+    PATH: [join(tools, 'thin-lto'), env.PATH].filter(Boolean).join(delimiter),
   };
 }
