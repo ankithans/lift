@@ -5,8 +5,8 @@
 //   node tools/api.mjs          write it (after changing a function the app calls)
 //   node tools/api.mjs --check  fail when it is stale (tools/check.mjs runs this); a pass is remembered until a file it read changes
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative } from 'node:path';
+import { mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // The backend modules the app may call. A module not listed here is not reachable from mobile/.
@@ -46,27 +46,34 @@ const apiFile = join(root, 'convex/_generated/api.d.ts');
 const passFile = join(root, 'node_modules/.cache/lift/api-check.json');
 const checking = process.argv.includes('--check');
 
-const sha256 = (parts) => {
-  const hash = createHash('sha256');
-  for (const part of parts) hash.update(`${Buffer.byteLength(part)}:`).update(part);
-  return hash.digest('hex');
-};
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const read = (file) => readFileSync(file, 'utf8');
+const seen = (what, path) => {
+  try {
+    if (what === 'text') return sha256(read(path).replace(/^\uFEFF/, ''));
+    if (what === 'folders') return readdirSync(path).sort().join('/');
+    const found = statSync(path);
+    return what === 'file' ? found.isFile() : found.isDirectory();
+  } catch {
+    return false;
+  }
+};
 const surroundings = () =>
-  sha256([
+  [
     process.version,
-    ...[fileURLToPath(import.meta.url), out, 'convex/tsconfig.json', 'package.json', 'bun.lock'].map((f) =>
-      read(isAbsolute(f) ? f : join(root, f)),
-    ),
-    read(join(root, 'node_modules/typescript/package.json')),
-    ...['convex', 'shared'].flatMap((dir) => readdirSync(join(root, dir), { recursive: true }).sort()),
-  ]);
+    ...[
+      fileURLToPath(import.meta.url),
+      out,
+      join(root, 'convex/tsconfig.json'),
+      join(root, 'node_modules/typescript/package.json'),
+    ].map((file) => seen('text', file)),
+  ].join(' ');
 const passed = () => {
   try {
     const pass = JSON.parse(read(passFile));
     return (
       pass.surroundings === surroundings() &&
-      Object.entries(pass.files).every(([file, hash]) => sha256([read(join(root, file))]) === hash)
+      pass.looked.every(([what, path, answer]) => seen(what, join(root, path)) === answer)
     );
   } catch {
     return false;
@@ -81,7 +88,21 @@ const config = ts.getParsedCommandLineOfConfigFile(
   {},
   { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
 );
-const program = ts.createProgram({ rootNames: [apiFile], options: config.options });
+const host = ts.createCompilerHost(config.options);
+const looked = new Map();
+const watch = (method, what, answer) => {
+  const ask = host[method].bind(host);
+  host[method] = (path, ...rest) => {
+    const got = ask(path, ...rest);
+    if (checking) looked.set(`${what} ${path}`, [what, relative(root, path), answer(got, path)]);
+    return got;
+  };
+};
+watch('readFile', 'text', (text) => text !== undefined && sha256(text));
+watch('fileExists', 'file', (found) => found);
+watch('directoryExists', 'folder', (found) => found);
+watch('getDirectories', 'folders', (_, path) => seen('folders', path));
+const program = ts.createProgram({ rootNames: [apiFile], options: config.options, host });
 const checker = program.getTypeChecker();
 const source = program.getSourceFile(apiFile);
 const apiSymbol = checker.getExportsOfModule(checker.getSymbolAtLocation(source)).find((s) => s.name === 'api');
@@ -154,10 +175,9 @@ if (checking) {
     console.error('data/api.gen.ts is stale: run `node tools/api.mjs` in mobile/.');
     process.exit(1);
   }
-  const files = Object.fromEntries(program.getSourceFiles().map((f) => [relative(root, f.fileName), sha256([f.text])]));
   if (surroundings() === before) {
     mkdirSync(dirname(passFile), { recursive: true });
-    writeFileSync(`${passFile}.${process.pid}`, JSON.stringify({ surroundings: before, files }));
+    writeFileSync(`${passFile}.${process.pid}`, JSON.stringify({ surroundings: before, looked: [...looked.values()] }));
     renameSync(`${passFile}.${process.pid}`, passFile);
   }
 } else {
