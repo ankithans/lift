@@ -35,3 +35,18 @@ training pages, and tabs that still run an older build. The dashboard's usage pa
 
 Do not read `Date.now()` in it or pass it the time: Convex then cannot reuse its answer. Read by an index that ends
 where the answer ends. Keep what changes every minute (check-ins, leases) in another table from what the screen reads.
+
+## Taking back the quick finish
+
+A finished workout is added to each exercise's `exerciseStats` row instead of recounting years of sets. It does so
+only while the row's `countedBy` equals `COUNTED_BY` (`convex/core/workouts.ts`), which says the row equals a full
+recount. Going back to the code before it is not a plain redeploy of the old commit:
+
+1. Keep `countedBy` in `convex/schema.ts`. Convex refuses a schema without it once one row has the field.
+2. Keep `NOT_IN_SNAPSHOTS` and its use in `convex/lib/undo.ts`. Without it, some undos from the last 24 hours fail with
+   "changed again since".
+3. Before the quick finish goes out again, raise `COUNTED_BY`. The old code changes rows and leaves the field as it
+   was, so with the same number a wrong row would be trusted. A higher one recounts each row once.
+
+After changing sets or stats by hand in Convex's dashboard, run `importer:rebuildStats` for that person: a finish no
+longer repairs such a change by itself.
