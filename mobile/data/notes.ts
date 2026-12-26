@@ -132,7 +132,7 @@ function mainList(rev: number, kind: Kind, today: string, opened: number) {
   cuts.set(kind, cut);
   return readPair(rev, ...partsAt(kind, cut.at), (recent, older) => {
     const list = notesListed(kind, cut, { recent, older, ...nextParts(rev, kind, cut.next) });
-    cuts.set(kind, list.cut);
+    if (cuts.get(kind) === cut) cuts.set(kind, list.cut);
     return groupsOf(list.rows ?? [], today);
   });
 }
