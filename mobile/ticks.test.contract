@@ -460,60 +460,7 @@ test "Done with no connection is put back and says why"
   expect tree missing "today-now"
   expect text "plan-toast-text" == "Deep focus done"
 
-test "a skipped block put back on shows at once"
-  request POST "/test/program" {} as ann
-  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
-  clock data
-  tap "sign-in"
-  clock data
-  tap "@browser" dismissed
-  clock data
-  request POST "/test/approve" {} as ann
-  clock data
-  clock +100
-  clock data
-  clock +100
-  clock data
-  tap "today-add"
-  clock data
-  type "block-title" "Deep focus"
-  tap "block-more"
-  type "todo-new" "Outline"
-  type "todo-new" key "Enter"
-  type "todo-new" "Draft"
-  type "todo-new" key "Enter"
-  type "todo-new" "Send"
-  type "todo-new" key "Enter"
-  tap "block-save"
-  clock data
-  tap "plan-toast-close"
-  expect tree has "today-step-2"
-  expect tree missing "today-step-done-0"
-  tap "today-now-intent"
-  clock data
-  tap "tile-skip"
-  clock data
-  clock +10
-  clock data
-  expect tree missing "today-now"
-  tap "plan-toast-close"
-  request POST "/test/hold" {} as ann
-  tap "Restore Deep focus"
-  expect tree has "today-now"
-  expect tree missing "today-skipped"
-  expect text "today-meta" == "2 to go"
-  expect tree missing "plan-toast"
-  expect disabled "today-now-done"
-  request POST "/test/release" {} as ann
-  clock data
-  clock +10
-  clock data
-  clock settle
-  expect text "plan-toast-text" == "Deep focus is back on"
-  expect enabled "today-now-done"
-  request POST "/test/expect" {"path": "planner:day", "args": {"date": "2026-01-05"}, "has": {"blocks": {"0": {"status": "planned"}}}} as ann
-
-test "a step refused late does not hide what was done after it, or its Undo"
+test "a step refused late says so, and closing that leaves the Undo of what was done after it"
   request POST "/test/program" {} as ann
   request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
   clock data
@@ -555,6 +502,9 @@ test "a step refused late does not hide what was done after it, or its Undo"
   clock +10
   clock data
   clock settle
+  expect tree missing "today-step-done-0"
+  expect text "plan-toast-text" == "Block not found on that date"
+  tap "plan-toast-close"
   expect text "plan-toast-text" == "Minimum day. Small wins count."
   tap "Undo"
   clock data
@@ -629,3 +579,148 @@ test "Minimum day chosen after two blocks are put back lands last, and its Undo 
   clock data
   clock settle
   expect tree missing "today-mode"
+
+test "Done refused after the energy check-in was tapped still says why"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-more"
+  type "todo-new" "Outline"
+  type "todo-new" key "Enter"
+  type "todo-new" "Draft"
+  type "todo-new" key "Enter"
+  type "todo-new" "Send"
+  type "todo-new" key "Enter"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  expect tree has "today-step-2"
+  expect tree missing "today-step-done-0"
+  request POST "/test/hold" {} as ann
+  tap "today-now-done"
+  request POST "/test/call" {"path": "planner:resetDay", "kind": "mutation", "args": {"date": "2026-01-05"}} as ann
+  clock data
+  tap "today-energy-4"
+  clock +10
+  request POST "/test/release" {} as ann
+  clock data
+  clock +10
+  clock data
+  clock settle
+  expect text "plan-toast-text" == "Block not found on that date"
+  request POST "/test/expect" {"path": "planner:day", "args": {"date": "2026-01-05"}, "has": {"energy": 4}} as ann
+
+test "Use minimum tapped twice before Lift answers can still be undone"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-more"
+  type "todo-new" "Outline"
+  type "todo-new" key "Enter"
+  type "todo-new" "Draft"
+  type "todo-new" key "Enter"
+  type "todo-new" "Send"
+  type "todo-new" key "Enter"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  expect tree has "today-step-2"
+  expect tree missing "today-step-done-0"
+  tap "today-energy-1"
+  clock data
+  request POST "/test/hold" {} as ann
+  tap "today-go-minimum"
+  tap "today-go-minimum"
+  clock +10
+  request POST "/test/release" {} as ann
+  clock data
+  clock +10
+  clock data
+  clock settle
+  clock data
+  expect tree has "today-mode"
+  tap "Undo"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "today-mode"
+
+test "while Done is on its way, nothing whose Undo would forget it can be tapped"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-more"
+  type "todo-new" "Outline"
+  type "todo-new" key "Enter"
+  type "todo-new" "Draft"
+  type "todo-new" key "Enter"
+  type "todo-new" "Send"
+  type "todo-new" key "Enter"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  expect tree has "today-step-2"
+  expect tree missing "today-step-done-0"
+  tap "today-add"
+  clock data
+  type "block-title" "Second focus"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  tap "today-energy-1"
+  clock data
+  tap "today-now-intent"
+  clock data
+  tap "tile-skip"
+  clock data
+  clock +10
+  clock data
+  tap "plan-toast-close"
+  request POST "/test/hold" {} as ann
+  tap "today-now-done"
+  expect disabled "today-go-minimum"
+  request POST "/test/release" {} as ann
+  clock data
+  clock +10
+  clock data
+  clock settle
+  expect enabled "today-go-minimum"

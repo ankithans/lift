@@ -6,7 +6,6 @@ import type { Result, Sources, Write } from '../app.contract.d.ts';
 import { addDays, api, areaTint, dayLabel, read, WEEKDAYS_LONG, write, ymd } from './core.ts';
 import { remember, tickStep } from './plan.ts';
 import { screenHosted } from './settings.ts';
-import { withoutCopies } from './shared.gen.ts';
 
 type RawDay = FunctionReturnType<typeof api.planner.day>;
 type RawBlock = RawDay['blocks'][number];
@@ -84,8 +83,7 @@ export function shapeDay(d: RawDay): Day {
 
 function changeBlock(day: Day, key: string, change: (b: Block) => Block): Day {
   const blocks = day.blocks.map((b) => (b.key === key ? change(b) : b));
-  const busy = withoutCopies(day.busy, blocks);
-  return { ...day, blocks, busy, items: agendaOf(blocks, busy) };
+  return { ...day, blocks, items: agendaOf(blocks, day.busy) };
 }
 
 export const overlays = {
@@ -95,6 +93,7 @@ export const overlays = {
       if (sent.answered || sent.reply?.ok === false || sent.args[0] !== day.date) return day;
       if (sent.source === 'planStatus') {
         const [, key, status] = sent.args;
+        if (status !== 'done') return day;
         return changeBlock(day, key, (b) => ({ ...b, status }));
       }
       const [, key, index, text, done] = sent.args;

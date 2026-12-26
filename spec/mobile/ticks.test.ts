@@ -113,20 +113,18 @@ describe('a step or a status on a block shows exactly what Lift answers', () => 
   }
   const show = (day: Result<'todayDay'>, ...writes: Write[]) => todayOverlays.todayDay([TODAY, 1], day, writes);
 
-  test.each(['done', 'planned'] as const)('%s', async (status) => {
+  test('done, with an exact copy of the block in another calendar', async () => {
     const { user, key, day } = await planned();
     const before = await day();
-    await user.mutation(api.planner.updateBlock, { date: TODAY, key, status });
-    expect(show(before, sent({ source: 'planStatus', args: [TODAY, key, status, 'Deep focus'] }))).toEqual(await day());
+    await user.mutation(api.planner.updateBlock, { date: TODAY, key, status: 'done' });
+    expect(show(before, sent({ source: 'planStatus', args: [TODAY, key, 'done', 'Deep focus'] }))).toEqual(await day());
   });
 
-  test('a skipped block put back on', async () => {
+  test('a skipped block put back on waits for Lift', async () => {
     const { user, key, day } = await planned();
     await user.mutation(api.planner.updateBlock, { date: TODAY, key, status: 'skipped' });
     const before = await day();
-    expect(before.items.filter((x) => x.busy)).toHaveLength(1);
-    await user.mutation(api.planner.updateBlock, { date: TODAY, key, status: 'planned' });
-    expect(show(before, sent({ source: 'planStatus', args: [TODAY, key, 'planned', ''] }))).toEqual(await day());
+    expect(show(before, sent({ source: 'planStatus', args: [TODAY, key, 'planned', ''] }))).toBe(before);
   });
 
   test('a block of the usual week, the first time its day is bent', async () => {

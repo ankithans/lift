@@ -126,8 +126,7 @@ component TodayHome
   // The root's clock ticks every 15 s; a face showing seconds ticks its own while it is in front.
   state tickAt = 0
   state hideError = false
-  state tickError = ""
-  state newest = ""
+  state stepError = ""
   derive clockNow = max(now, tickAt)
   derive n = todayMin(clockNow, me.offset)
   derive nm = floor(n)
@@ -165,7 +164,8 @@ component TodayHome
   derive checkError = pending(checked) ? "" : match checked { case some(r) => r.error, case none => "" }
   derive startError = pending(started) ? "" : match started { case some(r) => r.error, case none => "" }
   derive connectError = pending(connected) ? "" : match connected { case some(c) => c.error, case none => "" }
-  derive writeError = hideError ? "" : (tickError != "" ? tickError : (actError != "" ? actError : (startError != "" ? startError : (checkError != "" ? checkError : connectError))))
+  derive markError = pending(marked) ? "" : match marked { case some(r) => r.error, case none => "" }
+  derive writeError = hideError ? "" : (markError != "" ? markError : (actError != "" ? actError : (startError != "" ? startError : (stepError != "" ? stepError : (checkError != "" ? checkError : connectError)))))
 
   task seconds when front and live.length > 0 and secondsFace(clockFace.face)
     every(1000, tick)
@@ -177,56 +177,47 @@ component TodayHome
       open("/workout")
   action markDone(b: TodayBlock)
     haptic("selection")
-    mark(b, "done")
+    hideError = false
+    acted = none
+    send marked = planStatus(today, b.key, "done", b.title)
+  action afterMark
+    if match marked { case some(r) => r.error != "", case none => false }
+      hideError = false
   action plus15(b: TodayBlock)
     hideError = false
-    tickError = ""
-    newest = "other"
+    marked = none
     send acted = planExtend(today, b.key, 15, b.title)
   action goMinimum
     hideError = false
-    tickError = ""
-    newest = "mark"
-    acted = none
-    send marked = planMode(today, "minimum", nm)
+    marked = none
+    send acted = planMode(today, "minimum", nm)
   action backOn(b: TodayBlock)
-    mark(b, "planned")
-  action mark(b: TodayBlock, status: string)
     hideError = false
-    tickError = ""
-    newest = "mark"
-    acted = none
-    send marked = planStatus(today, b.key, status, b.title)
+    marked = none
+    send acted = planStatus(today, b.key, "planned", b.title)
   action tickStep(key: string, i: number, t: TodayTodo)
     haptic("selection")
     hideError = false
-    tickError = ""
-    newest = "step"
+    stepError = ""
     send stepped = planTickStep(today, key, i, t.text, not t.done)
-  action afterMark
-    takeBack("mark", match marked { case some(r) => r.error, case none => "" })
   action afterStep
-    takeBack("step", match stepped { case some(r) => r.error, case none => "" })
-  action takeBack(what: string, why: string)
-    if newest == what
-      tickError = why
-      if why != ""
-        hideError = false
+    let why = match stepped { case some(r) => r.error, case none => "" }
+    if why != ""
+      stepError = why
+      hideError = false
   action energy(e: number)
     haptic("selection")
     hideError = false
-    tickError = ""
-    newest = "other"
     send checked = todayCheckIn(today, e)
   action start(pid: string)
     if not pending(started)
       hideError = false
-      tickError = ""
-      newest = "other"
       send started = planStartWorkout(pid)
   action dismissError
     hideError = true
-    tickError = ""
+    stepError = ""
+    if not pending(marked)
+      marked = none
   action openBlock(key: string)
     open(`/today/block/${key}`)
   action add(at: number)
@@ -247,8 +238,6 @@ component TodayHome
       send browsed = openBrowser(url="https://calendar.google.com/calendar/r")
     else if not pending(connected)
       hideError = false
-      tickError = ""
-      newest = "other"
       send connected = planConnectCalendar()
   action afterConnect
     match connected
@@ -319,7 +308,7 @@ component TodayHome
               column aria-label="Clock"
                 TodayFace(face=clockFace.face, blocks=day.blocks, busy=day.busy, n=n, dateLabel=day.label, after=after, openBlock=openBlock)
                 for c in curL.slice(0, 1) key=c.key
-                  TodayNowActions(b=c, busy=(pending(acted) or pending(marked) or pending(started)), openBlock=openBlock, done=markDone(c), plus15=plus15(c),
+                  TodayNowActions(b=c, busy=(pending(acted) or pending(marked) or pending(started)), saving=pending(marked), openBlock=openBlock, done=markDone(c), plus15=plus15(c),
                     start=start(c.programDayId), resume=open("/workout"))
                   if c.todos.length > 0
                     column padding="10px 20px 0 20px" gap=2
@@ -361,7 +350,7 @@ component TodayHome
                   button appearance="none" press=adjust testId="today-mode-change" min-height=48 padding="0 4px"
                     text "Change" font="-exact-footnote" font-weight=600 color="accent"
               if rhythm.areas.length > 0 and live.length > 0
-                TodayCheckIn(day=day, nm=nm, whoop=whoop, energy=energy, goMinimum=goMinimum, adjust=adjust)
+                TodayCheckIn(day=day, nm=nm, whoop=whoop, busy=pending(marked), energy=energy, goMinimum=goMinimum, adjust=adjust)
             column padding="0 14px"
               if live.length > 0 or day.busy.length > 0
                 TodaySectionHead(title="Schedule", meta=(left.length > 0 ? `${left.length} to go${doneMin > 0 ? ` · ${dur(doneMin)} done` : ""}` : (doneMin > 0 ? `${dur(doneMin)} done` : "")), link=false, press=retry)
@@ -376,7 +365,7 @@ component TodayHome
                   text "Skipped" font="-exact-footnote" font-weight=550 color="muted"
                   row flex-wrap="wrap" gap=8
                     for b in skipped key=b.key
-                      button appearance="none" press=backOn(b) testId=`today-restore-${b.key}` aria-label=`Restore ${b.title}` min-height=48 padding="0 14px" border-radius=18
+                      button appearance="none" press=backOn(b) disabled=pending(marked) testId=`today-restore-${b.key}` aria-label=`Restore ${b.title}` min-height=48 padding="0 14px" border-radius=18
                         background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
                         image "symbol:icon.rotate-ccw" font-size="0.875rem" color="muted"
                         text b.title font-size="0.875rem" color="ink"
@@ -409,9 +398,10 @@ component TodayPill
     icon: string
     aria: string
     press: action
+    disabled: bool
     tid: string
   view
-    button appearance="none" press=press aria-label=aria testId=tid min-height=48 min-width=48 padding=0
+    button appearance="none" press=press disabled=disabled aria-label=aria testId=tid min-height=48 min-width=48 padding=0
       display="flex" align-items="center" justify-content="center"
       row background-color="raised" min-height=34 padding="0 11px" border-radius=11 align-items="center" justify-content="center" gap=5
         if icon != ""
@@ -442,6 +432,7 @@ component TodayCheckIn
     day: TodayDay
     nm: number
     whoop: TodayWhoop
+    busy: bool
     energy: action
     goMinimum: action
     adjust: action
@@ -466,7 +457,7 @@ component TodayCheckIn
           text "Want a lighter day?" font="-exact-subheadline" font-weight=600 color="ink"
           text "Use your minimum plan for the rest of today. Fixed commitments stay." font="-exact-footnote" line-height=1.4 color="muted"
         column gap=2 align-items="stretch"
-          button appearance="none" press=goMinimum testId="today-go-minimum" min-height=48 padding="0 12px" border-radius=18 background-color="accent.fill"
+          button appearance="none" press=goMinimum disabled=busy testId="today-go-minimum" min-height=48 padding="0 12px" border-radius=18 background-color="accent.fill"
             text "Use minimum" font="-exact-footnote" font-weight=650 color="accent.ink"
           button appearance="none" press=adjust testId="today-other-options" min-height=44
             text "Other options" font="-exact-caption1" color="muted"
@@ -475,6 +466,7 @@ component TodayNowActions
   props
     b: TodayBlock
     busy: bool
+    saving: bool
     openBlock: action
     done: action
     plus15: action
@@ -492,7 +484,7 @@ component TodayNowActions
         SmallPrimary(label="Resume", icon="symbol:icon.play", press=resume, disabled=false, tid="today-now-resume")
       else
         SmallPrimary(label="Done", icon="symbol:icon.check", press=done, disabled=busy, tid="today-now-done")
-      TodayPill(label="+15 min", icon="", aria="Extend by 15 minutes", press=plus15, tid="today-now-plus15")
+      TodayPill(label="+15 min", icon="", aria="Extend by 15 minutes", press=plus15, disabled=saving, tid="today-now-plus15")
 
 // WHOOP's readiness for today: recovery, sleep and strain.
 component TodayReadiness
