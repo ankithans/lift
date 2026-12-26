@@ -692,6 +692,10 @@ test "a set waiting for a workout that another one replaced is kept, shown as no
   clock data
   clock +2000
   clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
   expect text "workout-title" == "Legs"
   expect tree missing "workout-offline-note"
   expect tree has "workout-unsent"

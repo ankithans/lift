@@ -161,10 +161,24 @@ export function read<Q extends Query, T>(
   }
 }
 
+let dials = 0;
+let heardOn = 0;
+let asks = 0;
+export function dial() {
+  dials++;
+  return cx.live();
+}
+export const heardFromLift = () => heardOn === dials;
+
+/** Until a new connection answers, the client gives the last one's answers: a query never asked before goes first. */
 export async function askLift<Q extends Query>(ref: Q, args: FunctionArgs<Q>): Promise<FunctionReturnType<Q>> {
   refuseWhileOpening();
+  const on = dials;
   try {
-    return await cx.query(0, ref, args);
+    await cx.query(0, api.workouts.list, { paginationOpts: { numItems: 1, cursor: null, id: ++asks } });
+    const answer = await cx.query(0, ref, args);
+    heardOn = on;
+    return answer;
   } catch (e) {
     throw isBake(e) ? e : explain(e);
   }
