@@ -16,6 +16,7 @@ function filesNow() {
   const dir = mkdtempSync(join(tmpdir(), 'lift-stop-hook-'));
   try {
     const env = { GIT_INDEX_FILE: join(dir, 'index') };
+    git(['read-tree', 'HEAD'], env); // Files that are committed and in .gitignore too.
     git(['add', '--all', '.'], env);
     return git(['write-tree'], env).trim();
   } finally {

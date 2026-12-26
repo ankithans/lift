@@ -23,9 +23,10 @@ beforeEach(() => {
     `import { existsSync } from 'node:fs';
      if (!process.argv.includes('--fast') || !existsSync('node_modules/good')) throw 'a rule is broken';`,
   );
-  writeFileSync(join(main, '.gitignore'), 'node_modules');
+  writeFileSync(join(main, '.gitignore'), 'node_modules\n*.log');
   git(dir, 'init', '-q', main);
-  git(main, 'add', '.');
+  writeFileSync(join(main, 'kept.log'), 'committed, though .gitignore names it');
+  git(main, 'add', '--force', '.');
   git(main, 'commit', '-qm', 'start');
   checkout = join(dir, 'worktree');
   git(main, 'worktree', 'add', '-q', '--detach', checkout);
@@ -81,6 +82,8 @@ test.each([
     'a commit made here',
     () => (write('code.ts'), git(checkout, 'add', '.'), git(checkout, 'commit', '-qm', 'Fast-forward')),
   ],
+  ['an edited file that .gitignore names', () => write('kept.log')],
+  ['a deleted file', () => rmSync(join(checkout, 'kept.log'))],
   ['no record of what was done here', () => git(checkout, 'reflog', 'expire', '--expire=now', '--all')],
   [
     'a new file that git is set to hide',
