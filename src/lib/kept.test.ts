@@ -170,15 +170,38 @@ test('a question that failed is asked again on return, whether it failed on scre
   expect(shown('mon')).toBe('first')
 })
 
-test('after a cut connection a kept tab is asked again with the rest, and shows the new answer', async () => {
+test('a cut connection lets go of every tab that was left, and never the one on screen', async () => {
+  kept.followConnection()
   ;(await visit('mon'))()
+  const leave = await visit('tue')
   Server.now.change('before the cut')
   const cut = Server.now
   cut.close(1006)
-  expect(shown('mon')).toBe('before the cut')
+  await settle()
+  const isOld = (date: string) => kept.isFromBeforeTheCut(dayKey(date), shown(date))
+  expect([isOld('mon'), isOld('tue')]).toEqual([true, false])
+  leave()
+  expect(isOld('tue')).toBe(true)
+  await visit('mon')
+  expect([shown('mon'), isOld('mon')]).toEqual(['before the cut', true])
   await vi.advanceTimersByTimeAsync(30_000)
   expect(Server.now).not.toBe(cut)
-  expect(shown('mon')).not.toBe('before the cut')
+  expect(Server.now.dates).toEqual(['mon'])
+  expect([shown('mon'), isOld('mon')]).toEqual(['first', false])
+})
+
+test('back online, a tab does not wait for an answer that another part of the page already has', async () => {
+  kept.followConnection()
+  const elsewhere = client.watchQuery(day, { date: 'mon' }).onUpdate(() => {})
+  ;(await visit('mon'))()
+  Server.now.close(1006)
+  await vi.advanceTimersByTimeAsync(30_000)
+  await visit('mon')
+  expect(kept.isFromBeforeTheCut(dayKey('mon'), shown('mon'))).toBe(false)
+  Server.now.close(1006)
+  await settle()
+  expect(kept.isFromBeforeTheCut(dayKey('mon'), shown('mon'))).toBe(false)
+  elsewhere()
 })
 
 test('forgetting a query ends it where it was left, not where it is on screen', async () => {

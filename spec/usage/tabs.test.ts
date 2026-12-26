@@ -51,11 +51,6 @@ const SCREENS = {
   workout: [],
 } as const;
 const ASKED_EACH_TIME: Record<string, [string, Record<string, Value>][]> = {
-  progress: [
-    ['progress:bodyMetricTargets', {}],
-    ['progress:bodyMetrics', { kind: 'waist', limit: 20 }],
-    ['progress:bodyMetrics', { kind: 'bodyFat', limit: 20 }],
-  ],
   workout: [
     ['workouts:active', {}],
     ['music:connections', {}],
@@ -110,7 +105,11 @@ async function spent(keep: boolean, play: (does: Person) => Promise<void>) {
       };
     },
   });
-  const kept = new KeptQueries({ watchQuery } as unknown as ConstructorParameters<typeof KeptQueries>[0]);
+  const online = {
+    connectionState: () => ({ isWebSocketConnected: true }),
+    subscribeToConnectionState: () => () => {},
+  };
+  const kept = new KeptQueries({ watchQuery, ...online } as unknown as ConstructorParameters<typeof KeptQueries>[0]);
   const wait = async (ms: number) => {
     await Promise.all(busy.splice(0));
     await vi.advanceTimersByTimeAsync(ms);
