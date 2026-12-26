@@ -10,9 +10,11 @@ import { fileURLToPath } from 'node:url';
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const toolsDir = join(root, 'spec/.tools');
 
+// The newest finished release. v1.8.0 is upstream's rolling build: its jar is replaced under the same URL. The release
+// notes give this one's SHA-1, bee4a54f3ee3d4afc347c3240ec2d9e93b075104; the SHA-256 is of the file with that SHA-1.
 const TLA_JAR = {
-  url: 'https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar',
-  sha256: 'df7cef5d37bcca879817424c001696e07fd094d68a72690449af3045fd972469',
+  url: 'https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar',
+  sha256: '936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88',
 };
 const JRE = { release: 'jdk-21.0.5+11', file: '21.0.5_11' };
 const ELAN = {
@@ -64,9 +66,10 @@ function publishedSha(url) {
   return r.stdout.trim().split(/\s+/)[0];
 }
 
+/** The pinned jar: one already here from an older pin is fetched again. */
 export function tlaJar() {
   const jar = join(toolsDir, 'tla2tools.jar');
-  if (!existsSync(jar)) download(TLA_JAR.url, jar, TLA_JAR.sha256);
+  if (!existsSync(jar) || sha256(jar) !== TLA_JAR.sha256) download(TLA_JAR.url, jar, TLA_JAR.sha256);
   return jar;
 }
 

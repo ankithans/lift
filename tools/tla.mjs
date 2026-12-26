@@ -35,7 +35,6 @@ for (const cfg of configs) {
       'tlc2.TLC',
       '-workers',
       expect ? '1' : '2',
-      '-noGenerateSpecTE',
       '-metadir',
       meta,
       '-config',
