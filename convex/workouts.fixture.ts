@@ -9,8 +9,8 @@ const modules = import.meta.glob('./**/*.ts');
 export const HOUR = 3600_000;
 export const DAY = 24 * HOUR;
 
-export async function workoutFixture() {
-  const t = convexTest(schema, modules);
+export async function workoutFixture(wrap = (glob: typeof modules): typeof modules => glob) {
+  const t = convexTest(schema, wrap(modules));
   rateLimiter.register(t);
   const ids = await t.run(async (ctx) => {
     const me = await ctx.db.insert('users', { email: 'me@example.com' });
