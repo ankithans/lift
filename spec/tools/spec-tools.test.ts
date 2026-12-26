@@ -1,6 +1,5 @@
 // @vitest-environment node
-// Several checkouts share one copy of the spec tools (tools/spec-tools.mjs), so these run real processes at once.
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -13,12 +12,12 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { zstdCompressSync } from 'node:zlib';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 const module = new URL('../../tools/spec-tools.mjs', import.meta.url).href;
 
-// Fetches a tool whose program says `good`. It says when it starts to make it, and waits there for the file `go`.
-const CHECKOUT = `
+const FETCH_ONCE_TOLD_TO = `
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const { once } = await import(process.argv[1]);
@@ -50,7 +49,7 @@ afterEach(async () => {
 });
 
 function checkout(me: string) {
-  const child = spawn(process.execPath, ['--input-type=module', '-e', CHECKOUT, module, dir, me], {
+  const child = spawn(process.execPath, ['--input-type=module', '-e', FETCH_ONCE_TOLD_TO, module, dir, me], {
     env: { ...process.env, LIFT_SPEC_TOOLS: join(dir, 'tools') },
   });
   let out = '';
@@ -99,3 +98,21 @@ test('a checkout killed half way holds nobody up and leaves nothing half made in
   expect(await b.ended).toBe(0);
   expect(program()).toBe('good');
 }, 20_000);
+
+test('an archive that breaks after Lean’s programs is refused, though tar alone would take it', () => {
+  mkdirSync(join(dir, 'lean/bin'), { recursive: true });
+  for (const name of ['lean', 'lake']) writeFileSync(join(dir, 'lean/bin', name), name.repeat(100_000));
+  const END_OF_TAR = 1024;
+  const tar = execFileSync('tar', ['-b', '1', '-cf', '-', '-C', dir, 'lean'], { maxBuffer: 1 << 24 });
+  const packed = zstdCompressSync(tar.subarray(0, -END_OF_TAR));
+  const unpack = (name: string, bytes: Uint8Array) => {
+    writeFileSync(join(dir, name), bytes);
+    const call = `(await import(process.argv[1])).unpackZstd(process.argv[2], process.argv[3]);`;
+    const args = ['--input-type=module', '-e', call, module, join(dir, name), join(dir, `${name}-out`)];
+    return spawnSync(process.execPath, args).status;
+  };
+  expect(unpack('whole', packed)).toBe(0);
+  expect(readdirSync(join(dir, 'whole-out/bin')).sort()).toEqual(['lake', 'lean']);
+  const damagedFrame = zstdCompressSync(Buffer.from('lib')).fill(0xff, 4);
+  expect(unpack('broken', Buffer.concat([packed, damagedFrame]))).toBe(1);
+});

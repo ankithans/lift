@@ -39,8 +39,7 @@ const JRE = {
     x64_mac: '0e0dcb571f7bf7786c111fe066932066d9eab080c9f86d8178da3e564324ee81',
   },
 };
-// The version is spec/lean/lean-toolchain's too. `gh api repos/leanprover/lean4/releases/tags/v<version>` gives the
-// hashes of a new one.
+// https://api.github.com/repos/leanprover/lean4/releases/tags/v4.35.0
 const LEAN = {
   version: '4.35.0',
   sha256: {
@@ -67,7 +66,6 @@ function run(cmd, args, opts = {}) {
   if (r.status !== 0) throw new Error(`spec tools: ${cmd} ${args.join(' ')} failed`);
 }
 
-/** Read in pieces: Lean's archive is 600 MB. */
 function sha256(file) {
   const hash = createHash('sha256');
   const piece = Buffer.allocUnsafe(1 << 20);
@@ -80,7 +78,6 @@ function sha256(file) {
   return hash.digest('hex');
 }
 
-/** Whether `file` has this SHA-256. A file that is not there, or is moved away right now, does not. */
 export function holds(file, expected) {
   try {
     return sha256(file) === expected;
@@ -98,21 +95,19 @@ function download(url, dest, expected) {
   if (got !== expected) throw new Error(`spec tools: ${url} has SHA-256 ${got}, expected ${expected}`);
 }
 
-/** A new temporary folder beside the tools. Those a killed run left are removed after a day. */
+const DAY_MS = 86_400_000;
+
 export function scratch(prefix) {
   mkdirSync(toolsDir, { recursive: true });
   for (const left of readdirSync(toolsDir).filter((f) => f.startsWith(prefix))) {
     const old = join(toolsDir, left);
-    if (Date.now() - (statSync(old, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) > 86_400_000)
+    if (Date.now() - (statSync(old, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) > DAY_MS)
       rmSync(old, { recursive: true, force: true });
   }
   return mkdtempSync(join(toolsDir, prefix));
 }
 
-/**
- * Waits until no other process holds `name`'s lock, takes it, and returns what lets it go. It is SQLite's lock on an
- * empty file, which the system frees when its process ends, even a killed one.
- */
+// Platform: the system frees SQLite's file lock when its process ends, even a killed one.
 function lock(name) {
   const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
   const db = new DatabaseSync(join(toolsDir, `.lock-${name}`));
@@ -132,10 +127,6 @@ function lock(name) {
   return () => db.close();
 }
 
-/**
- * The tool called `name`, made by `make(folder, into)` when it is not there yet or not `whole`. Only the lock's holder
- * moves a tool, and never a whole one, so nothing takes away a tool another checkout is using.
- */
 export function once(name, make, whole) {
   const place = join(toolsDir, name);
   if (whole(place)) return place;
@@ -186,11 +177,24 @@ export function java() {
   return javaIn(once(`jre-${JRE.file}`, make, javaIn));
 }
 
-// Node's own zstd, since macOS's tar has none.
-const UNZSTD = `require('node:stream').pipeline(require('node:fs').createReadStream(process.argv[1]),
-  require('node:zlib').createZstdDecompress(), process.stdout, (e) => { if (e) throw e; })`;
+// Platform: macOS's tar cannot read zstd, so Node does.
+const UNZSTD = `const [archive, tar] = process.argv.slice(1);
+const { createReadStream, createWriteStream } = require('node:fs');
+require('node:stream').pipeline(
+  createReadStream(archive),
+  require('node:zlib').createZstdDecompress(),
+  createWriteStream(tar),
+  (e) => { if (e) throw e; },
+);`;
 
-/** The environment with the Lean that spec/lean/lean-toolchain names first on PATH. */
+export function unpackZstd(archive, into) {
+  const tar = `${archive}.tar`;
+  run(process.execPath, ['-e', UNZSTD, archive, tar]);
+  rmSync(archive);
+  mkdirSync(into);
+  run('tar', ['-xf', tar, '-C', into, '--strip-components=1']);
+}
+
 export function lean() {
   const named = readFileSync(join(root, 'spec/lean/lean-toolchain'), 'utf8').trim();
   if (named !== `leanprover/lean4:v${LEAN.version}`)
@@ -202,9 +206,7 @@ export function lean() {
     const url = `https://github.com/leanprover/lean4/releases/download/v${LEAN.version}/lean-${LEAN.version}-${target}.tar.zst`;
     const archive = join(folder, 'lean.tar.zst');
     download(url, archive, LEAN.sha256[target]);
-    mkdirSync(into);
-    const unpack = '"$0" -e "$1" "$2" | tar -xf - -C "$3" --strip-components=1';
-    run('sh', ['-c', unpack, process.execPath, UNZSTD, archive, into]);
+    unpackZstd(archive, into);
   };
   const whole = (home) => ['lean', 'lake'].every((name) => runs(join(home, 'bin', name)));
   const home = once(`lean-${LEAN.version}`, make, whole);
