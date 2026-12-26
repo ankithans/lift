@@ -35,6 +35,7 @@ import { Keypad, type KeypadField, type KeypadTab } from '#/components/Keypad'
 import { Sheet, SheetAction, SheetDivider } from '#/components/Sheet'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { announce } from '#/lib/announce'
+import { useForgetKept } from '#/lib/kept'
 import { useOnline } from '#/lib/convex'
 import { askNotifyPermission, chime, notify, tap, unlockAudio } from '#/lib/haptics'
 import {
@@ -261,6 +262,7 @@ function LiveWorkout() {
   const { userId: owner } = useMe()
   const active = useQuery(api.workouts.active)
   const workout = usePendingWorkout(owner, active)
+  useForgetKept(api.progress.muscles)
   const current = useWorkoutCurrent(owner)
   const navigate = useNavigate()
   const unit = useUnit()

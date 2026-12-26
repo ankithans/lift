@@ -1,5 +1,4 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useQuery } from 'convex/react'
 import { ChevronRight, Moon, Plus, RotateCcw, Sparkles, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
@@ -31,6 +30,7 @@ import { useMe } from '#/lib/me'
 import { dateKey, fromDateKey } from '#/lib/time'
 import { useUpdateBlock } from '#/lib/ticks'
 import { useNow } from '#/lib/useNow'
+import { useKeptQuery } from '#/lib/kept'
 import { useWeek } from '#/components/plan/useWeek'
 
 export const Route = createFileRoute('/_app/')({
@@ -56,9 +56,9 @@ function Today() {
   const startsOn = me.profile?.weekStartsOn ?? 1
   useCalendarReturnNotice()
 
-  const rhythm = useQuery(api.planner.rhythm)
-  const day = useQuery(api.planner.day, { date: today })
-  const tomorrow = useQuery(api.planner.day, { date: shiftDate(today, 1) })
+  const rhythm = useKeptQuery(api.planner.rhythm, {})
+  const day = useKeptQuery(api.planner.day, { date: today })
+  const tomorrow = useKeptQuery(api.planner.day, { date: shiftDate(today, 1) })
   const week = useWeek(weekStart(today, startsOn), today, nowMin)
   const update = useUpdateBlock()
   const undoable = useUndoable()
