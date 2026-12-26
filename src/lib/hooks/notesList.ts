@@ -38,10 +38,15 @@ const partsOf = (kind: NotesKind, at: number, next: number | null) => ({
       }),
 })
 
-type Listing = { cut: NotesCut; last: { recent: Half; older: Half } | null; whole: boolean }
-const opened = (kind: NotesKind): Listing => ({ cut: savedCut(kind), last: null, whole: false })
+type Rows = Half['rows']
+type Listing = {
+  cut: NotesCut
+  last: { recent: Half; older: Half } | null
+  whole: { until: Rows | undefined } | null
+}
+const opened = (kind: NotesKind): Listing => ({ cut: savedCut(kind), last: null, whole: null })
 
-export function useNotesList(kind: NotesKind, on: boolean): Half['rows'] | undefined {
+export function useNotesList(kind: NotesKind, on: boolean): Rows | undefined {
   const [listings, setListings] = useState(() => ({ note: opened('note'), journal: opened('journal') }))
   const was = listings[kind]
   const { last, whole } = was
@@ -61,8 +66,8 @@ export function useNotesList(kind: NotesKind, on: boolean): Half['rows'] | undef
 
   const become = (now: Partial<Listing>) => setListings({ ...listings, [kind]: { ...was, ...now } })
   if (whole) {
-    if (last && (list || !on)) become({ last: null })
-    return list ?? (last ? notesMerged(kind, last.recent, last.older) : undefined)
+    if (whole.until && (list || !on)) become({ whole: { until: undefined } })
+    return list ?? whole.until
   }
   const answer = (part: string) => (got[part] instanceof Error ? undefined : got[part])
   const [recent, older] = [answer('recent'), answer('older')]
@@ -73,7 +78,10 @@ export function useNotesList(kind: NotesKind, on: boolean): Half['rows'] | undef
     nextOlder: answer('nextOlder'),
   })
   const both = recent && older ? { recent, older } : null
-  if (Object.values(got).some((half) => half instanceof Error)) become({ whole: true })
-  else if (cut !== was.cut || both?.recent !== last?.recent || both?.older !== last?.older) become({ cut, last: both })
+  if (Object.values(got).some((half) => half instanceof Error)) {
+    const until = rows ?? (last ? notesMerged(kind, last.recent, last.older) : undefined)
+    become({ whole: { until }, last: null })
+  } else if (cut !== was.cut || both?.recent !== last?.recent || both?.older !== last?.older)
+    become({ cut, last: both })
   return rows
 }

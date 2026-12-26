@@ -14,7 +14,7 @@ const SECOND = 1000;
 const DAY = 86_400_000;
 const KB = 1024;
 type Rows = FunctionReturnType<typeof api.notes.list>;
-type Entry = { kind: NotesKind; daysAgo: number };
+type Entry = { kind: NotesKind; daysAgo: number; body?: string };
 
 afterEach(() => {
   vi.useRealTimers();
@@ -33,9 +33,8 @@ async function person(entries: Entry[]) {
   const user = t.withIdentity({ subject: `${userId}|session` });
   const ids = await t.run(async (ctx) => {
     const made: Id<'notes'>[] = [];
-    for (const [i, { kind, daysAgo }] of entries.entries()) {
+    for (const [i, { kind, daysAgo, body = words(220, i) }] of entries.entries()) {
       const at = START - daysAgo * DAY;
-      const body = words(220, i);
       made.push(
         await ctx.db.insert('notes', {
           userId,
@@ -158,6 +157,29 @@ describe('a save with the notes list on screen', { timeout: 60_000 }, () => {
     const cost = await list.save(list.ids[300], words(230, 1));
     say('a split from 310 days ago, third save', cost);
     expectSmall(cost);
+    expect(list.shown()).toEqual(await list.today());
+  });
+
+  const heavy = (chars: number) =>
+    Array.from({ length: 600 }, (_, i): Entry => {
+      const daysAgo = 600 - i;
+      if (daysAgo > 251) return { kind: 'note', daysAgo, body: 'x'.repeat(chars) };
+      return { kind: daysAgo > 200 ? 'journal' : 'note', daysAgo, body: 'short' };
+    });
+  test.each([
+    { chars: 24_000, onMain: 60_101 },
+    { chars: 50_000, onMain: 60_101 },
+  ])('a first save reads close to what main does, above old notes of $chars characters', async ({ chars, onMain }) => {
+    const list = await openHalves('note', heavy(chars));
+    const first = await list.save(list.ids[599], 'short!');
+    const { user, ids, meter, answer, cost } = await person(heavy(chars));
+    await meter.subscribe('list:whole', {}, 'app', async () => {
+      answer(await user.query(api.notes.list, { kind: 'note', limit: 200 }));
+    });
+    const whole = await cost(() => user.mutation(api.notes.update, { id: ids[599], body: 'short!' }));
+    say(`old notes of ${chars}, first save in halves then as one query`, first, whole);
+    expect(first.read).toBeLessThan(onMain + 2 * chars);
+    expect(whole.read).toBeLessThanOrEqual(onMain);
     expect(list.shown()).toEqual(await list.today());
   });
 

@@ -17,7 +17,7 @@ import {
   ymd,
 } from './core.ts';
 import { formatSource } from './notes-format.ts';
-import { notesFirstCut, notesListed, type NotesCut } from './shared.gen.ts';
+import { notesFirstCut, notesListed, notesMerged, type NotesCut } from './shared.gen.ts';
 
 type Summary = FunctionReturnType<typeof api.notes.list>[number];
 type Full = FunctionReturnType<typeof api.notes.get>;
@@ -114,52 +114,65 @@ const partsAt = (kind: Kind, cut: number) =>
     { ref: api.notes.listPart, args: { kind, part: 'older', cut } },
   ] as const;
 
-const isOffline = (e: unknown) => !isBake(e) && explain(e).code === 'offline';
-
-function nextParts(rev: number, kind: Kind, next: number | null) {
-  if (next === null) return {};
-  try {
-    const got = readPair(rev, ...partsAt(kind, next), (nextRecent, nextOlder) => ({ nextRecent, nextOlder }));
-    if (!(got instanceof Promise)) return got;
-    got.catch((e) => console.log(`the notes list keeps its earlier split: ${String(e)}`));
-  } catch (e) {
-    if (!isOffline(e)) throw e;
-  }
-  return {};
-}
-
-function halvesList(rev: number, kind: Kind, today: string, opened: number) {
-  const cut = cuts.get(kind) ?? notesFirstCut(opened);
-  cuts.set(kind, cut);
-  return readPair(rev, ...partsAt(kind, cut.at), (recent, older) => {
-    const list = notesListed(kind, cut, { recent, older, ...nextParts(rev, kind, cut.next) });
-    if (cuts.get(kind) === cut) cuts.set(kind, list.cut);
-    return groupsOf(list.rows ?? [], today);
-  });
-}
-
-const wholeSince = new Map<Kind, number>();
 type Groups = Result<'notesList'>;
+const isOffline = (e: unknown) => !isBake(e) && explain(e).code === 'offline';
+const wholeSince = new Map<Kind, number>();
 
-async function orElse(answer: Promise<Groups>, instead: (e: unknown) => Groups | Promise<Groups>): Promise<Groups> {
+async function onceHeard(
+  answer: Promise<Groups>,
+  then: (groups: Groups) => Groups | Promise<Groups>,
+  instead: (e: unknown) => Groups | Promise<Groups>,
+): Promise<Groups> {
+  let groups: Groups;
   try {
-    return await answer;
+    groups = await answer;
   } catch (e) {
     return await instead(e);
   }
+  return await then(groups);
 }
 
 function mainList(rev: number, kind: Kind, today: string, opened: number): Groups | Promise<Groups> {
   const whole = () => read(rev, api.notes.list, { limit: 200, kind }, (rows) => groupsOf(rows, today));
-  if (wholeSince.get(kind) === opened) return whole();
-  const instead = (e: unknown) => {
+  const isWhole = () => wholeSince.get(kind) === opened;
+  if (isWhole()) return whole();
+  const cut = cuts.get(kind) ?? notesFirstCut(opened);
+  cuts.set(kind, cut);
+
+  const failed = (e: unknown) => {
     if (isBake(e) || isOffline(e)) throw e;
     wholeSince.set(kind, opened);
-    return whole();
+  };
+  const nextHalves = () => {
+    if (cut.next === null) return null;
+    try {
+      const got = readPair(rev, ...partsAt(kind, cut.next), (nextRecent, nextOlder) => ({ nextRecent, nextOlder }));
+      if (!(got instanceof Promise)) return got;
+      got.catch((e) => console.log(`the notes list keeps its earlier split: ${String(e)}`));
+    } catch (e) {
+      if (!isOffline(e)) failed(e);
+    }
+    return null;
+  };
+  const untilWhole = (groups: Groups | null) => {
+    if (!isWhole()) return groups ?? [];
+    const all = whole();
+    if (!groups || !(all instanceof Promise)) return all;
+    all.catch((e) => console.log(`the notes list shows its halves until all of it is in: ${String(e)}`));
+    return groups;
+  };
+  const instead = (e: unknown) => {
+    failed(e);
+    const next = nextHalves();
+    return untilWhole(next && groupsOf(notesMerged(kind, next.nextRecent, next.nextOlder), today));
   };
   try {
-    const answer = halvesList(rev, kind, today, opened);
-    return answer instanceof Promise ? orElse(answer, instead) : answer;
+    const answer = readPair(rev, ...partsAt(kind, cut.at), (recent, older) => {
+      const list = notesListed(kind, cut, { recent, older, ...nextHalves() });
+      if (cuts.get(kind) === cut) cuts.set(kind, list.cut);
+      return groupsOf(list.rows ?? [], today);
+    });
+    return answer instanceof Promise ? onceHeard(answer, untilWhole, instead) : untilWhole(answer);
   } catch (e) {
     return instead(e);
   }

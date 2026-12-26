@@ -242,7 +242,7 @@ const opens = async (app: Phone, kind?: string, since?: number) => {
   return await first;
 };
 
-test('a list too heavy for one half still opens: 200 notes, 51 journals, 349 notes of 50,000 characters', async () => {
+test('the halves open above very heavy old notes too: 200 notes, 51 journals, 349 notes of 50,000 characters', async () => {
   const app = await phone(START + 10_000);
   const write = (i: number) =>
     app.t.run(async (ctx) => {
@@ -256,11 +256,10 @@ test('a list too heavy for one half still opens: 200 notes, 51 journals, 349 not
     });
   for (let i = 0; i < 600; i++) await write(i);
   const since = START - 1 + 10_000;
-  const older = { kind: 'note', part: 'older', cut: since - 10_000 } as const;
-  await expect(app.user.query(api.notes.listPart, older)).rejects.toThrow(/Read too much data/);
   const shown = ids(await opens(app, 'note', since));
   expect(shown).toHaveLength(200);
   expect(shown).toEqual(await today(app));
+  expect(paths(app)).toEqual(['notes:listPart', 'notes:listPart']);
 });
 
 test.each(['recent', 'older', 'both', 'missing'])(
@@ -310,6 +309,31 @@ test('a half that fails under an open list, or while the split moves, hands over
     expect(halvesAsked(app)).toBe(when === 'moving' ? 4 : 2);
   }
 });
+
+test.each(['next', 'current'])(
+  'when a %s half fails in the transition that brings newer rows, those rows show until notes:list answers',
+  async (failed) => {
+    const app = await phone(START + 10_000);
+    await three(app);
+    await settled(app);
+    const [first] = app.asked;
+    for (let i = 0; i < 25; i++) {
+      vi.setSystemTime(Date.now() + 700);
+      await app.user.mutation(api.notes.create, { title: `New ${i}` });
+    }
+    await app.transition();
+    now(app.list());
+    now(app.list());
+    const [gone] = await app.user.query(api.notes.list, { kind: 'note' });
+    await app.user.mutation(api.notes.remove, { id: gone._id });
+    app.failing((q) => q.args.part === 'older' && (q.args.cut === first.args.cut) === (failed === 'current') && 'Boom');
+    await app.deliver();
+    expect(ids(now(app.list()))).toEqual(await today(app));
+    await app.deliver();
+    expect(ids(now(app.list()))).toEqual(await today(app));
+    expect(app.asked.at(-1)?.path).toBe('notes:list');
+  },
+);
 
 test('when notes:list fails too, its error is the one that shows', async () => {
   const app = await phone(START + 10_000);

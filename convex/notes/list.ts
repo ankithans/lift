@@ -20,19 +20,34 @@ const wanted = (kind: NoteKind | undefined) => {
   return { pinned: keep, main: (n: Doc<'notes'>) => keep(n) && (kind === 'journal' || n.pinned !== true) };
 };
 
+async function walk(
+  docs: AsyncIterable<Doc<'notes'>>,
+  keep: (n: Doc<'notes'>) => boolean,
+  most: { shown: number; scanned: number },
+) {
+  const seen: Doc<'notes'>[] = [];
+  let shown = 0;
+  for await (const n of docs) {
+    seen.push(n);
+    if (keep(n)) shown++;
+    if (shown === most.shown || seen.length === most.scanned) break;
+  }
+  return seen;
+}
+
 async function scan(ctx: Ctx, userId: Id<'users'>, kind: NoteKind | undefined, take: number, at?: Part): Promise<Scan> {
+  const keep = wanted(kind).main;
   if (kind === 'journal') {
     const day = at ? notesJournalCut(at.cut) : '';
-    const main = await ctx.db
+    const byDay = ctx.db
       .query('notes')
       .withIndex('by_userId_and_kind_and_date', (q) => {
         const mine = q.eq('userId', userId).eq('kind', 'journal');
         if (!at) return mine;
         return at.part === 'recent' ? mine.gt('date', day) : mine.lte('date', day);
       })
-      .order('desc')
-      .take(take + NOTES_JOURNAL_SPARE);
-    return { pinned: [], main };
+      .order('desc');
+    return { pinned: [], main: await walk(byDay, keep, { shown: take, scanned: take + NOTES_JOURNAL_SPARE }) };
   }
   const pinned = await ctx.db
     .query('notes')
@@ -43,19 +58,15 @@ async function scan(ctx: Ctx, userId: Id<'users'>, kind: NoteKind | undefined, t
     })
     .order('desc')
     .take(NOTES_PINNED_SCANNED);
-  const newest = (n: number) =>
-    ctx.db
-      .query('notes')
-      .withIndex('by_userId_and_updatedAt', (q) => {
-        const mine = q.eq('userId', userId);
-        if (!at) return mine;
-        return at.part === 'recent' ? mine.gt('updatedAt', at.cut) : mine.lte('updatedAt', at.cut);
-      })
-      .order('desc')
-      .take(n);
-  const first = await newest(take + 50);
-  const enough = first.length < take + 50 || first.filter(wanted(kind).main).length >= take;
-  return { pinned, main: enough ? first : await newest(NOTES_SCANNED) };
+  const newest = ctx.db
+    .query('notes')
+    .withIndex('by_userId_and_updatedAt', (q) => {
+      const mine = q.eq('userId', userId);
+      if (!at) return mine;
+      return at.part === 'recent' ? mine.gt('updatedAt', at.cut) : mine.lte('updatedAt', at.cut);
+    })
+    .order('desc');
+  return { pinned, main: await walk(newest, keep, { shown: take, scanned: NOTES_SCANNED }) };
 }
 
 export async function mainList(ctx: Ctx, userId: Id<'users'>, kind: NoteKind | undefined, take: number) {

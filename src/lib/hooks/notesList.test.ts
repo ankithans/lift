@@ -269,6 +269,46 @@ test('when a half fails while the split moves, the list stays and goes over to t
   expect(app.asks()).toEqual(['notes:list note all'])
 })
 
+const grow = (data: { note: Row[] }) => {
+  for (let i = 0; i <= NOTES_RECENT; i++) data.note.push(row(`n${i}`, START + 1 + i))
+}
+const failsAt = (next: boolean) => (q: Asked) =>
+  q.args.part === 'older' && (q.args.cut === START + 21) === next ? 'Boom' : false
+
+test.each([
+  { failed: 'next', next: true },
+  { failed: 'current', next: false },
+])('when a $failed half fails in the transition that deletes a note, the note goes at once', async ({ next }) => {
+  const data = { note: NOTES(), journal: DAYS() }
+  const app = await screen(data)
+  await app.transition()
+  grow(data)
+  await app.transition()
+  app.since()
+  data.note = data.note.filter((n) => n._id !== 'b').map((n) => (n._id === 'a' ? row('a', START - 4) : n))
+  await app.transition(failsAt(next))
+  only(app.since(), ids(app.whole('note')))
+  expect(app.asks()).toEqual(['notes:list note all'])
+  await app.transition()
+  only(app.since(), ids(app.whole('note')))
+})
+
+test('back from a search, a failed next half does not hide the rows that came with it', async () => {
+  const data = { note: NOTES(), journal: DAYS() }
+  const app = await screen(data)
+  await app.transition()
+  grow(data)
+  await app.transition()
+  await app.show('note', false)
+  await app.transition()
+  await app.show('note')
+  app.since()
+  await app.transition(failsAt(true))
+  only(app.since(), ids(app.whole('note')))
+  await app.transition()
+  only(app.since(), ids(app.whole('note')))
+})
+
 test('when the whole list fails too, its error is the one that shows', async () => {
   const app = await screen({ note: NOTES(), journal: DAYS() })
   const fails = (q: Asked) => (q.args.part ? 'Half broke' : 'Whole broke')

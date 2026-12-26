@@ -67,26 +67,30 @@ character; a note left empty is removed.
 A save must not reread the whole list, so the web and the app ask for the main list in two halves, split at a
 time (`notes:listPart`, `convex/notes/list.ts`): `recent` is what changed after the split, `older` the rest. The
 journal is in order of its days, so its split is a day, a week before that time. `shared/notes.ts` puts the halves
-together into exactly the list `notes:list` gives. That list looks at no more than the newest 600 entries, 50 pinned
-ones and 220 journal days, so each half also says how many entries it looked at and where each row stood among
-them; the merge then stops where the whole list would, wherever the split is. It also moves the split:
+together into exactly the list `notes:list` gives. That list stops at its 200th row, and looks at no more than the
+newest 600 entries, 50 pinned ones and 220 journal days. So each half also says how many entries it looked at and
+where each row stood among them; the merge then stops where the whole list would, wherever the split is. It also
+moves the split:
 
 - it starts at the device's clock when the list first opens, and the web keeps it for the next visit;
 - once more than 20 entries of any kind changed after it, shown or not, it moves to the newest change, a time the server wrote;
 - a clock that runs ahead puts a save in `older`; the split then moves to that save's own time.
 
 While it moves, the old halves stay on screen until both new ones are in. A save that rereads and resends only
-`recent` is cheap. These still cost what the whole list did:
+`recent` is cheap. These still cost about what the whole list does:
 
-- the first save of a note that is in `older`. A move of the split can put the note being edited back there, so its
-  next save costs that once more;
+- the first save of a note that is in `older`. That half looks for 200 rows of its own, so it reads past where the
+  whole list stops: usually one entry more for each one in `recent`, but on through a long run of journal entries (600
+  entries at most) when fewer than 200 notes are left in it. A move of the split can put the note being edited back
+  there, so its next save costs that once more;
 - every save of a journal entry dated a week or more before the saved split (not before today), with the Journal tab open;
 - in a journal with many entries dated after that day, such as days still to come: `recent` keeps them all and each
   save of one resends them.
 
 If either half fails, for any reason but a lost connection, the web and the app ask `notes:list` instead, as they did
-before there were halves, and stay on it for that tab until the list is opened again. So a list that `notes:list` can
-read always opens, also on a backend that has no `notes:listPart` yet.
+before there were halves, and stay on it for that tab until the list is opened again. The newest rows they have stay
+on screen until it answers. So a list that `notes:list` can read always opens, also on a backend that has no
+`notes:listPart` yet.
 
 `notes:list` also stays for installed apps, for agents (`list_notes`), Recently deleted, and one day or area.
 
