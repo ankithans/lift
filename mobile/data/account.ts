@@ -13,6 +13,7 @@ import {
   act,
   api,
   cx,
+  dial,
   explain,
   holdSession,
   isBake,
@@ -160,7 +161,7 @@ export const sources: Pick<
   | 'accountMarks'
 > = {
   // The socket: one, at the root. Its `rev` rises whenever a query's answer may have changed.
-  live: () => cx.live(),
+  live: () => dial(),
 
   accountSetZone: async ([zone]) => replyOf(mutate(api.profile.update, { timezone: zone })),
 
