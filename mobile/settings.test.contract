@@ -259,7 +259,9 @@ test "sign out returns to the sign-in screen, and the next launch is signed out"
   clock settle
   clock data
   tap "settings-signout"
+  clock data
   clock settle
+  expect tree missing "settings-signout-sets"
   tap "settings-signout-confirm"
   clock data
   clock settle

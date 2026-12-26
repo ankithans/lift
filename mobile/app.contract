@@ -7,8 +7,8 @@ use LifeMenu from "./screens/menu.contract"
 //
 // Every query is live: a screen's resources take `rev` (this root's `live.rev`) and show a change
 // from anywhere (this phone, the web, an agent) as it lands. Nothing polls, and a write needs no refresh.
-use Reply, SignOut, Account, ActiveBrief, AnswersKept, Pairing, PairStatus, SavedAnswers, Session, Stored, Time, Page, WidgetsSaved from "./shapes.contract"
-use elapsed, PrimaryButton from "./parts.contract"
+use Reply, SignOut, Account, ActiveBrief, AnswersKept, Pairing, PairStatus, SavedAnswers, Session, SetsLeft, Stored, Time, Page, WidgetsSaved from "./shapes.contract"
+use elapsed, setsLeftNote, PrimaryButton from "./parts.contract"
 use ConvexLive from "@exact/convex"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 use TodayScreens from "./screens/today.contract"
@@ -641,6 +641,7 @@ component Connecting
     error: string
     signOut: action
   state waited = 0
+  resource setsLeft = accountSetsLeft(0, 0) when waited >= 5 as shape SetsLeft else empty(sets=0)
   task count when waited < 10
     every(1000, tick)
   action tick
@@ -653,5 +654,7 @@ component Connecting
         text (offline ? "Lift opens as soon as this phone is back online." : (waited >= 10 and error != "" ? error : "Just this once. Next time it opens straight away.")) font="-exact-subheadline" color="muted" text-align="center"
           max-width="20rem" testId="connecting-note"
         if waited >= 5
+          if setsLeft.sets > 0
+            text setsLeftNote(setsLeft.sets) font="-exact-subheadline" color="warning" text-align="center" max-width="20rem" testId="connecting-sets"
           button appearance="none" press=signOut testId="connecting-signout" min-height=44 padding="0 16px"
             text "Sign out on this phone" font="-exact-subheadline" font-weight=600 color="muted"

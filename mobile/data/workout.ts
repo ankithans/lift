@@ -581,6 +581,12 @@ export async function forgetOutbox(storage: Storage, user: string | null): Promi
   return await drop(storage, theirs);
 }
 
+export async function setsToForget(storage: Storage, user: string | null): Promise<number> {
+  await loadOutbox(storage);
+  const theirs = outbox.filter((o) => user === null || o.user === user);
+  return new Set(theirs.map((o) => o.args.setId)).size;
+}
+
 export function sendSetsAs(user: string | null) {
   signedIn = user;
   if (user === null) return;
@@ -616,7 +622,10 @@ type There = { ended: boolean; sets: Map<string, { exerciseId: string; is: RawSe
 async function askWorkout(workoutId: string, user: string): Promise<There> {
   try {
     const w = await askLift(api.workouts.get, { workoutId: workoutIdOf(workoutId) }).finally(inSessionOf(user));
-    outbox = outbox.map((o) => (o.workoutId === workoutId ? { ...o, workout: w.title } : o));
+    const names = new Map(w.exercises.flatMap((x) => x.sets.map((is) => [is._id, x.exercise.name] as const)));
+    outbox = outbox.map((o) =>
+      o.workoutId === workoutId ? { ...o, workout: w.title, exercise: o.exercise ?? names.get(o.args.setId) } : o,
+    );
     const sets = w.exercises.flatMap((x) => x.sets.map((is) => [is._id, { exerciseId: x.exerciseId, is }] as const));
     return { ended: w.status !== 'active', sets: new Map(sets) };
   } catch (e) {

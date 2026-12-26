@@ -2,8 +2,8 @@
 // display screen, connections (Google Calendar, WHOOP, music, AI access), appearance and the
 // account. Each sub-page is its own route under Today: /settings/ai, /settings/whoop,
 // /settings/calendar, /settings/clock.
-use Account, ActiveBrief, Reply from "../shapes.contract"
-use dur, PageTitle, TopBar, PrimaryButton, SecondaryButton, Empty, Loading, ErrorLine from "../parts.contract"
+use Account, ActiveBrief, Reply, SetsLeft from "../shapes.contract"
+use dur, setsLeftNote, PageTitle, TopBar, PrimaryButton, SecondaryButton, Empty, Loading, ErrorLine from "../parts.contract"
 use MusicConnections from "./music.contract"
 use SettingsSearch, SettingsShortcut, settingsMatch from "./settings-find.contract"
 use SettingsBasicsScreen from "./settings-basics.contract"
@@ -215,6 +215,8 @@ component SettingsHome
   state nameDraft = ""
   // Sign out was confirmed in this sheet: its outcome (the root's) is this sheet's to show.
   state signingOut = false
+  state signOutAsked = 0
+  resource setsLeft = accountSetsLeft(rev, signOutAsked) when signOutAsked > 0 as shape SetsLeft else empty(sets=0)
   state exportNote = ""
   state confirmText = ""
   state deleteAsked = false
@@ -297,6 +299,7 @@ component SettingsHome
     close("settings-name")
   action askSignOut
     signingOut = false
+    signOutAsked = signOutAsked + 1
     showModal("settings-signout")
   action closeSignOut
     close("settings-signout")
@@ -581,6 +584,8 @@ component SettingsHome
         column padding="24px 20px 16px 20px" gap=8
           text "Sign out of Lift on this device?" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
           text "Your data stays in your account. You can sign in again any time." font="-exact-subheadline" line-height=1.45 color="muted"
+          if setsLeft.sets > 0
+            text setsLeftNote(setsLeft.sets) font="-exact-subheadline" line-height=1.45 color="warning" testId="settings-signout-sets"
           if signingOut and signOutError != ""
             text signOutError font-size="0.875rem" line-height=1.45 color="danger" role="alert" testId="settings-signout-error"
           row gap=8 padding-top=12

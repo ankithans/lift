@@ -10,6 +10,10 @@ shape SignOut
   error: string
   ended: bool
 
+// Sets on this phone that Lift doesn't have yet, which signing out deletes.
+shape SetsLeft
+  sets: number
+
 shape Account
   signedIn: bool
   userId: string

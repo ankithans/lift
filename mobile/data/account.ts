@@ -30,7 +30,7 @@ import {
 } from './core.ts';
 import { eraseAnswers, forgetAnswers, loadAnswers, saveAnswers } from './answers.ts';
 import { forgetMusic } from './music.ts';
-import { currentExercise, forgetOutbox, sendSetsAs } from './workout.ts';
+import { currentExercise, forgetOutbox, sendSetsAs, setsToForget } from './workout.ts';
 import { closeWidgets, forgetWidgets, openWidgets } from './widgets.ts';
 
 export const SESSION = 'lift.session';
@@ -156,6 +156,7 @@ export const sources: Pick<
   | 'accountPairStatus'
   | 'accountPairFinish'
   | 'accountSignOut'
+  | 'accountSetsLeft'
   | 'account'
   | 'activeBrief'
   | 'accountMarks'
@@ -286,6 +287,10 @@ export const sources: Pick<
     }
     return await endHere(store, storage);
   },
+
+  accountSetsLeft: async (_args, _store, storage) => ({
+    sets: person === NOBODY ? 0 : await setsToForget(storage, person ?? null),
+  }),
 
   // `hour` (the view's clock in hours) re-reads the zone's offset as it changes (DST, travel).
   account: ([rev, hour]) => {

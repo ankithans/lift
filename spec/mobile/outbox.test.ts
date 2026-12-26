@@ -938,6 +938,19 @@ test('corrections to sets Lift no longer has are kept, with the exercise named a
   expect((await openAt(app, storage, NOW)).unsent[0]).toMatchObject({ name: 'Exercise unknown', text: '8 reps' });
 });
 
+test('a set app 1.0.0 kept, which something newer in Lift holds back, is named by Lift’s own copy of the workout', async () => {
+  const { storage } = phone();
+  await storage.fs.atomicWriteFile('', new TextEncoder().encode(V1_FILE));
+  const app = await launch();
+  await liftHas('set1');
+  lift.workout = null;
+  lift.ended = { ...push([{ ...set('set1', true, NOW), weightKg: 60, reps: 12 }]), status: 'completed' };
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: 1 });
+  expect((await openAt(app, storage, NOW)).unsent).toMatchObject([{ name: 'Bench', text: '60 kg × 9' }]);
+  const again = await launch();
+  expect((await openAt(again, storage, NOW)).unsent).toMatchObject([{ name: 'Bench' }]);
+});
+
 const oneTick = JSON.stringify(JSON.parse(V1_FILE).slice(0, 1));
 test.each([
   ['Lift never got it', []],

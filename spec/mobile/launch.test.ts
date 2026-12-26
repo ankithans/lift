@@ -532,6 +532,29 @@ test('a second sign-out answered late does not stop the next sign-in', async () 
   expect(p.kept.get('lift.session')).toBe('r|s2');
 });
 
+test('signing out is told how many sets it would delete: this person’s, or everyone’s while it is not known who', async () => {
+  const p = phone();
+  waitingFor(p, 'u1', 'u2');
+  const app = await launch(p);
+  const left = () => app.sources.accountSetsLeft([1, 1], p.store, p.storage, native);
+  expect(await left()).toEqual({ sets: 2 });
+  lift.renew = async () => ({ tokens: tokensOf('u1', 's1') });
+  await app.renew();
+  expect(await left()).toEqual({ sets: 1 });
+  await app.sources.accountSignOut([true], p.store, p.storage, native);
+  expect(await left()).toEqual({ sets: 0 });
+  expect(whoseWait(p)).toEqual(['u2']);
+});
+
+test('changes to one set count once, waiting or not sent', async () => {
+  const p = phone();
+  const op = { name: 'updateSet', args: { setId: 's1', reps: 8 }, user: 'u1', workoutId: 'w1', at: 1 };
+  const kept = [op, op, { ...op, args: { setId: 's2' }, unsent: true }].map((o, id) => ({ ...o, id: id + 1 }));
+  p.files.set(OUTBOX_FILE, new TextEncoder().encode(JSON.stringify(kept)).buffer);
+  const app = await launch(p);
+  expect(await app.sources.accountSetsLeft([1, 1], p.store, p.storage, native)).toEqual({ sets: 2 });
+});
+
 test.each(['written', 'read'])('a sign-out says so when the waiting sets cannot be %s', async (how) => {
   const p = phone();
   waitingFor(p, 'u1');
