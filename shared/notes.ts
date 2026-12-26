@@ -1,11 +1,19 @@
 export type NotesKind = 'note' | 'journal';
 export type NotesPart = 'recent' | 'older';
 export type NotesCut = { at: number; newest: number | null; next: number | null };
-export type NotesParts<T> = { recent?: T[]; older?: T[]; nextRecent?: T[]; nextOlder?: T[] };
+export type NotesHalf<T> = { rows: T[]; places: number[]; scanned: number; pinnedScanned: number; newest: number };
+export type NotesParts<T> = {
+  recent?: NotesHalf<T>;
+  older?: NotesHalf<T>;
+  nextRecent?: NotesHalf<T>;
+  nextOlder?: NotesHalf<T>;
+};
 type NotesRow = { pinned: boolean; date: string | null; updatedAt: number };
 
 export const NOTES_LISTED = 200;
-export const NOTES_PINNED = 50;
+export const NOTES_SCANNED = 600;
+export const NOTES_PINNED_SCANNED = 50;
+export const NOTES_JOURNAL_SPARE = 20;
 export const NOTES_RECENT = 20;
 const NOTES_CLOCK_SLACK_MS = 10_000;
 const NOTES_JOURNAL_DAYS = 7;
@@ -15,30 +23,38 @@ export const notesFirstCut = (now: number) => notesCutAt(now - NOTES_CLOCK_SLACK
 export const notesJournalCut = (at: number) =>
   new Date(at - NOTES_JOURNAL_DAYS * 86_400_000).toISOString().slice(0, 10);
 
-export function notesMerged<T extends NotesRow>(kind: NotesKind, recent: T[], older: T[]): T[] {
-  const rows = [...recent, ...older];
-  if (kind === 'journal') return rows.slice(0, NOTES_LISTED);
-  const pinned = rows.filter((n) => n.pinned).slice(0, NOTES_PINNED);
-  return [...pinned, ...rows.filter((n) => !n.pinned)].slice(0, NOTES_LISTED);
+export function notesMerged<T extends NotesRow>(kind: NotesKind, recent: NotesHalf<T>, older: NotesHalf<T>): T[] {
+  const within = (limit: number, before: number, wanted: (n: T) => boolean) => [
+    ...recent.rows.filter(wanted),
+    ...older.rows.filter((n, i) => wanted(n) && before + older.places[i] < limit),
+  ];
+  if (kind === 'journal')
+    return within(NOTES_LISTED + NOTES_JOURNAL_SPARE, recent.scanned, () => true).slice(0, NOTES_LISTED);
+  return [
+    ...within(NOTES_PINNED_SCANNED, recent.pinnedScanned, (n) => n.pinned),
+    ...within(NOTES_SCANNED, recent.scanned, (n) => !n.pinned),
+  ].slice(0, NOTES_LISTED);
 }
 
-const newestOf = <T extends NotesRow>(rows: T[]): T | null =>
-  rows.reduce<T | null>((best, n) => (best && best.updatedAt >= n.updatedAt ? best : n), null);
-
-function notesRecut<T extends NotesRow>(kind: NotesKind, was: NotesCut, recent: T[], older: T[]): NotesCut {
+function notesRecut<T extends NotesRow>(
+  kind: NotesKind,
+  was: NotesCut,
+  recent: NotesHalf<T>,
+  older: NotesHalf<T>,
+): NotesCut {
   if (was.next !== null) return was;
-  const top = newestOf(older);
-  const cut = was.newest === null ? { ...was, newest: top?.updatedAt ?? 0 } : was;
-  const grown = recent.length > NOTES_RECENT ? newestOf(recent) : null;
-  const clockAhead = top !== null && cut.newest !== null && top.updatedAt > cut.newest ? top : null;
+  const base = was.newest ?? older.newest;
+  const cut = was.newest === null ? { ...was, newest: base } : was;
+  const grown = recent.scanned > NOTES_RECENT;
   if (kind === 'note') {
-    const next = grown ?? clockAhead;
-    return next && next.updatedAt !== cut.at ? { ...cut, next: next.updatedAt } : cut;
+    const next = grown ? recent.newest : older.newest > base ? older.newest : cut.at;
+    return next === cut.at ? cut : { ...cut, next };
   }
-  if (grown && notesJournalCut(grown.updatedAt) > notesJournalCut(cut.at)) return { ...cut, next: grown.updatedAt };
-  if (clockAhead?.date && clockAhead.date > notesJournalCut(clockAhead.updatedAt))
-    return { ...cut, next: clockAhead.updatedAt };
-  return cut;
+  if (grown && notesJournalCut(recent.newest) > notesJournalCut(cut.at)) return { ...cut, next: recent.newest };
+  const clockAhead = older.rows.some(
+    (n) => n.updatedAt > base && n.date !== null && n.date > notesJournalCut(n.updatedAt),
+  );
+  return clockAhead ? { ...cut, next: older.newest } : cut;
 }
 
 export function notesListed<T extends NotesRow>(

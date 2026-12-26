@@ -67,10 +67,12 @@ character; a note left empty is removed.
 A save must not reread the whole list, so the web and the app ask for the main list in two halves, split at a
 time (`notes:listPart`, `convex/notes/list.ts`): `recent` is what changed after the split, `older` the rest. The
 journal is in order of its days, so its split is a day, a week before that time. `shared/notes.ts` puts the halves
-together (pinned first, then the newest change, 200 at most) into the list `notes:list` gives, and moves the split:
+together into exactly the list `notes:list` gives. That list looks at no more than the newest 600 entries, 50 pinned
+ones and 220 journal days, so each half also says how many entries it looked at and where each row stood among
+them; the merge then stops where the whole list would, wherever the split is. It also moves the split:
 
 - it starts at the device's clock when the list first opens, and the web keeps it for the next visit;
-- once more than 20 notes changed after it, it moves to the newest change, a time the server wrote;
+- once more than 20 entries of any kind changed after it, shown or not, it moves to the newest change, a time the server wrote;
 - a clock that runs ahead puts a save in `older`; the split then moves to that save's own time.
 
 While it moves, the old halves stay on screen until both new ones are in. The first save of a note that was in

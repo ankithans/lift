@@ -21,7 +21,7 @@ import {
   type QueryWord,
 } from '../notes/text';
 import { NOTES_LISTED } from '../../shared/notes';
-import { live, mainList } from '../notes/list';
+import { halfList, live, mainList } from '../notes/list';
 import { loadAreas, timezoneOf } from './planner';
 
 const TITLE_MAX = 200;
@@ -419,13 +419,19 @@ export const listNotes = defineQuery(access('notes', 'read'), {
 export const listNotesPart = defineQuery(access('notes', 'none'), {
   name: 'list_notes_part',
   description:
-    "One of the two halves of the app's notes list, split at `cut` so that saving a note rereads only the small half: `recent` is what changed after it, `older` is the rest. For the journal the split is by the entry's day, a week before `cut`. Put together by notesMerged (shared/notes.ts), they are the list list_notes gives.",
+    "One of the two halves of the app's notes list, split at `cut` so that saving a note rereads only the small half: `recent` is what changed after it, `older` is the rest. For the journal the split is by the entry's day, a week before `cut`. `scanned` and `pinnedScanned` count the entries looked at, shown or not, `places` is where each row stood among them, and `newest` is their latest change. notesMerged (shared/notes.ts) puts the halves together into exactly the list list_notes gives.",
   args: { kind: noteKind, part: v.union(v.literal('recent'), v.literal('older')), cut: v.number() },
-  returns: v.array(noteSummary),
+  returns: v.object({
+    rows: v.array(noteSummary),
+    places: v.array(v.number()),
+    scanned: v.number(),
+    pinnedScanned: v.number(),
+    newest: v.number(),
+  }),
   run: async (ctx, { userId }, { kind, part, cut }) => {
     if (!(Math.abs(cut) < 8e15)) fail('cut must be a time in milliseconds');
-    const rows = await mainList(ctx, userId, kind, NOTES_LISTED, { part, cut });
-    return await summaries(ctx, userId, rows.slice(0, NOTES_LISTED));
+    const { docs, ...found } = await halfList(ctx, userId, kind, { part, cut });
+    return { rows: await summaries(ctx, userId, docs), ...found };
   },
 });
 

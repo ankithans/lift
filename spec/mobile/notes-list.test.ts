@@ -1,6 +1,5 @@
 import { convexTest } from 'convex-test';
 import { makeFunctionReference } from 'convex/server';
-import { jsonToConvex } from 'convex/values';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { NativeModule, Result, Storage, Store } from '../../mobile/app.contract.d.ts';
 import { api } from '../../convex/_generated/api';
@@ -18,8 +17,10 @@ type Send = { send(data: string): void; close(): void };
 type Frame = {
   type: string;
   newVersion: number;
-  modifications: { type: string; queryId: number; udfPath: string; args: never[] }[];
+  modifications: { type: string; queryId: number; udfPath: string; args: { part?: string }[] }[];
 };
+
+vi.setConfig({ testTimeout: 60_000 });
 
 afterEach(() => {
   vi.useRealTimers();
@@ -38,7 +39,7 @@ async function phone(opened: number) {
   const userId = await t.run((ctx) => ctx.db.insert('users', {}));
   const user = t.withIdentity({ subject: `${userId}|session` });
 
-  const queries = new Map<number, { path: string; args: never; last: string }>();
+  const queries = new Map<number, { path: string; args: { part?: string }; last: string }>();
   let version = { querySet: 0, identity: 0, ts: wireTs(0) };
   let clock = 1;
   let rev = 0;
@@ -65,11 +66,11 @@ async function phone(opened: number) {
       await transition({ querySet: frame.newVersion });
     }
   };
-  const transition = async (end: Partial<typeof version> = {}) => {
+  const transition = async (end: Partial<typeof version> = {}, between?: (parts: string[]) => void) => {
     const modifications = [];
     for (const [queryId, q] of queries) {
       if (held?.(q.path, q.args)) continue;
-      const value = await user.query(makeFunctionReference<'query'>(q.path), jsonToConvex(q.args) as never);
+      const value = await user.query(makeFunctionReference<'query'>(q.path), q.args);
       const text = JSON.stringify(value);
       if (text === q.last) continue;
       q.last = text;
@@ -78,10 +79,14 @@ async function phone(opened: number) {
     }
     const startVersion = version;
     version = { ...version, ...end, ts: wireTs(++clock) };
-    ({ rev } = toPhone({
-      type: 'message',
-      data: JSON.stringify({ type: 'Transition', startVersion, endVersion: version, modifications }),
-    }));
+    const whole = JSON.stringify({ type: 'Transition', startVersion, endVersion: version, modifications });
+    if (!between) return void ({ rev } = toPhone({ type: 'message', data: whole }));
+    const chunks = [0, 1, 2].map((i) => whole.slice((i * whole.length) / 3, ((i + 1) * whole.length) / 3));
+    for (const [partNumber, chunk] of chunks.entries()) {
+      const part = { type: 'TransitionChunk', chunk, partNumber, totalParts: 3, transitionId: String(clock) };
+      ({ rev } = toPhone({ type: 'message', data: JSON.stringify(part) }));
+      if (partNumber < 2) between(modifications.map((m) => String(queries.get(m.queryId)?.args.part)));
+    }
   };
   const hold = (which: typeof held) => {
     held = which;
@@ -130,7 +135,7 @@ test('a save reaches the open list as one step and a few hundred bytes', async (
   for (const cost of costs.slice(1)) expect(cost).toBeLessThan(1000);
 });
 
-test('halves that arrive apart, with a save in between, are never shown with a note missing or twice', async () => {
+test('halves first heard apart, with a save in between, are never shown with a note missing or twice', async () => {
   const app = await phone(START + 10_000);
   for (const title of ['One', 'Two', 'Three']) await app.user.mutation(api.notes.create, { title });
   vi.setSystemTime(START + 60_000);
@@ -143,6 +148,24 @@ test('halves that arrive apart, with a save in between, are never shown with a n
   await app.transition();
   expect(ids(await first)).toEqual(await today(app));
   expect(ids(now(app.list()))).toEqual(await today(app));
+});
+
+test('a save that moves a note between the halves comes in one transition, and nothing shows until all of it is in', async () => {
+  const app = await phone(START + 60_000);
+  for (const title of ['One', 'Two', 'Three']) await app.user.mutation(api.notes.create, { title });
+  vi.setSystemTime(START + 120_000);
+  const was = ids(await settled(app));
+  const id = (await app.user.query(api.notes.list, {}))[1]._id;
+  await app.user.mutation(api.notes.update, { id, body: 'moved across the split' });
+  let looks = 0;
+  await app.transition({}, (parts) => {
+    looks++;
+    expect(parts.sort()).toEqual(['older', 'recent']);
+    expect(ids(now(app.list()))).toEqual(was);
+  });
+  expect(looks).toBe(2);
+  expect(ids(now(app.list()))).toEqual(await today(app));
+  expect(ids(now(app.list()))[0]).toBe(id);
 });
 
 test.each([

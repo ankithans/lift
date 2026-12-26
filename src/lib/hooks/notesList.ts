@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { notesCutAt, notesFirstCut, notesListed, type NotesCut, type NotesKind } from '../../../shared/notes'
 
-type Rows = FunctionReturnType<typeof api.notes.listPart>
+type Half = FunctionReturnType<typeof api.notes.listPart>
 type Args = FunctionArgs<typeof api.notes.listPart>
 
 const keyOf = (kind: NotesKind) => `lift.notes.cut.${kind}`
@@ -31,18 +31,19 @@ const partsOf = (kind: NotesKind, at: number, next: number | null) => ({
       }),
 })
 
-export function useNotesList(kind: NotesKind, on: boolean): Rows | undefined {
+export function useNotesList(kind: NotesKind, on: boolean): Half['rows'] | undefined {
   const [cuts, setCuts] = useState(() => ({ note: savedCut('note'), journal: savedCut('journal') }))
   const was = cuts[kind]
   const { at, next } = was
-  const got: Record<string, Rows | Error | undefined> = useQueries(
+  // Protocol: Convex applies a whole Transition before it tells anyone, so useQueries reads both halves at one moment.
+  const got: Record<string, Half | Error | undefined> = useQueries(
     useMemo(() => (on ? partsOf(kind, at, next) : {}), [on, kind, at, next]),
   )
   const answer = (part: string) => {
-    const rows = got[part]
-    if (!(rows instanceof Error)) return rows
+    const half = got[part]
+    if (!(half instanceof Error)) return half
     if (part.startsWith('next')) return undefined
-    throw rows
+    throw half
   }
   const { rows, cut } = notesListed(kind, was, {
     recent: answer('recent'),

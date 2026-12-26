@@ -168,6 +168,7 @@ async function pairOnceAnswered<T>(answers: unknown[], again: () => T | Promise<
 
 type Asked<Q extends Query> = { ref: Q; args: FunctionArgs<Q> };
 
+// Protocol: a Transition brings every query to one timestamp, so two answers already here are never from two moments.
 export function readPair<A extends Query, B extends Query, T>(
   rev: number,
   a: Asked<A>,

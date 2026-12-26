@@ -5,24 +5,26 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import schema from '../../convex/schema';
-import { notesFirstCut, notesListed, type NotesKind } from '../../shared/notes';
+import { notesCutAt, notesFirstCut, notesListed, type NotesKind, type NotesParts } from '../../shared/notes';
 import { Meter } from './meter';
 
 const modules = import.meta.glob('../../convex/**/*.ts');
 const START = Date.parse('2026-12-01T15:00:00Z');
-const MIN = 60_000;
+const SECOND = 1000;
 const DAY = 86_400_000;
 const KB = 1024;
 type Rows = FunctionReturnType<typeof api.notes.list>;
-type Part = 'recent' | 'older' | 'whole';
+type Entry = { kind: NotesKind; daysAgo: number };
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
 const words = (n: number, from: number) => Array.from({ length: n }, (_, i) => `word${(from + i) * 7919}`).join(' ');
+const daily = (kind: NotesKind, count: number): Entry[] =>
+  Array.from({ length: count }, (_, i) => ({ kind, daysAgo: count - i }));
 
-async function openList(kind: NotesKind, count: number, parts: readonly Part[]) {
+async function person(entries: Entry[]) {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(START);
   const meter = new Meter();
@@ -31,8 +33,8 @@ async function openList(kind: NotesKind, count: number, parts: readonly Part[]) 
   const user = t.withIdentity({ subject: `${userId}|session` });
   const ids = await t.run(async (ctx) => {
     const made: Id<'notes'>[] = [];
-    for (let i = 0; i < count; i++) {
-      const at = START - (count - i) * DAY;
+    for (const [i, { kind, daysAgo }] of entries.entries()) {
+      const at = START - daysAgo * DAY;
       const body = words(220, i);
       made.push(
         await ctx.db.insert('notes', {
@@ -52,82 +54,122 @@ async function openList(kind: NotesKind, count: number, parts: readonly Part[]) 
     }
     return made;
   });
-  await meter.settle();
-  const cut = notesFirstCut(START);
-  const has: Partial<Record<Part, Rows>> = {};
   let sent = 0;
-  const heard = (part: Part) => async () => {
-    const rows =
-      part === 'whole'
-        ? await user.query(api.notes.list, { kind, limit: 200 })
-        : await user.query(api.notes.listPart, { kind, part, cut: cut.at });
-    has[part] = rows;
-    sent += JSON.stringify(rows).length;
+  const answer = <T>(value: T) => {
+    sent += JSON.stringify(value).length;
+    return value;
   };
-  for (const part of parts) await meter.subscribe(`list:${part}`, { kind, part }, 'app', heard(part));
   const read = () => [...meter.tally].reduce((sum, [name, x]) => sum + (/^notes:list/.test(name) ? x.read : 0), 0);
-  const save = async (id: Id<'notes'>, body: string) => {
-    vi.setSystemTime(Date.now() + MIN / 60);
+  const cost = async <T>(change: () => Promise<T>, then = async () => {}) => {
+    vi.setSystemTime(Date.now() + SECOND);
     const before = { read: read(), sent };
-    await user.mutation(api.notes.update, { id, body });
+    const made = await change();
     await meter.settle();
-    return { read: read() - before.read, sent: sent - before.sent };
+    await then();
+    return { made, read: read() - before.read, sent: sent - before.sent };
   };
-  const pin = async (id: Id<'notes'>) => {
-    await user.mutation(api.notes.pin, { id, pinned: true });
-    await meter.settle();
-  };
-  const shown = () => has.whole ?? notesListed(kind, cut, { recent: has.recent, older: has.older }).rows;
-  const today = () => user.query(api.notes.list, { kind, limit: 200 });
-  return { ids, save, pin, shown, today };
+  return { user, ids, meter, answer, cost };
 }
 
-const HALVES = ['recent', 'older'] as const;
-const LIMIT = { read: 8 * KB, sent: 2 * KB };
+async function openHalves(kind: NotesKind, entries: Entry[], splitDaysAgo = 0) {
+  const { user, ids, meter, answer, cost } = await person(entries);
+  let cut = notesFirstCut(START - splitDaysAgo * DAY);
+  let has: NotesParts<Rows[number]> = {};
+  let leave: (() => void)[] = [];
+  const open = async (at: number) => {
+    for (const stop of leave) stop();
+    leave = [];
+    has = {};
+    for (const part of ['recent', 'older'] as const) {
+      const hear = async () => {
+        has = { ...has, [part]: answer(await user.query(api.notes.listPart, { kind, part, cut: at })) };
+      };
+      leave.push(await meter.subscribe(`list:${part}`, { kind, at }, 'app', hear));
+    }
+  };
+  const follow = async () => {
+    cut = notesListed(kind, cut, has).cut;
+    if (cut.next === null) return;
+    cut = notesCutAt(cut.next);
+    await open(cut.at);
+  };
+  await open(cut.at);
+  return {
+    ids,
+    save: (id: Id<'notes'>, body: string) => cost(() => user.mutation(api.notes.update, { id, body }), follow),
+    create: (body: string) => cost(() => user.mutation(api.notes.create, { body }), follow),
+    pin: (id: Id<'notes'>) => cost(() => user.mutation(api.notes.pin, { id, pinned: true }), follow),
+    shown: () => notesListed(kind, cut, has).rows,
+    today: () => user.query(api.notes.list, { kind, limit: 200 }),
+  };
+}
 
-describe('a save with the notes list on screen', () => {
+const LIMIT = { read: 8 * KB, sent: 2 * KB };
+type Cost = { read: number; sent: number };
+const say = (what: string, ...costs: Cost[]) => {
+  if (process.env.USAGE_TABLE) console.log(what, ...costs.map(({ read, sent }) => `${read} read, ${sent} sent;`));
+};
+function expectSmall({ read, sent }: Cost, times = { read: 1, sent: 1 }) {
+  expect(read).toBeGreaterThan(0);
+  expect(read).toBeLessThan(times.read * LIMIT.read);
+  expect(sent).toBeLessThan(times.sent * LIMIT.sent);
+}
+
+describe('a save with the notes list on screen', { timeout: 60_000 }, () => {
   test.each([
-    { kind: 'note', count: 60 },
-    { kind: 'note', count: 300 },
-    { kind: 'journal', count: 60 },
-    { kind: 'journal', count: 300 },
-  ] as const)('rereads and resends a little, with $count of $kind', { timeout: 60_000 }, async ({ kind, count }) => {
-    const list = await openList(kind, count, HALVES);
-    const id = list.ids[list.ids.length - 1];
+    { kind: 'note', count: 60, times: { read: 1, sent: 1 } },
+    { kind: 'note', count: 300, times: { read: 1, sent: 1 } },
+    { kind: 'journal', count: 60, times: { read: 7, sent: 4 } },
+    { kind: 'journal', count: 300, times: { read: 7, sent: 4 } },
+  ] as const)('rereads and resends a little, with $count of $kind', async ({ kind, count, times }) => {
+    const list = await openHalves(kind, daily(kind, count));
+    const id = list.ids[count - 1];
     const first = await list.save(id, words(221, 1));
     const later = [];
     for (let i = 0; i < 4; i++) later.push(await list.save(id, words(222 + i, 1)));
-    if (process.env.USAGE_TABLE) console.log(kind, count, 'first save', first, 'later saves', later);
-    for (const cost of later) {
-      expect(cost.read).toBeGreaterThan(0);
-      expect(cost.read).toBeLessThan(kind === 'note' ? LIMIT.read : 7 * LIMIT.read);
-      expect(cost.sent).toBeLessThan(kind === 'note' ? LIMIT.sent : 4 * LIMIT.sent);
-    }
+    say(`${count} of ${kind}, first save then later`, first, ...later);
+    for (const cost of later) expectSmall(cost, times);
     expect(list.shown()).toEqual(await list.today());
   });
 
-  test('is as cheap for a pinned note, and for a new one from its first save', { timeout: 60_000 }, async () => {
-    const list = await openList('note', 100, HALVES);
-    const pinned = list.ids[40];
-    await list.pin(pinned);
-    await list.save(pinned, words(221, 1));
-    const cost = await list.save(pinned, words(222, 1));
-    expect(cost.read).toBeLessThan(2 * LIMIT.read);
-    expect(cost.sent).toBeLessThan(LIMIT.sent);
+  test('is as cheap for a pinned note', async () => {
+    const list = await openHalves('note', daily('note', 100));
+    await list.pin(list.ids[40]);
+    await list.save(list.ids[40], words(221, 1));
+    const cost = await list.save(list.ids[40], words(222, 1));
+    say('a pinned note', cost);
+    expectSmall(cost, { read: 2, sent: 1 });
     expect(list.shown()).toEqual(await list.today());
   });
 
-  test(
-    'cost the whole list again, every time, as one query: what this guards against',
-    { timeout: 60_000 },
-    async () => {
-      const list = await openList('note', 300, ['whole']);
-      const id = list.ids[299];
-      await list.save(id, words(221, 1));
-      const cost = await list.save(id, words(222, 1));
-      if (process.env.USAGE_TABLE) console.log('one query', cost);
-      expect(cost.read).toBeGreaterThan(50 * LIMIT.read);
-      expect(cost.sent).toBeGreaterThan(20 * LIMIT.sent);
-    },
-  );
+  test('is as cheap for a new note, when it is made and from its first save', async () => {
+    const list = await openHalves('note', daily('note', 300));
+    const { made, ...making } = await list.create(words(20, 1));
+    const first = await list.save(made.id, words(220, 1));
+    say('a new note, made then first save', making, first);
+    expectSmall(making);
+    expectSmall(first);
+    expect(list.shown()).toEqual(await list.today());
+  });
+
+  test('is cheap after a split saved long ago, with 300 journal entries beside one note', async () => {
+    const list = await openHalves('note', [...daily('journal', 300), { kind: 'note', daysAgo: 1 }], 310);
+    for (let i = 0; i < 2; i++) await list.save(list.ids[300], words(221 + i, 1));
+    const cost = await list.save(list.ids[300], words(230, 1));
+    say('a split from 310 days ago, third save', cost);
+    expectSmall(cost);
+    expect(list.shown()).toEqual(await list.today());
+  });
+
+  test('costs the whole list again, every time, as one query: what this guards against', async () => {
+    const { user, ids, meter, answer, cost } = await person(daily('note', 300));
+    await meter.subscribe('list:whole', {}, 'app', async () => {
+      answer(await user.query(api.notes.list, { kind: 'note', limit: 200 }));
+    });
+    await cost(() => user.mutation(api.notes.update, { id: ids[299], body: words(221, 1) }));
+    const again = await cost(() => user.mutation(api.notes.update, { id: ids[299], body: words(222, 1) }));
+    say('one query', again);
+    expect(again.read).toBeGreaterThan(50 * LIMIT.read);
+    expect(again.sent).toBeGreaterThan(20 * LIMIT.sent);
+  });
 });

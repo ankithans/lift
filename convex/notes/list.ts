@@ -1,19 +1,29 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { Ctx } from '../lib/util';
-import { NOTES_PINNED, notesJournalCut, type NotesPart } from '../../shared/notes';
+import {
+  NOTES_JOURNAL_SPARE,
+  NOTES_LISTED,
+  NOTES_PINNED_SCANNED,
+  NOTES_SCANNED,
+  notesJournalCut,
+  type NotesPart,
+} from '../../shared/notes';
 import type { NoteKind } from './model';
-
-const SCAN_MAX = 600;
 
 export const live = (n: Doc<'notes'>) => n.deletedAt === undefined;
 
 type Part = { part: NotesPart; cut: number };
+type Scan = { pinned: Doc<'notes'>[]; main: Doc<'notes'>[] };
 
-export async function mainList(ctx: Ctx, userId: Id<'users'>, kind: NoteKind | undefined, take: number, at?: Part) {
+const wanted = (kind: NoteKind | undefined) => {
   const keep = (n: Doc<'notes'>) => live(n) && (!kind || n.kind === kind);
+  return { pinned: keep, main: (n: Doc<'notes'>) => keep(n) && (kind === 'journal' || n.pinned !== true) };
+};
+
+async function scan(ctx: Ctx, userId: Id<'users'>, kind: NoteKind | undefined, take: number, at?: Part): Promise<Scan> {
   if (kind === 'journal') {
     const day = at ? notesJournalCut(at.cut) : '';
-    const rows = await ctx.db
+    const main = await ctx.db
       .query('notes')
       .withIndex('by_userId_and_kind_and_date', (q) => {
         const mine = q.eq('userId', userId).eq('kind', 'journal');
@@ -21,8 +31,8 @@ export async function mainList(ctx: Ctx, userId: Id<'users'>, kind: NoteKind | u
         return at.part === 'recent' ? mine.gt('date', day) : mine.lte('date', day);
       })
       .order('desc')
-      .take(take + 20);
-    return rows.filter(keep);
+      .take(take + NOTES_JOURNAL_SPARE);
+    return { pinned: [], main };
   }
   const pinned = await ctx.db
     .query('notes')
@@ -32,7 +42,7 @@ export async function mainList(ctx: Ctx, userId: Id<'users'>, kind: NoteKind | u
       return at.part === 'recent' ? mine.gt('updatedAt', at.cut) : mine.lte('updatedAt', at.cut);
     })
     .order('desc')
-    .take(NOTES_PINNED);
+    .take(NOTES_PINNED_SCANNED);
   const newest = (n: number) =>
     ctx.db
       .query('notes')
@@ -43,9 +53,28 @@ export async function mainList(ctx: Ctx, userId: Id<'users'>, kind: NoteKind | u
       })
       .order('desc')
       .take(n);
-  const unpinned = (found: Doc<'notes'>[]) => found.filter((n) => keep(n) && n.pinned !== true);
   const first = await newest(take + 50);
-  const rest = unpinned(first);
-  const more = rest.length < take && first.length === take + 50 ? unpinned(await newest(SCAN_MAX)) : rest;
-  return [...pinned.filter(keep), ...more];
+  const enough = first.length < take + 50 || first.filter(wanted(kind).main).length >= take;
+  return { pinned, main: enough ? first : await newest(NOTES_SCANNED) };
+}
+
+export async function mainList(ctx: Ctx, userId: Id<'users'>, kind: NoteKind | undefined, take: number) {
+  const { pinned, main } = await scan(ctx, userId, kind, take);
+  const want = wanted(kind);
+  return [...pinned.filter(want.pinned), ...main.filter(want.main)].slice(0, take);
+}
+
+export async function halfList(ctx: Ctx, userId: Id<'users'>, kind: NoteKind, at: Part) {
+  const { pinned, main } = await scan(ctx, userId, kind, NOTES_LISTED, at);
+  const want = wanted(kind);
+  const placed = (docs: Doc<'notes'>[], keep: (n: Doc<'notes'>) => boolean) =>
+    docs.map((n, place) => ({ n, place })).filter(({ n }) => keep(n));
+  const kept = [...placed(pinned, want.pinned), ...placed(main, want.main).slice(0, NOTES_LISTED)];
+  return {
+    docs: kept.map(({ n }) => n),
+    places: kept.map(({ place }) => place),
+    scanned: main.length,
+    pinnedScanned: pinned.length,
+    newest: main.reduce((at, n) => Math.max(at, n.updatedAt), 0),
+  };
 }
