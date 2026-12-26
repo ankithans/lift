@@ -102,7 +102,9 @@ export const plannerTables = {
     /** Default "what exactly" for this block. */
     intent: v.optional(v.string()),
     remindMin: v.optional(v.number()),
-  }).index('by_userId', ['userId']),
+  })
+    .index('by_userId', ['userId'])
+    .index('by_userId_and_variant', ['userId', 'variant']),
 
   /** Other events on the user's Google Calendar (read during sync), drawn as grey blocks. */
   calendarBusy: defineTable({
