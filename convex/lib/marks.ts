@@ -80,10 +80,10 @@ export async function dropMark(ctx: MutationCtx, row: Pick<Doc<'activity'>, '_id
   await markFromLog(ctx, row.userId, day.day);
 }
 
-export async function marksOf(ctx: QueryCtx, userId: Id<'users'>) {
+export async function marksOf(ctx: QueryCtx, userId: Id<'users'>, from = 0, before = Number.MAX_SAFE_INTEGER) {
   const days = await ctx.db
     .query('agentMarks')
-    .withIndex('by_userId_and_day', (q) => q.eq('userId', userId))
+    .withIndex('by_userId_and_day', (q) => q.eq('userId', userId).gte('day', from).lt('day', before))
     .order('desc')
     .take(MARK_DAYS + 2);
   const seen = new Map<string, { id: string; by: string; at: number }>();

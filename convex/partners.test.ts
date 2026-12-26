@@ -307,7 +307,8 @@ describe('the big screen', () => {
     expect(row).toMatchObject({ name: 'Living room TV', tokenHash: await sha256Hex(token) });
     expect(JSON.stringify(row)).not.toContain(token);
     expect(JSON.stringify(await as(ann).query(api.partners.overview, {}))).not.toContain(token);
-    expect(await t.query(api.partnersDisplay.view, { token: `${token.slice(0, -1)}x`, at: NOON_IST })).toBeNull();
+    const wrong = `${token.slice(0, -1)}${token.endsWith('x') ? 'y' : 'x'}`;
+    expect(await t.query(api.partnersDisplay.view, { token: wrong, at: NOON_IST })).toBeNull();
     expect(await t.query(api.partnersDisplay.view, { token: 'short', at: NOON_IST })).toBeNull();
     expect((await t.query(api.partnersDisplay.view, { token, at: NOON_IST }))?.name).toBe('Living room TV');
   });

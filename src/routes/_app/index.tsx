@@ -30,6 +30,7 @@ import type { Area } from '#/components/plan/fields'
 import { useMe } from '#/lib/me'
 import { dateKey, fromDateKey } from '#/lib/time'
 import { useNow } from '#/lib/useNow'
+import { useWeek } from '#/components/plan/useWeek'
 
 export const Route = createFileRoute('/_app/')({
   head: () => ({ meta: [{ title: 'Today · Lift' }] }),
@@ -57,11 +58,7 @@ function Today() {
   const rhythm = useQuery(api.planner.rhythm)
   const day = useQuery(api.planner.day, { date: today })
   const tomorrow = useQuery(api.planner.day, { date: shiftDate(today, 1) })
-  const week = useQuery(api.planner.week, {
-    start: weekStart(today, startsOn),
-    today,
-    nowMin: Math.floor(nowMin / 30) * 30,
-  })
+  const week = useWeek(weekStart(today, startsOn), today, nowMin)
   const update = useMutation(api.planner.updateBlock)
   const undoable = useUndoable()
   const dialSize = useDialSize(desktop)

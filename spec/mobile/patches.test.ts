@@ -18,7 +18,7 @@ const manifest = JSON.parse(readFileSync(new URL('../../mobile/app.json', import
 
 const FAKE_EXACT = `import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-writeFileSync(join(import.meta.dir, 'run.json'), JSON.stringify({ args: process.argv.slice(2), convex: process.env.LIFT_CONVEX ?? '' }));
+writeFileSync(join(import.meta.dir, 'run.json'), JSON.stringify({ args: process.argv.slice(2), convex: process.env.LIFT_CONVEX ?? '', path: process.env.PATH }));
 `;
 
 const PATCH = `diff --git a/x.txt b/x.txt
@@ -47,7 +47,7 @@ function app() {
   made.push(root);
   mkdirSync(join(root, 'tools'));
   mkdirSync(join(root, 'patches'));
-  for (const f of ['patches.mjs', 'android.mjs']) copyFileSync(new URL(f, tools), join(root, 'tools', f));
+  for (const f of ['patches.mjs', 'android.mjs', 'memory.mjs']) copyFileSync(new URL(f, tools), join(root, 'tools', f));
   writeFileSync(join(root, 'exact.mjs'), FAKE_EXACT);
   writeFileSync(join(root, 'patches/x.patch'), PATCH);
   return { root, seed: checkout(root, 'seed'), other: checkout(root, 'other') };
@@ -94,16 +94,54 @@ test('a patch that applies neither way stops the build and says which', () => {
   expect(r.stderr).toContain('patches/x.patch does not apply');
 });
 
+const android = (root: string, args: string[], availableGb = '16') => {
+  const { LIFT_CONVEX: _ignored, ...rest } = process.env;
+  const env = { ...rest, HOME: root, LIFT_AVAILABLE_GB: availableGb };
+  const r = spawnSync('node', [join(root, 'tools/android.mjs'), ...args], { cwd: root, env, encoding: 'utf8' });
+  const ran = r.status === 0 ? JSON.parse(readFileSync(join(root, 'run.json'), 'utf8')) : null;
+  return { status: r.status, stderr: r.stderr, ran };
+};
+
 test('android.mjs builds through exact.mjs, against production only with --prod', () => {
   const { root } = app();
-  const run = (...args: string[]) => {
-    const { LIFT_CONVEX: _ignored, ...rest } = process.env;
-    expect(spawnSync('node', [join(root, 'tools/android.mjs'), ...args], { cwd: root, env: rest }).status).toBe(0);
-    return JSON.parse(readFileSync(join(root, 'run.json'), 'utf8'));
-  };
-  expect(run('--no-install')).toEqual({ args: ['android', '--no-install'], convex: '' });
-  expect(run('--prod', '--release')).toEqual({
+  expect(android(root, ['--no-install']).ran).toMatchObject({ args: ['android', '--no-install'], convex: '' });
+  expect(android(root, ['--prod', '--release']).ran).toMatchObject({
     args: ['android', '--release'],
     convex: 'wss://ardent-butterfly-982.convex.cloud',
   });
+});
+
+test('a release that does not fit in memory is refused before it starts; --thin-lto needs less', () => {
+  const { root } = app();
+  for (const kind of ['--release', '--bundle']) {
+    const refused = android(root, [kind], '6');
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain('--thin-lto');
+    expect(android(root, [kind, '--thin-lto'], '4').status).toBe(1);
+    const thin = android(root, [kind, '--thin-lto'], '6').ran;
+    expect(thin.args).toEqual(['android', kind]);
+    expect(thin.path.split(':')[0]).toBe(join(root, 'tools/thin-lto'));
+    expect(android(root, [kind]).ran.path).not.toContain('thin-lto');
+  }
+  expect(android(root, ['--no-install'], '1').status).toBe(0);
+});
+
+test('the thin build’s cargo changes only the two settings, and runs the real cargo', () => {
+  const { root } = app();
+  const real = join(root, 'real');
+  mkdirSync(real);
+  writeFileSync(join(real, 'cargo'), '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o755 });
+  const wrapper = new URL('thin-lto', tools).pathname;
+  const settings = ['profile.release.lto="fat"', 'profile.release.codegen-units=1', 'profile.release.codegen-units=16'];
+  const out = execFileSync('cargo', ['build', ...settings, 'a b'], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${wrapper}/:${wrapper}:${real}:${process.env.PATH}` },
+  });
+  expect(out.trim().split('\n')).toEqual([
+    'build',
+    'profile.release.lto="thin"',
+    'profile.release.codegen-units=16',
+    'profile.release.codegen-units=16',
+    'a b',
+  ]);
 });

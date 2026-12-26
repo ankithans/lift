@@ -423,7 +423,7 @@ component PlanBlockScreen
       send saved = planSaveBlock(`${entry}`, date, (creating ? "" : bkey), title, areaId, start, end, intent, todos, fixed, remind, alsoRhythm)
   action status(b: PlanBlock, to: string)
     if to == "done"
-      haptic("success")
+      haptic("selection")
     send bent = planStatus(date, b.key, to, b.baseTitle)
   action swap(b: PlanBlock, o: PlanBlock)
     send bent = planSwap(date, b.key, o.key, b.baseTitle, o.baseTitle)

@@ -132,6 +132,23 @@ export default defineSchema({
     .index('by_userId_and_name', ['userId', 'name'])
     .searchIndex('search_text', { searchField: 'searchText', filterFields: ['listed', 'userId'] }),
 
+  exerciseCards: defineTable({
+    exerciseId: v.id('exercises'),
+    slug: v.string(),
+    name: v.string(),
+    thumbnailUrl: v.union(v.string(), v.null()),
+    primaryGroups: v.array(v.string()),
+    secondaryGroups: v.array(v.string()),
+    categories: v.array(v.string()),
+    equipment: v.array(v.string()),
+    tracking: trackingMode,
+    unilateral: v.boolean(),
+    hasVideo: v.boolean(),
+    listed: v.boolean(),
+  })
+    .index('by_exerciseId', ['exerciseId'])
+    .index('by_name', ['name']),
+
   programs: defineTable({
     userId: v.id('users'),
     name: v.string(),
@@ -436,6 +453,8 @@ export default defineSchema({
   })
     .index('by_userId_and_day', ['userId', 'day'])
     .index('by_day', ['day']),
+
+  appliedVersions: defineTable({ name: v.string(), version: v.string() }).index('by_name', ['name']),
 
   betaSignups: defineTable({
     name: v.string(),

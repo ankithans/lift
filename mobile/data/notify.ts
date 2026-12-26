@@ -2,7 +2,7 @@ import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources, Storage } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
 import { addDays, api, download, hm, isBake, localDay, localTime, read, restText, ymd } from './core.ts';
-import { sources as workout } from './workout.ts';
+import { activeWorkout } from './workout.ts';
 
 type View = Result<'workoutActive'>;
 type Ex = View['blocks'][number]['items'][number];
@@ -357,8 +357,8 @@ function planOf(
 }
 
 export const sources: Pick<Sources, 'notifyWorkout' | 'notifyEnded' | 'notifyPlan'> = {
-  notifyWorkout: (args, store, storage, native) => {
-    const v = workout.workoutActive(args, store, storage, native);
+  notifyWorkout: (args, _store, storage) => {
+    const v = activeWorkout(args, storage);
     const shape = (w: View): Live | Promise<Live> => {
       if (!w.has) return NO_WORKOUT;
       const thumb = currentOf(w)?.x.thumb;

@@ -110,7 +110,8 @@ const reachable = (url) =>
 
 // The client side: every command but `serve` talks to the session's control server.
 
-async function ensureSession(opts) {
+/** The session on this port, started if there is none. A `run` owns the one it starts: stopped midway, it stops it. */
+async function ensureSession(opts, owned = false) {
   const session = readSession(opts.port);
   if (session && alive(session.pids.daemon)) return { session, started: false };
   if (session) {
@@ -125,6 +126,13 @@ async function ensureSession(opts) {
     { cwd: root, detached: true, stdio: ['ignore', log, log] },
   );
   daemon.unref();
+  if (owned)
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'])
+      process.once(signal, () => {
+        if (alive(daemon.pid)) process.kill(-daemon.pid, 'SIGTERM');
+        rmSync(sessionFile(opts.port), { force: true });
+        process.exit(1);
+      });
   const ready = await until(
     'the session to start (see .verify/session-<port>.log)',
     () => {
@@ -185,7 +193,7 @@ async function runScript(file, opts) {
       error: `A session is running on port ${opts.port}: stop it, or run with another --port.`,
     };
   }
-  const { session, started } = await ensureSession(opts);
+  const { session, started } = await ensureSession(opts, true);
   const steps = [];
   let ok = true;
   try {

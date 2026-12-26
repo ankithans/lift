@@ -3,6 +3,7 @@ import type { Sources, Storage } from '../app.contract.d.ts';
 import { eraseAnswers } from './answers.ts';
 import { addDays, api, dayKeyOf, isBake, midnightOf, offsetShifts, read, refusal, write, ymd } from './core.ts';
 import { fmtDuration, fmtSet, fmtVolume, fmtWeight, toDisplayWeight, unitOf, type Unit } from './history.ts';
+import { startWorkout } from './start.ts';
 import { readinessTimeline, sleepTimeline, weightTimeline } from './widget-health.ts';
 import {
   clockTimeline,
@@ -414,7 +415,7 @@ export const sources: Pick<
   widgetsStartToday: async ([rev, today]) => {
     const week = await read(rev, api.programs.week, { now: midnightOf(today) }, (w) => w);
     const planned = week.days.find((d) => d.date === today)?.planned;
-    return write(api.workouts.start, planned && planned.kind === 'workout' ? { programDayId: planned._id } : {});
+    return startWorkout(planned && planned.kind === 'workout' ? { programDayId: planned._id } : {});
   },
   widgetsBlockDone: async ([rev, today, nowMin]) => {
     const day = await read(rev, api.planner.day, { date: today }, (d) => d);
