@@ -629,6 +629,30 @@ test('a set still being saved when signing out is counted, not lost', async () =
   expect(whoseWait(p)).toEqual(['u1']);
 });
 
+test.each([true, false])(
+  'a sign-out still counting when the next person signs in leaves them alone (this phone alone: %s)',
+  async (local) => {
+    const p = phone();
+    const { app, leave } = await signedInWith(p, 'u1', 'u2');
+    offline();
+    const { through, began } = holdSave(p);
+    void edits(p, 'set9');
+    await vi.waitFor(() => expect(began).toHaveBeenCalled());
+    const leaving = leave(9, local);
+    lift.renew = async () => ({ tokens: null });
+    await app.renew();
+    p.kept.set('lift.pairing', 'secret');
+    lift.renew = async () => ({ tokens: tokensOf('u2', 's2') });
+    await app.sources.accountPairFinish([], p.store, p.storage, native);
+    lift.asked = [];
+    through();
+    expect(await leaving).toEqual({ ok: true, error: '', ended: false, sets: 0 });
+    expect(lift.asked).not.toContain('auth:signOut');
+    expect(p.kept.get('lift.session')).toBe('r|s2');
+    expect(whoseWait(p)).toEqual(['u1', 'u2', 'u1']);
+  },
+);
+
 test('a set logged while Lift is told of the sign-out is kept, and the person is told', async () => {
   const p = phone();
   const { leave } = await signedInWith(p, 'u1');

@@ -178,8 +178,8 @@ component Mobile
   derive pairUrl = match paired { case some(p) => p.url, case none => "" }
   derive pairError = match paired { case some(p) => p.error, case none => "" }
   derive resumeError = match resumed { case some(r) => r.error, case none => "" }
-  derive signOutError = match signedOut { case some(r) => r.error, case none => "" }
-  derive signOutSets = match signedOut { case some(r) => r.sets, case none => 0 }
+  derive signOutError = pending(signedOut) ? "" : match signedOut { case some(r) => r.error, case none => "" }
+  derive signOutSets = pending(signedOut) ? 0 : match signedOut { case some(r) => r.sets, case none => 0 }
   derive deleteError = match removed { case some(r) => r.error, case none => "" }
   derive closing = pending(removed)
   derive gone = match removed { case some(r) => r, case none => SettingsGone(ok=false, error="", deleted=0, revoked=[]) }
@@ -472,7 +472,8 @@ component Mobile
   action cancelPair
     pairing = false
   action signOut(localOnly: bool, agreed: number)
-    send signedOut = accountSignOut(localOnly, agreed)
+    if not pending(signedOut)
+      send signedOut = accountSignOut(localOnly, agreed)
   action deleteAccount(confirm: string)
     if not pending(removed)
       send removed = settingsDeleteAccount(confirm)
@@ -508,7 +509,7 @@ component Mobile
         SignIn(pairing=pairing, code=pairCode, busy=(pending(paired) or pending(finished)), connected=connected, platform=page.platform,
           error=signinError, notice=signinNotice, startPair=startPair, reopen=reopen, cancelPair=cancelPair, done=signedInHere)
       else if not shown and not closing
-        Connecting(offline=disconnected, error=resumeError, signOut=signOut, signOutError=signOutError, signOutSets=signOutSets)
+        Connecting(offline=disconnected, error=resumeError, signOut=signOut, signingOut=pending(signedOut), signOutError=signOutError, signOutSets=signOutSets)
       else if not me.onboarded and not closing
         Onboarding(me=me, rev=live.rev, platform=page.platform, step=onboardingStep, setStep=setOnboardingStep)
       // Mounted only once signed in: UIKit presents a route's screen even under display="none".
@@ -641,6 +642,7 @@ component Connecting
     offline: bool
     error: string
     signOut: action
+    signingOut: bool
     signOutError: string
     signOutSets: number
   state waited = 0
@@ -666,5 +668,5 @@ component Connecting
         if waited >= 5
           if setsNote != ""
             text setsNote font="-exact-subheadline" color="warning" text-align="center" max-width="20rem" testId="connecting-sets"
-          button appearance="none" press=leave testId="connecting-signout" min-height=44 padding="0 16px"
+          button appearance="none" press=leave disabled=signingOut testId="connecting-signout" min-height=44 padding="0 16px"
             text "Sign out on this phone" font="-exact-subheadline" font-weight=600 color="muted"

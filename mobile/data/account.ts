@@ -112,6 +112,13 @@ async function clearAnswers(storage: Storage): Promise<boolean> {
   }
 }
 
+function settledSince(askedIn: number, asked: number): SignOutReply | null {
+  const signedInSince = askedIn !== signIns;
+  if (signedInSince) return { ...ok, ended: false, sets: 0 };
+  const alreadyOver = asked !== generation && person === NOBODY;
+  return alreadyOver ? { ...ok, ended: true, sets: 0 } : null;
+}
+
 async function endHere(store: Store, storage: Storage, agreed: number): Promise<SignOutReply> {
   cx.setAuth(undefined);
   sendSetsAs(null);
@@ -283,6 +290,8 @@ export const sources: Pick<
     const askedIn = signIns;
     const asked = generation;
     const sets = await setsLeft(storage);
+    const settledWhileCounting = settledSince(askedIn, asked);
+    if (settledWhileCounting) return settledWhileCounting;
     if (!isAgreed(sets, agreed)) return { ...refusal(setsLeftNote(sets)), ended: false, sets };
     if (!localOnly) {
       let failed = '';
@@ -292,11 +301,9 @@ export const sources: Pick<
         if (isBake(e)) throw e;
         failed = `${explain(e).message} Until Lift hears from this phone, its session stays open.`;
       }
-      const signedInSince = askedIn !== signIns;
-      if (signedInSince) return { ...ok, ended: false, sets: 0 };
-      const alreadyOver = asked !== generation;
-      if (alreadyOver && person === NOBODY) return { ...ok, ended: true, sets: 0 };
-      if (failed && !alreadyOver) return { ...refusal(failed), ended: false, sets: 0 };
+      const settled = settledSince(askedIn, asked);
+      if (settled) return settled;
+      if (failed && asked === generation) return { ...refusal(failed), ended: false, sets: 0 };
     }
     return await endHere(store, storage, agreed);
   },
