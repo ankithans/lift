@@ -6,8 +6,9 @@ database reads and writes, 1 million function calls, 20 GB-hours of actions and 
 is what spends it: a query is charged for every document it reads, each time it runs, not for what it returns.
 
 **The budget is a test.** `spec/usage/day.test.ts` plays one day against the real functions: a wall screen on for 24
-hours, two people with WHOOP and Google Calendar, ten visits to the app, edits, a note, a workout and agents. It fails
-when a month of such days passes 20% of the free reads and writes or of the calls. To see each function's share:
+hours, two people with WHOOP and Google Calendar, ten visits to the web app, a phone opened every two hours and kept in
+hand for an hour of training, edits, a note, a workout and agents. It fails when a month of such days passes 25% of the
+free reads and writes or 20% of the calls. In December 2026 real days cost about 1.5 times what this test counted. To see each function's share:
 
 ```sh
 USAGE_TABLE=1 npx vitest run spec/usage/day.test.ts --reporter=verbose

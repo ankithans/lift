@@ -260,9 +260,9 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
   const me = t.withIdentity({ subject: `${ann.userId}|session` });
   type Q = FunctionReference<'query'>;
   type M = FunctionReference<'mutation'>;
-  const live = (who: 'screen' | 'me', name: string, args: Record<string, unknown>) =>
+  const live = (who: 'screen' | 'me' | 'phone', name: string, args: Record<string, unknown>) =>
     meter.subscribe(name, args, who, () =>
-      (who === 'me' ? me : t).query(makeFunctionReference<'query'>(name) as Q, args),
+      (who === 'screen' ? t : me).query(makeFunctionReference<'query'>(name) as Q, args),
     );
   const system = (name: string, args: Record<string, unknown>) =>
     t.mutation(makeFunctionReference<'mutation'>(name) as unknown as M, args);
@@ -286,6 +286,38 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
   const { id: noteId } = await me.mutation(api.notes.create, { title: 'A long note', body: noteText });
   await meter.settle();
   meter.tally.clear();
+
+  const weekFrom = MIDNIGHT - 2 * DAY;
+  const bounds = (from: number) => Array.from({ length: 8 }, (_, i) => from + i * DAY);
+  const phone = async (m: number) => {
+    const stops: (() => void)[] = [];
+    for (const [name, args] of [
+      ['profile:me', {}],
+      ['workouts:active', {}],
+      ['planner:day', { date: DATE }],
+      ['planner:day', { date: '2026-12-03' }],
+      ['programs:week', { boundaries: bounds(weekFrom), now: MIDNIGHT }],
+      ['programs:week', { boundaries: bounds(weekFrom + 7 * DAY), now: MIDNIGHT }],
+      ['programs:active', {}],
+      ['whoop:summary', { from: '2026-11-03', to: '2026-12-03' }],
+      ['progress:muscles', { from: weekFrom, to: weekFrom + 7 * DAY }],
+      ['progress:prs', { limit: 12 }],
+      ['progress:summary', { weekEnd: weekFrom, weeks: 1 }],
+      ['progress:bodyMetrics', { kind: 'weight', limit: 60 }],
+      ['planner:rhythm', {}],
+      ['activity:marks', {}],
+      ['planner:week', { start: '2026-11-30', today: DATE, nowMin: Math.floor(m / 30) * 30 }],
+      ['whoop:summary', { from: '2026-12-01', to: DATE }],
+      ['calendar:status', {}],
+      ['screen:myLink', {}],
+      ['habits:week', { today: DATE }],
+      ['inbox:summary', {}],
+      ['notes:forDay', { date: DATE }],
+      ['planner:week', { start: DATE }],
+    ] as const)
+      stops.push(await live('phone', name, args));
+    return () => stops.forEach((stop) => stop());
+  };
 
   const page = async (m: number) => {
     const marks = marksArgs(Math.floor((MIDNIGHT + m * MIN) / DAY));
@@ -314,6 +346,7 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
   let view: (() => void) | undefined;
   let viewKey = '';
   let tab: (() => void) | undefined;
+  let pocket: (() => void) | undefined;
   let visit: (() => void) | undefined;
   let workoutId: Id<'workouts'> | undefined;
   let gym: (() => void) | undefined;
@@ -362,6 +395,12 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
         },
       });
     const visiting = m >= at(7) && m < at(22) && m % 90 < 8;
+    const onPhone = (m >= at(7) && m < at(23) && m % 120 < 6) || (m >= at(18) && m <= at(19));
+    if (onPhone && !pocket) pocket = await phone(m);
+    if (!onPhone && pocket) {
+      pocket();
+      pocket = undefined;
+    }
     if (visiting && !visit) visit = await page(m);
     if (!visiting && visit) {
       visit();
@@ -394,7 +433,7 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
     await meter.settle();
     for (let s = 0; s < 6; s++) await pass(10_000);
   }
-  [...meta, view, tab, visit].forEach((stop) => stop?.());
+  [...meta, view, tab, visit, pocket].forEach((stop) => stop?.());
   const limits = meter.tally.get('whoopStore:budget')?.calls ?? 0;
   meter.add('rate limiter', { read: limits * 350, written: limits * 350 });
   const MCP_REQUESTS = 1600;
