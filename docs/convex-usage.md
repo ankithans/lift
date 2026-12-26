@@ -1,0 +1,35 @@
+# Staying inside Convex's free plan
+
+The free plan allows, each month and for the whole team (every project, development deployments included), 1 GB of
+database reads and writes, 1 million function calls, 20 GB-hours of actions and 0.5 GB of storage. Convex switches
+**every** deployment off when one of them runs out, until the 1st of the next month. A page that stays open all day
+is what spends it: a query is charged for every document it reads, each time it runs, not for what it returns.
+
+**The budget is a test.** `spec/usage/day.test.ts` plays one day against the real functions: a wall screen on for 24
+hours, two people with WHOOP and Google Calendar, ten visits to the app, edits, a note, a workout and agents. It fails
+when a month of such days passes 20% of the free reads and writes or of the calls. To see each function's share:
+
+```sh
+USAGE_TABLE=1 npx vitest run spec/usage/day.test.ts --reporter=verbose
+```
+
+`spec/usage/meter.ts` counts the bytes of each document read or written and runs a live query again when a write
+touches what it read, as Convex does. It leaves out index bytes, so read it as a comparison and a ceiling, not a bill.
+
+## What keeps it small
+
+| Where | How it works |
+|---|---|
+| The wall screen's plan (`screenView.plan`, `src/components/screen/planAt.ts`) | The query takes no clock. It runs again only when the plan or the date changes; the page works out the time of day itself. `screenView.view` is the old query, kept for pages opened before. |
+| The by-Claude chips (`convex/lib/marks.ts`) | One small `agentMarks` row per person and UTC day, kept as agents write and undo, instead of 30 days of the activity log. It reads no clock, so Convex answers from its cache. The daily prune drops days past 30. |
+| Calendar sync (`convex/calendarSync.ts`, `convex/calendar/trigger.ts`) | A connection remembers a fingerprint of what its last whole sync was planned from. An edit to one date plans that date; an edit that names none clears the fingerprint, and the next sync plans every day. The fingerprint is also cleared while a sync runs, so one that dies half way is followed by a whole one. A command says what it can change with `calendarScope`; without it, everything. |
+| WHOOP (`convex/whoopSync.ts`) | One run asks for all four kinds of record and sends only those the last run did not see. After an outage it goes back to a day before the last good sync, at most 60 days. |
+| Notes (`retext` in `convex/core/notes.ts`) | Saving a note reads only the search words that came or went. |
+| A forgotten tab (`src/lib/parkedSocket.ts`) | A browser slows a hidden tab until Convex's client thinks its socket died; it then reconnects every minute or two and asks for every query again. A socket opened after two minutes hidden now waits until the page is looked at. |
+| Check-ins | A screen checks in every 150 seconds and its host every 8 minutes; the remote calls them live for 3 and 10 minutes. |
+| Development deployments | `npx convex env set BACKGROUND_SYNC off` stops the hourly WHOOP and calendar syncs there; a sync someone asks for still runs. |
+
+## When adding a query to a screen that stays open
+
+Do not read `Date.now()` in it or pass it the time: Convex then cannot reuse its answer. Read by an index that ends
+where the answer ends. Keep what changes every minute (check-ins, leases) in another table from what the screen reads.
