@@ -31,10 +31,10 @@ const MONDAY = Date.parse('2026-11-30T00:00:00+05:30');
 type Status = 'active' | 'completed' | 'discarded';
 type Session = { at: number; status?: Status; volumeKg?: number };
 
-async function sync(sessions: Session[], unknown = '') {
+async function person(sessions: Session[]) {
   const meter = new Meter();
   const t = convexTest(schema, meter.modules(modules));
-  const userId: Id<'users'> = await t.run(async (ctx) => {
+  const { userId, workouts } = await t.run(async (ctx) => {
     const me = await ctx.db.insert('users', { email: 'ann@example.com' });
     await ctx.db.insert('profiles', {
       userId: me,
@@ -44,19 +44,26 @@ async function sync(sessions: Session[], unknown = '') {
       onboardedAt: 1,
       timezone: 'Asia/Kolkata',
     });
+    const ids: Id<'workouts'>[] = [];
     for (const { at, status = 'completed', volumeKg = 9000 } of sessions)
-      await ctx.db.insert('workouts', {
-        userId: me,
-        title: 'Push',
-        status,
-        startedAt: at,
-        ...(status === 'active' ? {} : { finishedAt: at + 3_600_000 }),
-        source: 'user',
-        stats: { durationSec: 3600, sets: 18, reps: 180, volumeKg, prs: 0 },
-      });
-    return me;
+      ids.push(
+        await ctx.db.insert('workouts', {
+          userId: me,
+          title: 'Push',
+          status,
+          startedAt: at,
+          ...(status === 'active' ? {} : { finishedAt: at + 3_600_000 }),
+          source: 'user',
+          stats: { durationSec: 3600, sets: 18, reps: 180, volumeKg, prs: 0 },
+        }),
+      );
+    return { userId: me, workouts: ids };
   });
-  const me = t.withIdentity({ subject: `${userId}|session` });
+  return { meter, workouts, me: t.withIdentity({ subject: `${userId}|session` }) };
+}
+
+async function sync(sessions: Session[], unknown = '') {
+  const { meter, me } = await person(sessions);
   lift.ask = async (name, args) => {
     if (name === unknown) throw new Error(`Could not find public function for '${name}'`);
     return await me.query(makeFunctionReference<'query'>(name), args);
@@ -96,6 +103,24 @@ describe("the widgets' sync", () => {
     expect(many.snapshot).toEqual(few.snapshot);
     expect(many.read).toEqual(few.read);
     expect(Object.keys(few.read)).toEqual(expect.arrayContaining(['programs:week', 'progress:muscles']));
+  });
+
+  test("last week's totals are asked for again when last week changes, not when another week does", async () => {
+    const { meter, me, workouts } = await person([...older(1), ...lastWeek, ...thisWeek]);
+    const [before, last, , now] = workouts;
+    const args = { weekEnd: MONDAY, weeks: 1 };
+    const weeks = makeFunctionReference<'query'>('progress:weeks');
+    await meter.subscribe('progress:weeks', args, 'ann', () => me.query(weeks, args));
+    const asked = async (workoutId: Id<'workouts'>) => {
+      const calls = () => meter.tally.get('progress:weeks')?.calls ?? 0;
+      const were = calls();
+      await me.mutation(makeFunctionReference<'mutation'>('workouts:remove'), { workoutId });
+      await meter.settle();
+      return calls() - were;
+    };
+    expect(await asked(before)).toBe(0);
+    expect(await asked(now)).toBe(0);
+    expect(await asked(last)).toBeGreaterThan(0);
   });
 
   test("counts last week from its first midnight to this week's, and only what was finished", async () => {

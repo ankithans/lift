@@ -63,6 +63,7 @@ const weekTotals = v.object({
 
 async function weeksEnding(ctx: QueryCtx, userId: Id<'users'>, weekEnd: number, weeks: number) {
   const n = Math.max(1, Math.min(weeks, 52));
+  if (!Number.isInteger(n)) fail('weeks must be a whole number.');
   const weekMs = 7 * 24 * 3600 * 1000;
   const from = weekEnd - n * weekMs;
   const buckets = Array.from({ length: n }, (_, i) => ({

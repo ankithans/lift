@@ -132,4 +132,10 @@ describe('the training summary', () => {
         (await me.query(api.progress.summary, { weekEnd, weeks })).weeks,
       );
   });
+
+  test('part of a week is refused, not counted from the wrong day', async () => {
+    const me = await person(history);
+    for (const ask of [api.progress.summary, api.progress.weeks])
+      await expect(me.query(ask, { weekEnd: END, weeks: 1.5 })).rejects.toThrow('weeks must be a whole number.');
+  });
 });
