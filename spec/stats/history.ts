@@ -68,6 +68,7 @@ export async function everything(f: Fixture) {
     sets: await ctx.db.query('sets').collect(),
     stats: (await ctx.db.query('exerciseStats').collect()).map(({ countedBy: _, ...row }) => row),
     activity: await ctx.db.query('activity').collect(),
+    snapshots: await ctx.db.query('activityChanges').collect(),
   }));
 }
 

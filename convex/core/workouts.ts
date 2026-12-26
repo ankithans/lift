@@ -866,8 +866,10 @@ async function takeFromExerciseStats(
     gone.every((s) => setScore(s) < (row.bestScore ?? 0));
   const last = restIsKnown ? await lastWorkoutWith(ctx, userId, exerciseId) : null;
   if (!row || !last) return await recomputeExerciseStats(ctx, userId, exerciseId);
+  const lastSets = await workoutSets(ctx, last._id);
+  if (lastSets.length === MAX_WORKOUT_SETS) return await recomputeExerciseStats(ctx, userId, exerciseId);
   await ctx.db.patch(row._id, {
-    ...lastFields(last, exerciseId, await workoutSets(ctx, last._id)),
+    ...lastFields(last, exerciseId, lastSets),
     totalSets: row.totalSets - gone.length,
   });
   await requestCalendarSync(ctx, userId);
@@ -900,11 +902,13 @@ export async function recomputeExerciseStats(ctx: MutationCtx, userId: Id<'users
     if (totalSets > MAX_COUNTED_SETS) break;
   }
   let lastSets: Doc<'exerciseStats'>['lastSets'] = [];
+  let lastWasCutShort = false;
   if (last) {
     const rows = await ctx.db
       .query('sets')
       .withIndex('by_workoutId', (q) => q.eq('workoutId', last!._id))
-      .take(400);
+      .take(MAX_WORKOUT_SETS);
+    lastWasCutShort = rows.length === MAX_WORKOUT_SETS;
     lastSets = rows
       .filter((s) => s.exerciseId === exerciseId && s.done && s.kind !== 'warmup')
       .sort((a, b) => a.order - b.order)
@@ -923,7 +927,7 @@ export async function recomputeExerciseStats(ctx: MutationCtx, userId: Id<'users
     bestReps: best.reps || undefined,
     bestSetAt: best.at || undefined,
     totalSets,
-    countedBy: COUNTED_BY,
+    countedBy: lastWasCutShort ? undefined : COUNTED_BY,
   };
   if (existing) await ctx.db.replace(existing._id, doc);
   else await ctx.db.insert('exerciseStats', doc);

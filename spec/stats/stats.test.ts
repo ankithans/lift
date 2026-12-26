@@ -236,6 +236,51 @@ describe('exercise stats, record marks and what a set answers', () => {
       await log(f, T0 - 7 * DAY, [warm]);
       expect(await rowOf(f, f.press)).toMatchObject({ lastDoneAt: DAY_OF_LONG + 2 * HOUR, totalSets: 1 });
     });
+
+    const longWithAWarmUpAfter = async (f: Fixture) => {
+      const sets = Array.from({ length: 400 }, () => ({ weightKg: 60, reps: 5 }));
+      const press = { exerciseId: f.press, sets: [{ weightKg: 100, reps: 5 }] };
+      await log(f, DAY_OF_LONG, [{ exerciseId: f.squat, sets }, press]);
+      await log(f, T0 - 8 * DAY, [warm(f)]);
+    };
+    const warm = (f: Fixture) => ({
+      exerciseId: f.press,
+      sets: [{ weightKg: 40, reps: 5, kind: 'warmup' as const }],
+    });
+    const removeFirstSquat = async (f: Fixture) => {
+      const first = (await everything(f)).sets.find((s) => s.exerciseId === f.squat)!;
+      await f.user.mutation(api.workouts.removeSet, { setId: first._id });
+    };
+
+    test('shows its sets as the last ones once a set before them is removed', async () => {
+      const f = await workoutFixture();
+      await longWithAWarmUpAfter(f);
+      await removeFirstSquat(f);
+      await log(f, T0 - 7 * DAY, [warm(f)]);
+      expect(await rowOf(f, f.press)).toMatchObject({ lastSets: [{ weightKg: 100, reps: 5 }], totalSets: 1 });
+    });
+
+    test('shows them too when a delete made that workout the last one again', async () => {
+      const f = await workoutFixture();
+      await longWithAWarmUpAfter(f);
+      const newest = await pressed(f, T0 - 6 * DAY, 50);
+      await f.user.mutation(api.workouts.remove, { workoutId: newest });
+      await removeFirstSquat(f);
+      await log(f, T0 - 5 * DAY, [warm(f)]);
+      expect(await rowOf(f, f.press)).toMatchObject({ lastSets: [{ weightKg: 100, reps: 5 }], totalSets: 1 });
+    });
+  });
+
+  test('a workout finished while the account is being deleted counts only what is left', async () => {
+    const f = await workoutFixture();
+    const squats = { exerciseId: f.squat, sets: Array.from({ length: 200 }, () => ({ weightKg: 60, reps: 5 })) };
+    const press = { exerciseId: f.press, sets: [{ weightKg: 100, reps: 5 }] };
+    await log(f, T0 - 9 * DAY, [press, squats]);
+    await log(f, T0 - 8 * DAY, [squats]);
+    expect(await f.t.mutation(internal.account.erase, { userId: f.me })).toMatchObject({ done: false });
+    expect((await everything(f)).workouts).toEqual([]);
+    await pressed(f, T0 - DAY, 50);
+    expect(await rowOf(f, f.press)).toMatchObject({ bestWeightKg: 50, totalSets: 1 });
   });
 
   test('past 3,000 sets are those of the newest sets', { timeout: 60_000 }, async () => {
