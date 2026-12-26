@@ -33,6 +33,11 @@ shape SettingsProfile
 shape SettingsProgram
   name: string
 
+shape SettingsServer
+  choice: bool
+  now: string
+  next: string
+
 shape SettingsToken
   id: string
   name: string
@@ -222,6 +227,8 @@ component SettingsHome
   derive today = now > 0 ? formatDate(now, me.offset, "iso") : ""
   resource profile = settingsProfile(rev) as shape SettingsProfile
   resource program = settingsProgram(rev) as shape SettingsProgram else empty(name="")
+  resource server = settingsServer() as shape SettingsServer else empty(choice=false, now="cloud", next="cloud")
+  mutation serverPicked as shape Reply then afterServer
   resource whoop = settingsWhoop(today, rev) when today != "" as shape SettingsWhoop else empty(status="", lastSyncedAt=0, error="")
   resource calendar = settingsCalendar(rev) as shape SettingsCalendar else empty(connected=false, email="", status="", syncing=false, lastSyncedAt=0, error="")
   resource tokens = settingsTokens(rev) as shape SettingsToken[] else empty()
@@ -274,6 +281,11 @@ component SettingsHome
       send allowed = requestNotificationPermission()
     else
       openURL("app-settings:")
+  action pickServer(s: string)
+    haptic("selection")
+    send serverPicked = settingsServerPick(s)
+  action afterServer
+    refresh server
   action pickAppearance(a: string)
     haptic("selection")
     setAppearance(a)
@@ -486,6 +498,14 @@ component SettingsHome
                 SettingsLook(label="System", icon="symbol:icon.monitor-smartphone", on=(appearance == "system"), press=pickAppearance("system"), tid="settings-look-system")
                 SettingsLook(label="Dark", icon="symbol:icon.moon", on=(appearance == "dark"), press=pickAppearance("dark"), tid="settings-look-dark")
                 SettingsLook(label="Light", icon="symbol:icon.sun", on=(appearance == "light"), press=pickAppearance("light"), tid="settings-look-light")
+
+            if server.choice and showAccount
+              SettingsLabel(label="Lift server")
+              row role="radiogroup" aria-label="Lift server" appearance="none" margin="0 16px" padding=4 border-radius=16 background-color="surface" gap=4
+                SettingsLook(label="Home", icon="symbol:icon.monitor-smartphone", on=(server.next == "home"), press=pickServer("home"), tid="settings-server-home")
+                SettingsLook(label="Cloud", icon="symbol:icon.activity", on=(server.next == "cloud"), press=pickServer("cloud"), tid="settings-server-cloud")
+              text (server.now == server.next ? (server.now == "home" ? "Using Lift at home." : "Using Lift’s cloud.") : "Close Lift and open it again to change. Sets you’ve logged stay on this phone until then.")
+                margin="8px 20px 0 20px" font="-exact-footnote" color="muted" testId="settings-server-note"
 
             if showAccount
               SettingsLabel(label="Account")

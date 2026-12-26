@@ -13,12 +13,17 @@ import {
   CONVEX,
   dayKeyOf,
   explain,
+  HOME,
   isBake,
   localDay,
   mutate,
+  ok,
   read,
   refusal,
   replyOf,
+  SERVER,
+  serverNow,
+  serverSaved,
   whenLabel,
   write,
   type Reply,
@@ -110,6 +115,8 @@ export const sources: Pick<
   | 'settingsProgram'
   | 'settingsSave'
   | 'settingsSaveBasics'
+  | 'settingsServer'
+  | 'settingsServerPick'
   | 'settingsTokens'
   | 'settingsRevoke'
   | 'settingsWhoop'
@@ -209,6 +216,13 @@ export const sources: Pick<
       goal: goal.trim() === '' ? null : goal.trim(),
       goalDescription: goalDescription.trim() === '' ? null : goalDescription.trim(),
     });
+  },
+
+  settingsServer: (_args, store) => ({ choice: HOME !== '', now: serverNow(), next: serverSaved(store) }),
+  settingsServerPick: async ([next], store): Promise<Reply> => {
+    if (!HOME || (next !== 'home' && next !== 'cloud')) return refusal('This app has one server.');
+    store.set(SERVER, next);
+    return ok;
   },
 
   // Every token this person has made on the web. This device holds a session, not a token.

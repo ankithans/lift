@@ -5,11 +5,11 @@
 // Reads are live queries: `read(rev, api.x.y, args, shape)`, where `rev` is the root's `live.rev`,
 // so a change anywhere (this device, the web, an agent) shows on every screen in one commit, with
 // no polling and no refresh after a write. Writes are `write(api.x.y, args)`: a shaped reply.
-import { convex, ConvexFailure } from '@exact/convex';
+import { convex, ConvexFailure, type ConvexClient } from '@exact/convex';
 import { getFunctionName } from 'convex/server';
 import { convexToJson, jsonToConvex } from 'convex/values';
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server';
-import type { Result } from '../app.contract.d.ts';
+import type { Result, Store } from '../app.contract.d.ts';
 import { answerKey, answersFor, dropAnswer, keepAnswer, keptAnswer } from './answers.ts';
 import { api } from './api.gen.ts';
 import { hoursMinutes } from './widget-timeline.ts';
@@ -20,8 +20,33 @@ export { api };
 // (server.ts) unless a build names another: production is never reached by accident.
 // Production: LIFT_CONVEX=wss://ardent-butterfly-982.convex.cloud; dev: wss://giddy-goldfish-291.convex.cloud.
 export const CONVEX = import.meta.env.LIFT_CONVEX ?? 'ws://127.0.0.1:3210';
+export const HOME: string = import.meta.env.LIFT_HOME ?? '';
 const IDLE_TIMEOUT_MS = 30000;
-export const cx = convex(CONVEX, { getFunctionName, convexToJson, jsonToConvex }, { idleTimeoutMs: IDLE_TIMEOUT_MS });
+const clientOf = (address: string) =>
+  convex(address, { getFunctionName, convexToJson, jsonToConvex }, { idleTimeoutMs: IDLE_TIMEOUT_MS });
+
+export const SERVER = 'lift.server';
+export type Server = 'home' | 'cloud';
+export const serverSaved = (store: Store): Server => (HOME && store.get(SERVER) !== 'cloud' ? 'home' : 'cloud');
+let server: Server = 'cloud';
+let client = clientOf(CONVEX);
+let settled = !HOME;
+export function settleServer(store: Store): void {
+  if (settled) return;
+  server = serverSaved(store);
+  if (server === 'home') client = clientOf(HOME);
+  settled = true;
+}
+export const serverNow = (): Server => server;
+export const cx: ConvexClient = {
+  live: () => client.live(),
+  query: (rev, ref, args, shape) => client.query(rev, ref, args, shape),
+  again: (handle) => client.again(handle),
+  mutation: (ref, args) => client.mutation(ref, args),
+  action: (ref, args) => client.action(ref, args),
+  setAuth: (token) => client.setAuth(token),
+  inspect: () => client.inspect(),
+};
 
 export type Reply = Result<'accountSetZone'>;
 export const ok: Reply = { ok: true, error: '' };

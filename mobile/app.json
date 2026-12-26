@@ -48,7 +48,7 @@
     "id": "com.ankithans.lift",
     "name": "Lift"
   },
-  "env": ["LIFT_CONVEX"],
+  "env": ["LIFT_CONVEX", "LIFT_HOME"],
   "icons": [
     {
       "src": "assets/icon-1024.png",

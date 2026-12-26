@@ -63,6 +63,9 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
   lift.ankithans.com/pair). Each opens an ordinary Convex Auth session (`data/account.ts`); see
   `docs/accounts.md`. The refresh token rotates and is kept in the Keychain or Android's
   Keystore-backed store, never on the web. Sign-out ends the session on Lift.
+- **One server a launch.** `LIFT_CONVEX` is the server. A private build may name a second, `LIFT_HOME` (Lift on a computer
+  at home): the app then starts there, and Settings offers Home or Cloud. A pick counts from the next launch
+  (`settleServer`), so one launch never writes to two. Public builds leave it out and show nothing.
 - **It opens on what the phone last heard.** `data/answers.ts` keeps the latest answer of the everyday
   queries in `app:/data/answers.json` (native only; tied to the session, emptied on sign-out), and `read`
   stands it in until Lift answers. `shown` in the root draws the screens; `ready` (the session is open) gates
