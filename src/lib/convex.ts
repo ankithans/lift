@@ -11,7 +11,9 @@ export function getConvex() {
   if (!url) throw new Error('VITE_CONVEX_URL is not set')
   client ??= new ConvexReactClient(url, {
     verbose: false,
-    webSocketConstructor: parkedWhileHidden(WebSocket, document),
+    webSocketConstructor: parkedWhileHidden(WebSocket, document, () => {
+      if (navigator.onLine) window.dispatchEvent(new Event('online'))
+    }),
   })
   return client
 }

@@ -32,7 +32,7 @@ function page() {
   }
   return { p, show }
 }
-const socketFor = (p: Page) => parkedWhileHidden(FakeSocket, p)
+const socketFor = (p: Page) => parkedWhileHidden(FakeSocket, p, () => {})
 
 beforeEach(() => {
   opened.length = 0
@@ -40,6 +40,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -91,11 +92,15 @@ test('a waiting socket that is closed never opens', () => {
   expect(opened).toHaveLength(0)
 })
 
-test("Convex's client, left in a hidden tab all day, opens one connection when it is looked at", async () => {
+const waits = Array.from({ length: 12 }, (_, i) => 8 * 3600_000 + i * 7_000)
+
+test.each(waits)('Convex’s client, hidden for %i ms, opens one connection the moment it is looked at', async (wait) => {
   vi.stubGlobal('WebSocket', FakeSocket)
+  vi.stubGlobal('window', new EventTarget())
+  vi.spyOn(Math, 'random').mockReturnValue(0.5)
   const { p, show } = page()
   const client = new BaseConvexClient('https://lift.example', () => {}, {
-    webSocketConstructor: parkedWhileHidden(WebSocket, p),
+    webSocketConstructor: parkedWhileHidden(WebSocket, p, () => window.dispatchEvent(new Event('online'))),
     logger: false,
   })
   client.subscribe('plan:today', {})
@@ -106,7 +111,7 @@ test("Convex's client, left in a hidden tab all day, opens one connection when i
   show(false)
   await vi.advanceTimersByTimeAsync(PARK_AFTER_MS)
   const before = opened.length
-  await vi.advanceTimersByTimeAsync(8 * 3600_000)
+  await vi.advanceTimersByTimeAsync(wait)
   expect(opened.length).toBeLessThanOrEqual(before + 1)
 
   const settled = opened.length

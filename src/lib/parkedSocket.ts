@@ -4,10 +4,16 @@ type SocketArgs = ConstructorParameters<typeof WebSocket>
 
 export const PARK_AFTER_MS = 2 * 60_000
 
-export function parkedWhileHidden<T extends new (...args: SocketArgs) => object>(Real: T, page: Page): T {
+export function parkedWhileHidden<T extends new (...args: SocketArgs) => object>(
+  Real: T,
+  page: Page,
+  reconnectNow: () => void,
+): T {
   let hiddenSince = page.hidden ? Date.now() : Infinity
   page.addEventListener('visibilitychange', () => {
+    const wasParked = !page.hidden && Date.now() - hiddenSince >= PARK_AFTER_MS
     hiddenSince = page.hidden ? Date.now() : Infinity
+    if (wasParked) reconnectNow()
   })
   return new Proxy(Real, {
     construct(target, args: SocketArgs) {
