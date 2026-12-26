@@ -1,0 +1,174 @@
+import { getFunctionName, type FunctionReference } from 'convex/server';
+import { beforeEach, expect, test, vi } from 'vitest';
+import type { NativeModule, Storage, Store } from '../../mobile/app.contract.d.ts';
+
+const lift = vi.hoisted(() => ({
+  live: new Map<string, unknown>(),
+  offline: false,
+  write: async (): Promise<unknown> => null,
+}));
+
+vi.mock('../../mobile/node_modules/@exact/convex/index.ts', () => {
+  class ConvexFailure extends Error {}
+  type Ask = [
+    rev: number,
+    ref: FunctionReference<'query'>,
+    args: Record<string, unknown>,
+    shape?: (v: unknown) => unknown,
+  ];
+  return {
+    ConvexFailure,
+    convex: () => ({
+      setAuth: () => {},
+      mutation: () => lift.write(),
+      action: () => lift.write(),
+      query: (...[, ref, args, shape = (v) => v]: Ask): unknown => {
+        const asked = [getFunctionName(ref), args.part].filter(Boolean).join(' ');
+        if (lift.live.has(asked)) return shape(lift.live.get(asked));
+        if (lift.offline) throw new ConvexFailure('Not connected to Convex');
+        return new Promise(() => {});
+      },
+    }),
+  };
+});
+
+const files = new Map<string, Uint8Array>();
+const fs = {
+  readFile: async (path: string) => files.get(path)?.slice().buffer ?? Promise.reject(new Error('no such file')),
+  atomicWriteFile: async (path: string, data: Uint8Array) => void files.set(path, data),
+};
+const storage = { fs } as unknown as Storage;
+const store = { get: () => 'r1|s1', set: () => {}, forget: () => {}, has: () => true } as unknown as Store;
+const native = {} as NativeModule;
+
+beforeEach(() => {
+  vi.resetModules();
+  lift.live.clear();
+  lift.offline = false;
+  lift.write = async () => null;
+  files.clear();
+});
+
+async function phone() {
+  const { api, act, mutate, read, readPair } = await import('../../mobile/data/core.ts');
+  const { sources } = await import('../../mobile/data/account.ts');
+  const show = (ref: FunctionReference<'query'>, args: Record<string, unknown> = {}): unknown =>
+    read(1, ref, args, (v: unknown) => v);
+  return { api, act, mutate, readPair, sources, show };
+}
+type App = Awaited<ReturnType<typeof phone>>;
+
+const SCREENS: [string, (app: App) => unknown][] = [
+  ['Notes, recently deleted', ({ api, show }) => show(api.notes.list, { deleted: true, limit: 100 })],
+  ['the Library', ({ api, show }) => show(api.library.search, { limit: 400 })],
+  ['Money', ({ api, show }) => show(api.money.overview, { month: '2026-12', today: '2026-12-03' })],
+  ['Nutrition', ({ api, show }) => show(api.nutrition.day, { date: '2026-12-03' })],
+  ['Medical', ({ api, show }) => show(api.medical.list, { limit: 100 })],
+  ['Partners', ({ api, show }) => show(api.partners.overview)],
+];
+const QUERY = ['notes:list', 'library:search', 'money:overview', 'nutrition:day', 'medical:list', 'partners:overview'];
+
+test.each(SCREENS.map(([screen, look], i) => ({ screen, look, name: QUERY[i] })))(
+  'going back to $screen shows what it last showed, until Lift answers',
+  async ({ look, name }) => {
+    const app = await phone();
+    expect(look(app)).toBeInstanceOf(Promise);
+    lift.live.set(name, ['before']);
+    expect(look(app)).toEqual(['before']);
+    lift.live.clear();
+    expect(look(app)).toEqual(['before']);
+    lift.live.set(name, ['now']);
+    expect(look(app)).toEqual(['now']);
+  },
+);
+
+test('none of it reaches the phone’s disk', async () => {
+  const app = await phone();
+  lift.live.set('habits:list', ['everyday']);
+  app.show(app.api.habits.list);
+  for (const name of QUERY) lift.live.set(name, ['private']);
+  for (const [, look] of SCREENS) look(app);
+  expect(await app.sources.accountKeep([], store, storage, native)).toEqual({ saved: true });
+  const text = new TextDecoder().decode(files.get('app:/data/answers.json'));
+  expect(text).toContain('everyday');
+  expect(text).not.toContain('private');
+});
+
+test('signing out leaves none of it for the next person', async () => {
+  const app = await phone();
+  for (const name of QUERY) lift.live.set(name, ['private']);
+  for (const [, look] of SCREENS) expect(look(app)).toEqual(['private']);
+  lift.live.clear();
+  await app.sources.accountSignOut([true], store, storage, native);
+  lift.offline = true;
+  for (const [, look] of SCREENS) expect(() => look(app)).toThrow('Can’t reach Lift');
+});
+
+test('with no connection a screen says so, as before, and does not pass old answers off as today’s', async () => {
+  const app = await phone();
+  lift.live.set('money:overview', ['before']);
+  const money = () => app.show(app.api.money.overview, { month: '2026-12', today: '2026-12-03' });
+  expect(money()).toEqual(['before']);
+  lift.live.clear();
+  lift.offline = true;
+  expect(money).toThrow('Can’t reach Lift');
+});
+
+test('what a person’s own change made old is not shown, while it is sent or after', async () => {
+  const app = await phone();
+  const notes = () => app.show(app.api.notes.forDay, { date: '2026-12-03' });
+  const money = () => app.show(app.api.money.categories);
+  const seen = () => [notes, money].map((look) => !(look() instanceof Promise));
+  const look = () => {
+    lift.live.set('notes:forDay', ['a']).set('money:categories', ['b']);
+    notes();
+    money();
+    lift.live.clear();
+  };
+  look();
+  let land = () => {};
+  lift.write = () => new Promise((resolve) => (land = () => resolve(null)));
+  const id = 'n1' as never;
+  const sending = app.mutate(app.api.notes.remove, { id });
+  await vi.waitFor(() => expect(seen()).toEqual([false, true]));
+  look();
+  land();
+  await sending;
+  expect(seen()).toEqual([false, true]);
+  lift.write = async () => null;
+  look();
+  await app.mutate(app.api.planner.checkIn, { date: '2026-12-03', energy: 3 });
+  expect(seen()).toEqual([false, true]);
+  look();
+  lift.write = async () => Promise.reject(new Error('refused'));
+  await expect(app.act(app.api.money.importStatement, {} as never)).rejects.toThrow();
+  expect(seen()).toEqual([true, false]);
+});
+
+test('the two halves of Notes always come from one moment', async () => {
+  const app = await phone();
+  const half = (part: 'recent' | 'older') =>
+    ({ ref: app.api.notes.listPart, args: { kind: 'note', part, cut: 1 } }) as const;
+  const list = () => app.readPair(1, half('recent'), half('older'), (a, b) => [a, b] as unknown);
+  lift.live.set('notes:listPart recent', 'r1').set('notes:listPart older', 'o1');
+  expect(list()).toEqual(['r1', 'o1']);
+  lift.live.clear();
+  expect(list()).toEqual(['r1', 'o1']);
+  lift.live.set('notes:listPart recent', 'r2');
+  expect(list()).toEqual(['r1', 'o1']);
+  lift.live.set('notes:listPart older', 'o2');
+  expect(list()).toEqual(['r2', 'o2']);
+});
+
+test('typed searches are not remembered, and only the 24 newest answers are', async () => {
+  const app = await phone();
+  lift.live.set('library:search', ['x']).set('nutrition:day', ['y']);
+  const search = () => app.show(app.api.library.search, { query: 'curl', limit: 400 });
+  const day = (i: number) => app.show(app.api.nutrition.day, { date: `day ${i}` });
+  search();
+  for (let i = 0; i < 40; i++) day(i);
+  lift.live.clear();
+  expect(search()).toBeInstanceOf(Promise);
+  const shown = Array.from({ length: 40 }, (_, i) => i).filter((i) => !(day(i) instanceof Promise));
+  expect(shown).toEqual(Array.from({ length: 24 }, (_, i) => i + 16));
+});

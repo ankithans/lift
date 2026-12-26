@@ -36,12 +36,34 @@ const KEPT = new Set([
   'workouts:list',
 ]);
 
+const MOST_SEEN = 24;
+const SEEN = new Set([
+  'library:search',
+  'medical:list',
+  'money:breakdown',
+  'money:budgets',
+  'money:categories',
+  'money:list',
+  'money:overview',
+  'notes:forDay',
+  'notes:list',
+  'nutrition:day',
+  'partners:overview',
+  'partners:scoreboard',
+]);
+const SEEN_PAIRS = new Set(['notes:listPart']);
+const ALSO_WRITES = new Map([
+  ['moneyLinks', 'money'],
+  ['planner', 'notes'],
+]);
+
 type Kept = { text: string } | { value: unknown; text?: string };
 type File = { v: 1; session: string; rows: [string, string][] };
 const ERASED = JSON.stringify({ v: 1, session: '', rows: [] } satisfies File);
 const ME = answerKey('profile:me', {});
 
 const answers = new Map<string, Kept>();
+const seen = new Map<string, unknown>();
 let changed = false;
 let generation = 0;
 let queue: Promise<unknown> = Promise.resolve();
@@ -62,6 +84,29 @@ export function answerKey(name: string, args: Record<string, unknown>): string {
 }
 
 export const answersFor = () => generation;
+
+export const seenKey = (name: string, { at: _clock, ...args }: Record<string, unknown>): string =>
+  SEEN.has(name) && args.query === undefined && args.search === undefined ? `${name} ${JSON.stringify(args)}` : '';
+
+export const seenPairKey = (name: string, a: Record<string, unknown>, b: Record<string, unknown>): string =>
+  SEEN_PAIRS.has(name) ? `${name} ${JSON.stringify([a, b])}` : '';
+
+export function keepSeen(key: string, value: unknown, asked: number) {
+  if (!key || asked !== generation) return;
+  seen.delete(key);
+  seen.set(key, value);
+  for (const oldest of [...seen.keys()].slice(0, -MOST_SEEN)) seen.delete(oldest);
+}
+
+export const lastSeen = (key: string): { value: unknown } | null => (seen.has(key) ? { value: seen.get(key) } : null);
+
+export function forgetSeen(write: string) {
+  const area = write.split(':')[0];
+  for (const key of [...seen.keys()]) {
+    const of = key.split(':')[0];
+    if (of === area || of === ALSO_WRITES.get(area)) seen.delete(key);
+  }
+}
 
 export function keepAnswer(key: string, value: unknown, asked: number) {
   if (!key || asked !== generation) return;
@@ -134,6 +179,7 @@ export function saveAnswers(storage: Storage, session: string): Promise<boolean>
 export function forgetAnswers() {
   generation++;
   answers.clear();
+  seen.clear();
   changed = false;
 }
 

@@ -67,8 +67,9 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 - **It opens on what the phone last heard.** `data/answers.ts` keeps the latest answer of the everyday
   queries in `app:/data/answers.json` (native only; tied to the session, emptied on sign-out), and `read`
   stands it in until Lift answers. `shown` in the root draws the screens; `ready` (the session is open) gates
-  what writes or schedules. Notes, money, medical and nutrition are never kept: add a query to `KEPT` only if
-  it may sit on disk. Until the session opens, `mutate` waits for it and the workout outbox keeps the set.
+  what writes or schedules. Notes, money, medical and nutrition never reach the disk: add a query to `KEPT` only
+  if it may sit there. `SEEN` holds those screens' last answers in memory alone, for going back to them; sign-out
+  and the person's own writes in that area drop them. Until the session opens, `mutate` waits for it and the workout outbox keeps the set.
   `live` is `transient`: Exact otherwise restores last launch's "ready" and the app believes a dead socket.
 - **The root** (`app.contract`) owns the socket, the session, the clock (every 15 s; every second
   while a clock with seconds shows), the routes and the tab bar. It picks a route's screen by

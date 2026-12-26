@@ -10,7 +10,18 @@ import { getFunctionName } from 'convex/server';
 import { convexToJson, jsonToConvex } from 'convex/values';
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server';
 import type { Result } from '../app.contract.d.ts';
-import { answerKey, answersFor, dropAnswer, keepAnswer, keptAnswer } from './answers.ts';
+import {
+  answerKey,
+  answersFor,
+  dropAnswer,
+  forgetSeen,
+  keepAnswer,
+  keepSeen,
+  keptAnswer,
+  lastSeen,
+  seenKey,
+  seenPairKey,
+} from './answers.ts';
 import { api } from './api.gen.ts';
 import { hoursMinutes } from './widget-timeline.ts';
 
@@ -153,6 +164,11 @@ export function read<Q extends Query, T>(
 ): T | Promise<T> {
   const key = answerKey(getFunctionName(ref), args);
   const phone = () => fromPhone(ref, key, shape);
+  const seen = seenKey(getFunctionName(ref), args);
+  const lastShown = () => {
+    const last = lastSeen(seen);
+    return last && isAnswerOf(ref, last.value) ? { answer: shape(last.value) } : null;
+  };
   if (held) {
     const kept = phone();
     return kept ? kept.answer : onceOpen(rev, () => read(rev, ref, args, shape));
@@ -167,13 +183,14 @@ export function read<Q extends Query, T>(
     const asked = answersFor();
     const answer = cx.query(rev, ref, args, (value) => {
       keepAnswer(key, value, asked);
+      keepSeen(seen, value, asked);
       return shape(value);
     });
     keepAsking(rev);
     if (!(answer instanceof Promise)) return answer;
-    const kept = phone();
+    const kept = phone() ?? lastShown();
     if (!kept) return answer.catch(failed);
-    answer.catch((e) => console.log(`${key} still shows this phone's copy: ${String(e)}`));
+    answer.catch((e) => console.log(`${key || seen} still shows this phone's copy: ${String(e)}`));
     return kept.answer;
   } catch (e) {
     return failed(e);
@@ -196,8 +213,15 @@ export function readPair<A extends Query, B extends Query, T>(
 ): T | Promise<T> {
   const first = read(rev, a.ref, a.args, (value) => ({ value }));
   const second = read(rev, b.ref, b.args, (value) => ({ value }));
-  if (first instanceof Promise || second instanceof Promise)
-    return pairOnceAnswered([first, second], () => readPair(rev, a, b, shape));
+  const seen = seenPairKey(getFunctionName(a.ref), a.args, b.args);
+  if (first instanceof Promise || second instanceof Promise) {
+    const answer = pairOnceAnswered([first, second], () => readPair(rev, a, b, shape));
+    const last = lastSeen(seen)?.value as [FunctionReturnType<A>, FunctionReturnType<B>] | undefined;
+    if (!last) return answer;
+    answer.catch((e) => console.log(`${seen} still shows this phone's copy: ${String(e)}`));
+    return shape(...last);
+  }
+  keepSeen(seen, [first.value, second.value], answersFor());
   return shape(first.value, second.value);
 }
 
@@ -231,12 +255,16 @@ export async function mutate<M extends Mutation>(
   args: FunctionArgs<M>,
   allowed = () => {},
 ): Promise<FunctionReturnType<M>> {
-  await admitted(getFunctionName(ref));
+  const name = getFunctionName(ref);
+  await admitted(name);
   try {
     allowed();
+    forgetSeen(name);
     return await cx.mutation(ref, args);
   } catch (e) {
     throw isBake(e) ? e : explain(e);
+  } finally {
+    forgetSeen(name);
   }
 }
 
@@ -247,11 +275,15 @@ export async function download(url: string, path: string, ms: number): Promise<v
 }
 
 export async function act<A extends Action>(ref: A, args: FunctionArgs<A>): Promise<FunctionReturnType<A>> {
-  await admitted(getFunctionName(ref));
+  const name = getFunctionName(ref);
+  await admitted(name);
   try {
+    forgetSeen(name);
     return await cx.action(ref, args);
   } catch (e) {
     throw isBake(e) ? e : explain(e);
+  } finally {
+    forgetSeen(name);
   }
 }
 
