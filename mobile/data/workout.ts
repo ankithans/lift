@@ -553,12 +553,12 @@ let unsaved = 0;
 const add = (storage: Storage, op: Op) =>
   writeInTurn(async () => {
     if (left.has(op.user) || left.has(ANYONE)) return false;
-    const ops = [...outbox, { ...op, base: baseOf(op) }];
-    if (!(await saved(storage, ops))) {
+    const added = { ...op, base: baseOf(op) };
+    if (!(await saved(storage, [...outbox, added]))) {
       unsaved++;
       return false;
     }
-    outbox = ops;
+    outbox = [...outbox, added];
     fileBehind = false;
     return true;
   });
@@ -571,19 +571,40 @@ const change = (storage: Storage, to: (ops: Op[]) => Op[]) =>
   });
 const drop = (storage: Storage, gone: (o: Op) => boolean) => change(storage, (ops) => ops.filter((o) => !gone(o)));
 
-/** Signing out: nothing this person queued is kept on this phone; nothing anyone did, if it is not known who. */
-export async function forgetOutbox(storage: Storage, user: string | null): Promise<boolean> {
-  left.add(user ?? ANYONE);
-  shownId = '';
+export const UNREADABLE = -1;
+const ofPerson = (user: string | null) => (o: { user: string }) => user === null || o.user === user;
+async function countOf(storage: Storage, user: string | null): Promise<number> {
   await loadOutbox(storage);
-  const theirs = (o: { user: string }) => user === null || o.user === user;
-  untold = untold.filter((u) => !theirs(u));
-  return await drop(storage, theirs);
+  return loaded ? bySet(outbox.filter(ofPerson(user))).length : UNREADABLE;
 }
+export const setsToForget = (storage: Storage, user: string | null) => writeInTurn(() => countOf(storage, user));
+export const isAgreed = (sets: number, agreed: number) =>
+  sets === UNREADABLE ? agreed === UNREADABLE : sets <= Math.max(agreed, 0);
 
+/** Signing out deletes this person's sets, or everyone's (null), if they are no more than the `agreed`; else false. */
+export const forgetOutbox = (storage: Storage, user: string | null, agreed: number) => {
+  const askedIn = signIns;
+  return writeInTurn(async () => {
+    const sets = await countOf(storage, user);
+    const theirs = ofPerson(user);
+    const signedInSince = askedIn !== signIns;
+    const isBack = user === null ? signedInSince : (signedInAt.get(user) ?? 0) > askedIn;
+    if (!isBack) left.add(user ?? ANYONE);
+    if (!signedInSince) shownId = '';
+    untold = untold.filter((u) => !theirs(u));
+    if (sets === UNREADABLE || !isAgreed(sets, agreed)) return false;
+    outbox = outbox.filter((o) => !theirs(o));
+    fileBehind = !(await saved(storage, outbox));
+    return !fileBehind;
+  });
+};
+
+let signIns = 0;
+const signedInAt = new Map<string, number>();
 export function sendSetsAs(user: string | null) {
   signedIn = user;
   if (user === null) return;
+  signedInAt.set(user, ++signIns);
   left.delete(user);
   left.delete(ANYONE);
 }
@@ -616,7 +637,10 @@ type There = { ended: boolean; sets: Map<string, { exerciseId: string; is: RawSe
 async function askWorkout(workoutId: string, user: string): Promise<There> {
   try {
     const w = await askLift(api.workouts.get, { workoutId: workoutIdOf(workoutId) }).finally(inSessionOf(user));
-    outbox = outbox.map((o) => (o.workoutId === workoutId ? { ...o, workout: w.title } : o));
+    const names = new Map(w.exercises.flatMap((x) => x.sets.map((is) => [is._id, x.exercise.name] as const)));
+    outbox = outbox.map((o) =>
+      o.workoutId === workoutId ? { ...o, workout: w.title, exercise: o.exercise ?? names.get(o.args.setId) } : o,
+    );
     const sets = w.exercises.flatMap((x) => x.sets.map((is) => [is._id, { exerciseId: x.exerciseId, is }] as const));
     return { ended: w.status !== 'active', sets: new Map(sets) };
   } catch (e) {
@@ -817,16 +841,17 @@ function applyOutbox(w: RawWorkout): RawWorkout {
   };
 }
 
-function cardsOf(user: string): Map<string, Op[]> {
-  const cards: Op[][] = [];
-  for (const o of outbox) {
-    if (!o.unsent || o.user !== user) continue;
-    const card = cards.find((ops) => ops.every(sameSet(o)));
-    if (card) card.push(o);
-    else cards.push([o]);
+function bySet(all: Op[]): Op[][] {
+  const sets: Op[][] = [];
+  for (const o of all) {
+    const set = sets.find((ops) => ops.every(sameSet(o)));
+    if (set) set.push(o);
+    else sets.push([o]);
   }
-  return new Map(cards.map((ops) => [String(ops[0].id), ops]));
+  return sets;
 }
+const cardsOf = (user: string): Map<string, Op[]> =>
+  new Map(bySet(outbox.filter((o) => o.unsent && o.user === user)).map((ops) => [String(ops[0].id), ops]));
 function unsentOf(user: string, unit: string): View['unsent'] {
   return [...cardsOf(user)].map(([id, ops]) => {
     const last = ops[ops.length - 1];

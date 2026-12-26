@@ -246,9 +246,14 @@ export async function download(url: string, path: string, ms: number): Promise<v
   if (!r.ok) throw new LiftError('server', `${url} answered ${r.status}`);
 }
 
-export async function act<A extends Action>(ref: A, args: FunctionArgs<A>): Promise<FunctionReturnType<A>> {
+export async function act<A extends Action>(
+  ref: A,
+  args: FunctionArgs<A>,
+  allowed = () => {},
+): Promise<FunctionReturnType<A>> {
   await admitted(getFunctionName(ref));
   try {
+    allowed();
     return await cx.action(ref, args);
   } catch (e) {
     throw isBake(e) ? e : explain(e);

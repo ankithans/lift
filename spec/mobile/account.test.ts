@@ -25,7 +25,12 @@ vi.mock('../../mobile/data/core.ts', async (load) => {
     mutate: call,
   };
 });
-vi.mock('../../mobile/data/workout.ts', () => ({ forgetOutbox: async () => true, sendSetsAs: () => {} }));
+vi.mock('../../mobile/data/workout.ts', () => ({
+  forgetOutbox: async () => true,
+  isAgreed: () => true,
+  sendSetsAs: () => {},
+  setsToForget: async () => 0,
+}));
 const widgets = vi.hoisted(() => ({ clear: async () => {} }));
 vi.mock('../../mobile/data/widgets.ts', () => ({
   forgetWidgets: () => widgets.clear(),
@@ -59,7 +64,12 @@ test('a renewal Lift answers after this phone signed out restores nothing', asyn
   let answer: (v: unknown) => void = () => {};
   lift.calls.set('auth:signIn', () => new Promise((resolve) => (answer = resolve)));
   const resuming = account.accountResume([], store, storage);
-  expect(await account.accountSignOut([true], store, storage)).toEqual({ ok: true, error: '', ended: true });
+  expect(await account.accountSignOut([true, 0], store, storage)).toEqual({
+    ok: true,
+    error: '',
+    ended: true,
+    sets: 0,
+  });
   answer({ tokens: { token: 'jwt-2', refreshToken: 'refresh-2' } });
   expect(await resuming).toEqual({ signedIn: false, error: '' });
   expect(kept.has(SESSION)).toBe(false);
@@ -87,7 +97,7 @@ test('after signing out, the next person’s music library is theirs, page after
   }));
   const browse = async () => (await music.musicBrowse(['spotify', 'liked', '', 2, 0], store, storage)).items;
   expect((await browse()).map((i) => i.id)).toEqual(['ann-first', 'ann-p2']);
-  await account.accountSignOut([true], store, storage);
+  await account.accountSignOut([true, 0], store, storage);
   who = 'bob';
   expect((await browse()).map((i) => i.id)).toEqual(['bob-first', 'bob-p2']);
 });
@@ -128,7 +138,7 @@ test('a page Lift answers after sign-out is not kept for the next person', async
   await browse();
   music$.hold();
   const late = music.musicBrowse(['spotify', 'liked', 'mix', 2, 0], store, storage);
-  await account.accountSignOut([true], store, storage);
+  await account.accountSignOut([true, 0], store, storage);
   music$.release();
   await late;
   music$.as('bob');
@@ -146,7 +156,12 @@ test('signing out while the paired session sets up its profile leaves the phone 
   lift.calls.set('profile:ensure', () => new Promise((resolve) => (ensured = resolve)));
   const pairing = account.accountPairFinish([], store, storage);
   await vi.waitFor(() => expect(kept.get(SESSION)).toBe('refresh'));
-  expect(await account.accountSignOut([true], store, storage)).toEqual({ ok: true, error: '', ended: true });
+  expect(await account.accountSignOut([true, 0], store, storage)).toEqual({
+    ok: true,
+    error: '',
+    ended: true,
+    sets: 0,
+  });
   ensured(null);
   expect(await pairing).toEqual({ signedIn: false, error: '' });
 });
@@ -157,17 +172,22 @@ test('sign-out answers only once the widgets are cleared on disk, and says so wh
   let land: () => void = () => {};
   widgets.clear = () => new Promise<void>((resolve) => (land = resolve));
   let answered = false;
-  const out = Promise.resolve(account.accountSignOut([true], store, storage)).then((r) => ((answered = true), r));
+  const out = Promise.resolve(account.accountSignOut([true, 0], store, storage)).then((r) => ((answered = true), r));
   await vi.waitFor(() => expect(kept.has(SESSION)).toBe(false));
   expect(answered).toBe(false);
   land();
-  expect(await out).toEqual({ ok: true, error: '', ended: true });
+  expect(await out).toEqual({ ok: true, error: '', ended: true, sets: 0 });
 
   kept.set(SESSION, 'refresh-2');
   widgets.clear = async () => {
     throw new Error('disk full');
   };
-  expect(await account.accountSignOut([true], store, storage)).toEqual({ ok: false, error: WIDGETS_KEPT, ended: true });
+  expect(await account.accountSignOut([true, 0], store, storage)).toEqual({
+    ok: false,
+    error: WIDGETS_KEPT,
+    ended: true,
+    sets: 0,
+  });
   expect(kept.has(SESSION)).toBe(false);
 });
 
@@ -177,7 +197,7 @@ test('a sign-out Lift refuses ends nothing here', async () => {
   lift.calls.set('auth:signOut', () => {
     throw new Error('offline');
   });
-  expect(await account.accountSignOut([false], store, storage)).toMatchObject({ ok: false, ended: false });
+  expect(await account.accountSignOut([false, 0], store, storage)).toMatchObject({ ok: false, ended: false });
   expect(kept.get(SESSION)).toBe('refresh-1');
 });
 
@@ -196,7 +216,7 @@ test('a delayed permission reply cannot opt the next session in, and sign-out in
   const allow = () => alerts.moneySmsAsk(['ann'], store, storage, native);
   const status = () => alerts.moneySmsState(['ann'], store, storage, native);
   const delayed = allow();
-  await account.accountSignOut([true], store, storage);
+  await account.accountSignOut([true, 0], store, storage);
   hold = false;
   answer(granted);
   expect((await delayed).granted).toBe(false);
@@ -205,7 +225,7 @@ test('a delayed permission reply cannot opt the next session in, and sign-out in
   const capture = vi.fn();
   lift.calls.set('money:captureAlerts', capture);
   const scan = alerts.moneySmsScan([0, 'ann'], store, storage, native);
-  await account.accountSignOut([true], store, storage);
+  await account.accountSignOut([true, 0], store, storage);
   expect((await status()).granted).toBe(false);
   expect((await allow()).granted).toBe(true);
   answer({ messages: [], scannedTo: 42 });

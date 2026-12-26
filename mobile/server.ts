@@ -609,7 +609,7 @@ Bun.serve<Session, never>({
       const take = () => {
         s.chain = s.chain.then(() => message(s, m)).catch((e) => console.error('stand-in:', e));
       };
-      if (held && m.type === 'Mutation') void held.then(take);
+      if (held && (m.type === 'Mutation' || m.type === 'Action')) void held.then(take);
       else take();
     },
   },

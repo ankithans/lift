@@ -1,5 +1,5 @@
 import { getFunctionName, type FunctionReference } from 'convex/server';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { NativeModule, Storage, Store } from '../../mobile/app.contract.d.ts';
 
 const lift = vi.hoisted(() => ({
@@ -108,6 +108,7 @@ beforeEach(() => {
   lift.asked = [];
   lift.leave = async () => null;
 });
+afterEach(() => vi.useRealTimers());
 
 test('a launch shows who is signed in and their day before Lift is asked anything', async () => {
   const p = phone();
@@ -178,7 +179,7 @@ test('signing out empties the file, and another person’s session never opens i
   expect((await launch(p)).saved).toEqual({ loaded: false });
   p.kept.set('lift.session', 'r2|s1');
   const app = await launch(p);
-  await app.sources.accountSignOut([true], p.store, p.storage, native);
+  await app.sources.accountSignOut([true, 2], p.store, p.storage, native);
   expect(file()).not.toContain('Nia');
 });
 
@@ -228,7 +229,7 @@ test('in a browser, signing out leaves nothing in memory for the next person', a
     expect(app.habits()).toEqual(week('Read'));
     lift.live.clear();
     expect(app.habits()).toEqual(week('Read'));
-    await app.sources.accountSignOut([true], p.store, p.storage, native);
+    await app.sources.accountSignOut([true, 2], p.store, p.storage, native);
     lift.offline = true;
     expect(() => app.habits()).toThrow('Can’t reach Lift');
   } finally {
@@ -249,10 +250,11 @@ test('a sign-out that can’t erase the saved day says so, and it is erased once
     await write(path, data);
   };
   Object.assign(p.storage.fs, { atomicWriteFile: full });
-  expect(await app.sources.accountSignOut([true], p.store, p.storage, native)).toEqual({
+  expect(await app.sources.accountSignOut([true, 2], p.store, p.storage, native)).toEqual({
     ok: false,
     error: ANSWERS_KEPT,
     ended: true,
+    sets: 0,
   });
   await expect(widgets.widgetsClear([1, 0], p.store, p.storage, native)).rejects.toThrow('no space left');
   expect(file()).toContain('Nia');
@@ -329,7 +331,7 @@ test('sets a session ended on are not sent as the next person to sign in, and wa
   expect(await app.sources.accountPairFinish([], p.store, p.storage, native)).toMatchObject({ signedIn: true });
   expect(await edit('set3', 'u2')).toMatchObject({ ok: true, queued: false });
 
-  expect(await app.sources.accountSignOut([true], p.store, p.storage, native)).toMatchObject({ ok: true });
+  expect(await app.sources.accountSignOut([true, 2], p.store, p.storage, native)).toMatchObject({ ok: true });
   p.kept.set('lift.session', 'r|s3');
   const back = await launch(p);
   lift.renew = opens('u1', 's3');
@@ -388,7 +390,7 @@ test('signing out before the session has opened erases the sets of the person sh
   waitingFor(p, 'u1', 'u2');
   const app = await launch(p);
   expect(app.me()).toMatchObject({ signedIn: true, userId: 'u1' });
-  await app.sources.accountSignOut([true], p.store, p.storage, native);
+  await app.sources.accountSignOut([true, 2], p.store, p.storage, native);
   expect(whoseWait(p)).toEqual(['u2']);
 });
 
@@ -398,7 +400,7 @@ test.each([true, false])('signing out twice (on this phone alone: %s) erases one
   const app = await launch(p);
   lift.renew = async () => ({ tokens: tokensOf('u1', 's1') });
   await app.renew();
-  const leave = () => app.sources.accountSignOut([localOnly], p.store, p.storage, native);
+  const leave = () => app.sources.accountSignOut([localOnly, 2], p.store, p.storage, native);
   for (const reply of await Promise.all([leave(), leave()])) expect(reply).toMatchObject({ ok: true, ended: true });
   expect(await leave()).toMatchObject({ ended: true });
   expect(whoseWait(p)).toEqual(['u2']);
@@ -415,7 +417,7 @@ test.each(['answered', 'refused'])('a sign-out %s after the next person signed i
     new Promise((resolve, reject) => {
       settle = () => (how === 'answered' ? resolve(null) : reject(new Error('dropped')));
     });
-  const leaving = app.sources.accountSignOut([false], p.store, p.storage, native);
+  const leaving = app.sources.accountSignOut([false, 2], p.store, p.storage, native);
   lift.renew = async () => ({ tokens: null });
   await app.renew();
   p.kept.set('lift.pairing', 'secret');
@@ -423,7 +425,7 @@ test.each(['answered', 'refused'])('a sign-out %s after the next person signed i
   lift.renew = async () => ({ tokens: next });
   await app.sources.accountPairFinish([], p.store, p.storage, native);
   settle();
-  expect(await leaving).toEqual({ ok: true, error: '', ended: false });
+  expect(await leaving).toEqual({ ok: true, error: '', ended: false, sets: 0 });
   expect(whoseWait(p)).toEqual(['u1', 'u2']);
   expect(p.kept.get('lift.session')).toBe('r|s2');
   expect(lift.token).toBe(next.token);
@@ -440,7 +442,7 @@ test.each(['their session ran out too', 'the phone cannot read its session'])(
     await app.renew();
     let refuse = () => {};
     lift.leave = () => new Promise((_, reject) => (refuse = () => reject(new Error('dropped'))));
-    const leaving = app.sources.accountSignOut([false], p.store, p.storage, native);
+    const leaving = app.sources.accountSignOut([false, 2], p.store, p.storage, native);
     lift.renew = expires;
     await app.renew();
     p.kept.set('lift.pairing', 'secret');
@@ -482,8 +484,8 @@ test.each([true, false])('a set begun before signing out is not sent on signing 
   await vi.waitFor(() => expect(sent).toEqual(['set1']));
   const second = edit('set2');
   await vi.waitFor(() => expect(whoseWait(p)).toEqual(['u1', 'u1']));
-  if (known) await app.sources.accountSignOut([true], p.store, p.storage, native);
-  else await forgetOutbox(p.storage, null);
+  if (known) await app.sources.accountSignOut([true, 2], p.store, p.storage, native);
+  else await forgetOutbox(p.storage, null, 2);
   await signIn('s2');
   answer();
   await first;
@@ -500,7 +502,8 @@ test('a renewal while a sign-out is on its way does not stop it', async () => {
   await app.renew();
   let answer = () => {};
   lift.leave = () => new Promise((resolve) => (answer = () => resolve(null)));
-  const leaving = app.sources.accountSignOut([false], p.store, p.storage, native);
+  const leaving = app.sources.accountSignOut([false, 2], p.store, p.storage, native);
+  await vi.waitFor(() => expect(lift.asked).toContain('auth:signOut'));
   await app.renew();
   answer();
   expect(await leaving).toMatchObject({ ok: true, ended: true });
@@ -515,7 +518,7 @@ test('a second sign-out answered late does not stop the next sign-in', async () 
   await app.renew();
   const answers: (() => void)[] = [];
   lift.leave = () => new Promise((resolve) => void answers.push(() => resolve(null)));
-  const leave = () => app.sources.accountSignOut([false], p.store, p.storage, native);
+  const leave = () => app.sources.accountSignOut([false, 2], p.store, p.storage, native);
   const [first, second] = [leave(), leave()];
   await vi.waitFor(() => expect(answers).toHaveLength(2));
   answers[0]();
@@ -530,6 +533,349 @@ test('a second sign-out answered late does not stop the next sign-in', async () 
   paired();
   expect(await pairing).toMatchObject({ signedIn: true });
   expect(p.kept.get('lift.session')).toBe('r|s2');
+});
+
+async function signedInWith(p: Phone, ...users: string[]) {
+  waitingFor(p, ...users);
+  const app = await launch(p);
+  lift.renew = async () => ({ tokens: tokensOf('u1', 's1') });
+  await app.renew();
+  return {
+    app,
+    left: () => app.sources.accountSetsLeft([1, '1'], p.store, p.storage, native),
+    leave: (agreed: number, localOnly = true) =>
+      app.sources.accountSignOut([localOnly, agreed], p.store, p.storage, native),
+  };
+}
+const ONE = '1 set hasn’t been sent to Lift. Signing out deletes it from this phone.';
+const CANT_TELL = 'This phone can’t tell if it still has sets to send to Lift. Signing out may delete them.';
+function unreadable(p: Phone) {
+  const { readFile } = p.storage.fs;
+  p.storage.fs.readFile = async (path: string) => {
+    if (path === OUTBOX_FILE) throw Object.assign(new Error('no'), { code: 'EPERM' });
+    return readFile(path);
+  };
+  return () => void (p.storage.fs.readFile = readFile);
+}
+
+test('the sets signing out would delete are this person’s, or everyone’s while it is not known who', async () => {
+  const p = phone();
+  waitingFor(p, 'u1', 'u2');
+  const unknown = await launch(p);
+  expect(await unknown.sources.accountSetsLeft([1, '1'], p.store, p.storage, native)).toMatchObject({ sets: 2 });
+  expect(await unknown.sources.accountSignOut([true, 1], p.store, p.storage, native)).toMatchObject({
+    ended: false,
+    sets: 2,
+  });
+  const { left, leave } = await signedInWith(p, 'u1', 'u2');
+  expect(await left()).toEqual({ sets: 1, note: ONE });
+  expect(await leave(1)).toMatchObject({ ok: true, ended: true });
+  expect(await left()).toEqual({ sets: 0, note: '' });
+  expect(whoseWait(p)).toEqual(['u2']);
+});
+
+test.each([true, false])(
+  'signing out before the count was shown ends nothing (this phone alone: %s)',
+  async (local) => {
+    const p = phone();
+    const { leave } = await signedInWith(p, 'u1');
+    lift.asked = [];
+    expect(await leave(0, local)).toEqual({ ok: false, error: ONE, ended: false, sets: 1 });
+    expect(lift.asked).not.toContain('auth:signOut');
+    expect(whoseWait(p)).toEqual(['u1']);
+    expect(p.kept.has('lift.session')).toBe(true);
+    expect(await leave(1, local)).toMatchObject({ ok: true, ended: true });
+    expect(whoseWait(p)).toEqual([]);
+  },
+);
+
+/** Holds the next write of the sets' file; the function given back lets it through. */
+function holdSave(p: Phone) {
+  const { atomicWriteFile } = p.storage.fs;
+  let through = () => {};
+  const held = new Promise<void>((resolve) => (through = resolve));
+  const began = vi.fn();
+  Object.assign(p.storage.fs, {
+    atomicWriteFile: async (path: string, data: Uint8Array) => {
+      if (path === OUTBOX_FILE) {
+        began();
+        await held;
+      }
+      await atomicWriteFile.call(p.storage.fs, path, data);
+    },
+  });
+  return { through, began };
+}
+async function edits(p: Phone, setId: string, user = 'u1') {
+  const { sources: workout } = await import('../../mobile/data/workout.ts');
+  return workout.workoutEditSet([setId, 'reps', '8', 'weight_reps', 'kg', user, 1], p.store, p.storage, native);
+}
+const offline = () =>
+  void (lift.log = async () => {
+    throw new Error('dropped');
+  });
+
+test('a set still being saved when signing out is counted, not lost', async () => {
+  const p = phone();
+  const { left, leave } = await signedInWith(p);
+  offline();
+  const { through, began } = holdSave(p);
+  const edit = edits(p, 'set1');
+  await vi.waitFor(() => expect(began).toHaveBeenCalled());
+  const [count, leaving] = [left(), leave(0)];
+  through();
+  await edit;
+  expect(await count).toMatchObject({ sets: 1 });
+  expect(await leaving).toMatchObject({ ended: false, sets: 1 });
+  expect(whoseWait(p)).toEqual(['u1']);
+});
+
+test.each([true, false])(
+  'a sign-out still counting when the next person signs in leaves them alone (this phone alone: %s)',
+  async (local) => {
+    const p = phone();
+    const { app, leave } = await signedInWith(p, 'u1', 'u2');
+    offline();
+    const { through, began } = holdSave(p);
+    void edits(p, 'set9');
+    await vi.waitFor(() => expect(began).toHaveBeenCalled());
+    const leaving = leave(9, local);
+    lift.renew = async () => ({ tokens: null });
+    await app.renew();
+    p.kept.set('lift.pairing', 'secret');
+    lift.renew = async () => ({ tokens: tokensOf('u2', 's2') });
+    await app.sources.accountPairFinish([], p.store, p.storage, native);
+    lift.asked = [];
+    through();
+    expect(await leaving).toEqual({ ok: true, error: '', ended: false, sets: 0 });
+    expect(lift.asked).not.toContain('auth:signOut');
+    expect(p.kept.get('lift.session')).toBe('r|s2');
+    expect(whoseWait(p)).toEqual(['u1', 'u2', 'u1']);
+  },
+);
+
+const GIVE_UP_MS = 8000;
+async function whileReopening(p: Phone, ...users: string[]) {
+  const signedIn = await signedInWith(p, ...users);
+  lift.live.set('profile:me', me);
+  await signedIn.app.sources.accountStored([0, 1], p.store, p.storage, native);
+  lift.asked = [];
+  vi.useFakeTimers();
+  return signedIn;
+}
+
+test('a sign-out caught by a lost connection while the session reopens gives up, and never happens later', async () => {
+  const p = phone();
+  const { app, leave } = await whileReopening(p, 'u1');
+  let first: unknown = 'waiting';
+  void Promise.resolve(leave(1, false)).then((r) => (first = r));
+  await vi.advanceTimersByTimeAsync(GIVE_UP_MS - 100);
+  expect(first).toBe('waiting');
+  lift.live.clear();
+  lift.offline = true;
+  await vi.advanceTimersByTimeAsync(100);
+  expect(first).toEqual({
+    ok: false,
+    error:
+      'Lift isn’t answering, so nothing was signed out and nothing was deleted. Check your connection and try again.',
+    ended: false,
+    sets: 0,
+  });
+  expect(await leave(1, false)).toMatchObject({ ok: false, ended: false });
+
+  lift.offline = false;
+  await app.renew();
+  await vi.advanceTimersByTimeAsync(GIVE_UP_MS);
+  expect(lift.asked).not.toContain('auth:signOut');
+  expect(p.kept.get('lift.session')).toBe('r|s1');
+  expect(whoseWait(p)).toEqual(['u1']);
+  expect(await leave(1, false)).toMatchObject({ ok: true, ended: true });
+  expect(whoseWait(p)).toEqual([]);
+});
+
+test('Lift’s answer to a sign-out given up on deletes nothing and leaves the person signed in', async () => {
+  const p = phone();
+  const { leave } = await signedInWith(p, 'u1');
+  let answer = () => {};
+  lift.leave = () => new Promise((resolve) => (answer = () => resolve(null)));
+  vi.useFakeTimers();
+  const leaving = leave(1, false);
+  await vi.advanceTimersByTimeAsync(GIVE_UP_MS);
+  expect(await leaving).toEqual({
+    ok: false,
+    error: 'Lift didn’t answer in time. It may still sign this phone out, but nothing was deleted. Try again.',
+    ended: false,
+    sets: 0,
+  });
+  answer();
+  await vi.advanceTimersByTimeAsync(GIVE_UP_MS);
+  expect(p.kept.get('lift.session')).toBe('r|s1');
+  expect(whoseWait(p)).toEqual(['u1']);
+});
+
+test.each([true, false])(
+  'a sign-out the phone’s storage holds up gives up, and never happens later (this phone alone: %s)',
+  async (local) => {
+    const p = phone();
+    const { leave } = await signedInWith(p, 'u1');
+    offline();
+    const { through, began } = holdSave(p);
+    void edits(p, 'set9');
+    await vi.waitFor(() => expect(began).toHaveBeenCalled());
+    lift.asked = [];
+    vi.useFakeTimers();
+    const leaving = leave(9, local);
+    await vi.advanceTimersByTimeAsync(GIVE_UP_MS);
+    expect(await leaving).toEqual({
+      ok: false,
+      error:
+        'This phone couldn’t check for sets to send to Lift, so nothing was signed out and nothing was deleted. Try again.',
+      ended: false,
+      sets: 0,
+    });
+    through();
+    await vi.advanceTimersByTimeAsync(GIVE_UP_MS);
+    expect(lift.asked).not.toContain('auth:signOut');
+    expect(p.kept.get('lift.session')).toBe('r|s1');
+    expect(whoseWait(p)).toEqual(['u1', 'u1']);
+  },
+);
+
+test('a sign-out is not cut short once it has begun to delete', async () => {
+  const p = phone();
+  const { leave } = await signedInWith(p, 'u1');
+  const { through, began } = holdSave(p);
+  vi.useFakeTimers();
+  let reply: unknown = 'waiting';
+  void Promise.resolve(leave(1)).then((r) => (reply = r));
+  await vi.advanceTimersByTimeAsync(GIVE_UP_MS * 2);
+  expect(began).toHaveBeenCalled();
+  expect(reply).toBe('waiting');
+  through();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(reply).toMatchObject({ ok: true, ended: true });
+});
+
+test('a sign-out waiting for the session to reopen is not sent as the next person', async () => {
+  const p = phone();
+  const { app, leave } = await whileReopening(p, 'u1');
+  const leaving = leave(1, false);
+  await vi.advanceTimersByTimeAsync(0);
+  p.kept.set('lift.pairing', 'secret');
+  lift.renew = async () => ({ tokens: tokensOf('u2', 's2') });
+  await app.sources.accountPairFinish([], p.store, p.storage, native);
+  expect(await leaving).toEqual({ ok: true, error: '', ended: false, sets: 0 });
+  expect(lift.asked).not.toContain('auth:signOut');
+  expect(p.kept.get('lift.session')).toBe('r|s2');
+});
+
+async function nextPersonDuringStall(p: Phone, next: string, late = () => {}) {
+  const { app, leave } = await signedInWith(p, 'u1');
+  offline();
+  let answer = () => {};
+  lift.leave = () => new Promise((resolve) => (answer = () => resolve(null)));
+  const leaving = leave(1, false);
+  await vi.waitFor(() => expect(lift.asked).toContain('auth:signOut'));
+  const { through, began } = holdSave(p);
+  void edits(p, 'set9');
+  await vi.waitFor(() => expect(began).toHaveBeenCalled());
+  answer();
+  await vi.waitFor(() => expect(p.kept.has('lift.session')).toBe(false));
+  late();
+  p.kept.set('lift.pairing', 'secret');
+  lift.renew = async () => ({ tokens: tokensOf(next, 's2') });
+  await app.sources.accountPairFinish([], p.store, p.storage, native);
+  through();
+  await leaving;
+}
+
+test.each(['u1', 'u2'])(
+  'a sign-out held up by the phone’s storage does not refuse the next sets of %s',
+  async (next) => {
+    const p = phone();
+    await nextPersonDuringStall(p, next);
+    const before = whoseWait(p).length;
+    void edits(p, 'set10', next);
+    await vi.waitFor(() => expect(whoseWait(p).slice(before)).toEqual([next]));
+  },
+);
+
+test('a set logged after signing out is refused, also when someone else has signed in by then', async () => {
+  const p = phone();
+  let late: unknown = null;
+  await nextPersonDuringStall(p, 'u2', () => (late = edits(p, 'set10', 'u1')));
+  const settled = await Promise.race([late, new Promise((r) => setTimeout(r, 1000, 'kept'))]);
+  expect(settled).toMatchObject({ ok: false });
+  expect(whoseWait(p)).toEqual(['u1', 'u1']);
+});
+
+test('a set logged while Lift is told of the sign-out is kept, and the person is told', async () => {
+  const p = phone();
+  const { leave } = await signedInWith(p, 'u1');
+  offline();
+  let answer = () => {};
+  lift.leave = () => new Promise((resolve) => (answer = () => resolve(null)));
+  lift.asked = [];
+  const leaving = leave(1, false);
+  await vi.waitFor(() => expect(lift.asked).toContain('auth:signOut'));
+  void edits(p, 'set9');
+  await vi.waitFor(() => expect(whoseWait(p)).toEqual(['u1', 'u1']));
+  answer();
+  const { SETS_KEPT } = await import('../../mobile/data/account.ts');
+  expect(await leaving).toMatchObject({ ok: false, error: SETS_KEPT, ended: true });
+  expect(whoseWait(p)).toEqual(['u1', 'u1']);
+});
+
+test('sets that could not be read when asked, and can when signing out, are not deleted unasked', async () => {
+  const p = phone();
+  const works = unreadable(p);
+  const { left, leave } = await signedInWith(p, 'u1');
+  expect(await left()).toEqual({ sets: -1, note: CANT_TELL });
+  works();
+  expect(await leave(-1)).toEqual({ ok: false, error: ONE, ended: false, sets: 1 });
+  expect(whoseWait(p)).toEqual(['u1']);
+  expect(await leave(1)).toMatchObject({ ok: true, ended: true });
+});
+
+test('while the sets cannot be read, signing out says so once, then leaves them alone', async () => {
+  const p = phone();
+  unreadable(p);
+  const { leave } = await signedInWith(p, 'u1');
+  expect(await leave(0)).toEqual({ ok: false, error: CANT_TELL, ended: false, sets: -1 });
+  expect(p.kept.has('lift.session')).toBe(true);
+  expect(await leave(-1)).toMatchObject({ ok: false, ended: true });
+  expect(p.kept.has('lift.session')).toBe(false);
+  expect(whoseWait(p)).toEqual(['u1']);
+});
+
+test('fewer sets than the person was told of do not hold up signing out', async () => {
+  const p = phone();
+  const { leave } = await signedInWith(p, 'u1');
+  expect(await leave(5)).toMatchObject({ ok: true, ended: true });
+  expect(whoseWait(p)).toEqual([]);
+});
+
+test('a deleted account signs out whatever waits', async () => {
+  const p = phone();
+  const { app } = await signedInWith(p, 'u1', 'u2');
+  expect(await app.sources.accountGone([], p.store, p.storage, native)).toMatchObject({ ok: true, ended: true });
+  expect(whoseWait(p)).toEqual(['u2']);
+});
+
+test('sets are counted as the cards show them: its changes once, and once more for another exercise', async () => {
+  const p = phone();
+  const op = { name: 'updateSet', args: { setId: 's1', reps: 8 }, user: 'u1', workoutId: 'w1', at: 1, unsent: true };
+  const ops = [
+    { ...op, exerciseId: 'bench' },
+    { ...op, exerciseId: 'bench' },
+    { ...op, exerciseId: 'squat' },
+  ].map((o, i) => ({ ...o, id: i + 1 }));
+  p.files.set(OUTBOX_FILE, new TextEncoder().encode(JSON.stringify(ops)).buffer);
+  const app = await launch(p);
+  await app.renew();
+  expect(await app.sources.accountSetsLeft([1, '1'], p.store, p.storage, native)).toMatchObject({ sets: 2 });
+  const { sources: workout } = await import('../../mobile/data/workout.ts');
+  expect(await workout.workoutFlush(['u1', false], p.store, p.storage, native)).toMatchObject({ unsent: 2 });
 });
 
 test.each(['written', 'read'])('a sign-out says so when the waiting sets cannot be %s', async (how) => {
@@ -547,10 +893,11 @@ test.each(['written', 'read'])('a sign-out says so when the waiting sets cannot 
       return works(path, data);
     },
   });
-  expect(await app.sources.accountSignOut([true], p.store, p.storage, native)).toEqual({
+  expect(await app.sources.accountSignOut([true, how === 'read' ? -1 : 1], p.store, p.storage, native)).toEqual({
     ok: false,
     error: SETS_KEPT,
     ended: true,
+    sets: 0,
   });
   expect(whoseWait(p)).toEqual(['u1']);
 });
@@ -568,7 +915,7 @@ test.each(['answered', 'refused'])(
       new Promise((resolve, reject) => {
         settle = () => (how === 'answered' ? resolve(null) : reject(new Error('dropped')));
       });
-    const leaving = app.sources.accountSignOut([false], p.store, p.storage, native);
+    const leaving = app.sources.accountSignOut([false, 2], p.store, p.storage, native);
     lift.renew = async () => ({ tokens: null });
     await app.renew();
     settle();
