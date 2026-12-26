@@ -10,12 +10,13 @@ const sources = import.meta.glob<string>(['./**/*.ts', '!./**/*.test.ts', '!./_g
 
 function indexesRead(source: string) {
   const read = new Set<string>();
-  let table = '';
+  const named = Object.keys(schema.tables).filter((t) => source.includes(`'${t}'`));
+  let tables: string[] = [];
   for (const [, literal, variable, index] of source.matchAll(
     /\bquery\(\s*(?:'(\w+)'|([a-z]\w*))\s*\)|\.with(?:Search)?Index\(\s*'(\w+)'/g,
   )) {
-    if (index) read.add(`${table}.${index}`);
-    else table = variable ? 'any' : literal;
+    if (index) for (const table of tables) read.add(`${table}.${index}`);
+    else tables = variable ? named : [literal];
   }
   return read;
 }
@@ -24,8 +25,7 @@ test('every index Lift declares is read by a query, since each one is stored and
   const read = new Set(Object.values(sources).flatMap((s) => [...indexesRead(s)]));
   const unread = Object.entries(schema.tables)
     .filter(([table]) => !table.startsWith('auth') && table !== 'users')
-    .flatMap(([table, def]) => def[' indexes']().map((i) => ({ table, index: i.indexDescriptor })))
-    .filter(({ table, index }) => !read.has(`${table}.${index}`) && !read.has(`any.${index}`))
-    .map(({ table, index }) => `${table}.${index}`);
+    .flatMap(([table, def]) => def[' indexes']().map((i) => `${table}.${i.indexDescriptor}`))
+    .filter((index) => !read.has(index));
   expect(unread).toEqual([]);
 });
