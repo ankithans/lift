@@ -423,12 +423,16 @@ type Outcome = { state: 'sent'; isPr: boolean } | { state: 'waiting' } | { state
 
 const OUTBOX = 'app:/data/workout-outbox.json';
 const UNSAVED = 'This phone couldn’t save that change, so it wasn’t kept. Free up some space and try again.';
+const UNREAD = 'This phone couldn’t open the sets it still has to send, so nothing was changed. Try again in a moment.';
+const SESSION_OVER = 'Not signed in';
 const STALE_MS = 3 * 24 * 3600000;
 /** Whose outbox is in memory, and its file read once it has been. */
 let owner: string | null = null;
 let loading: Promise<void> = Promise.resolve();
+let reading = false;
 let loaded = false;
 let outbox: Op[] = [];
+let others: Op[] = [];
 /** Why the oldest op still waits: it reached no server, or the server failed. */
 let stuck: '' | 'offline' | 'server' = '';
 let opSeq = 0;
@@ -440,6 +444,7 @@ let untold: string[] = [];
 let chain: Promise<void> = Promise.resolve();
 /** The workout in progress, as Lift last answered: the workout a new op belongs to. */
 let shownId = '';
+let sessionsEnded = 0;
 
 const isOp = (o: unknown): o is Op => {
   const op = o as Partial<Op> | null;
@@ -453,35 +458,51 @@ const isOp = (o: unknown): o is Op => {
   );
 };
 
-/** This person's outbox, read from the file the first time it is asked for. */
+const isMissing = (e: unknown) => typeof e === 'object' && e !== null && 'code' in e && e.code === 'ENOENT';
+
+/** This person's outbox, read from the file until that succeeds once; `loaded` says whether it has. */
 function loadOutbox(storage: Storage, user: string): Promise<void> {
-  if (owner === user) return loading;
+  if (owner === user && (loaded || reading)) return loading;
   owner = user;
   loaded = false;
   outbox = [];
+  others = [];
   stuck = '';
   untold = [];
   outcomes.clear();
+  reading = true;
   loading = (async () => {
+    let kept: unknown = [];
     try {
-      const kept: unknown = JSON.parse(new TextDecoder().decode(await storage.fs.readFile(OUTBOX)));
-      // Another person's ops (or an older app's) are not this person's to send.
-      if (owner === user && Array.isArray(kept))
-        outbox = kept
-          .filter(isOp)
-          .filter((o) => o.user === user)
-          .concat(outbox);
-      opSeq = Math.max(opSeq, ...outbox.map((o) => o.id));
+      const bytes = await storage.fs.readFile(OUTBOX);
+      try {
+        kept = JSON.parse(new TextDecoder().decode(bytes));
+      } catch {
+        console.log('workout: the kept sets are not JSON');
+      }
     } catch (e) {
-      if (isBake(e)) throw e; // no file yet, or no grant: the outbox is this run's only
+      if (isBake(e)) throw e;
+      if (!isMissing(e)) {
+        console.log(`workout: the kept sets were not read: ${String(e)}`);
+        if (owner === user) reading = false;
+        return;
+      }
     }
-    if (owner === user) loaded = true;
+    if (owner !== user || loaded) return;
+    const ops = Array.isArray(kept) ? kept.filter(isOp) : [];
+    // Another person's ops are not this person's to send, nor to erase: their session ended with sets waiting.
+    outbox = ops.filter((o) => o.user === user);
+    others = ops.filter((o) => o.user !== user);
+    opSeq = Math.max(opSeq, ...ops.map((o) => o.id));
+    loaded = true;
+    reading = false;
   })();
   return loading;
 }
-async function saveOutbox(storage: Storage): Promise<boolean> {
+const saveOutbox = async (storage: Storage) => loaded && (await writeOutbox(storage));
+async function writeOutbox(storage: Storage): Promise<boolean> {
   try {
-    await storage.fs.atomicWriteFile(OUTBOX, new TextEncoder().encode(JSON.stringify(outbox)));
+    await storage.fs.atomicWriteFile(OUTBOX, new TextEncoder().encode(JSON.stringify([...others, ...outbox])));
     return true;
   } catch (e) {
     if (isBake(e)) throw e;
@@ -489,16 +510,22 @@ async function saveOutbox(storage: Storage): Promise<boolean> {
   }
 }
 
-/** Signing out: nothing this person queued is kept for the next one. */
+/** Signing out: nothing anyone queued is kept on this phone. */
 export async function forgetOutbox(storage: Storage) {
   owner = null;
   loaded = false;
   outbox = [];
+  others = [];
   stuck = '';
   untold = [];
   outcomes.clear();
   shownId = '';
-  await saveOutbox(storage);
+  await writeOutbox(storage);
+}
+
+/** The session ended: what was asked under it is not sent under the next one, who may be someone else. */
+export function stopSending() {
+  sessionsEnded++;
 }
 
 function sendOp(op: Op): Promise<unknown> {
@@ -532,10 +559,10 @@ async function inTurn<T>(work: () => Promise<T>): Promise<T> {
 }
 /** Send what waits, oldest first, one at a time, until one cannot be sent now. Drains take turns, each
  *  in its own source's async turn: a send from a plain `.then` callback is refused. */
-const drain = (storage: Storage) =>
+const drain = (storage: Storage, session: number) =>
   inTurn(async () => {
     const who = owner;
-    while (outbox.length && owner === who) {
+    while (outbox.length && owner === who && session === sessionsEnded) {
       const op = outbox[0];
       try {
         const value = await sendOp(op);
@@ -545,8 +572,8 @@ const drain = (storage: Storage) =>
       } catch (e) {
         if (isBake(e)) throw e;
         const failure = explain(e);
-        if (failure.code !== 'refused') {
-          stuck = failure.code;
+        if (failure.code !== 'refused' || failure.message === SESSION_OVER) {
+          stuck = failure.code === 'offline' ? 'offline' : 'server';
           break;
         }
         const why = refusedWords(failure.message);
@@ -554,23 +581,27 @@ const drain = (storage: Storage) =>
         else untold.push(why);
       }
       outbox = outbox.filter((o) => o.id !== op.id);
+      others = others.filter((o) => o.id !== op.id);
       await saveOutbox(storage);
     }
     if (!outbox.length) stuck = '';
   });
-async function drainQuietly(storage: Storage) {
+async function drainQuietly(storage: Storage, session = sessionsEnded) {
   try {
-    await drain(storage);
+    await drain(storage, session);
   } catch (e) {
     if (isBake(e)) throw e;
   }
 }
 
 async function send(storage: Storage, user: string, at: number, call: Call): Promise<Outcome> {
+  const session = sessionsEnded;
   await loadOutbox(storage, user);
+  if (!loaded) return { state: 'refused', error: UNREAD };
   const op: Op = { ...call, id: ++opSeq, user, workoutId: shownId, at };
   awaited.add(op.id);
   const kept = await inTurn(async () => {
+    if (owner !== user) return false;
     outbox.push(op);
     if (await saveOutbox(storage)) return true;
     outbox = outbox.filter((o) => o.id !== op.id);
@@ -580,7 +611,7 @@ async function send(storage: Storage, user: string, at: number, call: Call): Pro
     awaited.delete(op.id);
     return { state: 'refused', error: UNSAVED };
   }
-  await drainQuietly(storage);
+  await drainQuietly(storage, session);
   awaited.delete(op.id);
   const out = outcomes.get(op.id) ?? { state: 'waiting' as const };
   outcomes.delete(op.id);
@@ -866,6 +897,7 @@ export const sources: Pick<
   // Sends what waits (the screen asks when the connection returns, and again with a backoff).
   workoutFlush: async ([user, tell], _store, storage) => {
     await loadOutbox(storage, user);
+    if (!loaded) return { queued: 1, waiting: true, error: '' };
     await drainQuietly(storage);
     return { queued: outbox.length, waiting: outbox.length > 0 && stuck === 'server', error: tell ? takeUntold() : '' };
   },
@@ -882,6 +914,7 @@ export const sources: Pick<
 
   workoutFinish: async ([workoutId, notes, user], _store, storage) => {
     await loadOutbox(storage, user);
+    if (!loaded) return notDone(UNREAD);
     await drainQuietly(storage);
     if (outbox.some((o) => o.workoutId === workoutId)) {
       return notDone(

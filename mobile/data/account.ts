@@ -29,7 +29,7 @@ import {
 } from './core.ts';
 import { eraseAnswers, forgetAnswers, loadAnswers, saveAnswers } from './answers.ts';
 import { forgetMusic } from './music.ts';
-import { currentExercise, forgetOutbox } from './workout.ts';
+import { currentExercise, forgetOutbox, stopSending } from './workout.ts';
 import { closeWidgets, forgetWidgets, openWidgets } from './widgets.ts';
 
 export const SESSION = 'lift.session';
@@ -178,6 +178,7 @@ export const sources: Pick<
       const { tokens } = await act(api.auth.signIn, { refreshToken });
       if (asked !== generation) return session(false);
       if (begin(store, tokens)) return session(true);
+      stopSending();
       keep(store, null); // the session ended: signed out on the web, or expired
       cx.setAuth(undefined);
       openSession();

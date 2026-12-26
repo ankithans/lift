@@ -7,14 +7,15 @@ const lift = vi.hoisted(() => ({
   offline: false,
   asked: [] as string[],
   renew: async (): Promise<unknown> => ({ tokens: null }),
+  log: async (_args: unknown): Promise<unknown> => null,
 }));
 
 vi.mock('../../mobile/node_modules/@exact/convex/index.ts', () => {
   class ConvexFailure extends Error {}
-  const run = async (ref: FunctionReference<'mutation' | 'action'>) => {
+  const run = async (ref: FunctionReference<'mutation' | 'action'>, args: unknown) => {
     const name = getFunctionName(ref);
     lift.asked.push(name);
-    return name === 'auth:signIn' ? lift.renew() : null;
+    return name === 'auth:signIn' ? lift.renew() : name === 'workouts:updateSet' ? lift.log(args) : null;
   };
   return {
     ConvexFailure,
@@ -281,4 +282,42 @@ test('a screen with nothing kept gets Lift’s answer once the session opens', a
   answer({ tokens: { token: 'jwt', refreshToken: 'r2|s1' } });
   await renewing;
   expect(await habits).toEqual(week('Read'));
+});
+
+test('sets a session ended on are not sent as the next person to sign in, and wait for their own', async () => {
+  const p = phone();
+  const app = await launch(p);
+  const { sources: workout } = await import('../../mobile/data/workout.ts');
+  const opens = (refreshToken: string) => async () => ({ tokens: { token: 'jwt', refreshToken } });
+  const edit = (set: string, user = 'u1') =>
+    workout.workoutEditSet([set, 'reps', '8', 'weight_reps', 'kg', user, 1], p.store, p.storage, native);
+  lift.renew = opens('r2|s1');
+  await app.renew();
+  const sent: unknown[] = [];
+  let answer: (v: unknown) => void = () => {};
+  lift.log = (args) => {
+    sent.push(args);
+    return new Promise((resolve) => (answer = resolve));
+  };
+  const first = edit('set1');
+  await vi.waitFor(() => expect(sent).toHaveLength(1));
+  const second = edit('set2');
+
+  lift.renew = async () => ({ tokens: null });
+  expect(await app.renew()).toMatchObject({ signedIn: false });
+  p.kept.set('lift.pairing', 'secret');
+  lift.renew = opens('r9|s2');
+  expect(await app.sources.accountPairFinish([], p.store, p.storage, native)).toMatchObject({ signedIn: true });
+  answer(null);
+  expect(await first).toMatchObject({ ok: true, queued: false });
+  expect(await second).toMatchObject({ ok: true, queued: true });
+  expect(sent).toHaveLength(1);
+
+  lift.log = async (args) => void sent.push(args);
+  expect(await edit('set3', 'u2')).toMatchObject({ ok: true, queued: false });
+  const back = await launch(p);
+  await back.renew();
+  const { sources: again } = await import('../../mobile/data/workout.ts');
+  await again.workoutFlush(['u1', true], p.store, p.storage, native);
+  expect(sent.map((args) => (args as { setId: string }).setId)).toEqual(['set1', 'set3', 'set2']);
 });
