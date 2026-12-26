@@ -103,16 +103,24 @@ test.each([
     'an edit hidden with --skip-worktree',
     () => (git(checkout, 'update-index', '--skip-worktree', '.gitignore'), write('.gitignore')),
   ],
-  ['packages installed', () => mkdirSync(join(checkout, 'node_modules'))],
-])('an agent is sent back when the rules fail: %s', (_, arrange) => {
+])('an agent is told what to run once, then may stop, where nothing is installed: %s', (_, arrange) => {
   arrange();
   const { status, stderr } = stop();
   expect(status).toBe(2);
-  expect(stderr).toContain('a rule is broken');
+  expect(stderr).toContain(`cd '${checkout}' && bun install --frozen-lockfile && node tools/check.mjs --fast`);
+  expect(stop().status).toBe(0);
+  writeFileSync(join(checkout, 'code.ts'), 'changed again');
+  expect(stop().status).toBe(2);
+  expect(stop().status).toBe(0);
 });
 
-test('an agent that changed code may stop when the rules pass', () => {
+test('with packages, an agent is sent back every time the rules fail, and may stop when they pass', () => {
+  mkdirSync(join(checkout, 'node_modules'));
+  for (const _ of [1, 2]) {
+    expect(stop().status).toBe(2);
+    expect(stop().stderr).toContain('a rule is broken');
+  }
+  mkdirSync(join(checkout, 'node_modules/good'));
   write('code.ts');
-  mkdirSync(join(checkout, 'node_modules/good'), { recursive: true });
   expect(stop().status).toBe(0);
 });
