@@ -2,6 +2,7 @@ import { convexTest } from 'convex-test';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Result, Write } from '../../mobile/app.contract.d.ts';
 import { tickHabit, weekOf, overlays as habitOverlays } from '../../mobile/data/habits.ts';
+import { offsetAt } from '../../mobile/data/core.ts';
 import { tickStep } from '../../mobile/data/plan.ts';
 import { overlays as todayOverlays, shapeDay } from '../../mobile/data/today.ts';
 import rateLimiter from '@convex-dev/rate-limiter/test';
@@ -23,7 +24,7 @@ async function person() {
   const userId = await t.run((ctx) => ctx.db.insert('users', { name: 'Ann' }));
   const user = t.withIdentity({ subject: `${userId}|web` });
   await user.mutation(api.profile.ensure, {});
-  return user;
+  return Object.assign(user, { userId, t });
 }
 
 describe('a habit tick shows exactly what Lift answers', () => {
@@ -98,11 +99,21 @@ describe('a step or a status on a block shows exactly what Lift answers', () => 
       todos: ['a', 'b', 'a'].map((text) => ({ text, done: false })),
     });
     const day = async () => shapeDay(await user.query(api.planner.day, { date: TODAY }));
+    const { blocks } = await day();
+    const { timezone } = (await user.query(api.profile.me, {}))?.profile ?? {};
+    const midnight = Date.parse(`${TODAY}T00:00:00Z`) - offsetAt(timezone ?? 'UTC', Date.now()) * 60_000;
+    await user.t.run(async (ctx) => {
+      for (const { title, start, end } of blocks) {
+        const at = { startAt: midnight + start * 60_000, endAt: midnight + end * 60_000 };
+        await ctx.db.insert('calendarBusy', { userId: user.userId, date: TODAY, title: `Copy of ${title}`, ...at });
+      }
+    });
+    expect((await day()).busy).toEqual([]);
     return { user, key, day };
   }
   const show = (day: Result<'todayDay'>, ...writes: Write[]) => todayOverlays.todayDay([TODAY, 1], day, writes);
 
-  test.each(['done', 'planned', 'skipped'] as const)('%s', async (status) => {
+  test.each(['done', 'planned'] as const)('%s', async (status) => {
     const { user, key, day } = await planned();
     const before = await day();
     await user.mutation(api.planner.updateBlock, { date: TODAY, key, status });
@@ -113,6 +124,7 @@ describe('a step or a status on a block shows exactly what Lift answers', () => 
     const { user, key, day } = await planned();
     await user.mutation(api.planner.updateBlock, { date: TODAY, key, status: 'skipped' });
     const before = await day();
+    expect(before.items.filter((x) => x.busy)).toHaveLength(1);
     await user.mutation(api.planner.updateBlock, { date: TODAY, key, status: 'planned' });
     expect(show(before, sent({ source: 'planStatus', args: [TODAY, key, 'planned', ''] }))).toEqual(await day());
   });

@@ -33,6 +33,7 @@ import { block as blockValidator, blockKind, dayMode, todo, type Block, block } 
 import { activeProgram, oneOffDays, programDays } from './programs';
 import { getProfile } from './profile';
 import schema from '../schema';
+import { withoutCopies } from '../../shared/busy';
 
 const TITLE_MAX = 80;
 const INTENT_MAX = 280;
@@ -285,12 +286,6 @@ const DAY_SNAPSHOT = v.object({ mode: dayMode, blocks: v.array(blockValidator) }
 // ---------------------------------------------------------------------------
 // Reading
 
-type BusyView = { title: string; start: number; end: number };
-/** Other calendar events, minus exact copies of a Lift block (e.g. the routine you used to add by hand). */
-function dedupeBusy(busy: BusyView[], blocks: { start: number; end: number; status: string }[]) {
-  return busy.filter((x) => !blocks.some((b) => b.status !== 'skipped' && b.start === x.start && b.end === x.end));
-}
-
 function view(
   day: ResolvedDay,
   areas: Map<string, Doc<'areas'>>,
@@ -352,7 +347,7 @@ function plannedDay(plan: LoadedPlan, date: string) {
       start: minuteOfDay(b.startAt, date, plan.tz),
       end: minuteOfDay(b.endAt, date, plan.tz),
     }));
-  return { ...day, busy: dedupeBusy(busy, day.blocks) };
+  return { ...day, busy: withoutCopies(busy, day.blocks) };
 }
 
 export function dayPlan(plan: LoadedPlan, date: string, nowMin: number) {

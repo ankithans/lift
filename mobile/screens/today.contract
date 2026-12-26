@@ -127,6 +127,7 @@ component TodayHome
   state tickAt = 0
   state hideError = false
   state tickError = ""
+  state newest = ""
   derive clockNow = max(now, tickAt)
   derive n = todayMin(clockNow, me.offset)
   derive nm = floor(n)
@@ -180,40 +181,47 @@ component TodayHome
   action plus15(b: TodayBlock)
     hideError = false
     tickError = ""
+    newest = "other"
     send acted = planExtend(today, b.key, 15, b.title)
   action goMinimum
     hideError = false
     tickError = ""
+    newest = "other"
     send acted = planMode(today, "minimum", nm)
   action backOn(b: TodayBlock)
     mark(b, "planned")
   action mark(b: TodayBlock, status: string)
     hideError = false
     tickError = ""
+    newest = "mark"
     acted = none
     send marked = planStatus(today, b.key, status, b.title)
   action tickStep(key: string, i: number, t: TodayTodo)
     haptic("selection")
     hideError = false
     tickError = ""
+    newest = "step"
     send stepped = planTickStep(today, key, i, t.text, not t.done)
   action afterMark
-    takeBack(match marked { case some(r) => r.error, case none => "" })
+    takeBack("mark", match marked { case some(r) => r.error, case none => "" })
   action afterStep
-    takeBack(match stepped { case some(r) => r.error, case none => "" })
-  action takeBack(why: string)
-    if why != ""
-      hideError = false
+    takeBack("step", match stepped { case some(r) => r.error, case none => "" })
+  action takeBack(what: string, why: string)
+    if newest == what
       tickError = why
+      if why != ""
+        hideError = false
   action energy(e: number)
     haptic("selection")
     hideError = false
     tickError = ""
+    newest = "other"
     send checked = todayCheckIn(today, e)
   action start(pid: string)
     if not pending(started)
       hideError = false
       tickError = ""
+      newest = "other"
       send started = planStartWorkout(pid)
   action dismissError
     hideError = true
@@ -239,6 +247,7 @@ component TodayHome
     else if not pending(connected)
       hideError = false
       tickError = ""
+      newest = "other"
       send connected = planConnectCalendar()
   action afterConnect
     match connected

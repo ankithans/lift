@@ -6,6 +6,7 @@ import type { Result, Sources, Write } from '../app.contract.d.ts';
 import { addDays, api, areaTint, dayLabel, read, WEEKDAYS_LONG, write, ymd } from './core.ts';
 import { remember, tickStep } from './plan.ts';
 import { screenHosted } from './settings.ts';
+import { withoutCopies } from './shared.gen.ts';
 
 type RawDay = FunctionReturnType<typeof api.planner.day>;
 type RawBlock = RawDay['blocks'][number];
@@ -58,6 +59,8 @@ const busyItem = (x: { start: number; end: number; title: string }, i: number): 
   busy: true,
 });
 
+const agendaOf = (blocks: Block[], busy: Block[]) => [...blocks, ...busy].sort((a, b) => a.start - b.start);
+
 export function shapeDay(d: RawDay): Day {
   const blocks = d.blocks
     .slice()
@@ -75,13 +78,14 @@ export function shapeDay(d: RawDay): Day {
     note: d.note ?? '',
     blocks,
     busy,
-    items: [...blocks, ...busy].sort((a, b) => a.start - b.start),
+    items: agendaOf(blocks, busy),
   };
 }
 
 function changeBlock(day: Day, key: string, change: (b: Block) => Block): Day {
-  const each = (b: Block) => (!b.busy && b.key === key ? change(b) : b);
-  return { ...day, blocks: day.blocks.map(each), items: day.items.map(each) };
+  const blocks = day.blocks.map((b) => (b.key === key ? change(b) : b));
+  const busy = withoutCopies(day.busy, blocks);
+  return { ...day, blocks, busy, items: agendaOf(blocks, busy) };
 }
 
 export const overlays = {
