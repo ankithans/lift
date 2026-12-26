@@ -588,7 +588,7 @@ export const forgetOutbox = (storage: Storage, user: string | null, agreed: numb
     const sets = await countOf(storage, user);
     const theirs = ofPerson(user);
     const signedInSince = askedIn !== signIns;
-    const isBack = signedInSince && (user === null || user === signedIn);
+    const isBack = user === null ? signedInSince : (signedInAt.get(user) ?? 0) > askedIn;
     if (!isBack) left.add(user ?? ANYONE);
     if (!signedInSince) shownId = '';
     untold = untold.filter((u) => !theirs(u));
@@ -600,10 +600,11 @@ export const forgetOutbox = (storage: Storage, user: string | null, agreed: numb
 };
 
 let signIns = 0;
+const signedInAt = new Map<string, number>();
 export function sendSetsAs(user: string | null) {
   signedIn = user;
   if (user === null) return;
-  signIns++;
+  signedInAt.set(user, ++signIns);
   left.delete(user);
   left.delete(ANYONE);
 }

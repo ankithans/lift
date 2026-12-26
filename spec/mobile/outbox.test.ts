@@ -731,6 +731,30 @@ test.each(['ann', null])(
   },
 );
 
+test.each([null, 'bob'])(
+  'a set logged after signing in again is kept, though the phone is still erasing the old ones and %s is signed in by then',
+  async (next) => {
+    const { app, storage, disk, kept } = await twoSetsOffline();
+    const { forgetOutbox } = await import('../../mobile/data/workout.ts');
+    const write = gate();
+    disk.nextWrite = write.shut;
+    void edit(app, storage, 'set3');
+    await signIn(null);
+    const forgetting = forgetOutbox(storage, 'ann', 9);
+    await signIn('ann');
+    const logging = edit(app, storage, 'set4');
+    await vi.waitFor(() => expect(disk.nextWrite).toBe(null));
+    await signIn(next);
+    write.open();
+    expect(await forgetting).toBe(true);
+    expect(await logging).toMatchObject({ ok: true });
+    expect(kept()).toEqual(['set4']);
+    expect(await forgetOutbox(storage, 'ann', 0)).toBe(false);
+    expect(await edit(app, storage, 'set5')).toMatchObject({ ok: false });
+    expect(kept()).toEqual(['set4']);
+  },
+);
+
 test.each(['kept', 'refused'])('finishing waits for a set still being saved on the phone, then %s', async (then) => {
   const { storage, disk } = phone();
   const app = await launch();
