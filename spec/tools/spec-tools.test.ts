@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Several checkouts share one copy of the spec tools (tools/spec-tools.mjs), so these run real processes at once.
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -37,7 +37,7 @@ console.log('done');
 `;
 
 let dir: string;
-let running: ReturnType<typeof checkout>[];
+let running: { child: ChildProcess; ended: Promise<number | null> }[];
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'lift-spec-tools-'));
