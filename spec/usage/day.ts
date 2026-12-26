@@ -7,6 +7,7 @@ import type { Id } from '../../convex/_generated/dataModel';
 import type { MutationCtx } from '../../convex/_generated/server';
 import crons from '../../convex/crons';
 import schema from '../../convex/schema';
+import { weekArgs } from '../../src/components/plan/weekAt';
 import { Meter } from './meter';
 
 const MIN = 60_000;
@@ -281,15 +282,14 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
   await meter.settle();
   meter.tally.clear();
 
-  const todayArgs = (m: number) => ({ start: '2026-11-30', today: DATE, nowMin: Math.floor(m / 30) * 30 });
-  const page = async (m: number) => {
+  const page = async () => {
     const stops: (() => void)[] = [];
     for (const [name, args] of [
       ['profile:me', {}],
       ['planner:rhythm', {}],
       ['planner:day', { date: DATE }],
       ['planner:day', { date: '2026-12-03' }],
-      ['planner:week', todayArgs(m)],
+      ['planner:week', weekArgs('2026-11-30', DATE)],
       ['habits:week', { today: DATE }],
       ['inbox:summary', {}],
       ['notes:forDay', { date: DATE }],
@@ -329,7 +329,7 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
     if (m % clients.hostMinutes === 0) await system('screenView:hostReport', { token: TOKEN, brightness: 40 });
     if (clients.forgottenTab && m % 2 === 0) {
       tab?.();
-      tab = await page(m);
+      tab = await page();
     }
     for (const j of jobs) {
       const every = (j.schedule.minutes ?? 0) + (j.schedule.hours ?? 0) * 60;
@@ -355,7 +355,7 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
         },
       });
     const visiting = m >= at(7) && m < at(22) && m % 90 < 8;
-    if (visiting && !visit) visit = await page(m);
+    if (visiting && !visit) visit = await page();
     if (!visiting && visit) {
       visit();
       visit = undefined;
