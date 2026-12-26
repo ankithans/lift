@@ -18,21 +18,28 @@ async function markDay(ctx: QueryCtx, userId: Id<'users'>, at: number) {
 
 type Marked = Pick<Doc<'activity'>, '_id' | 'userId' | 'at' | 'actorName'>;
 
+type Day = Pick<Doc<'agentMarks'>, 'entries' | 'trimmed'>;
+
+const idCount = (entries: Day['entries']) => entries.reduce((n, e) => n + e.ids.length, 0);
+
+function withMark(day: Day, row: Marked, ids: readonly string[]): Day {
+  if (!ids.length || day.entries.some((e) => e.activityId === row._id)) return day;
+  const entry = { activityId: row._id, at: row.at, by: agentLabel(row.actorName), ids: [...new Set(ids)] };
+  const all = [...day.entries, entry].sort((a, b) => b.at - a.at);
+  const entries: Day['entries'] = [];
+  for (const e of all.slice(0, DAY_ENTRIES)) {
+    const room = DAY_IDS - idCount(entries);
+    if (room > 0) entries.push({ ...e, ids: e.ids.slice(0, room) });
+  }
+  return { entries, trimmed: day.trimmed || idCount(entries) < idCount(all) };
+}
+
 export async function addMark(ctx: MutationCtx, row: Marked, ids: readonly string[]) {
   if (!ids.length) return;
-  const entry = { activityId: row._id, at: row.at, by: agentLabel(row.actorName), ids: [...new Set(ids)] };
   const day = await markDay(ctx, row.userId, row.at);
-  if (!day) {
-    await ctx.db.insert('agentMarks', { userId: row.userId, day: dayOf(row.at), entries: [entry] });
-    return;
-  }
-  if (day.entries.some((e) => e.activityId === row._id)) return;
-  let left = DAY_IDS;
-  const entries = [...day.entries, entry]
-    .sort((a, b) => b.at - a.at)
-    .slice(0, DAY_ENTRIES)
-    .filter((e) => (left -= e.ids.length) >= 0);
-  await ctx.db.patch(day._id, { entries, trimmed: day.trimmed || entries.length <= day.entries.length });
+  const next = withMark(day ?? { entries: [] }, row, ids);
+  if (!day) await ctx.db.insert('agentMarks', { userId: row.userId, day: dayOf(row.at), ...next });
+  else if (next !== day) await ctx.db.patch(day._id, next);
 }
 
 const markedIds = (ctx: QueryCtx, ids: readonly string[]) =>
@@ -50,13 +57,17 @@ async function markFromLog(ctx: MutationCtx, userId: Id<'users'>, day: number) {
     )
     .order('desc')
     .take(300);
-  for (const row of rows.reverse()) await markRow(ctx, row);
+  let marks: Day = { entries: [], trimmed: rows.length === 300 };
+  for (const row of rows) marks = withMark(marks, row, idsToMark(ctx, row));
+  if (marks.entries.length) await ctx.db.insert('agentMarks', { userId, day, ...marks });
 }
 
-export async function markRow(ctx: MutationCtx, row: Doc<'activity'>) {
-  if (row.actor !== 'agent' || row.kind === 'read' || row.undoneAt) return;
-  await addMark(ctx, row, markedIds(ctx, row.touched ?? []));
+function idsToMark(ctx: QueryCtx, row: Doc<'activity'>) {
+  if (row.actor !== 'agent' || row.kind === 'read' || row.undoneAt) return [];
+  return markedIds(ctx, row.touched ?? []);
 }
+
+export const markRow = (ctx: MutationCtx, row: Doc<'activity'>) => addMark(ctx, row, idsToMark(ctx, row));
 
 export async function dropMark(ctx: MutationCtx, row: Pick<Doc<'activity'>, '_id' | 'userId' | 'at'>) {
   const day = await markDay(ctx, row.userId, row.at);

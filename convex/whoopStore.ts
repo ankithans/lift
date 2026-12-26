@@ -228,7 +228,9 @@ export const finishPage = internalMutation({
                 q.eq('userId', c.userId).eq('kind', k).eq('cycleId', data.externalId),
               )
               .take(20)) {
-              if (child.startAt !== data.startAt) await ctx.db.patch(child._id, { startAt: data.startAt });
+              if (child.startAt === data.startAt) continue;
+              await ctx.db.patch(child._id, { startAt: data.startAt });
+              if (k === 'recovery') recovered = true;
             }
           }
         }

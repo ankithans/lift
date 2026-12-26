@@ -164,7 +164,7 @@ async function retext(ctx: MutationCtx, note: Doc<'notes'>, was: string, next: s
       .withIndex('by_userId_and_term_and_createdAt', (q) =>
         q.eq('userId', note.userId).eq('term', term).eq('createdAt', note.createdAt),
       )
-      .take(20);
+      .collect();
   for (const term of gone) for (const r of await rowsOf(term)) if (r.noteId === note._id) await ctx.db.delete(r._id);
   for (const term of added)
     if (!(await rowsOf(term)).some((r) => r.noteId === note._id)) await addTerm(ctx, note, term);

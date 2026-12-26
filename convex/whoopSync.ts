@@ -102,10 +102,7 @@ export const page = internalAction({
         return null;
       }
       await budget(resources.length - task.resource);
-      const records: SensorRecord[] = [];
-      let nextJob: Job | undefined;
-      for (let resource = task.resource; resource < resources.length && !nextJob; resource++) {
-        const cursor = resource === task.resource ? task.nextToken : undefined;
+      const pageOf = async (resource: number, cursor?: string) => {
         const url = new URL(`${API}/${resources[resource]}`);
         url.search = new URLSearchParams({
           limit: '25',
@@ -115,10 +112,21 @@ export const page = internalAction({
         }).toString();
         const payload = object(await get(url.toString()));
         if (!Array.isArray(payload.records) || payload.records.length > 25) fail('WHOOP returned an invalid page.');
-        records.push(...payload.records.map((r) => parseRecord(kinds[resource], r)));
         const nextToken = typeof payload.next_token === 'string' && payload.next_token ? payload.next_token : undefined;
         if (nextToken && nextToken === cursor) fail('WHOOP repeated a pagination cursor.');
-        if (nextToken) nextJob = { start: task.start, end: task.end, resource, nextToken };
+        return { records: payload.records.map((r) => parseRecord(kinds[resource], r)), nextToken };
+      };
+      const records: SensorRecord[] = [];
+      let nextJob: Job | undefined;
+      for (let resource = task.resource; resource < resources.length && !nextJob; resource++) {
+        const first = resource === task.resource;
+        const page = await pageOf(resource, first ? task.nextToken : undefined).catch((e: unknown) => {
+          if (first) throw e;
+          return null;
+        });
+        records.push(...(page?.records ?? []));
+        if (!page || page.nextToken)
+          nextJob = { start: task.start, end: task.end, resource, ...(page ? { nextToken: page.nextToken } : {}) };
       }
       const known = new Set(c.seen);
       const seen = records.map((r) => hashText(JSON.stringify(r)));

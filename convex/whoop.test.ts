@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
-import { describe, expect, test, vi, afterEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
@@ -290,6 +290,10 @@ async function sealedRefresh(t: ReturnType<typeof convexTest>, id: Id<'whoopConn
 
 describe('an hourly WHOOP sync', () => {
   const DAY = 86_400_000;
+  const NOW = Date.parse('2026-12-10T06:00:00Z');
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout'], now: NOW });
+  });
 
   async function connected(
     records: Record<string, Record<string, unknown>[]>,
@@ -298,11 +302,13 @@ describe('an hourly WHOOP sync', () => {
     const t = convexTest(schema, modules);
     rateLimiter.register(t);
     const asked: { path: string; start: number; cursor: string | null }[] = [];
+    const down = new Set<string>();
     vi.stubGlobal('fetch', async (input: string) => {
       const url = new URL(input);
       const path = url.pathname.replace('/developer/v2/', '');
       const cursor = url.searchParams.get('nextToken');
       asked.push({ path, start: Date.parse(url.searchParams.get('start')!), cursor });
+      if (down.has(path)) return new Response(null, { status: 503 });
       return Response.json({ records: records[path] ?? [], next_token: cursor ? undefined : more[path] });
     });
     const { userId, connectionId } = await t.run(async (ctx) => {
@@ -321,7 +327,9 @@ describe('an hourly WHOOP sync', () => {
       });
       return { userId, connectionId };
     });
+    const later = () => vi.setSystemTime(Date.now() + 60_000);
     const sync = async () => {
+      later();
       await t.run((ctx) => ctx.db.patch(connectionId, { lastAttemptAt: undefined }));
       await t.mutation(internal.whoopStore.enqueue, { userId });
       asked.length = 0;
@@ -330,7 +338,7 @@ describe('an hourly WHOOP sync', () => {
     const saved = async () =>
       (await t.run((ctx) => ctx.db.query('whoopRecords').collect())).map((r) => [r.kind, r.externalId, r.metrics]);
     const connection = async () => (await t.run((ctx) => ctx.db.get(connectionId)))!;
-    return { t, asked, sync, saved, connection };
+    return { t, asked, down, later, sync, saved, connection };
   }
   const at = (ago: number) => new Date(Date.now() - ago).toISOString();
   const cycle = (strain: number) => ({
@@ -367,6 +375,49 @@ describe('an hourly WHOOP sync', () => {
       ['activity/workout', null],
     ]);
     expect((await connection()).status).toBe('connected');
+  });
+
+  test('readings that arrived before a request failed are kept, and the retry goes on from there', async () => {
+    const { t, asked, down, later, sync, saved, connection } = await connected({ cycle: [cycle(5)] });
+    const { _id } = await connection();
+    down.add('activity/sleep');
+    await sync();
+    expect(await saved()).toEqual([['cycle', '1', { strain: 5 }]]);
+    expect(await connection()).toMatchObject({ status: 'syncing', job: { resource: 2 } });
+    expect((await connection()).syncedTo).toBe(NOW - 3600_000);
+    for (let i = 0; i < 5; i++) {
+      later();
+      await t.action(internal.whoopSync.page, { connectionId: _id });
+    }
+    expect((await connection()).status).toBe('error');
+    down.clear();
+    await sync();
+    expect(asked.map((a) => a.path)).toEqual(['activity/sleep', 'activity/workout']);
+    expect(await connection()).toMatchObject({ status: 'connected', syncedTo: NOW + 60_000 });
+  });
+
+  test('a cycle that moves its recovery asks for a calendar sync', async () => {
+    const recovery = { cycle_id: 1, sleep_id: 's', created_at: at(DAY), updated_at: at(DAY), score_state: 'SCORED' };
+    const records = { cycle: [cycle(5)], recovery: [{ ...recovery, score: { recovery_score: 60 } }] };
+    const { t, sync, connection } = await connected(records);
+    await sync();
+    const { userId } = await connection();
+    const calendar = await t.run((ctx) =>
+      ctx.db.insert('calendarConnections', {
+        userId,
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        expiresAt: 9e15,
+        scope: 'calendar',
+        status: 'connected',
+        connectedAt: 1,
+      }),
+    );
+    await sync();
+    expect((await t.run((ctx) => ctx.db.get(calendar)))!.queuedAt).toBeUndefined();
+    records.cycle = [{ ...cycle(5), start: at(DAY / 2) }];
+    await sync();
+    expect((await t.run((ctx) => ctx.db.get(calendar)))!.queuedAt).toBeTruthy();
   });
 
   test('a webhook that lands first after an outage does not hide the days before it', async () => {

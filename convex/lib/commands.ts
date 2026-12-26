@@ -168,7 +168,8 @@ export async function runMutationCommand<A extends PropertyValidators, V extends
   const agent = caller.actor === 'agent';
   const changes = agent ? await recorder.changes() : [];
   const blocker = agent ? (cmd.irreversible ?? undoBlocker(changes)) : null;
-  const touched = [...(cmd.touches?.(args, result) ?? []), ...changes.map((c) => c.docId)].slice(0, 60);
+  const shown = changes.filter((c) => !UNMARKED.has(c.table)).map((c) => c.docId);
+  const touched = [...(cmd.touches?.(args, result) ?? []), ...shown].slice(0, 60);
   const activityId = await ctx.db.insert('activity', {
     userId: caller.userId,
     actor: caller.actor,
@@ -181,11 +182,7 @@ export async function runMutationCommand<A extends PropertyValidators, V extends
     ...(agent ? { touched, undoable: blocker === null } : {}),
     ...(blocker ? { irreversible: blocker } : {}),
   });
-  if (agent) {
-    const shown = changes.filter((c) => !UNMARKED.has(c.table)).map((c) => c.docId);
-    const ids = [...(cmd.touches?.(args, result) ?? []), ...shown].slice(0, 60);
-    await addMark(ctx, { _id: activityId, userId: caller.userId, at, actorName: caller.actorName }, ids);
-  }
+  if (agent) await addMark(ctx, { _id: activityId, userId: caller.userId, at, actorName: caller.actorName }, touched);
   if (agent && blocker === null) await storeChanges(ctx, caller.userId, activityId, at, changes);
   return result;
 }
