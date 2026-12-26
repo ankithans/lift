@@ -402,10 +402,29 @@ describe('undo, for each command group', () => {
     await pressed(f, 80);
     await f.call('update_set', { setId, weightKg: 110 });
     const edited = await f.latest();
-    await pressed(f, 105);
+    const record = await pressed(f, 105);
     await f.user.mutation(api.activity.undo, { id: edited._id });
     await pressed(f, 90);
     expect(await best()).toBe(105);
+    expect(await f.t.run((ctx) => ctx.db.get(record))).toMatchObject({ isPr: true });
+  });
+
+  test('training: undoing an agent’s finish counts an older workout edited since, and gives no false record', async () => {
+    const f = await fixture();
+    const first = await pressed(f, 100);
+    const reopened = await pressed(f, 120, (workoutId) => f.call('finish_workout', { workoutId }));
+    await f.user.mutation(api.workouts.updateSet, { setId: first, weightKg: 110 });
+    await f.undoLatest();
+    const { _id: workoutId } = (await f.user.query(api.workouts.active, {}))!;
+    await f.user.mutation(api.workouts.updateSet, { setId: reopened, weightKg: 90 });
+    await f.user.mutation(api.workouts.finish, { workoutId });
+    const last = await pressed(f, 105);
+    const [row, set] = await f.t.run(async (ctx) => [
+      await ctx.db.query('exerciseStats').first(),
+      await ctx.db.get(last),
+    ]);
+    expect(row).toMatchObject({ bestWeightKg: 110, totalSets: 3 });
+    expect(set).not.toMatchObject({ isPr: true });
   });
 
   test('training: a set an agent ticked off cannot be undone once the workout is finished', async () => {

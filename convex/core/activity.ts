@@ -4,7 +4,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { requestCalendarSync } from '../calendar/trigger';
 import { access } from '../lib/access';
 import { defineMutation, defineQuery } from '../lib/commands';
-import { exercisesInHistory, refreshKeptStats } from '../lib/exerciseStats';
+import { exercisesInHistory, recountKeptStats } from '../lib/exerciseStats';
 import { agentLabel, asClause, sentence } from '../lib/sentence';
 import { applyUndo, planUndo, UNDO_WINDOW_MS } from '../lib/undo';
 import { dropMark, marksOf } from '../lib/marks';
@@ -131,7 +131,7 @@ async function undo(ctx: MutationCtx, userId: Id<'users'>, id: Id<'activity'>) {
   if ('conflict' in plan) fail(await laterChange(ctx, userId, row, plan.conflict.docId));
   const trained = await exercisesInHistory(ctx, changes);
   await applyUndo(ctx, plan.steps);
-  await refreshKeptStats(ctx, userId, trained);
+  await recountKeptStats(ctx, userId, trained);
   for (const c of changes) await ctx.db.delete(c._id);
   const now = Date.now();
   await ctx.db.patch(row._id, { undoneAt: now });
