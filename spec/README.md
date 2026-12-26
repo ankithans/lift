@@ -36,8 +36,8 @@ proves the invariants can fail, or a finding. Bounds are small so each config ru
 
 Invariants: `NoLoss` (an edit the screen kept is run by Lift or still in the outbox), `NewestWins`
 (each set ends with the newest edit Lift ran, so a resend never lands over a later edit),
-`OneInFlight`, `Ordered`. Not modelled: refusals, stale ops (`expire`), sign-out (`forgetOutbox`)
-and `workoutRemoveSet`, which drop ops on purpose.
+`OneInFlight`, `Ordered`. Not modelled: refusals, sets kept as not sent (`keepUnsent`), sign-out
+(`forgetOutbox`) and `workoutRemoveSet`, which drop ops on purpose.
 
 `Outbox_writefail.cfg` keeps the old finding as teeth: if a failed save were swallowed, `NoLoss` and
 `NewestWins` would both break. The app now acknowledges an edit only once the outbox is on disk

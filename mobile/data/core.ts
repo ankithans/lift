@@ -161,6 +161,15 @@ export function read<Q extends Query, T>(
   }
 }
 
+export async function askLift<Q extends Query>(ref: Q, args: FunctionArgs<Q>): Promise<FunctionReturnType<Q>> {
+  refuseWhileOpening();
+  try {
+    return await cx.query(0, ref, args);
+  } catch (e) {
+    throw isBake(e) ? e : explain(e);
+  }
+}
+
 /** A mutation's result, or a LiftError. `allowed` may throw one, in the same turn as the send. */
 export async function mutate<M extends Mutation>(
   ref: M,
