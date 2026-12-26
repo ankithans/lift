@@ -1,14 +1,14 @@
-import { useQuery } from 'convex/react'
 import { Sparkles } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { useUtcDay } from '#/lib/utcDay'
+import { useKeptQuery } from '#/lib/kept'
 import { byAgent, marksArgs } from './marks'
 
 export function useAgentMarks() {
   const ask = marksArgs(useUtcDay())
-  const earlier = useQuery(api.activity.marks, ask.earlier)
-  const today = useQuery(api.activity.marks, ask.today)
+  const earlier = useKeptQuery(api.activity.marks, ask.earlier)
+  const today = useKeptQuery(api.activity.marks, ask.today)
   const now = useMemo(() => byAgent(earlier, today), [earlier, today])
   const [kept, keep] = useState(now)
   if (now && now !== kept) keep(now)

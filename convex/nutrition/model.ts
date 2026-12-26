@@ -47,7 +47,5 @@ export const nutritionTables = {
     alcoholDrinks: v.optional(v.number()),
     notes: v.optional(v.string()),
     source: nutritionActor,
-  })
-    .index('by_userId_and_date_and_loggedAt', ['userId', 'date', 'loggedAt'])
-    .index('by_userId_and_kind_and_date', ['userId', 'kind', 'date']),
+  }).index('by_userId_and_date_and_loggedAt', ['userId', 'date', 'loggedAt']),
 };

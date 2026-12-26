@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMutation, useQuery } from 'convex/react'
+import { useMutation } from 'convex/react'
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, RotateCcw, Sparkles, Zap } from 'lucide-react'
 import { useState, useSyncExternalStore } from 'react'
 import { quickNextSlot } from '../../../shared/quickadd'
@@ -26,7 +26,9 @@ import { Timeline, type TLBlock, type TLColumn } from '#/components/plan/Timelin
 import { useMe } from '#/lib/me'
 import { dateKey, fromDateKey } from '#/lib/time'
 import { toast } from '#/lib/toast'
+import { useUpdateBlock } from '#/lib/ticks'
 import { useNow } from '#/lib/useNow'
+import { useKeptQuery } from '#/lib/kept'
 import { useWeek } from '#/components/plan/useWeek'
 import {
   shiftDate,
@@ -75,10 +77,10 @@ function Plan() {
   const wStart = weekStart(date, startsOn)
   useCalendarReturnNotice()
 
-  const rhythm = useQuery(api.planner.rhythm)
+  const rhythm = useKeptQuery(api.planner.rhythm, {})
   const week = useWeek(wStart, today, nowMin)
-  const day = useQuery(api.planner.day, { date })
-  const tomorrow = useQuery(api.planner.day, date === today ? { date: shiftDate(today, 1) } : 'skip')
+  const day = useKeptQuery(api.planner.day, { date })
+  const tomorrow = useKeptQuery(api.planner.day, date === today ? { date: shiftDate(today, 1) } : 'skip')
   const areas: Area[] = rhythm?.areas ?? []
 
   const [sheet, setSheet] = useState<
@@ -273,7 +275,7 @@ function DayView({
   onNew: (start: number) => void
   onAdjust: () => void
 }) {
-  const update = useMutation(api.planner.updateBlock)
+  const update = useUpdateBlock()
   const undoable = useUndoable()
   if (!day) return <BlockSkeleton h={520} />
   const isToday = date === today

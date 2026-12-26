@@ -29,7 +29,7 @@ export type Clients = {
   forgottenTab: boolean;
 };
 
-async function exercise(ctx: MutationCtx, i: number) {
+export async function exercise(ctx: MutationCtx, i: number) {
   const id = await ctx.db.insert('exercises', {
     slug: `lift-${i}`,
     name: `Exercise number ${i}`,
@@ -54,7 +54,7 @@ async function exercise(ctx: MutationCtx, i: number) {
   return id;
 }
 
-async function person(ctx: MutationCtx, email: string, whoopUserId: number, exercises: Id<'exercises'>[]) {
+export async function person(ctx: MutationCtx, email: string, whoopUserId: number, exercises: Id<'exercises'>[]) {
   const userId = await ctx.db.insert('users', { name: 'Ann Lee', email });
   await ctx.db.insert('profiles', {
     userId,

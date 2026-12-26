@@ -382,6 +382,7 @@ export const sources: Pick<
   | 'trainProgram'
   | 'trainTemplates'
   | 'trainStart'
+  | 'trainStartReminded'
   | 'trainSwapDays'
   | 'trainOverride'
   | 'trainClearOverride'
@@ -484,6 +485,7 @@ export const sources: Pick<
   // --- Writes ---
 
   trainStart: ([id]) => startWorkout(id ? { programDayId: dayId(id) } : {}),
+  trainStartReminded: ([id, waitedMs]) => startWorkout(id ? { programDayId: dayId(id) } : {}, waitedMs),
 
   // Swap what is planned on two days of the shown week: `ids` and `weekdays` are its days', in order.
   trainSwapDays: ([ids, weekdays, a, b]) => {
