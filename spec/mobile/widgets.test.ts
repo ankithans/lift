@@ -36,6 +36,9 @@ vi.mock('../../mobile/data/core.ts', async (load) => {
       if (!answer) throw new core.LiftError('refused', `no fixture for ${getFunctionName(ref)}`);
       return shape(answer(args));
     },
+    mutate: async (ref: FunctionReference<'mutation'>, args: Record<string, unknown>) => {
+      writes.push({ path: getFunctionName(ref), args });
+    },
     write: async (ref: FunctionReference<'mutation'>, args: Record<string, unknown>) => {
       writes.push({ path: getFunctionName(ref), args });
       return core.ok;
