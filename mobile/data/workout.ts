@@ -634,14 +634,22 @@ function together(ops: Op[]): { undone: boolean; values: Prev & { kind?: string 
   return { undone, values: Object.assign({}, ...ops.map((o) => o.args)) };
 }
 const FIELDS = ['weightKg', 'reps', 'rir', 'durationSec', 'kind'] as const;
-const GRAMS = 1000;
-const inGrams = (v: unknown) => (typeof v === 'number' ? Math.round(v * GRAMS) : (v ?? null));
-const differs = (a: Partial<SetIs>, b: Partial<SetIs>) => FIELDS.some((f) => f in a && inGrams(a[f]) !== inGrams(b[f]));
+const LIFT_KEEPS = { weightKg: 1000, reps: 1, rir: 1, durationSec: 10, kind: 1 };
+const differsIn = (a: Partial<SetIs>, b: Partial<SetIs>) => (f: (typeof FIELDS)[number]) => {
+  const kept = (v: unknown) => (typeof v === 'number' ? Math.round(v * LIFT_KEEPS[f]) : (v ?? null));
+  return f in a && kept(a[f]) !== kept(b[f]);
+};
+const differs = (a: Partial<SetIs>, b: Partial<SetIs>) => FIELDS.some(differsIn(a, b));
 function changes(ops: Op[], s: RawSet): boolean {
   const { undone, values } = together(ops);
   return undone || differs(values, s);
 }
-const isAsShown = ({ base }: Op, s: RawSet) => base !== undefined && base.done && !differs(base, s);
+const isAsShown = ({ base }: Op, s: RawSet) => base !== undefined && base.done === s.done && !differs(base, s);
+function overwrites(ops: Op[], s: RawSet): boolean {
+  const { base } = ops[0];
+  const { values } = together(ops);
+  return !!base && FIELDS.some((f) => s[f] != null && differsIn(base, s)(f) && differsIn(values, s)(f));
+}
 function baseOf(op: Op): SetIs | undefined {
   const shown = exerciseOf.get(op.args.setId);
   if (!shown) return undefined;
@@ -673,20 +681,25 @@ const drain = (storage: Storage, user: string) =>
       let keep = false;
       let has = false;
       try {
-        const there = tapped || cleared.has(id) || !workoutId ? undefined : await askWorkout(workoutId, user);
+        const there = tapped || !workoutId ? undefined : await askWorkout(workoutId, user);
         const now = there?.sets.get(op.args.setId);
         if (now && moved(op, now.exerciseId)) keep = true;
-        else if (there && now) {
+        else if (there && now && (op.base || !cleared.has(id))) {
           const itsOps = waitingOf(user).filter(sameSet(op));
+          const next = itsOps.map((o) => isAsShown(o, now.is)).lastIndexOf(true);
+          const ended = there.ended && !cleared.has(id);
           has = now.is.done && !changes(itsOps, now.is);
-          keep = now.is.done && !has && (there.ended || !itsOps.some((o) => isAsShown(o, now.is)));
+          keep = !has && (now.is.done ? ended || next < 0 : next < 0 && overwrites(itsOps, now.is));
           if (has || keep) decided = itsOps;
-          else for (const o of itsOps) cleared.add(o.id);
+          else if (next > 0) {
+            has = true;
+            decided = itsOps.slice(0, next);
+          } else for (const o of itsOps) cleared.add(o.id);
         }
         if (!keep) {
           const value = has ? null : await sendOp(op);
           const shown = exerciseOf.get(op.args.setId);
-          if (shown) exerciseOf.set(op.args.setId, { ...shown, is: withOp(shown.is, op) });
+          if (shown) exerciseOf.set(op.args.setId, { ...shown, is: decided.reduce(withOp, shown.is) });
           for (const o of decided)
             if (awaited.has(o.id))
               outcomes.set(o.id, { state: 'sent', isPr: Boolean((value as { isPr?: boolean } | null)?.isPr) });
