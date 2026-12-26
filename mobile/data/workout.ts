@@ -429,6 +429,7 @@ const STALE_MS = 3 * 24 * 3600000;
 let loading: Promise<void> = Promise.resolve();
 let reading = false;
 let loaded = false;
+let fileBehind = false;
 let screenMissesOps = false;
 let outbox: Op[] = [];
 const waitingOf = (user: string) => outbox.filter((o) => o.user === user);
@@ -440,7 +441,7 @@ let replySeq = 0;
 const awaited = new Set<number>();
 const outcomes = new Map<number, Outcome>();
 let untold: { user: string; why: string }[] = [];
-/** The workout in progress, as Lift last answered: the workout a new op belongs to. */
+/** The workout the workout screen last showed: the one a new op belongs to. */
 let shownId = '';
 let signedIn: string | null = null;
 const ANYONE = '';
@@ -520,25 +521,28 @@ async function saved(storage: Storage, ops: Op[]): Promise<boolean> {
 }
 const add = (storage: Storage, op: Op) =>
   writeInTurn(async () => {
-    if (left.has(op.user) || left.has(ANYONE) || !(await saved(storage, [...outbox, op]))) return false;
+    if (left.has(op.user) || left.has(ANYONE)) return false;
+    if (!(await saved(storage, [...outbox, op]))) return false;
     outbox = [...outbox, op];
+    fileBehind = false;
     return true;
   });
 const drop = (storage: Storage, gone: (o: Op) => boolean) =>
   writeInTurn(async () => {
-    if (!loaded) return;
+    if (!loaded) return false;
     outbox = outbox.filter((o) => !gone(o));
-    await saved(storage, outbox);
+    fileBehind = !(await saved(storage, outbox));
+    return !fileBehind;
   });
 
 /** Signing out: nothing this person queued is kept on this phone; nothing anyone did, if it is not known who. */
-export async function forgetOutbox(storage: Storage, user: string | null) {
+export async function forgetOutbox(storage: Storage, user: string | null): Promise<boolean> {
   left.add(user ?? ANYONE);
   shownId = '';
   await loadOutbox(storage);
   const theirs = (o: { user: string }) => user === null || o.user === user;
   untold = untold.filter((u) => !theirs(u));
-  await drop(storage, theirs);
+  return await drop(storage, theirs);
 }
 
 export function sendSetsAs(user: string | null) {
@@ -563,10 +567,8 @@ function sendOp(op: Op): Promise<unknown> {
       return mutate(api.workouts.uncompleteSet, op.args, theirSession);
   }
 }
-const refusedWords = (message: string) =>
-  /not found/i.test(message)
-    ? 'That set was deleted, so the change to it wasn’t saved.'
-    : message || 'That set didn’t save.';
+const DELETED = 'That set was deleted, so the change to it wasn’t saved.';
+const refusedWords = (message: string) => (/not found/i.test(message) ? DELETED : message || 'That set didn’t save.');
 
 /** Send what waits, oldest first, one at a time, until one cannot be sent now. */
 const drain = (storage: Storage, user: string) =>
@@ -597,6 +599,7 @@ const drain = (storage: Storage, user: string) =>
 async function drainQuietly(storage: Storage, user: string) {
   try {
     await drain(storage, user);
+    if (fileBehind) await drop(storage, () => false);
   } catch (e) {
     if (isBake(e)) throw e;
   }
@@ -609,14 +612,14 @@ async function send(storage: Storage, user: string, at: number, call: Call): Pro
   if (!loaded || missed) return { state: 'refused', error: UNREAD };
   const op: Op = { ...call, id: ++opSeq, user, workoutId, at };
   awaited.add(op.id);
-  const kept = await sendInTurn(() => add(storage, op));
-  if (!kept) {
+  if (!(await add(storage, op))) {
     awaited.delete(op.id);
     return { state: 'refused', error: UNSAVED };
   }
   await drainQuietly(storage, user);
   awaited.delete(op.id);
-  const out = outcomes.get(op.id) ?? { state: 'waiting' as const };
+  const waits = outbox.some((o) => o.id === op.id);
+  const out = outcomes.get(op.id) ?? (waits ? { state: 'waiting' } : { state: 'refused', error: DELETED });
   outcomes.delete(op.id);
   return out;
 }
@@ -657,10 +660,11 @@ function applyOutbox(w: RawWorkout): RawWorkout {
 }
 
 function sending(user: string): Sending {
-  const untilRead = 1;
-  const queued = loaded ? waitingOf(user).length : untilRead;
-  const why = queued > 0 ? stuck.get(user) : undefined;
-  return { unread: !loaded, queued, offline: why === 'offline', waiting: !loaded || why === 'server' };
+  const theirs = waitingOf(user).length;
+  const unsettled = !loaded || fileBehind;
+  const queued = unsettled ? Math.max(theirs, 1) : theirs;
+  const why = theirs > 0 ? stuck.get(user) : undefined;
+  return { unread: !loaded, queued, offline: why === 'offline', waiting: unsettled || why === 'server' };
 }
 
 // --- Values typed on the keypad ------------------------------------------------------------------
@@ -834,12 +838,11 @@ const isEdit = (name: string): name is keyof typeof EDITS => Object.hasOwn(EDITS
 export function activeWorkout(
   [unit, user, hour, rev]: Parameters<Sources['workoutActive']>[0],
   storage: Storage,
-  onScreen = () => {},
+  onScreen: (workoutId: string) => void = () => {},
 ): View | Promise<View> {
   const ask = () =>
     read(rev, api.workouts.active, {}, (w) => {
-      shownId = w?._id ?? '';
-      onScreen();
+      onScreen(w?._id ?? '');
       expire(w, hour, user);
       return present(w ? applyOutbox(w) : null, unit, sending(user));
     });
@@ -863,7 +866,8 @@ export const sources: Pick<
   | 'workoutInfo'
 > = {
   workoutActive: (args, _store, storage) =>
-    activeWorkout(args, storage, () => {
+    activeWorkout(args, storage, (workoutId) => {
+      shownId = workoutId;
       if (loaded) screenMissesOps = false;
     }),
 

@@ -550,6 +550,88 @@ test('a set logged as the workout on screen changes belongs to the one it was lo
   expect(kept()).toEqual(['set1']);
 });
 
+test('a set logged while an earlier one is stuck sending is on the phone at once, and sent once each', async () => {
+  const { storage, kept } = phone();
+  let app = await launch();
+  const stuck = gate();
+  lift.answered = stuck.shut;
+  const first = edit(app, storage, 'set1');
+  await vi.waitFor(() => expect(sent()).toEqual(['set1']));
+  const second = edit(app, storage, 'set2');
+  await vi.waitFor(() => expect(kept()).toEqual(['set1', 'set2']));
+  const third = edit(app, storage, 'set3');
+  await vi.waitFor(() => expect(kept()).toEqual(['set1', 'set2', 'set3']));
+  expect(sent()).toEqual(['set1']);
+  stuck.open();
+  for (const reply of await Promise.all([first, second, third]))
+    expect(reply).toMatchObject({ ok: true, queued: false });
+  expect(sent()).toEqual(['set1', 'set2', 'set3']);
+  expect(kept()).toEqual([]);
+
+  lift.ran = [];
+  const killed = gate();
+  lift.answered = killed.shut;
+  void edit(app, storage, 'set4');
+  void edit(app, storage, 'set5');
+  await vi.waitFor(() => expect(kept()).toEqual(['set4', 'set5']));
+  app = await launch();
+  lift.answered = null;
+  await app.workoutFlush(['ann', true], store, storage);
+  expect(sent()).toEqual(['set4', 'set4', 'set5']);
+});
+
+test('why Lift refused a set logged while an earlier one was sending is told where it was logged', async () => {
+  const { storage } = phone();
+  const app = await launch();
+  const { LiftError } = await import('../../mobile/data/core.ts');
+  const stuck = gate();
+  lift.answered = stuck.shut;
+  const first = edit(app, storage, 'set1');
+  await vi.waitFor(() => expect(sent()).toEqual(['set1']));
+  const second = edit(app, storage, 'set2');
+  await new Promise((resolve) => setTimeout(resolve));
+  lift.afterRun = () => {
+    throw new LiftError('refused', 'No such weight.');
+  };
+  stuck.open();
+  expect(await first).toMatchObject({ ok: true });
+  expect(await second).toMatchObject({ ok: false, error: 'No such weight.' });
+});
+
+test('a sent set the phone could not take off its list counts as waiting until it has, and is not sent again', async () => {
+  const { app, storage, disk, kept } = await twoSetsOffline();
+  lift.online = true;
+  disk.full = true;
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 1, waiting: true });
+  lift.workout = null;
+  const open = (rev: number) => app.workoutActive(['kg', 'ann', Math.floor(NOW / 3_600_000), rev], store, storage);
+  expect(await open(1)).toMatchObject({ queued: 1, waiting: true });
+  expect(sent()).toEqual(['set1', 'set2']);
+  expect(kept()).toEqual(['set1', 'set2']);
+  disk.full = false;
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, waiting: false });
+  expect(await open(2)).toMatchObject({ queued: 0 });
+  const again = await launch();
+  await again.workoutFlush(['ann', true], store, storage);
+  expect(sent()).toEqual(['set1', 'set2']);
+});
+
+test('a set belongs to the workout on screen, whatever a notification has read since', async () => {
+  const { storage, kept } = phone();
+  const app = await launch();
+  const { sources: notices } = await import('../../mobile/data/notify.ts');
+  const hour = Math.floor(NOW / 3_600_000);
+  lift.workout = push([set('set1', false)]);
+  await app.workoutActive(['kg', 'ann', hour, 1], store, storage);
+  lift.workout = { ...push([set('set9', false)]), _id: 'w9' };
+  await notices.notifyWorkout(['kg', 'ann', hour, 1], store, storage, {} as NativeModule);
+  lift.online = false;
+  await edit(app, storage, 'set1');
+  lift.online = true;
+  await app.workoutDiscard(['w9', 'ann'], store, storage);
+  expect(kept()).toEqual(['set1']);
+});
+
 test('a set the phone could not save is not written later by someone else signing out', async () => {
   const { storage, disk, kept } = phone();
   const app = await launch();
