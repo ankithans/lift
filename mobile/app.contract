@@ -99,6 +99,7 @@ routes nav
 
 // The tab roots; everything else is pushed (no tab bar), as on the web.
 fn isRoot(name: string): bool = name == "today" or name == "plan" or name == "train" or name == "progress" or name == "history"
+fn saysOffline(name: string): bool = name == "today" or name == "plan" or name == "train" or name == "notes" or name == "library" or name == "money" or name == "moneyCategory"
 fn tabIcon(name: string): string = name == "today" ? "symbol:icon.clock-3" : (name == "plan" ? "symbol:icon.calendar-clock" : (name == "train" ? "symbol:icon.dumbbell" : (name == "progress" ? "symbol:icon.chart-no-axes-column" : "symbol:icon.ellipsis")))
 fn tabLabel(name: string): string = name == "today" ? "Today" : (name == "plan" ? "Plan" : (name == "train" ? "Train" : (name == "progress" ? "Progress" : "Menu")))
 
@@ -613,8 +614,8 @@ component Mobile
           text "Lift couldn’t reconnect." flex=1 min-width=0 font="-exact-subheadline" color="ink" role="alert"
           button appearance="none" press=wake min-height=48 testId="reconnect"
             text "Try again" font="-exact-subheadline" color="accent" font-weight=600
-      else if behindNote and behind and me.onboarded and captureToast == "" and isRoot(shownRoute) and shownRoute != "progress" and shownRoute != "history"
-        row position="absolute" left=16 right=16 bottom="calc(80px + var(--exact-safe-area-inset-bottom))" justify-content="center" pointer-events="none"
+      else if behindNote and behind and me.onboarded and captureToast == "" and saysOffline(shownRoute)
+        row position="absolute" left=16 right=16 bottom=(isRoot(shownRoute) ? "calc(80px + var(--exact-safe-area-inset-bottom))" : "calc(136px + var(--exact-safe-area-inset-bottom))") justify-content="center" pointer-events="none"
           row testId="behind" role="status" aria-live="polite" padding="7px 13px" border-radius=16 background-color="raised" border-width=1 border-style="solid" border-color="line"
             box-shadow="0 4px 14px var(--shadow)" align-items="center" gap=8
             text (disconnected ? "Offline · showing what’s saved here" : "Catching up…") font="-exact-footnote" font-weight=550 color="muted"

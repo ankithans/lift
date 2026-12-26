@@ -70,7 +70,8 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
   what writes or schedules. Notes, money, medical and nutrition never reach the disk: add a query to `KEPT` only
   if it may sit there. `SEEN` holds the last answers of Notes, the Library and Money in memory alone, for going back
   to them; sign-out and the person's own writes drop them. Never add one whose answer a form saves back, or the
-  trash, which deletes for good. Until the session opens, `mutate` waits for it and the workout outbox keeps the set.
+  trash, which deletes for good, and name its screen in `saysOffline` (`app.contract`), so an old answer never passes for
+  a live one (`remembered.test.contract`). Until the session opens, `mutate` waits for it and the workout outbox keeps the set.
   `live` is `transient`: Exact otherwise restores last launch's "ready" and the app believes a dead socket.
 - **The root** (`app.contract`) owns the socket, the session, the clock (every 15 s; every second
   while a clock with seconds shows), the routes and the tab bar. It picks a route's screen by
@@ -86,6 +87,7 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
   `/test/agent {tool, args, agent}` runs an MCP tool as an agent ("Claude"), so it lands in the activity feed with Undo;
   `/test/partner {with, share, theirs}` makes that person and `with` partners through an invite link, each sharing
   those categories; `/test/verified` marks their email as proved (an invite by email reaches only a proved address);
+  `/test/away` refuses every connection until `/test/away {"away": false}` (end the open one with `drop stream`);
   `/test/clock {at}` moves the backend's clock forward to an epoch (never back: a function's time is never earlier than
   the last write), for a screen that sends the device's time, so such a test pins an `epoch` years ahead.
 
