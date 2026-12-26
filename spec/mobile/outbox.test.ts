@@ -715,3 +715,33 @@ test.each(['kept', 'refused'])('finishing waits for a set still being saved on t
   expect(names()).toEqual(kept ? ['workouts:updateSet', 'workouts:finish'] : []);
   if (!kept) expect(await finish()).toMatchObject({ ok: true });
 });
+
+test.each(['answered', 'refused'])(
+  'a set ticked while the workout is being finished is not taken: %s',
+  async (then) => {
+    const { storage, kept } = phone();
+    const app = await launch();
+    const { LiftError } = await import('../../mobile/data/core.ts');
+    lift.workout = push([set('set1', true, NOW), set('set2', false)]);
+    await app.workoutActive(['kg', 'ann', Math.floor(NOW / 3_600_000), 1], store, storage);
+    const log = () =>
+      app.workoutLogSet(['set2', '60', '8', '', '', 'weight_reps', 'kg', 'Bench', 'ann', NOW], store, storage);
+    const finishAnswer = gate();
+    lift.answered = finishAnswer.shut.then(() => {
+      if (then === 'refused') throw new LiftError('server', 'Lift had a problem.');
+    });
+    const finishing = app.workoutFinish(['w1', '', 'ann'], store, storage);
+    const early = log();
+    await vi.waitFor(() => expect(lift.ran.map((r) => r.name)).toEqual(['workouts:finish']));
+    const late = log();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(lift.ran.map((r) => r.name)).toEqual(['workouts:finish']);
+    finishAnswer.open();
+    for (const reply of await Promise.all([early, late]))
+      expect(reply).toMatchObject({ ok: false, error: expect.stringContaining('being finished') });
+    expect(kept()).toEqual([]);
+    expect(await finishing).toMatchObject({ ok: then === 'answered' });
+    lift.answered = null;
+    expect(await log()).toMatchObject({ ok: true });
+  },
+);

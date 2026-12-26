@@ -423,6 +423,7 @@ type Outcome = { state: 'sent'; isPr: boolean } | { state: 'waiting' } | { state
 
 const OUTBOX = 'app:/data/workout-outbox.json';
 const UNSAVED = 'This phone couldn’t save that change, so it wasn’t kept. Free up some space and try again.';
+const FINISHING = 'This workout is being finished, so that set wasn’t logged. You can add it in History.';
 const UNREAD = 'This phone couldn’t open the sets it still has to send, so nothing was changed. Try again in a moment.';
 const SESSION_OVER = 'Not signed in';
 const STALE_MS = 3 * 24 * 3600000;
@@ -443,6 +444,7 @@ const outcomes = new Map<number, Outcome>();
 let untold: { user: string; why: string }[] = [];
 /** The workout the workout screen last showed: the one a new op belongs to. */
 let shownId = '';
+let finishingId = '';
 let signedIn: string | null = null;
 const ANYONE = '';
 /** Who signed out, and has not signed in since: a set they were still logging is not kept. */
@@ -854,6 +856,26 @@ export function activeWorkout(
   return loaded ? ask() : loadOutbox(storage).then(ask);
 }
 
+async function finish([workoutId, notes, user]: Parameters<Sources['workoutFinish']>[0], storage: Storage) {
+  const unsavedBefore = unsaved;
+  await loadOutbox(storage);
+  if (!loaded) return notDone(UNREAD);
+  await writesSettled();
+  if (unsaved > unsavedBefore) return notDone(UNSAVED);
+  await drainQuietly(storage, user);
+  if (waitingOf(user).some((o) => o.workoutId === workoutId)) {
+    return notDone(
+      stuck.get(user) === 'server'
+        ? 'Lift hasn’t saved every set yet. Try again in a moment.'
+        : 'Still saving sets. Finish once you’re back online.',
+    );
+  }
+  const id = workoutId as Id<'workouts'>;
+  const args = notes ? { workoutId: id, notes } : { workoutId: id };
+  const r = await edit(mutate(api.workouts.finish, args, inSessionOf(user)), '');
+  return r.ok && !r.id ? { ...r, id: workoutId } : r;
+}
+
 export const sources: Pick<
   Sources,
   | 'workoutActive'
@@ -877,6 +899,7 @@ export const sources: Pick<
     }),
 
   workoutLogSet: async ([id, weight, reps, rir, dur, tracking, unit, name, user, now], _store, storage) => {
+    if (finishingId && finishingId === shownId) return failed(id, FINISHING);
     const args: SetArgs['completeSet'] = { setId: setId(id) };
     const texts: Record<string, string> = { weight, reps, rir, duration: dur };
     for (const f of tabsFor(tracking)) args[argKey(f)] = toServer(f, texts[f], tracking, unit);
@@ -939,24 +962,13 @@ export const sources: Pick<
     return edit(mutate(api.workouts.rest, skip ? { workoutId: id, skip: true } : { workoutId: id, addSec }), '');
   },
 
-  workoutFinish: async ([workoutId, notes, user], _store, storage) => {
-    const unsavedBefore = unsaved;
-    await loadOutbox(storage);
-    if (!loaded) return notDone(UNREAD);
-    await writesSettled();
-    if (unsaved > unsavedBefore) return notDone(UNSAVED);
-    await drainQuietly(storage, user);
-    if (waitingOf(user).some((o) => o.workoutId === workoutId)) {
-      return notDone(
-        stuck.get(user) === 'server'
-          ? 'Lift hasn’t saved every set yet. Try again in a moment.'
-          : 'Still saving sets. Finish once you’re back online.',
-      );
+  workoutFinish: async (args, _store, storage) => {
+    finishingId = args[0];
+    try {
+      return await finish(args, storage);
+    } finally {
+      finishingId = '';
     }
-    const id = workoutId as Id<'workouts'>;
-    const args = notes ? { workoutId: id, notes } : { workoutId: id };
-    const r = await edit(mutate(api.workouts.finish, args, inSessionOf(user)), '');
-    return r.ok && !r.id ? { ...r, id: workoutId } : r;
   },
 
   workoutDiscard: async ([workoutId, user], _store, storage) => {
