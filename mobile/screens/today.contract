@@ -186,8 +186,9 @@ component TodayHome
   action goMinimum
     hideError = false
     tickError = ""
-    newest = "other"
-    send acted = planMode(today, "minimum", nm)
+    newest = "mark"
+    acted = none
+    send marked = planMode(today, "minimum", nm)
   action backOn(b: TodayBlock)
     mark(b, "planned")
   action mark(b: TodayBlock, status: string)

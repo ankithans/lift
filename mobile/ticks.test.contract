@@ -560,3 +560,72 @@ test "a step refused late does not hide what was done after it, or its Undo"
   clock data
   clock settle
   expect tree missing "today-mode"
+
+test "Minimum day chosen after two blocks are put back lands last, and its Undo takes it back"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-more"
+  type "todo-new" "Outline"
+  type "todo-new" key "Enter"
+  type "todo-new" "Draft"
+  type "todo-new" key "Enter"
+  type "todo-new" "Send"
+  type "todo-new" key "Enter"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  expect tree has "today-step-2"
+  expect tree missing "today-step-done-0"
+  tap "today-add"
+  clock data
+  type "block-title" "Second focus"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  tap "today-energy-1"
+  clock data
+  tap "today-now-intent"
+  clock data
+  tap "tile-skip"
+  clock data
+  clock +10
+  clock data
+  tap "plan-toast-close"
+  tap "today-now-intent"
+  clock data
+  tap "tile-skip"
+  clock data
+  clock +10
+  clock data
+  tap "plan-toast-close"
+  request POST "/test/hold" {} as ann
+  tap "Restore Deep focus"
+  tap "Restore Second focus"
+  tap "today-go-minimum"
+  clock +10
+  request POST "/test/release" {} as ann
+  clock data
+  clock +10
+  clock data
+  clock settle
+  clock data
+  expect text "plan-toast-text" == "Minimum day. Small wins count."
+  expect tree has "today-mode"
+  tap "Undo"
+  clock data
+  clock settle
+  expect tree missing "today-mode"
