@@ -469,7 +469,11 @@ export const updateSet = defineMutation(access('training', 'write'), {
       typeof a.reps === 'number' ? `${a.reps} reps` : null,
       typeof a.rir === 'number' ? `RIR ${a.rir}` : null,
     ].filter((p) => p !== null);
-    return `changed set ${set ?? ''} of ${exercise}${to.length ? ` to ${to.join(', ')}` : ''}`.replace(
+    const { setId: _, done, ...edits } = a;
+    const edited = Object.values(edits).some((x) => x !== undefined);
+    const verb = done === undefined || edited ? 'changed' : done ? 'ticked off' : 'unticked';
+    const tick = done === undefined || !edited ? '' : done ? ' and ticked it off' : ' and unticked it';
+    return `${verb} set ${set ?? ''} of ${exercise}${to.length ? ` to ${to.join(', ')}` : ''}${tick}`.replace(
       'set  of',
       'a set of',
     );

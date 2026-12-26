@@ -308,6 +308,28 @@ describe('undo, for each command group', () => {
     ]);
   });
 
+  test('training: ticking or unticking a set with update_set says so, along with any new values', async () => {
+    const { t, user, call, latest, press } = await fixture();
+    await user.mutation(api.workouts.log, {
+      workout: {
+        title: 'Push A',
+        startedAt: Date.parse('2026-11-30T08:00:00Z'),
+        finishedAt: Date.parse('2026-11-30T09:00:00Z'),
+        exercises: [{ exerciseId: press, sets: [{ weightKg: 80, reps: 8 }] }],
+      },
+    });
+    const setId = await t.run(async (ctx) => (await ctx.db.query('sets').collect())[0]._id);
+    const says = async (args: Record<string, unknown>) => {
+      await call('update_set', { setId, ...args });
+      return (await latest()).sentence;
+    };
+    expect(await says({ done: false })).toBe('Claude unticked set 1 of Bench Press');
+    expect(await says({ done: true })).toBe('Claude ticked off set 1 of Bench Press');
+    expect(await says({ done: false, reps: 6 })).toBe('Claude changed set 1 of Bench Press to 6 reps and unticked it');
+    expect(await says({ done: true, durationSec: 300 })).toBe('Claude changed set 1 of Bench Press and ticked it off');
+    expect(await says({ weightKg: 82.5 })).toBe('Claude changed set 1 of Bench Press to 82.5 kg');
+  });
+
   test('training: an agent-logged workout and body weight go away', async () => {
     const { t, call, latest, undoLatest, squat } = await fixture();
     await call('log_workout', {
