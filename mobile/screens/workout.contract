@@ -132,7 +132,7 @@ component WorkoutScreen
   task toSet when kSet != "" key=kSet
     after(80, showEditing)
   // What waits is sent once the connection is back, and while Lift fails, again after 2, 8, 18 … 60 s.
-  task flush when connected and wk.queued > 0 and not writing
+  task flush when connected and (wk.queued > 0 or wk.untold) and not writing
     every(1000, flushTick)
 
   action flushTick

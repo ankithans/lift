@@ -87,6 +87,7 @@ shape WorkoutView
   // The phone could not read what waits yet, so the sets here may be older than it.
   unread: bool
   unsent: WorkoutUnsent[]
+  untold: bool
   unit: string
   volume: string
   prCount: number

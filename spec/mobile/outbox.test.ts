@@ -1399,10 +1399,10 @@ function liftKeeps(first: object, then = (_runs: number) => {}) {
   };
   return { done: () => is.done };
 }
-/** Taps on the one set, a minute apart: a tick, an un-tick, or new reps. */
-async function taps(app: Awaited<ReturnType<typeof launch>>, storage: Storage, all: string[]) {
+/** Taps on the one set, a minute apart unless the view's clock stood still: a tick, an un-tick, or new reps. */
+async function taps(app: Awaited<ReturnType<typeof launch>>, storage: Storage, all: string[], apart = 60_000) {
   for (const [i, tap] of all.entries()) {
-    const at = NOW + i * 60_000;
+    const at = NOW + i * apart;
     if (tap === 'tick')
       await app.workoutLogSet(['set1', '60', '8', '', '', 'weight_reps', 'kg', 'Bench', 'ann', at], store, storage);
     else if (tap === 'un-tick') await app.workoutUnlogSet(['set1', 'ann', at], store, storage);
@@ -1439,26 +1439,48 @@ test.each(
     ['holds', 'drops after each answer', 'drops, and the app is killed, after each answer'].map(
       (how) => [title, how, first, all] as const,
     ),
-  ),
-)('taps offline on one set (%s) leave it open in Lift, when the connection %s', async (_title, how, first, all) => {
-  const { storage, kept } = phone();
-  let app = await launch();
-  const there = liftKeeps(first, () => {
-    lift.online = how === 'holds';
-  });
+  ).flatMap((tapped) => [[...tapped, 60_000] as const, [...tapped, 0] as const]),
+)(
+  'taps offline on one set (%s) leave it open in Lift, when the connection %s',
+  async (_title, how, first, all, apart) => {
+    const { storage, kept } = phone();
+    let app = await launch();
+    const there = liftKeeps(first, () => {
+      lift.online = how === 'holds';
+    });
+    await openAt(app, storage, NOW);
+    lift.online = false;
+    await taps(app, storage, [...all], apart);
+    let flushed;
+    for (let i = 0; i < 5; i++) {
+      if (how.includes('killed')) app = await launch();
+      lift.online = true;
+      flushed = await app.workoutFlush(['ann', true], store, storage);
+    }
+    expect(flushed).toMatchObject({ queued: 0, unsent: 0 });
+    expect(there.done()).toBe(false);
+    expect(names().at(-1)).toBe('uncompleteSet');
+    expect(kept()).toEqual([]);
+  },
+);
+
+test('a tick from elsewhere, un-ticked offline after corrections there and back, is not undone once logged again', async () => {
+  const { storage } = phone();
+  const app = await launch();
+  liftKeeps(lifted(60, 8));
   await openAt(app, storage, NOW);
   lift.online = false;
-  await taps(app, storage, [...all]);
-  let flushed;
-  for (let i = 0; i < 5; i++) {
-    if (how.includes('killed')) app = await launch();
-    lift.online = true;
-    flushed = await app.workoutFlush(['ann', true], store, storage);
-  }
-  expect(flushed).toMatchObject({ queued: 0, unsent: 0 });
-  expect(there.done()).toBe(false);
-  expect(names().at(-1)).toBe('uncompleteSet');
-  expect(kept()).toEqual([]);
+  await taps(app, storage, ['9', '8', 'un-tick']);
+  lift.online = true;
+  lift.asking = async () => {
+    lift.online = false;
+  };
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 1, unsent: 0 });
+  lift.asking = async () => {};
+  lift.online = true;
+  lift.workout = push([{ ...lifted(60, 8), doneAt: NOW + 600_000 }]);
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: 1 });
+  expect(names()).toEqual([]);
 });
 
 test('a tick this phone sent, logged elsewhere since with other numbers, is not taken back', async () => {
@@ -1545,7 +1567,10 @@ test('a good tick says nothing of a set refused before it; the next send of what
   };
   await app.workoutFlush(['ann', false], store, storage);
   expect(await edit(app, storage, 'set9')).toMatchObject({ ok: true, error: '' });
+  lift.workout = legs;
+  expect(await openAt(app, storage, NOW)).toMatchObject({ queued: 0, untold: true });
   expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({
     error: 'That set was already removed.',
   });
+  expect(await openAt(app, storage, NOW, 2)).toMatchObject({ untold: false });
 });

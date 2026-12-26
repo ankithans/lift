@@ -42,7 +42,7 @@ type SetV = Ex['sets'][number];
 type Reply = Result<'workoutLogSet'>;
 type Done = Result<'workoutEdit'>;
 type Info = Result<'workoutInfo'>;
-type Sending = Pick<View, 'queued' | 'offline' | 'waiting' | 'unread' | 'unsent'>;
+type Sending = Pick<View, 'queued' | 'offline' | 'waiting' | 'unread' | 'unsent' | 'untold'>;
 
 // --- The server's workout (convex/core/workouts.ts loadWorkout), loosened where the outbox writes null
 
@@ -645,8 +645,9 @@ function changes(ops: Op[], s: RawSet): boolean {
   return undone || differs(values, s);
 }
 const OUR_TICK_AT_LIFTS_TIME = undefined;
-const withTickSent = <T extends { doneAt?: number }>(is: T, at: number | undefined): T =>
-  is.doneAt === at ? { ...is, doneAt: OUR_TICK_AT_LIFTS_TIME } : is;
+type InLift = { tappedAt?: number; doneAt?: number };
+const withTickSent = <T extends { doneAt?: number }>(is: T, tick: InLift): T =>
+  is.doneAt === tick.tappedAt ? { ...is, doneAt: tick.doneAt } : is;
 const isAsShown = ({ base }: Op, s: RawSet) => base !== undefined && base.done === s.done && !differs(base, s);
 function overwrites(ops: Op[], s: RawSet): boolean {
   const { base } = ops[0];
@@ -684,7 +685,7 @@ const drain = (storage: Storage, user: string) =>
       let decided = [op];
       let keep = false;
       let has = false;
-      let tickSent: number | undefined;
+      let tickSent: InLift = {};
       let theirs: RawSet | undefined;
       try {
         const there = tapped || !workoutId ? undefined : await askWorkout(workoutId, user);
@@ -703,13 +704,13 @@ const drain = (storage: Storage, user: string) =>
           else if (next > 0) {
             has = true;
             decided = itsOps.slice(0, next);
-            if (itsTick) tickSent = itsOps[next].base?.doneAt;
+            if (itsTick) tickSent = { tappedAt: itsOps[next].base?.doneAt, doneAt: now.is.doneAt };
           } else for (const o of itsOps) cleared.add(o.id);
           if (has) theirs = now.is;
         }
         if (!keep) {
           const value = has ? null : await sendOp(op);
-          if (!has && op.name === 'completeSet') tickSent = op.at;
+          if (!has && op.name === 'completeSet') tickSent = { tappedAt: op.at, doneAt: OUR_TICK_AT_LIFTS_TIME };
           const shown = exerciseOf.get(op.args.setId);
           if (shown) {
             const is = theirs ?? withTickSent(decided.reduce(withOp, shown.is), tickSent);
@@ -847,7 +848,14 @@ function sending(user: string, unit: string): Sending {
   const queued = unsettled ? Math.max(theirs, 1) : theirs;
   const why = theirs > 0 ? stuck.get(user) : undefined;
   const unsent = unsentOf(user, unit);
-  return { unread: !loaded, queued, offline: why === 'offline', waiting: unsettled || why === 'server', unsent };
+  return {
+    unread: !loaded,
+    queued,
+    offline: why === 'offline',
+    waiting: unsettled || why === 'server',
+    unsent,
+    untold: untold.some((u) => u.user === user),
+  };
 }
 
 // --- Values typed on the keypad ------------------------------------------------------------------

@@ -319,6 +319,59 @@ test "a set queued offline that Lift then refuses is dropped, and the toast says
   clock settle
   expect text "finish-sets" == "0"
 
+test "why Lift refused a set, sent while the workout was minimized, is told when it is opened again"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "fab"
+  clock settle
+  tap "add-exercise"
+  clock settle
+  type "picker-search" "barbell bench press"
+  clock data
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  drop stream "ws://127.0.0.1"
+  clock data
+  tap "Kilograms empty, set 1"
+  tap "key-6"
+  tap "key-0"
+  tap "keypad-next"
+  tap "key-6"
+  tap "key-0"
+  tap "key-0"
+  tap "keypad-next"
+  tap "keypad-next"
+  clock data
+  tap "keypad-close"
+  tap "minimize"
+  clock data
+  clock settle
+  tap "tab-train"
+  clock data
+  clock settle
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2500 real
+  clock data
+  tap "hero-resume"
+  clock settle
+  clock data
+  clock +1000
+  clock data
+  clock +1000
+  clock data
+  expect text "toast-text" == "That rep count looks wrong (max 500)."
+
 test "a note that cannot be saved keeps its sheet open, with what was typed and why"
   request POST "/test/program" {} as ann
   request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
