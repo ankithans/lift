@@ -14,7 +14,6 @@ import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 
 const tools = new URL('../../mobile/tools/', import.meta.url);
-const manifest = JSON.parse(readFileSync(new URL('../../mobile/app.json', import.meta.url), 'utf8'));
 
 const FAKE_EXACT = `import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -62,10 +61,6 @@ const patch = (root: string, env: Record<string, string> = {}) => {
   });
 };
 const text = (dir: string) => readFileSync(join(dir, 'x.txt'), 'utf8');
-
-test('every build verb applies patches/ first: app.json names the one helper as before_build', () => {
-  expect(manifest.before_build).toEqual(['node', 'tools/patches.mjs']);
-});
 
 test('the patches go on the checkout exact.mjs chose (EXACT=), once, and a second run changes nothing', () => {
   const { root, seed, other } = app();

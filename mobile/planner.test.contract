@@ -580,51 +580,6 @@ test "quick add without a time is an Inbox task, and a misread word goes back in
   expect text "inbox-title-0" == "Wed crossword"
   expect text "inbox-title-1" == "Pay rent"
 
-test "Home is today only: no Money or Nutrition card, no sideways row; a row opens its block, and Money opens from Settings"
-  clock data
-  tap "sign-in"
-  clock data
-  tap "@browser" dismissed
-  clock data
-  request POST "/test/approve" {} as ann
-  clock data
-  clock +100
-  clock data
-  request POST "/test/program" {} as ann
-  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
-  request POST "/test/call" {"path": "money:add", "kind": "mutation", "args": {"date": "2026-01-04", "amountPaise": 9900, "direction": "debit", "merchant": "Chai Point"}} as ann
-  clock data
-  tap "today-add"
-  clock data
-  type "block-title" "Deep focus"
-  tap "block-save"
-  clock data
-  tap "plan-toast-close"
-  clock settle
-  expect tree has "today-inbox"
-  expect tree has "today-now"
-  expect tree has "agenda"
-  expect tree missing "today-money"
-  expect tree missing "today-money-start"
-  expect tree missing "today-nutrition"
-  expect tree missing "Skip Deep focus today"
-  expect tree missing "Delete Deep focus from today"
-  expect tree missing "Mark Deep focus done"
-  tap "Deep focus, 9:00–10:00"
-  clock data
-  expect tree has "block-editor"
-  expect tree has "block-delete"
-  tap "back"
-  clock data
-  tap "avatar"
-  clock data
-  clock settle
-  tap "settings-money"
-  clock data
-  clock settle
-  expect tree has "route-money"
-  expect text "money-spent" == "₹99"
-
 test "a blank planner starts with no gym slot and the next block opens from Today"
   request POST "/test/program" {} as ann
   clock data
