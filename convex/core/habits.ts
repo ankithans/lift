@@ -30,6 +30,7 @@ const HABITS_READ = 200;
 const CHECKINS_READ = 4000;
 const WORKOUTS_READ = 1000;
 const STREAK_DAYS = 730;
+const SPAN = 7;
 
 const IST = 'Asia/Kolkata';
 const ZONE_SKEW_DAYS = 1;
@@ -78,23 +79,29 @@ async function doneBetween(ctx: Ctx, userId: Id<'users'>, tz: string, from: stri
   };
 }
 
-async function streakAt(ctx: Ctx, userId: Id<'users'>, tz: string, rules: HabitRule[], today: string) {
+type Known = { from: string; to: string; done: Done };
+
+async function streakAt(ctx: Ctx, userId: Id<'users'>, tz: string, rules: HabitRule[], today: string, read?: Known) {
   const first = earliestStart(rules);
   if (first === null) return 0;
   const limit = addDays(today, -STREAK_DAYS);
   const floor = first > limit ? first : limit;
-  const now = await doneBetween(ctx, userId, tz, today, today);
-  let count = dayOf(rules, today, today, now).status === 'done' ? 1 : 0;
+  const known =
+    read && read.from <= today && today <= read.to
+      ? read
+      : { from: today, to: today, done: await doneBetween(ctx, userId, tz, today, today) };
+  let count = dayOf(rules, today, today, known.done).status === 'done' ? 1 : 0;
   let cursor = addDays(today, -1);
-  let span = 35;
+  let span = SPAN;
   while (cursor >= floor) {
-    const back = addDays(cursor, -(span - 1));
+    const seen = cursor >= known.from;
+    const back = seen ? known.from : addDays(cursor, -(span - 1));
     const from = back > floor ? back : floor;
-    const r = walkBack(rules, cursor, from, await doneBetween(ctx, userId, tz, from, cursor));
+    const r = walkBack(rules, cursor, from, seen ? known.done : await doneBetween(ctx, userId, tz, from, cursor));
     count += r.count;
     if (r.broke) break;
     cursor = addDays(from, -1);
-    span = Math.min(span * 2, 180);
+    if (!seen) span += SPAN;
   }
   return count;
 }
@@ -224,7 +231,7 @@ export const getHabitWeek = defineQuery(access('habits', 'read'), {
       due: day.due,
       done: day.done,
       allDone: day.due > 0 && day.done === day.due,
-      streak: await streakAt(ctx, userId, tz, rules, today),
+      streak: await streakAt(ctx, userId, tz, rules, today, { from: weekStart, to: weekEnd, done }),
       count: habits.filter((h) => h.endDate === undefined || h.endDate > today).length,
       max: MAX_HABITS,
     };
@@ -258,7 +265,7 @@ async function dayAfter(ctx: MutationCtx, userId: Id<'users'>, h: Doc<'habits'>,
     done: by !== null,
     by,
     allDone: day.due > 0 && day.done === day.due,
-    streak: await streakAt(ctx, userId, tz, rules, today),
+    streak: await streakAt(ctx, userId, tz, rules, today, { from: date, to: date, done }),
   };
 }
 
