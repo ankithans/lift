@@ -1366,3 +1366,20 @@ test('a tick made and taken back offline leaves the set open in Lift', async () 
   expect(names()).toEqual(['completeSet', 'uncompleteSet']);
   expect(kept()).toEqual([]);
 });
+
+test('an undo is not sent to a set logged elsewhere between the numbers and the tick', async () => {
+  const { storage } = phone();
+  const app = await launch();
+  lift.workout = push([open({ weightKg: 60 })]);
+  await openAt(app, storage, NOW);
+  lift.online = false;
+  await edit(app, storage, 'set1', '8');
+  await app.workoutLogSet(['set1', '60', '8', '', '', 'weight_reps', 'kg', 'Bench', 'ann', NOW], store, storage);
+  await app.workoutUnlogSet(['set1', 'ann', NOW], store, storage);
+  lift.online = true;
+  lift.afterRun = () => {
+    lift.workout = push([lifted(60, 8)]);
+  };
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: 1 });
+  expect(names()).toEqual(['updateSet']);
+});

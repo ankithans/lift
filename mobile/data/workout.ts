@@ -689,7 +689,8 @@ const drain = (storage: Storage, user: string) =>
           const itsOps = waitingOf(user).filter(sameSet(op));
           const next = itsOps.map((o) => isAsShown(o, now.is)).lastIndexOf(true);
           const ended = there.ended && !cleared.has(id);
-          const itsTick = cleared.has(id) || (itsOps[0].base?.done && itsOps[0].base.doneAt === now.is.doneAt);
+          const itsTick =
+            (cleared.has(id) && next === 0) || (itsOps[0].base?.done && itsOps[0].base.doneAt === now.is.doneAt);
           const unsure = !itsTick && together(itsOps).undone;
           has = now.is.done && !changes(itsOps, now.is);
           keep = !has && (now.is.done ? ended || next < 0 || unsure : next < 0 && overwrites(itsOps, now.is));
