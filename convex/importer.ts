@@ -3,7 +3,8 @@ import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx } from './_generated/server';
 import { ensureProfileFor } from './core/profile';
-import { insertCompletedWorkout, rebuildPrs, recomputeExerciseStats } from './core/workouts';
+import { insertCompletedWorkout, rebuildPrs } from './core/workouts';
+import { recomputeExerciseStats } from './lib/exerciseStats';
 import { fail } from './lib/util';
 
 /** Exactly one account must own the email; refuse ambiguous matches. */

@@ -4,7 +4,7 @@ import { access } from '../lib/access';
 import { quoted } from '../lib/sentence';
 import { defineMutation, defineQuery } from '../lib/commands';
 import { e1rm, exerciseSummary, fail, readableExercise, round1, type Ctx, exerciseSummaryV } from '../lib/util';
-import { statsFor } from './workouts';
+import { statsFor } from '../lib/exerciseStats';
 import { exerciseKind, muscleRole } from '../schema';
 
 export const MUSCLE_GROUPS = [

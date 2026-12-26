@@ -26,7 +26,7 @@ import {
 } from '../lib/util';
 import { isDate, localDate, weekBoundaries } from '../lib/time';
 import { getProfile } from './profile';
-import { statsFor } from './workouts';
+import { statsFor } from '../lib/exerciseStats';
 import schema from '../schema';
 
 const WORK_SEC_PER_SET = 45;
