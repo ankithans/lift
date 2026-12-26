@@ -9,6 +9,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { alpha, areaColor } from '#/components/plan/colors'
 import { toast } from '#/lib/toast'
 import { tap } from '#/lib/haptics'
+import { tickHabit } from '#/lib/ticks'
 import { spring, useMovingRows } from '#/lib/movingRows'
 import { HABIT_ICONS, segment, wedge } from './habitParts'
 
@@ -299,8 +300,8 @@ export function TodayHabits({ today }: { today: string }) {
   const toggle = (h: Habit) => {
     tap('light')
     const habitId: Id<'habits'> = h._id
-    const run = h.done ? uncheck({ habitId, date: week.date }) : check({ habitId, date: week.date })
-    run.then(
+    const save = (h.done ? uncheck : check).withOptimisticUpdate(tickHabit(today, !h.done))
+    save({ habitId, date: week.date }).then(
       (r) => {
         if (r.allDone) tap('success')
       },
