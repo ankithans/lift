@@ -1,3 +1,5 @@
+import { approach, cameraPose, liftAt } from './orrery/motion'
+import { flightPlan } from './flightPlan'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
@@ -175,7 +177,7 @@ test('an empty day has no completion claim', () => {
   expect(labels).not.toContain('Day done')
 })
 
-test('the wall clock uses the classic dial and keeps tomorrow and recovery readable after the last block', () => {
+test('the wall clock keeps tomorrow and recovery readable after the last block', () => {
   const data = plan([current])
   data.recovery = 24
   data.week.days = [data.day, { ...data.day, date: '2026-07-15', blocks: [block('Wake up', 390, 420)] }]
@@ -214,4 +216,53 @@ test('between blocks the next title appears only in the list with one countdown 
   expect(labels.match(/Review notes/g)).toHaveLength(1)
   expect(labels.match(/27:57/g)).toHaveLength(1)
   expect(labels).toMatch(/Free time .*27:57 .*Up next .*Review notes/)
+})
+
+test('only the current slice lifts, including at a handoff, for each hour of the day', () => {
+  const data = plan(Array.from({ length: 24 }, (_, h) => block('Slot ' + h, h * 60, h * 60 + 30)))
+  for (let h = 0; h < 24; h++) {
+    const start = Date.parse('2026-07-14T00:00:00Z') + h * 3600000
+    const render = (at: number) => renderToStaticMarkup(createElement(FlightView, { data, t: zoned(at, 'UTC') }))
+    const active = render(start)
+    expect(active.match(/class="dial-slice"/g)).toHaveLength(1)
+    expect(text(active)).toContain('Slot ' + h + ' 30:00 left')
+    expect(render(start + 1800000)).not.toContain('dial-slice')
+  }
+  const overlap = plan([block('First', 480, 540), block('Second', 490, 545)])
+  const render = (dial: 'raised' | 'flat' | 'titanium') =>
+    renderToStaticMarkup(createElement(FlightView, { data: overlap, t, dial }))
+  expect(render('raised').match(/class="dial-slice"/g)).toHaveLength(1)
+  for (const dial of ['flat', 'titanium'] as const) {
+    const html = render(dial)
+    expect(html).not.toContain('dial-slice')
+    expect(text(html)).toContain('First 27:57 left')
+  }
+})
+
+test('the camera anticipates a handoff, follows its bearing, and returns to the day', () => {
+  const data = plan(Array.from({ length: 24 }, (_, h) => block('Hour ' + h, 60 * h, 60 * h + 35)))
+  const pose = (seconds: number, still = false) => {
+    const local = zoned(Date.parse('2026-07-14T00:00:00Z') + seconds * 1000, 'UTC')
+    return cameraPose(local.minutes, still, approach(local.minutes, flightPlan(data, local)))
+  }
+  for (let h = 0; h < 24; h++) {
+    const start = 3600 * h
+    const close = pose(start)
+    expect(close.close).toBe(1)
+    expect(close.angle).toBeCloseTo(((h - 12) * Math.PI) / 12)
+    expect(close.direction).toBeCloseTo(close.angle)
+    expect(pose(start + 60).close).toBeLessThan(close.close)
+    expect(pose(start + 10).close).toBeCloseTo(0, 10)
+    expect(pose(start + 35 * 60 - 1).close).toBeGreaterThan(0.98)
+    expect(pose(start + 35 * 60).close).toBe(1)
+    expect(pose(start + 36 * 60).close).toBeLessThan(pose(start + 60).close)
+    expect(pose(start, true)).toMatchObject({ tilt: 0, focus: 0, close: 0 })
+  }
+  expect(liftAt(615, 615, 705, false)).toBe(0)
+  expect(liftAt(615 + 0.5 / 60, 615, 705, false)).toBeGreaterThan(0.5)
+  expect(liftAt(615 + 1 / 60, 615, 705, false)).toBe(1)
+  expect(liftAt(705 - 0.43 / 60, 615, 705, false)).toBeCloseTo(0.5)
+  expect(liftAt(705, 615, 705, false)).toBe(0)
+  expect(pose(86399).close).toBeCloseTo(pose(3599).close, 9)
+  expect(liftAt(615, 615, 705, true)).toBe(1)
 })

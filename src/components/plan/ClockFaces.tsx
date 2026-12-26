@@ -8,6 +8,7 @@
  */
 import type { CSSProperties, ReactNode } from 'react'
 import { DayDial } from './DayDial'
+import { DialReadout } from './DialReadout'
 import { alpha, clock, duration } from './colors'
 import { wholeSeconds } from '#/lib/time'
 
@@ -167,67 +168,31 @@ function Status({ c, n, after, size = 14 }: { c: Ctx; n: number; after?: string 
 
 function Classic({ blocks, busy, nowMin, size, after, onOpen }: FaceProps) {
   const c = ctx(blocks, nowMin)
-  const big = size * 0.165
+  const focus = c.cur ?? c.next
+  const lastEnd = Math.max(0, ...c.live.filter((b) => b.end <= nowMin).map((b) => b.end))
   return (
     <DayDial
-      blocks={blocks.map((b) => ({
-        key: b.key,
-        start: b.start,
-        end: b.end,
-        title: b.title,
-        colorId: null,
-        color: b.color,
-        status: b.status,
-      }))}
+      blocks={blocks}
       busy={busy}
       nowMin={nowMin}
       size={size}
       onTapBlock={onOpen}
       center={
-        <div className="text-center" style={{ maxWidth: size * 0.54 }}>
-          <div className="num font-[640] leading-none tracking-[-0.04em]" style={{ fontSize: big }}>
-            {c.h}:{pad(c.m)}
-            <span className="text-subtle" style={{ fontSize: big * 0.34 }}>
-              :{pad(c.s)}
-            </span>
-          </div>
-          {c.cur ? (
-            <>
-              <div
-                className="mt-2 truncate font-[620]"
-                style={{ color: c.cur.color, fontSize: Math.max(13, size * 0.05) }}
-              >
-                {c.cur.title}
-              </div>
-              <div className="num text-muted" style={{ fontSize: Math.max(11, size * 0.036) }}>
-                {duration(Math.ceil(c.cur.end - nowMin))} left
-              </div>
-            </>
-          ) : c.next ? (
-            <>
-              <div className="mt-2 text-muted" style={{ fontSize: Math.max(12, size * 0.04) }}>
-                Free · next in {duration(Math.ceil(c.next.start - nowMin))}
-              </div>
-              <div
-                className="truncate font-[600]"
-                style={{ color: c.next.color, fontSize: Math.max(12, size * 0.042) }}
-              >
-                {c.next.title}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="mt-2 font-[600] text-ink/90" style={{ fontSize: Math.max(13, size * 0.045) }}>
-                {c.live.length ? 'Day done' : 'Free time'}
-              </div>
-              {after && (
-                <div className="truncate text-muted" style={{ fontSize: Math.max(11, size * 0.035) }}>
-                  {after}
-                </div>
-              )}
-            </>
-          )}
-        </div>
+        <DialReadout
+          nowMin={nowMin}
+          title={focus?.title ?? (c.live.length ? 'Day done' : 'Free time')}
+          color={focus?.color}
+          timer={
+            focus
+              ? {
+                  text: duration(Math.ceil(c.left)),
+                  progress: c.cur ? c.progress : (nowMin - lastEnd) / (focus.start - lastEnd),
+                  next: !c.cur,
+                }
+              : undefined
+          }
+          after={after}
+        />
       }
     />
   )
