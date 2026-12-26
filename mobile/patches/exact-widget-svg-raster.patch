@@ -7,7 +7,7 @@ index 08a601a4e..0be4d30f1 100644
  }
  
 -fn attrs(tag: &str, attrs: &[Attr], errors: &mut Vec<CompileError>) {
-+/// `scene`: the element is an `svg` or inside one, which the host paints as a
++/// `scene`: the element is an `svg` or inside one, which the host paints as a (proof)
 +/// picture with the app's own painter, so every row it draws is admitted and
 +/// a computed value is resolved at render, as in the app.
 +fn attrs(tag: &str, attrs: &[Attr], scene: bool, errors: &mut Vec<CompileError>) {
