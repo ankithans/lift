@@ -1301,3 +1301,29 @@ test.each([
   expect(names()).toEqual(['completeSet', 'updateSet']);
   expect(kept()).toEqual([]);
 });
+
+test('a tick taken back offline does not un-tick the same set logged elsewhere since', async () => {
+  const { storage, kept } = await loggedOffline();
+  const app = await launch();
+  await openAt(app, storage, NOW);
+  await app.workoutUnlogSet(['set1', 'ann', NOW], store, storage);
+  await liftHas('set1');
+  lift.workout = push([{ ...lifted(60, 8), rir: 2 }]);
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: 1 });
+  expect(sent()).toEqual([]);
+  expect((await openAt(app, storage, NOW, 2)).unsent).toMatchObject([{ name: 'Bench', text: 'Not done' }]);
+  expect(kept()).toEqual(['set1', 'set1']);
+});
+
+test('a set shown as done and un-ticked offline is un-ticked in Lift', async () => {
+  const { storage, kept } = phone();
+  const app = await launch();
+  lift.workout = push([lifted(60, 8)]);
+  await openAt(app, storage, NOW);
+  lift.online = false;
+  await app.workoutUnlogSet(['set1', 'ann', NOW], store, storage);
+  await liftHas('set1');
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: 0 });
+  expect(names()).toEqual(['uncompleteSet']);
+  expect(kept()).toEqual([]);
+});
