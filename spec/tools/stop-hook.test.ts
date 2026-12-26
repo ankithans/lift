@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 // A new worktree of a small repository that holds the real hook and rules that fail unless `node_modules/good` exists.
 let dir: string;
@@ -30,12 +30,22 @@ beforeEach(() => {
   checkout = join(dir, 'worktree');
   git(main, 'worktree', 'add', '-q', '--detach', checkout);
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(dir, { recursive: true, force: true });
+});
 
 test('an agent may stop where nothing is installed and nothing changed, with a line that says what was skipped', () => {
   const { status, stdout } = stop();
   expect(status).toBe(0);
   expect(JSON.parse(stdout).systemMessage).toMatch(/^Skipped .*check\.mjs/);
+});
+
+test('an agent may stop after only taking other commits and renaming its branch', () => {
+  git(checkout, 'checkout', '-qb', 'one');
+  git(checkout, 'branch', '-m', 'two');
+  git(checkout, 'reset', '-q', '--hard', 'HEAD');
+  expect(stop().status).toBe(0);
 });
 
 test.each([
@@ -49,6 +59,23 @@ test.each([
   [
     'a new file that git is set to hide',
     () => (git(checkout, 'config', 'status.showUntrackedFiles', 'no'), write('code.ts')),
+  ],
+  [
+    'a commit under a name of its own',
+    () => {
+      write('code.ts');
+      git(checkout, 'add', '.');
+      vi.stubEnv('GIT_REFLOG_ACTION', 'automation');
+      git(checkout, 'commit', '-qm', 'fix');
+    },
+  ],
+  [
+    'an edit hidden with --assume-unchanged',
+    () => (git(checkout, 'update-index', '--assume-unchanged', '.gitignore'), write('.gitignore')),
+  ],
+  [
+    'an edit hidden with --skip-worktree',
+    () => (git(checkout, 'update-index', '--skip-worktree', '.gitignore'), write('.gitignore')),
   ],
   ['packages installed', () => mkdirSync(join(checkout, 'node_modules'))],
 ])('an agent is sent back when the rules fail: %s', (_, arrange) => {

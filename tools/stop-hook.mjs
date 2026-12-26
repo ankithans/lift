@@ -9,13 +9,15 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' });
 
-/** Whether a file here differs from HEAD, or HEAD ever moved here by more than a checkout. */
+/** Whether a file here differs from HEAD, or HEAD ever moved here by more than taking a commit that already existed. */
 function changed() {
-  const madeHere = /^(commit|merge|pull|rebase|cherry-pick|revert|am)\b/;
-  const moves = git('reflog', '--format=%gs');
-  if (moves === '') return true; // Git keeps no record here, so nobody can tell.
+  const took = /^((checkout|reset): moving .*|Branch: renamed .*|clone: from .*)?$/;
+  const moves = git('reflog', '--format=%gs'); // A new worktree has one empty line; nothing at all means no record.
   return (
-    git('status', '--porcelain', '--untracked-files=normal') !== '' || moves.split('\n').some((l) => madeHere.test(l))
+    moves === '' ||
+    !moves.split('\n').every((move) => took.test(move)) ||
+    git('status', '--porcelain', '--untracked-files=normal') !== '' ||
+    /^[^H]/m.test(git('ls-files', '-v')) // Git was told not to look at a file.
   );
 }
 
