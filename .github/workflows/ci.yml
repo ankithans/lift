@@ -1,5 +1,5 @@
-# The gate (tools/gate.mjs), split in three jobs: everything that needs only Node, the native
-# app's build and tests, which need Exact, and the TLA+ models and Lean proofs (spec/README.md). The
+# The gate (tools/gate.mjs), split in jobs that run at once: everything that needs only Node, the native
+# app's build, its tests in six parts (tools/app-tests.mjs), and the TLA+ models and Lean proofs (spec/README.md). The
 # web smoke's and the app's screenshots are uploaded, so a pull request is reviewed by what it looks
 # like and does, not only by its diff.
 name: ci
@@ -7,6 +7,11 @@ on:
   push:
     branches: [main]
   pull_request:
+env:
+  # The Exact commit the app is built and tested with; move it with `bun exact.mjs update`. deploy.yml reads it here.
+  EXACT_REF: e63fcbb055b887c3f181cc9f4464f76ac6f6e484
+  LIFT_CONVEX: ws://127.0.0.1:3210
+  CARGO_INCREMENTAL: 0
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -35,38 +40,28 @@ jobs:
           if-no-files-found: ignore
   app:
     runs-on: ubuntu-latest
-    env:
-      # The Exact commit the app is built and tested with; move it with `bun exact.mjs update`.
-      EXACT_REF: e63fcbb055b887c3f181cc9f4464f76ac6f6e484
-      LIFT_CONVEX: ws://127.0.0.1:3210
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Exact
-        run: |
-          git clone --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/exact"
-          git -C "$RUNNER_TEMP/exact" checkout "$EXACT_REF"
-          mkdir -p mobile/.exact && ln -s "$RUNNER_TEMP/exact" mobile/.exact/checkout
-      - run: bun install --frozen-lockfile
-      - name: Exact's patches and the note editor's page (by app.json's before_build helper)
-        working-directory: mobile
-        run: node tools/patches.mjs
-      - working-directory: mobile
-        run: bun install && bun .exact/checkout/scripts/exact.mjs setup --platform web
-      - run: npx playwright install --with-deps chromium
+      - uses: ./.github/actions/exact
       - working-directory: mobile
         run: bun exact.mjs contract build app.contract --errors-only
       - run: npx vitest run -c spec/mobile/vitest.config.ts
       - run: npx tsc --noEmit -p spec/mobile
-      - working-directory: mobile
-        run: bun exact.mjs test web
+  app-tests:
+    name: app tests (${{ matrix.part }}/6)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/exact
+      - run: bun tools/app-tests.mjs --shard ${{ matrix.part }}/6
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: app-screens
+          name: app-screens-${{ matrix.part }}
           path: |
             mobile/.exact/**/*.png
             mobile/target/web-runs/**/notes*

@@ -1,0 +1,42 @@
+# Exact, patched and set up at EXACT_REF, with this repository's packages: what the native app's build and tests need.
+name: exact
+description: Exact at EXACT_REF, patched, with its tools
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    # Exact as an earlier run left it: patched, with its Rust tools built. Everything below still runs, and builds
+    # again only what changed. The key holds all that goes into those builds, and the job, since each job builds tools
+    # of its own; another key starts from nothing.
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ${{ runner.temp }}/exact
+          ~/.cache/exact
+          ~/.cache/ms-playwright
+          ~/.cargo/bin/wasm*
+          ~/.cargo/registry
+          ~/.rustup/toolchains/nightly-*
+        key: exact-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ env.EXACT_REF }}-${{ hashFiles('mobile/patches/**', 'mobile/tools/patches.mjs') }}
+    - name: Exact
+      shell: bash
+      run: |
+        if [ ! -d "$RUNNER_TEMP/exact/.git" ]; then
+          git clone --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/exact"
+          git -C "$RUNNER_TEMP/exact" checkout "${EXACT_REF:?}"
+        fi
+        mkdir -p mobile/.exact && ln -s "$RUNNER_TEMP/exact" mobile/.exact/checkout
+    - run: bun install --frozen-lockfile
+      shell: bash
+    - name: Exact's patches and the note editor's page (by app.json's before_build helper)
+      shell: bash
+      working-directory: mobile
+      run: node tools/patches.mjs
+    - shell: bash
+      working-directory: mobile
+      run: bun install && bun .exact/checkout/scripts/exact.mjs setup --platform web
+    - run: npx playwright install --with-deps chromium
+      shell: bash
