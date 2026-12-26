@@ -23,7 +23,7 @@ export const queryKey = (query: FunctionReference<'query'>, args: Record<string,
 export class KeptQueries {
   private readonly held = new Map<string, Held>()
   private readonly failedBefore = new Set<string>()
-  private readonly leftOffline = new Map<string, unknown>()
+  private readonly leftOffline = new Map<string, WeakRef<object> | null>()
   constructor(private readonly client: Watcher) {}
 
   hold(key: string) {
@@ -49,7 +49,7 @@ export class KeptQueries {
 
   isFromBeforeTheCut(key: string, answer: unknown) {
     if (!this.leftOffline.has(key)) return false
-    return !this.connected() || (answer instanceof Object && answer === this.leftOffline.get(key))
+    return !this.connected() || (answer instanceof Object && answer === this.leftOffline.get(key)?.deref())
   }
 
   forget(name: string) {
@@ -103,7 +103,10 @@ export class KeptQueries {
     const held = this.held.get(key)
     if (!held) return
     if (held.failed()) this.failedBefore.add(key)
-    else if (!this.connected() && held.answer() !== undefined) this.leftOffline.set(key, held.answer())
+    else if (!this.connected()) {
+      const left = held.answer()
+      if (left !== undefined) this.leftOffline.set(key, left instanceof Object ? new WeakRef(left) : null)
+    }
     this.held.delete(key)
     clearTimeout(held.timer)
     held.end()

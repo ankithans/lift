@@ -126,12 +126,14 @@ async function spent(keep: boolean, play: (does: Person) => Promise<void>) {
       const release = kept.hold(queryKey(makeFunctionReference<'query'>(name), args));
       return () => release(stays);
     };
+    const ask = (name: string, args: Record<string, Value>) =>
+      watchQuery(makeFunctionReference<'query'>(name), args).onUpdate(() => {});
     leave = SCREENS[screen].map(([name, args]) => hold(name, args, keep));
     if (screen === 'train')
       leave.push(workout ? hold('workouts:active', {}, keep) : hold('programs:day', { dayId: ann.dayIds[2] }, keep));
     if (screen === 'train')
-      leave.push(hold('workouts:list', { paginationOpts: { numItems: 1, cursor: null, id: ++visits } }, false));
-    leave.push(...(ASKED_EACH_TIME[screen] ?? []).map(([name, args]) => hold(name, args, false)));
+      leave.push(ask('workouts:list', { paginationOpts: { numItems: 1, cursor: null, id: ++visits } }));
+    leave.push(...(ASKED_EACH_TIME[screen] ?? []).map(([name, args]) => ask(name, args)));
     await wait(5_000);
   };
 
