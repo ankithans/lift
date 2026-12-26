@@ -8,7 +8,8 @@ const GB = 1024 * 1024;
 const FAT_LTO_GB = 7;
 const THIN_LTO_GB = 5;
 
-function availableGb() {
+function availableGb({ LIFT_AVAILABLE_GB: said }) {
+  if (said) return Number(said);
   try {
     return Number(/^MemAvailable:\s+(\d+)/m.exec(readFileSync('/proc/meminfo', 'utf8'))[1]) / GB;
   } catch {
@@ -17,7 +18,7 @@ function availableGb() {
 }
 
 export function releaseEnv(env, thin) {
-  const available = availableGb();
+  const available = availableGb(env);
   const needed = thin ? THIN_LTO_GB : FAT_LTO_GB;
   if (available < needed)
     throw new Error(
