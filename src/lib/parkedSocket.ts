@@ -20,12 +20,21 @@ export function parkedWhileHidden<T extends new (...args: SocketArgs) => object>
 const EVENTS = ['onopen', 'onmessage', 'onerror', 'onclose'] as const
 
 function parked(open: () => object, page: Page) {
+  let dropped = false
   let real: Partial<Pick<WebSocket, 'readyState' | 'send' | 'close'>> | null = null
   const wake = () => {
     if (page.hidden) return
     page.removeEventListener('visibilitychange', wake)
     real = open()
     for (const on of EVENTS) Reflect.set(real, on, handlers[on])
+  }
+  const giveUp = () => {
+    if (dropped || real) return
+    dropped = true
+    page.removeEventListener('visibilitychange', wake)
+    queueMicrotask(() => {
+      if (typeof handlers.onclose === 'function') handlers.onclose({ code: 1000, reason: '', wasClean: true })
+    })
   }
   const handlers: Partial<Record<(typeof EVENTS)[number], unknown>> = {}
   const socket = {
@@ -34,7 +43,7 @@ function parked(open: () => object, page: Page) {
     },
     send: (data: string) => real?.send?.(data),
     close: () => {
-      page.removeEventListener('visibilitychange', wake)
+      giveUp()
       real?.close?.()
     },
   }
@@ -42,7 +51,9 @@ function parked(open: () => object, page: Page) {
     Object.defineProperty(socket, on, {
       get: () => handlers[on],
       set: (fn: unknown) => {
+        const again = on === 'onopen' && handlers.onopen !== undefined
         handlers[on] = fn
+        if (again) giveUp()
         if (real) Reflect.set(real, on, fn)
       },
     })

@@ -14,7 +14,8 @@ USAGE_TABLE=1 npx vitest run spec/usage/day.test.ts --reporter=verbose
 ```
 
 `spec/usage/meter.ts` counts the bytes of each document read or written and runs a live query again when a write
-touches what it read, as Convex does. It leaves out index bytes, so read it as a comparison and a ceiling, not a bill.
+touches what it read, as Convex does. It is an estimate: it leaves out index bytes, WHOOP webhooks, the screen's health and
+training pages, and tabs that still run an older build. The dashboard's usage page is the bill.
 
 ## What keeps it small
 
@@ -22,8 +23,9 @@ touches what it read, as Convex does. It leaves out index bytes, so read it as a
 |---|---|
 | The wall screen's plan (`screenView.plan`, `src/components/screen/planAt.ts`) | The query takes no clock. It runs again only when the plan or the date changes; the page works out the time of day itself. `screenView.view` is the old query, kept for pages opened before. |
 | The by-Claude chips (`convex/lib/marks.ts`) | One small `agentMarks` row per person and UTC day, kept as agents write and undo, instead of 30 days of the activity log. It reads no clock, so Convex answers from its cache. The daily prune drops days past 30. |
-| Calendar sync (`convex/calendarSync.ts`, `convex/calendar/trigger.ts`) | A connection remembers a fingerprint of what its last whole sync was planned from. An edit to one date plans that date; an edit that names none clears the fingerprint, and the next sync plans every day. The fingerprint is also cleared while a sync runs, so one that dies half way is followed by a whole one. A command says what it can change with `calendarScope`; without it, everything. |
+| Calendar sync (`convex/calendarSync.ts`, `convex/calendar/trigger.ts`) | A connection remembers a fingerprint of what its last whole sync was planned from. An edit to one date plans that date; an edit that names none clears the fingerprint, and the next sync plans every day. The fingerprint is also cleared while a sync runs, so one that dies half way is followed by a whole one. A command says what it can change with `calendarScope`; without it, everything. `recomputeExerciseStats` asks too, because an event shows the last sets of each exercise. |
 | WHOOP (`convex/whoopSync.ts`) | One run asks for all four kinds of record and sends only those the last run did not see. After an outage it goes back to a day before the last good sync, at most 60 days. |
+| The rest timer (`convex/lib/rest.ts`) | A running rest has its own `restTimers` row, so logging a set does not make every open plan read its week again because the workout changed. Queries still return it as part of the workout. |
 | Notes (`retext` in `convex/core/notes.ts`) | Saving a note reads only the search words that came or went. |
 | A forgotten tab (`src/lib/parkedSocket.ts`) | A browser slows a hidden tab until Convex's client thinks its socket died; it then reconnects every minute or two and asks for every query again. A socket opened after two minutes hidden now waits until the page is looked at. |
 | Check-ins | A screen checks in every 150 seconds and its host every 8 minutes; the remote calls them live for 3 and 10 minutes. |

@@ -1,3 +1,4 @@
+import { BaseConvexClient } from 'convex/browser'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { PARK_AFTER_MS, parkedWhileHidden, type Page } from './parkedSocket'
 
@@ -37,7 +38,10 @@ beforeEach(() => {
   opened.length = 0
   vi.useFakeTimers()
 })
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 test('an open page, and one hidden for a moment, connect at once', () => {
   const { p, show } = page()
@@ -85,4 +89,33 @@ test('a waiting socket that is closed never opens', () => {
   new Socket('wss://lift').close()
   show(true)
   expect(opened).toHaveLength(0)
+})
+
+test("Convex's client, left in a hidden tab all day, opens one connection when it is looked at", async () => {
+  vi.stubGlobal('WebSocket', FakeSocket)
+  const { p, show } = page()
+  const client = new BaseConvexClient('https://lift.example', () => {}, {
+    webSocketConstructor: parkedWhileHidden(WebSocket, p),
+    logger: false,
+  })
+  client.subscribe('plan:today', {})
+  expect(opened).toHaveLength(1)
+  opened[0].onopen?.()
+  expect(opened[0].sent.length).toBeGreaterThan(0)
+
+  show(false)
+  await vi.advanceTimersByTimeAsync(PARK_AFTER_MS)
+  const before = opened.length
+  await vi.advanceTimersByTimeAsync(8 * 3600_000)
+  expect(opened.length).toBeLessThanOrEqual(before + 1)
+
+  const settled = opened.length
+  show(true)
+  expect(opened).toHaveLength(settled + 1)
+  opened[settled].onopen?.()
+  expect(opened[settled].sent.join()).toContain('plan:today')
+  expect(opened[settled].closed).toBe(false)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(opened).toHaveLength(settled + 1)
+  void client.close()
 })

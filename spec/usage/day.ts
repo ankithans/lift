@@ -309,6 +309,7 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
   let tab: (() => void) | undefined;
   let visit: (() => void) | undefined;
   let workoutId: Id<'workouts'> | undefined;
+  let gym: (() => void) | undefined;
   let blocks = 0;
   const agent = { tokenId, userId: ann.userId };
 
@@ -369,13 +370,17 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
     if (m >= at(13) && m < at(13, 10))
       await me.mutation(api.notes.update, { id: noteId, body: `${noteText} ${words(1 + m - at(13), 5000)}` });
     if (m === at(18)) workoutId = await me.mutation(api.workouts.start, { programDayId: ann.dayIds[2] });
+    if (m === at(18)) gym = await live('me', 'workouts:active', {});
     if (workoutId && m > at(18) && m < at(19) && m % 3 === 0) {
       const set = await t.run(async (ctx) =>
         (await ctx.db.query('sets').collect()).find((s) => s.workoutId === workoutId && !s.done),
       );
       if (set) await me.mutation(api.workouts.completeSet, { setId: set._id, weightKg: 60, reps: 10 });
     }
-    if (m === at(19) && workoutId) await me.mutation(api.workouts.finish, { workoutId });
+    if (m === at(19) && workoutId) {
+      await me.mutation(api.workouts.finish, { workoutId });
+      gym?.();
+    }
     await meter.settle();
     for (let s = 0; s < 6; s++) await pass(10_000);
   }
