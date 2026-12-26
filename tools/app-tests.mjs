@@ -1,18 +1,19 @@
 // The native app's tests (mobile/*.test.contract), split into parts that run side by side. `bun exact.mjs test web`
 // runs its files one after another; each file starts its own backend and browser, so files do not share state.
 //
-//   node tools/app-tests.mjs                 every test, in 4 parts at once (--jobs <n>)
-//   node tools/app-tests.mjs --shard 2/6     one part of 6, alone: CI runs each on a machine of its own
-//   node tools/app-tests.mjs --list 6        which files each of 6 parts runs
+//   bun tools/app-tests.mjs                 every test, in 4 parts at once (--jobs <n>)
+//   bun tools/app-tests.mjs --shard 2/6     one part of 6, alone: CI runs each on a machine of its own
+//   bun tools/app-tests.mjs --list 6        which files each of 6 parts runs
 //
-// Every *.test.contract belongs to exactly one part, whatever the number of parts, and a part fails unless as many
-// tests pass as its files declare. One file alone stays `bun exact.mjs test web <file>`.
+// The files are the ones Exact itself finds. Each belongs to exactly one part, whatever the number of parts, and a part
+// fails unless as many tests pass as its files declare. One file alone stays `bun exact.mjs test web <file>`.
 import { spawn } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { authoredTests } from '../mobile/.exact/checkout/scripts/app.mjs';
 
 const mobile = join(dirname(fileURLToPath(import.meta.url)), '../mobile');
 const option = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -20,13 +21,11 @@ const option = (name) => (process.argv.includes(name) ? process.argv[process.arg
 /** The files in `n` parts of about the same time: the longest first, each to the part with the least so far. A
  * file's time is about its steps (its lines) and what starting its backend and browser costs (30 lines' worth). */
 function split(n) {
-  const files = readdirSync(mobile)
-    .filter((f) => f.endsWith('.test.contract'))
-    .sort()
-    .map((file) => {
-      const lines = readFileSync(join(mobile, file), 'utf8').split('\n');
+  const files = authoredTests(mobile)
+    .map((path) => {
+      const lines = readFileSync(path, 'utf8').split('\n');
       return {
-        file,
+        file: relative(mobile, path),
         weight: 30 + lines.filter((l) => l.trim()).length,
         tests: lines.filter((l) => /^\s*test "/.test(l)).length,
       };
