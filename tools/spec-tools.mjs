@@ -99,7 +99,12 @@ export const tlaJar = () =>
     (jar) => sha256(jar) === TLA_JAR.sha256,
   );
 
-const javaIn = (home) => [join(home, 'bin/java'), join(home, 'Contents/Home/bin/java')].find((p) => existsSync(p));
+const runs = (file) => {
+  const found = statSync(file, { throwIfNoEntry: false });
+  return Boolean(found?.isFile() && found.mode & 0o111);
+};
+
+const javaIn = (home) => [join(home, 'bin/java'), join(home, 'Contents/Home/bin/java')].find(runs);
 
 /** Temurin's JRE. */
 export function java() {
@@ -128,6 +133,6 @@ export function elan() {
     run(join(folder, 'elan-init'), ['-y', '--no-modify-path', '--default-toolchain', 'none'], { env });
     run('elan', ['toolchain', 'install', lean], { env });
   };
-  const whole = (home) => ['elan', 'lake', 'lean'].every((name) => existsSync(join(home, 'bin', name)));
+  const whole = (home) => ['elan', 'lake', 'lean'].every((name) => runs(join(home, 'bin', name)));
   return elanEnv(once(`elan-${ELAN.release}-${lean.replace(/\W+/g, '-')}`, make, whole));
 }
