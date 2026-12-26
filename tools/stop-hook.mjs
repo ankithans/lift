@@ -11,7 +11,8 @@ const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 
 
 /** Whether a file here differs from HEAD, or HEAD ever moved here by more than taking a commit that already existed. */
 function changed() {
-  const took = /^((checkout|reset): moving .*|Branch: renamed .*|clone: from .*)?$/;
+  const took =
+    /^((checkout|reset): moving .*|branch: (Reset to|Created from) .*|Branch: renamed .*|clone: from .*|(pull|merge)\b.*: Fast-forward)?$/;
   const moves = git('reflog', '--format=%gs'); // A new worktree has one empty line; nothing at all means no record.
   return (
     moves === '' ||

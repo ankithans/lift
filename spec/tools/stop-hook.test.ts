@@ -41,10 +41,36 @@ test('an agent may stop where nothing is installed and nothing changed, with a l
   expect(JSON.parse(stdout).systemMessage).toMatch(/^Skipped .*check\.mjs/);
 });
 
-test('an agent may stop after only taking other commits and renaming its branch', () => {
-  git(checkout, 'checkout', '-qb', 'one');
-  git(checkout, 'branch', '-m', 'two');
-  git(checkout, 'reset', '-q', '--hard', 'HEAD');
+test.each([
+  [
+    'a new branch, renamed',
+    [
+      ['checkout', '-qb', 'one'],
+      ['branch', '-m', 'two'],
+    ],
+  ],
+  [
+    'a branch set again',
+    [
+      ['checkout', '-qb', 'one'],
+      ['checkout', '-qB', 'one', 'next'],
+    ],
+  ],
+  ['a reset', [['reset', '-q', '--hard', 'next']]],
+  ['a fast-forward merge', [['merge', '-q', '--ff-only', 'next']]],
+  ['a fast-forward pull', [['pull', '-q', '--ff-only', '../main', 'next']]],
+])('an agent may stop after only taking commits that already existed: %s', (_, moves) => {
+  git(join(dir, 'main'), 'checkout', '-qb', 'next');
+  git(join(dir, 'main'), 'commit', '-q', '--allow-empty', '-m', 'made elsewhere');
+  for (const move of moves) git(checkout, ...move);
+  expect(stop().status).toBe(0);
+});
+
+test('an agent may stop in a repository that was set up by hand', () => {
+  checkout = join(dir, 'by-hand');
+  git(dir, 'init', '-q', '-b', 'main', checkout);
+  git(checkout, 'fetch', '-q', join(dir, 'main'), 'HEAD');
+  git(checkout, 'checkout', '-qb', 'main', 'FETCH_HEAD');
   expect(stop().status).toBe(0);
 });
 
