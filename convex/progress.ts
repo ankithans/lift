@@ -3,6 +3,7 @@ import { userMutation, userQuery } from './lib/commands';
 
 export const muscles = userQuery(c.muscleVolume);
 export const summary = userQuery(c.trainingSummary);
+export const weeks = userQuery(c.trainingWeeks);
 export const prs = userQuery(c.recentPrs);
 export const bodyMetrics = userQuery(c.listBodyMetrics);
 export const logBodyMetric = userMutation(c.logBodyMetric);

@@ -162,6 +162,7 @@ component Mobile
   mutation kept as shape AnswersKept
   mutation setsSent as shape WorkoutFlush
   derive setsLeft = match setsSent { case some(r) => r.queued, case none => 0 }
+  derive setsUnsent = match setsSent { case some(r) => r.unsent, case none => 0 }
   derive sendsSets = ready and connected and not shownRoute.startsWith("workout")
   mutation resumed as shape Session queue then afterResume
   mutation paired as shape Pairing then afterPair
@@ -617,6 +618,11 @@ component Mobile
           row testId="behind" role="status" aria-live="polite" padding="7px 13px" border-radius=16 background-color="raised" border-width=1 border-style="solid" border-color="line"
             box-shadow="0 4px 14px var(--shadow)" align-items="center" gap=8
             text (disconnected ? "Offline · showing what’s saved here" : "Catching up…") font="-exact-footnote" font-weight=550 color="muted"
+      else if setsUnsent > 0 and me.onboarded and captureToast == "" and (shownRoute == "train" or shownRoute == "history")
+        row position="absolute" left=16 right=16 bottom="calc(80px + var(--exact-safe-area-inset-bottom))" justify-content="center"
+          button appearance="none" press=open("/workout") testId="sets-unsent" min-height=48 padding="0 16px" border-radius=24 background-color="raised"
+            border-width=1 border-style="solid" border-color="warning" box-shadow="0 4px 14px var(--shadow)" display="flex" align-items="center" justify-content="center"
+            text (setsUnsent == 1 ? "1 set not sent · See it" : `${setsUnsent} sets not sent · See them`) font="-exact-footnote" font-weight=600 color="ink"
       else if captureToast != ""
         row position="absolute" left=16 right=16 bottom=(isRoot(shownRoute) ? "calc(82px + var(--exact-safe-area-inset-bottom))" : "calc(16px + var(--exact-safe-area-inset-bottom))")
           min-height=48 padding="10px 14px" box-sizing="border-box" border-radius=18 background-color="raised"

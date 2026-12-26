@@ -3,7 +3,7 @@ import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx } from './_generated/server';
 import { ensureProfileFor } from './core/profile';
-import { insertCompletedWorkout, rebuildPrs, recomputeExerciseStats } from './core/workouts';
+import { insertCompletedWorkout, rebuildPrs, recomputeExerciseStats, recountAtNextFinish } from './core/workouts';
 import { fail } from './lib/util';
 
 /** Exactly one account must own the email; refuse ambiguous matches. */
@@ -174,6 +174,7 @@ export const importHistory = internalMutation({
       );
       created++;
     }
+    if (created > 0) await recountAtNextFinish(ctx, userId);
     return { userId, programId, created, skipped, missing: [...missing] };
   },
 });
