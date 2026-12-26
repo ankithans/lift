@@ -1,0 +1,30 @@
+# Twice a day: is Convex's free month being used too fast? A failed run means yes, and GitHub mails whoever last
+# changed the schedule below (their Settings, Notifications, Actions). The rules are in tools/usage-watch.mjs. It reads
+# production's own usage meter with the deploy key: that runs no Lift function and costs no database reads. Convex counts
+# its limits for the whole team, so other projects and development deployments come on top.
+name: usage
+on:
+  schedule:
+    - cron: '40 11 * * *'
+    - cron: '20 23 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  usage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bun install --frozen-lockfile
+      - name: The free month so far
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          set -o pipefail
+          npx convex deployment usage --json | node tools/usage-watch.mjs
