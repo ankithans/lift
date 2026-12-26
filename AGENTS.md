@@ -27,44 +27,21 @@ failed before and passes now, or a screenshot of the screen it changed.
 ```sh
 node tools/verify-web.mjs help                 # every command
 node tools/verify-web.mjs seed program         # an onboarded test person (seed workout: a past session)
-node tools/verify-web.mjs signin               # through /signin, as tester@example.com
+node tools/verify-web.mjs signin               # as that person: /train opened before this shows /signin
 node tools/verify-web.mjs open /train          # waits until every query and request is answered
 node tools/verify-web.mjs tap "Start Push"     # a data-testid, else a button, link or text by name
-node tools/verify-web.mjs type Email a@b.c     # a field by label or placeholder
-node tools/verify-web.mjs keys note-body "# Plan"   # real keystrokes (an editor that formats as you type); see <text> waits for it
-node tools/verify-web.mjs shown tabbar          # fails unless it is on screen; hidden <text|testid> is the opposite
-node tools/verify-web.mjs text                 # the screen's text; shot <name>: .verify/<name>.png
+node tools/verify-web.mjs shot train           # .verify/train.png
 node tools/verify-web.mjs console              # errors and warnings since the session started
 node tools/verify-web.mjs stop                 # stops only the processes the session started
-node tools/verify-web.mjs run tools/web-smoke.json --fresh   # the gate's web smoke
 ```
 
 `--port <n>` picks the stand-in's port (Vite is n+1; default 3220). A change to a screen is done with
 a screenshot of it, and with `console` empty.
 
-| Route | What a person does there | Files | Backend |
-|---|---|---|---|
-| `/signin` | Sign in or up: Google, Apple, email with a code, password reset | `src/routes/signin.tsx`, `src/lib/apple.ts` | `auth`, `signin` |
-| `/delete-account` | How to delete the account (public); delete it, with a copy first | `src/routes/delete-account.tsx` | `account` |
-| `/welcome` | Choose a program template and unit, or skip | `src/routes/_app/welcome.tsx` | `programs`, `profile` |
-| `/` Today | Today only: habits, the inbox, the day's clock and time blocks (a row opens its block); set up the week. No sideways scroll, no Money card (check.mjs lean-home) | `src/routes/_app/index.tsx`, `src/components/plan/` | `planner` |
-| the + (every tab), `Q` | Quick add: one line read into a time block or an Inbox task (`docs/ux/task-flows.md`) | `src/components/plan/QuickAdd.tsx`, `shared/quickadd.ts` | `planner`, `inbox` |
-| `/plan` | The usual week (Rhythm) and bending one day | `src/routes/_app/plan.tsx`, `src/components/plan/` | `planner`, `calendar` |
-| `/train` | Today's session, start it; the week, arrange it | `src/routes/_app/train.tsx` | `programs`, `workouts` |
-| `/day/$dayId` | Preview a program day, start it | `src/routes/_app/day.$dayId.tsx` | `programs`, `workouts` |
-| `/program` | Edit the program's days and exercises | `src/routes/_app/program.tsx`, `ExercisePicker.tsx` | `programs` |
-| `/workout` | Log sets (keypad), rest timer, swap exercises, music, finish | `src/routes/_app/workout.tsx`, `Keypad.tsx`, `src/components/music/` | `workouts` |
-| `/history`, `/history/$id` | Past sessions; edit or delete one | `src/routes/_app/history/` | `workouts` |
-| `/progress` | Week summary, muscle coverage, records, body weight | `src/routes/_app/progress.tsx`, `LineChart.tsx` | `progress` |
-| `/library`, `/library/$slug` | Browse exercises, one exercise's history | `src/routes/_app/library/`, `ExerciseDetail.tsx` | `library` |
-| `/settings` | Profile, unit, rest, clock face, display screen, Money, calendar, WHOOP, music, API tokens | `src/routes/_app/settings.tsx`, `src/components/{calendar,whoop,music}/` | `profile`, `tokens` |
-| `/habits` | Daily habits: add, edit, delete (the card on Today checks them off) | `src/routes/_app/habits.tsx`, `src/components/habits/` | `habits` |
-| `/notes`, `/notes/$id` | Notes and the nightly journal: a list beside the page (grouped, pinned, searched as you type, Recently deleted) and an editor that formats Markdown as you write and saves itself (`docs/notes.md`) | `src/routes/_app/notes/`, `src/components/notes/`, `src/lib/autosave.ts` | `notes` |
-| `/activity` | What your AI did: agent changes as sentences, undo for 24 h | `src/routes/_app/activity.tsx`, `src/components/activity/` | `activity` |
-| `/pair`, `/pair/$code` | Approve the native app's sign-in | `src/routes/_app/pair.*.tsx`, `PairDevice.tsx` | `pairing` |
-| `/partners`, `/partners/join/$code` | Partners head to head: you and one partner side by side with today's real values (Today), the week's winners (Week); invite, answer an invite, choose what each partner sees, big screens (`docs/partners.md`) | `src/routes/_app/partners/`, `src/components/partners/` | `partners` |
-| `/screen/$token` | The wall display (no sign-in) | `src/routes/screen.$token.tsx` | `screen` |
-| `/display/$token` | The partners head-to-head for a TV: one pair at a time, a new pair every 30 s (no sign-in) | `src/routes/display.$token.tsx`, `src/components/partners/DisplayBoard.tsx` | `partnersDisplay` |
+A route is a file in `src/routes/` (signed in: `src/routes/_app/`) and its parts are in `src/components/<area>/`; its
+`api.*` calls lead into `convex/`. Four are not named after what they show: `/` is Today and the planner
+(`src/components/plan/`), `/display/$token` the partners TV, `/screen/$token` the wall display, `/pair` the native
+app's sign-in. How they should behave: `docs/partners.md`, `docs/notes.md`, `docs/ux/task-flows.md` (quick add).
 
 The signed-in shell (tab bar, redirects to `/signin` and `/welcome`) is `src/routes/_app.tsx` and
 `src/components/AppShell.tsx`; the Convex client is `src/lib/convex.ts`.
