@@ -7,6 +7,7 @@ import type { Id } from '../../convex/_generated/dataModel';
 import type { MutationCtx } from '../../convex/_generated/server';
 import crons from '../../convex/crons';
 import schema from '../../convex/schema';
+import { marksArgs } from '../../src/components/activity/marks';
 import { weekArgs } from '../../src/components/plan/weekAt';
 import { Meter } from './meter';
 
@@ -282,7 +283,8 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
   await meter.settle();
   meter.tally.clear();
 
-  const page = async () => {
+  const page = async (m: number) => {
+    const marks = marksArgs(Math.floor((MIDNIGHT + m * MIN) / DAY));
     const stops: (() => void)[] = [];
     for (const [name, args] of [
       ['profile:me', {}],
@@ -293,7 +295,8 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
       ['habits:week', { today: DATE }],
       ['inbox:summary', {}],
       ['notes:forDay', { date: DATE }],
-      ['activity:marks', {}],
+      ['activity:marks', marks.earlier],
+      ['activity:marks', marks.today],
       ['whoop:week', { start: MIDNIGHT - 2 * DAY, end: MIDNIGHT + 5 * DAY, timezone: TZ, todayAt: MIDNIGHT }],
     ] as const)
       stops.push(await live('me', name, args));
@@ -329,7 +332,7 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
     if (m % clients.hostMinutes === 0) await system('screenView:hostReport', { token: TOKEN, brightness: 40 });
     if (clients.forgottenTab && m % 2 === 0) {
       tab?.();
-      tab = await page();
+      tab = await page(m);
     }
     for (const j of jobs) {
       const every = (j.schedule.minutes ?? 0) + (j.schedule.hours ?? 0) * 60;
@@ -355,7 +358,7 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
         },
       });
     const visiting = m >= at(7) && m < at(22) && m % 90 < 8;
-    if (visiting && !visit) visit = await page();
+    if (visiting && !visit) visit = await page(m);
     if (!visiting && visit) {
       visit();
       visit = undefined;
