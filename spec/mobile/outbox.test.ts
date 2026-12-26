@@ -32,7 +32,12 @@ vi.mock('../../mobile/data/core.ts', async (load) => {
 
 function phone() {
   let file: Uint8Array | null = null;
-  const disk = { full: false, locked: false, slow: null as Promise<void> | null };
+  const disk = {
+    full: false,
+    locked: false,
+    slow: null as Promise<void> | null,
+    nextWrite: null as Promise<void> | null,
+  };
   const fs = {
     readFile: async (_path: string) => {
       const bytes = file?.slice().buffer;
@@ -42,6 +47,9 @@ function phone() {
       return bytes;
     },
     atomicWriteFile: async (_path: string, data: ArrayBuffer | Uint8Array) => {
+      const outcome = disk.nextWrite;
+      disk.nextWrite = null;
+      await outcome;
       if (disk.full) throw Object.assign(new Error('no space left'), { code: 'ENOSPC' });
       file = new Uint8Array(data);
     },
@@ -471,16 +479,114 @@ test('a workout is not finished over a waiting set, nor in another session, when
   expect(lift.ran.map((r) => r.name)).not.toContain('workouts:finish');
 });
 
+test('a workout is not finished while one of its sets still waits', async () => {
+  const { app, storage } = await twoSetsOffline();
+  lift.workout = push([set('set1', false)]);
+  await app.workoutActive(['kg', 'ann', Math.floor(NOW / 3_600_000), 1], store, storage);
+  await edit(app, storage, 'set3');
+  lift.online = true;
+  lift.afterRun = () => {
+    if (sent().at(-1) === 'set3') throw new Error('Lift had a problem');
+  };
+  expect(await app.workoutFinish(['w1', '', 'ann'], store, storage)).toMatchObject({ ok: false });
+  expect(lift.ran.map((r) => r.name)).not.toContain('workouts:finish');
+  lift.afterRun = () => {};
+  expect(await app.workoutFinish(['w1', '', 'ann'], store, storage)).toMatchObject({ ok: true });
+  expect(lift.ran.map((r) => r.name).at(-1)).toBe('workouts:finish');
+});
+
 test('one person’s view neither shows nor ages out what another has waiting', async () => {
   const { app, storage, kept } = await twoSetsOffline();
   const later = Math.floor(NOW / 3_600_000) + 4 * 24;
-  lift.workout = push([set('set1', false)]);
+  const reps = (view: Awaited<ReturnType<typeof app.workoutActive>>) => view.blocks[0].items[0].sets.map((s) => s.reps);
+  const of = (id: string) => push([{ ...set(id, false), reps: 5, weightKg: 60 }]);
+  lift.workout = of('set1');
+  expect(reps(await app.workoutActive(['kg', 'ann', later, 1], store, storage))).toEqual(['8']);
+  await edit(app, storage, 'set2');
   await signIn('bob');
-  expect(await app.workoutActive(['kg', 'bob', later, 1], store, storage)).toMatchObject({ queued: 0 });
-  await app.workoutActive(['kg', 'ann', later, 2], store, storage);
-  await edit(app, storage, 'set9', '5', 'bob');
+  lift.workout = of('set9');
+  const bobs = await app.workoutActive(['kg', 'bob', later, 2], store, storage);
+  expect(bobs).toMatchObject({ queued: 0 });
+  expect(reps(bobs)).toEqual(['5']);
+  await app.workoutActive(['kg', 'ann', later, 3], store, storage);
+  await edit(app, storage, 'set9', '6', 'bob');
   expect(kept()).toEqual(['set1', 'set2', 'set9']);
 });
+
+test('discarding a workout drops its own waiting sets, and none another person logged as they were leaving', async () => {
+  const { storage, kept } = phone();
+  const app = await launch();
+  const { sendSetsAs } = await import('../../mobile/data/workout.ts');
+  const hour = Math.floor(NOW / 3_600_000);
+  lift.online = false;
+  lift.workout = push([set('set1', false)]);
+  await app.workoutActive(['kg', 'ann', hour, 1], store, storage);
+  const anns = edit(app, storage, 'set1');
+  sendSetsAs('bob');
+  lift.workout = { ...push([set('set9', false)]), _id: 'w9' };
+  await app.workoutActive(['kg', 'bob', hour, 2], store, storage);
+  expect(await anns).toMatchObject({ ok: true, queued: true });
+  await edit(app, storage, 'set9', '5', 'bob');
+  await edit(app, storage, 'set8');
+  expect(kept()).toEqual(['set1', 'set9', 'set8']);
+  lift.online = true;
+  expect(await app.workoutDiscard(['w9', 'bob'], store, storage)).toMatchObject({ ok: true });
+  expect(kept()).toEqual(['set1', 'set8']);
+});
+
+test('a set logged as the workout on screen changes belongs to the one it was logged in', async () => {
+  const { storage, kept } = phone();
+  const app = await launch();
+  const hour = Math.floor(NOW / 3_600_000);
+  lift.online = false;
+  lift.workout = push([set('set1', false)]);
+  await app.workoutActive(['kg', 'ann', hour, 1], store, storage);
+  const logging = edit(app, storage, 'set1');
+  lift.workout = { ...push([set('set9', false)]), _id: 'w9' };
+  void app.workoutActive(['kg', 'ann', hour, 2], store, storage);
+  await logging;
+  lift.online = true;
+  await app.workoutDiscard(['w9', 'ann'], store, storage);
+  expect(kept()).toEqual(['set1']);
+});
+
+test('a set the phone could not save is not written later by someone else signing out', async () => {
+  const { storage, disk, kept } = phone();
+  const app = await launch();
+  const { forgetOutbox } = await import('../../mobile/data/workout.ts');
+  lift.online = false;
+  const write = gate();
+  disk.nextWrite = write.shut.then(() => {
+    throw Object.assign(new Error('no space left'), { code: 'ENOSPC' });
+  });
+  const logging = edit(app, storage, 'set1');
+  await vi.waitFor(() => expect(disk.nextWrite).toBeNull());
+  const forgetting = forgetOutbox(storage, 'bob');
+  await new Promise((resolve) => setTimeout(resolve));
+  write.open();
+  expect(await logging).toMatchObject({ ok: false });
+  await forgetting;
+  expect(kept()).toEqual([]);
+});
+
+test.each(['ann', null])(
+  'nothing is logged for a person signing out (%s) while the file is still opening',
+  async (who) => {
+    const { storage, disk, kept } = await twoSetsOffline();
+    const app = await launch();
+    const { forgetOutbox } = await import('../../mobile/data/workout.ts');
+    const read = gate();
+    disk.slow = read.shut;
+    const forgetting = forgetOutbox(storage, who);
+    const late = edit(app, storage, 'set3');
+    read.open();
+    await forgetting;
+    expect(await late).toMatchObject({ ok: false });
+    expect(kept()).toEqual([]);
+    await signIn('ann');
+    expect(await edit(app, storage, 'set4')).toMatchObject({ ok: true });
+  },
+);
 
 test.each(['removeExercise', 'swapExercise'])('%s waits until the screen shows the waiting sets', async (name) => {
   const { storage, disk } = await twoSetsOffline();

@@ -43,7 +43,8 @@ const web = () => typeof exactHost === 'function' && exactHost() === 'web';
 let webRefresh: string | null = null;
 let generation = 0;
 let heldFor = -1;
-let person: string | null = null;
+/** Whose session is or was last open here: undefined until it is known, null once they signed out. */
+let person: string | null | undefined;
 const stored = (store: Store) => (web() ? webRefresh : safeGet(store, SESSION));
 function keep(store: Store, refreshToken: string | null) {
   if (!refreshToken) {
@@ -82,8 +83,9 @@ export function begin(store: Store, tokens: Tokens): boolean {
   if (!tokens) return false;
   keep(store, tokens.refreshToken);
   cx.setAuth(tokens.token);
-  person = userOf(tokens.token);
-  sendSetsAs(person);
+  const user = userOf(tokens.token);
+  person = user ?? undefined;
+  sendSetsAs(user);
   openSession();
   openWidgets();
   return true;
@@ -115,7 +117,7 @@ async function endHere(store: Store, storage: Storage): Promise<SignOutReply> {
   const erased = clearAnswers(storage);
   const leaving = person;
   person = null;
-  await forgetOutbox(storage, leaving);
+  if (leaving !== null) await forgetOutbox(storage, leaving ?? null);
   try {
     await cleared;
   } catch (e) {
@@ -258,15 +260,18 @@ export const sources: Pick<
   // here alone. `ended`: this phone's session is over; ok only once the widgets' snapshot is cleared on disk.
   accountSignOut: async ([localOnly], store, storage): Promise<SignOutReply> => {
     if (!localOnly) {
+      const asked = generation;
+      let failed = '';
       try {
         await act(api.auth.signOut, {});
       } catch (e) {
         if (isBake(e)) throw e;
-        return {
-          ...refusal(`${explain(e).message} Until Lift hears from this phone, its session stays open.`),
-          ended: false,
-        };
+        failed = `${explain(e).message} Until Lift hears from this phone, its session stays open.`;
       }
+      const sessionOver = asked !== generation;
+      const someoneElseIsIn = sessionOver && stored(store) !== null;
+      if (someoneElseIsIn) return { ...ok, ended: false };
+      if (failed && !sessionOver) return { ...refusal(failed), ended: false };
     }
     return await endHere(store, storage);
   },
@@ -276,7 +281,7 @@ export const sources: Pick<
     const at = hour * 3600000;
     return read(rev, api.profile.me, {}, (me) => {
       setZone(me?.profile?.timezone ?? currentZone(), at);
-      person ??= me?.userId ?? null;
+      if (person === undefined) person = me?.userId;
       const name = me?.profile?.displayName || me?.name || '';
       return {
         signedIn: me !== null,
