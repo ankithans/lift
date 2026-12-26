@@ -119,6 +119,7 @@ async function spent(keep: boolean, play: (does: Person) => Promise<void>) {
   };
   let leave: (() => void)[] = [];
   let workout = '';
+  let visits = 0;
   const go = async (screen: Screen) => {
     leave.forEach((release) => release());
     if (screen === 'workout') kept.forget('progress:muscles');
@@ -129,6 +130,8 @@ async function spent(keep: boolean, play: (does: Person) => Promise<void>) {
     leave = SCREENS[screen].map(([name, args]) => hold(name, args, keep));
     if (screen === 'train')
       leave.push(workout ? hold('workouts:active', {}, keep) : hold('programs:day', { dayId: ann.dayIds[2] }, keep));
+    if (screen === 'train')
+      leave.push(hold('workouts:list', { paginationOpts: { numItems: 1, cursor: null, id: ++visits } }, false));
     leave.push(...(ASKED_EACH_TIME[screen] ?? []).map(([name, args]) => hold(name, args, false)));
     await wait(5_000);
   };
@@ -165,7 +168,7 @@ test.each<[string, number, number, (does: Person) => Promise<void>]>([
   [
     'going round the four tabs three times',
     0,
-    0.3,
+    0.35,
     async (does) => {
       for (let round = 0; round < 3; round++) await lookAround(does);
     },
@@ -175,7 +178,7 @@ test.each<[string, number, number, (does: Person) => Promise<void>]>([
   [
     'looking at Train after every set',
     SETS,
-    0.6,
+    0.65,
     async (does) => {
       await lookAround(does);
       await does.start();
