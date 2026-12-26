@@ -606,3 +606,48 @@ test "ticking a weight before entering reps keeps the weight and asks for reps"
   tap "finish"
   clock settle
   expect text "finish-sets" == "1"
+
+test "a set ticked while Finish is on its way is not shown as logged, though another set still waits"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "fab"
+  clock settle
+  tap "add-exercise"
+  clock settle
+  type "picker-search" "barbell bench press"
+  clock data
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  request POST "/test/hold" {} as ann
+  tap "Kilograms empty, set 1"
+  tap "key-6"
+  tap "key-0"
+  tap "keypad-next"
+  tap "key-8"
+  tap "keypad-next"
+  tap "key-6"
+  tap "key-0"
+  tap "keypad-next"
+  tap "key-8"
+  tap "finish"
+  clock settle
+  expect text "finish-sets" == "1"
+  tap "finish-confirm"
+  tap "finish-cancel"
+  tap "Set 2 done"
+  drop stream "ws://127.0.0.1"
+  clock data
+  clock +10
+  expect text "toast-text" == "This workout is being finished, so that set wasn’t logged. You can add it in History."
+  expect tree has "workout-offline-note"
+  tap "finish"
+  clock settle
+  expect text "finish-sets" == "1"

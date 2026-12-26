@@ -161,10 +161,15 @@ export function read<Q extends Query, T>(
   }
 }
 
-/** A mutation's result, or a LiftError. */
-export async function mutate<M extends Mutation>(ref: M, args: FunctionArgs<M>): Promise<FunctionReturnType<M>> {
+/** A mutation's result, or a LiftError. `allowed` may throw one, in the same turn as the send. */
+export async function mutate<M extends Mutation>(
+  ref: M,
+  args: FunctionArgs<M>,
+  allowed = () => {},
+): Promise<FunctionReturnType<M>> {
   await admitted(getFunctionName(ref));
   try {
+    allowed();
     return await cx.mutation(ref, args);
   } catch (e) {
     throw isBake(e) ? e : explain(e);

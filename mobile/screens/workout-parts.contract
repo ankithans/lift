@@ -78,6 +78,8 @@ shape WorkoutView
   queued: number
   offline: bool
   waiting: bool
+  // The phone could not read what waits yet, so the sets here may be older than it.
+  unread: bool
   unit: string
   volume: string
   prCount: number
