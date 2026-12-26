@@ -8,7 +8,9 @@ import type { Id } from './_generated/dataModel';
 import { sha256Hex } from './lib/crypto';
 import { access, writes } from './lib/access';
 import { defineQuery, runLoggedQuery } from './lib/commands';
-import { addMark } from './lib/marks';
+import { byAgent, marksArgs } from '../src/components/activity/marks';
+import { utcDay } from '../src/lib/utcDay';
+import { addMark, dropMark } from './lib/marks';
 import { agentLabel, dayLabel } from './lib/sentence';
 import { COMMANDS, TOOLS } from './tools/registry';
 import { logsReads } from './agent';
@@ -643,6 +645,41 @@ describe('the by-Claude chips', () => {
     const first = (await user.query(api.activity.feed, {})).items.find((i) => i.undo === 'ready')!;
     await user.mutation(api.activity.undo, { id: first._id });
     expect(await chips(user)).toEqual([]);
+  });
+
+  test('the days before today and today, asked apart, name the same agents as one question', async () => {
+    const { t, user, userId, pushA, legs } = await fixture();
+    const today = utcDay();
+    const change = (day: number, actorName: string, ids: string[]) =>
+      t.run(async (ctx) => {
+        const at = day * 86_400_000 + 1000;
+        const _id = await ctx.db.insert('activity', {
+          userId,
+          actor: 'agent',
+          actorName,
+          command: 'update_program_day',
+          summary: 'renamed a day',
+          at,
+        });
+        await addMark(ctx, { _id, userId, at, actorName }, ids);
+        return { _id, userId, at };
+      });
+    await change(today - 3, 'ChatGPT', [pushA, legs]);
+    await change(today - 1, 'Claude', ['yesterday']);
+    const latest = await change(today, 'Claude', [pushA]);
+    const chipsOf = async () => {
+      const ask = marksArgs(today);
+      const all = await user.query(api.activity.marks, {});
+      const [earlier, now] = [
+        await user.query(api.activity.marks, ask.earlier),
+        await user.query(api.activity.marks, ask.today),
+      ];
+      expect(byAgent(earlier, now)).toEqual(new Map(all.map((m) => [m.id, m.by])));
+      return byAgent(earlier, now).get(pushA);
+    };
+    expect(await chipsOf()).toBe('Claude');
+    await t.run((ctx) => dropMark(ctx, latest));
+    expect(await chipsOf()).toBe('ChatGPT');
   });
 
   test('the backfill gives the chips the log already implies, once however often it runs', async () => {

@@ -7,6 +7,7 @@ import type { Id } from '../../convex/_generated/dataModel';
 import type { MutationCtx } from '../../convex/_generated/server';
 import crons from '../../convex/crons';
 import schema from '../../convex/schema';
+import { marksArgs } from '../../src/components/activity/marks';
 import { Meter } from './meter';
 
 const MIN = 60_000;
@@ -283,6 +284,7 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
 
   const todayArgs = (m: number) => ({ start: '2026-11-30', today: DATE, nowMin: Math.floor(m / 30) * 30 });
   const page = async (m: number) => {
+    const marks = marksArgs(Math.floor((MIDNIGHT + m * MIN) / DAY));
     const stops: (() => void)[] = [];
     for (const [name, args] of [
       ['profile:me', {}],
@@ -293,7 +295,8 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
       ['habits:week', { today: DATE }],
       ['inbox:summary', {}],
       ['notes:forDay', { date: DATE }],
-      ['activity:marks', {}],
+      ['activity:marks', marks.earlier],
+      ['activity:marks', marks.today],
       ['whoop:week', { start: MIDNIGHT - 2 * DAY, end: MIDNIGHT + 5 * DAY, timezone: TZ, todayAt: MIDNIGHT }],
     ] as const)
       stops.push(await live('me', name, args));
