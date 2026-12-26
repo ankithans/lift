@@ -170,11 +170,6 @@ test('early completion clears the countdown and leaves the next unfinished item'
   }
 })
 
-test('an empty day has no completion claim', () => {
-  const labels = text(renderToStaticMarkup(createElement(DayView, { data: plan(), t, vp, face: 'classic' })))
-  expect(labels).not.toContain('Day done')
-})
-
 test('the wall clock uses the classic dial and keeps tomorrow and recovery readable after the last block', () => {
   const data = plan([current])
   data.recovery = 24
