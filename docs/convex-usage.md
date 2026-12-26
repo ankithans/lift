@@ -29,6 +29,7 @@ training pages, and tabs that still run an older build. The dashboard's usage pa
 | Notes (`retext` in `convex/core/notes.ts`) | Saving a note reads only the search words that came or went. |
 | A forgotten tab (`src/lib/parkedSocket.ts`) | A browser slows a hidden tab until Convex's client thinks its socket died; it then reconnects every minute or two and asks for every query again. A socket opened after two minutes hidden now waits until the page is looked at. |
 | Check-ins | A screen checks in every 150 seconds and its host every 8 minutes; the remote calls them live for 3 and 10 minutes. |
+| A deploy (`convex/seed.ts`, `convex/activity.ts`) | `appliedVersions` remembers which exercise library and which backfill the database already has, so a deploy that changes neither reads one small row for each. |
 | Development deployments | `npx convex env set BACKGROUND_SYNC off` stops the hourly WHOOP and calendar syncs there; a sync someone asks for still runs. |
 
 ## When adding a query to a screen that stays open
