@@ -28,6 +28,7 @@ const KEPT = new Set([
   'progress:muscles',
   'progress:prs',
   'progress:summary',
+  'progress:weeks',
   'screen:myLink',
   'whoop:summary',
   'workouts:active',

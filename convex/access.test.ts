@@ -41,6 +41,7 @@ test('agents keep exactly the tools they had before access was declared', () => 
     'get_provider_snapshot',
     'get_sign_in_methods',
     'get_spotify_sdk_token',
+    'get_training_weeks',
     'get_whoop_week',
     'get_whoop_workout_records',
     'import_statement',
