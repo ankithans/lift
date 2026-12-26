@@ -26,10 +26,12 @@ const ROWS = {
   enter: { opacity: 0, transform: 'translateY(6px)' },
   exit: { opacity: 0, transform: 'scale(0.96)' },
 }
+const POP = 'absolute inset-0 transition-[opacity,transform] motion-reduce:transition-opacity'
 const pop = (opacity: number, transform: string) => ({
   opacity,
   transform,
-  transition: `opacity ${SPRING.duration}ms ${SPRING.easing}, transform ${SPRING.duration}ms ${SPRING.easing}`,
+  transitionDuration: `${SPRING.duration}ms`,
+  transitionTimingFunction: SPRING.easing,
 })
 const STATUS_WORDS: Record<Day['status'], string> = {
   done: 'all done',
@@ -59,7 +61,7 @@ export function HabitCircle({ week, size = 56 }: { week: Week; size?: number }) 
         viewBox="0 0 64 64"
         width={size}
         height={size}
-        className="absolute inset-0"
+        className={POP}
         aria-hidden
         style={week.allDone ? pop(0, 'scale(0.55) rotate(-40deg)') : pop(1, 'scale(1) rotate(0deg)')}
         data-testid="habit-circle"
@@ -109,7 +111,7 @@ export function HabitCircle({ week, size = 56 }: { week: Week; size?: number }) 
         viewBox="0 0 64 64"
         width={size}
         height={size}
-        className="absolute inset-0"
+        className={POP}
         aria-hidden
         style={week.allDone ? pop(1, 'scale(1)') : pop(0, 'scale(0.4)')}
         data-testid={week.allDone ? 'habit-check' : 'habit-check-hidden'}
