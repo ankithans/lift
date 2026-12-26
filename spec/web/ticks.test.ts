@@ -8,7 +8,7 @@ import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import { addDays } from '../../convex/calendar/render';
 import schema from '../../convex/schema';
-import { weekArgs } from '../../src/components/plan/weekAt';
+import { weekArgs, weekAt } from '../../src/components/plan/weekAt';
 import { tickBlock, tickHabit } from '../../src/lib/ticks';
 
 const modules = import.meta.glob('../../convex/**/*.ts');
@@ -107,29 +107,59 @@ test('a tick for another day than the one on screen changes nothing', async () =
   expect(page.see(api.habits.week, { today: TODAY })).toBe(week);
 });
 
-test('a block marked done, skipped or back on shows at once what Lift then answers, on the day and in the week', async () => {
-  const { user } = await person();
+async function planOnScreen(trained: boolean) {
+  const { t, userId, user } = await person();
   await user.mutation(api.planner.setup, {});
-  const { areas } = await user.query(api.planner.rhythm, {});
-  const key = await user.mutation(api.planner.addBlock, {
-    date: TODAY,
-    areaId: areas[0]._id,
-    title: 'Deep work',
-    start: 5,
-    end: 65,
-  });
+  if (trained)
+    await t.run((ctx) =>
+      ctx.db.insert('workouts', {
+        userId,
+        title: 'Push',
+        status: 'completed',
+        source: 'user',
+        startedAt: Date.now() - 3_600_000,
+        finishedAt: Date.now(),
+      }),
+    );
   const page = new Page();
   const day = { date: TODAY };
   const week = weekArgs(MONDAY, TODAY);
-  page.show(api.planner.day, day, await user.query(api.planner.day, day));
-  page.show(api.planner.week, week, await user.query(api.planner.week, week));
-  for (const status of ['done', 'planned', 'skipped'] as const) {
-    const args = { date: TODAY, key, status };
-    tickBlock(page.store, args);
-    await user.mutation(api.planner.updateBlock, args);
-    const { nowKey: _now, nextKey: _next, ...answered } = await user.query(api.planner.day, day);
-    expect(page.see(api.planner.day, day)).toMatchObject(answered);
-    const { days } = page.see(api.planner.week, week) as { days: unknown };
-    expect(days).toEqual((await user.query(api.planner.week, week)).days);
-  }
+  const lift = async () => ({
+    day: await user.query(api.planner.day, day),
+    week: await user.query(api.planner.week, week),
+  });
+  const first = await lift();
+  page.show(api.planner.day, day, first.day);
+  page.show(api.planner.week, week, first.week);
+  const shown = () => ({
+    day: page.see(api.planner.day, day) as typeof first.day,
+    week: weekAt(page.see(api.planner.week, week) as typeof first.week, TODAY, 0),
+  });
+  return { user, page, lift, shown, blocks: first.day.blocks };
+}
+
+test.each([false, true])(
+  'a block marked done, skipped or back on shows at once what Lift then answers (trained today: %s)',
+  async (trained) => {
+    const { user, page, lift, shown, blocks } = await planOnScreen(trained);
+    expect(blocks.some((b) => b.kind === 'workout')).toBe(true);
+    for (const { key } of blocks)
+      for (const status of ['done', 'planned', 'skipped'] as const) {
+        const args = { date: TODAY, key, status };
+        tickBlock(page.store, args);
+        await user.mutation(api.planner.updateBlock, args);
+        const answered = await lift();
+        const { nowKey: _now, nextKey: _next, snapshot: _undo, ...day } = answered.day;
+        expect(shown().day).toMatchObject(day);
+        expect(shown().week).toEqual(answered.week);
+      }
+  },
+);
+
+test('Undo never holds a tick Lift has not confirmed', async () => {
+  const { page, shown, blocks } = await planOnScreen(false);
+  const before = shown().day.snapshot;
+  tickBlock(page.store, { date: TODAY, key: blocks[0].key, status: 'done' });
+  expect(shown().day.blocks[0].status).toBe('done');
+  expect(shown().day.snapshot).toBe(before);
 });

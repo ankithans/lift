@@ -6,8 +6,8 @@ import type { Id } from '../../convex/_generated/dataModel'
 import { afterTick } from '../../shared/habits'
 
 type HabitWeek = FunctionReturnType<typeof api.habits.week>
-type BlockEdit = Pick<FunctionArgs<typeof api.planner.updateBlock>, 'key' | 'status'>
-type Tickable = { key: string; status: 'planned' | 'done' | 'skipped' }
+type Status = NonNullable<FunctionArgs<typeof api.planner.updateBlock>['status']>
+type Block = { key: string; status: Status; workout: { status: string | null } | null }
 
 export function withHabitTick(week: HabitWeek, habitId: Id<'habits'>, ticked: boolean): HabitWeek {
   const habit = week.habits.find((h) => h._id === habitId)
@@ -28,26 +28,23 @@ export const tickHabit =
       store.setQuery(api.habits.week, { today }, withHabitTick(week, args.habitId, ticked))
   }
 
-const withBlockTick = <B extends Tickable>(blocks: B[], { key, status }: BlockEdit): B[] =>
-  blocks.map((b) => (b.key === key && status ? { ...b, status } : b))
+function withStatus<D extends { custom: boolean; blocks: Block[] }>(day: D, key: string, status: Status): D {
+  const trained = (b: Block) => b.workout?.status === 'completed'
+  return { ...day, custom: true, blocks: day.blocks.map((b) => (b.key === key && !trained(b) ? { ...b, status } : b)) }
+}
 
-export function tickBlock(store: OptimisticLocalStore, args: FunctionArgs<typeof api.planner.updateBlock>) {
-  const day = store.getQuery(api.planner.day, { date: args.date })
-  if (day)
-    store.setQuery(
-      api.planner.day,
-      { date: args.date },
-      {
-        ...day,
-        blocks: withBlockTick(day.blocks, args),
-        snapshot: { ...day.snapshot, blocks: withBlockTick(day.snapshot.blocks, args) },
-      },
-    )
-  for (const { args: asked, value: week } of store.getAllQueries(api.planner.week))
-    if (week?.days.some((d) => d.date === args.date))
-      store.setQuery(api.planner.week, asked, {
+export function tickBlock(
+  store: OptimisticLocalStore,
+  { date, key, status }: FunctionArgs<typeof api.planner.updateBlock>,
+) {
+  if (!status) return
+  const day = store.getQuery(api.planner.day, { date })
+  if (day) store.setQuery(api.planner.day, { date }, withStatus(day, key, status))
+  for (const { args, value: week } of store.getAllQueries(api.planner.week))
+    if (week?.days.some((d) => d.date === date))
+      store.setQuery(api.planner.week, args, {
         ...week,
-        days: week.days.map((d) => (d.date === args.date ? { ...d, blocks: withBlockTick(d.blocks, args) } : d)),
+        days: week.days.map((d) => (d.date === date ? withStatus(d, key, status) : d)),
       })
 }
 
