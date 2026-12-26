@@ -288,6 +288,9 @@
   mask-image: linear-gradient(black 93%, transparent);
   pointer-events: none;
 }
+.orbit-model:not([data-ready]) {
+  opacity: 0;
+}
 .flight-orbit:has(.orbit-model[data-ready]:not([hidden]))::before {
   display: none;
 }

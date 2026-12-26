@@ -73,7 +73,7 @@ function print(width: number, height: number, z: number, geometry?: BufferGeomet
 export function mountDial(canvas: HTMLCanvasElement, metal: boolean, initial: DialFrame) {
   const { openFace, legend, instruments } = engraving(getComputedStyle(canvas))
   const context = canvas.getContext('webgl2', { alpha: true, antialias: false, failIfMajorPerformanceCaveat: true })
-  if (!context) throw new Error('No accelerated WebGL context')
+  if (!context || context.isContextLost()) throw new Error('No accelerated WebGL context')
   const renderer = new WebGLRenderer({ canvas, context, alpha: true })
   const scene = new Scene(),
     camera = new PerspectiveCamera(35, 1, 1, 50)
@@ -98,7 +98,9 @@ export function mountDial(canvas: HTMLCanvasElement, metal: boolean, initial: Di
       },
       undefined,
       () => {
-        if (!disposed) canvas.hidden = true
+        if (disposed) return
+        canvas.hidden = true
+        dispose()
       },
     )
   }
@@ -186,10 +188,13 @@ export function mountDial(canvas: HTMLCanvasElement, metal: boolean, initial: Di
   let raised: ReturnType<typeof segment> | undefined
   const tangent = new Vector3()
   function sync(next: DialFrame) {
+    if (disposed) return
     const { plan, t, busy } = next
-    const now = performance.now()
-    const predicted = stamp + t.at - state.t.at
-    stamp = Math.abs(now - predicted) > 50 ? now : predicted
+    if (stamp < 0 || t.at !== state.t.at) {
+      const now = performance.now()
+      const predicted = stamp + t.at - state.t.at
+      stamp = Math.abs(now - predicted) > 50 ? now : predicted
+    }
     state = next
     strength = approach(t.minutes, plan)
     if (sprite) sprite.offset.set((t.h % 6) / 6, (3 - Math.floor(t.h / 6)) / 4)
@@ -297,16 +302,15 @@ export function mountDial(canvas: HTMLCanvasElement, metal: boolean, initial: Di
   still.addEventListener('change', resume)
   sync(initial)
   resize()
-  return {
-    sync,
-    dispose() {
-      disposed = true
-      cancelAnimationFrame(frame)
-      document.removeEventListener('visibilitychange', resume)
-      still.removeEventListener('change', resume)
-      observer.disconnect()
-      for (const group of [base, blocks, pointer]) clear(group)
-      renderer.dispose()
-    },
+  function dispose() {
+    if (disposed) return
+    disposed = true
+    cancelAnimationFrame(frame)
+    document.removeEventListener('visibilitychange', resume)
+    still.removeEventListener('change', resume)
+    observer.disconnect()
+    for (const group of [base, blocks, pointer]) clear(group)
+    renderer.dispose()
   }
+  return { sync, dispose }
 }

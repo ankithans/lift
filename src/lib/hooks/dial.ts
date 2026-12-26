@@ -15,19 +15,22 @@ export function useDial(dial: OrbitStyle, state: DialFrame) {
   useEffect(() => {
     const node = canvas.current
     if (!node || dial === 'flat') return
-    let closed = false
-    const start = () =>
+    let run = 0
+    const start = () => {
+      const id = ++run
       void Promise.all([import('#/components/screen/orrery/scene'), document.fonts.ready])
         .then(([{ mountDial }]) => {
-          if (closed) return
+          if (id !== run) return
           node.hidden = false
           model.current = mountDial(node, dial === 'titanium', latest.current)
         })
         .catch(() => {
-          if (!closed) node.hidden = true
+          if (id === run) node.hidden = true
         })
+    }
     function release(event?: Event) {
       event?.preventDefault()
+      run++
       model.current?.dispose()
       model.current = null
       delete node?.dataset.ready
@@ -36,7 +39,6 @@ export function useDial(dial: OrbitStyle, state: DialFrame) {
     node.addEventListener('webglcontextrestored', start)
     start()
     return () => {
-      closed = true
       node.removeEventListener('webglcontextlost', release)
       node.removeEventListener('webglcontextrestored', start)
       release()
