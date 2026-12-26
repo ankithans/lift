@@ -3,6 +3,11 @@
 # web smoke's and the app's screenshots are uploaded, so a pull request is reviewed by what it looks
 # like and does, not only by its diff.
 name: ci
+# A new push to a pull request cancels the run it replaces. Runs on main each have a group of their own: a deploy waits
+# for the run of its own commit (deploy.yml).
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 on:
   push:
     branches: [main]
