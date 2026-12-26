@@ -25,7 +25,7 @@ const idCount = (entries: Day['entries']) => entries.reduce((n, e) => n + e.ids.
 function withMark(day: Day, row: Marked, ids: readonly string[]): Day {
   if (!ids.length || day.entries.some((e) => e.activityId === row._id)) return day;
   const entry = { activityId: row._id, at: row.at, by: agentLabel(row.actorName), ids: [...new Set(ids)] };
-  const all = [...day.entries, entry].sort((a, b) => b.at - a.at);
+  const all = [...day.entries, entry].sort((a, b) => b.at - a.at || (a.activityId < b.activityId ? 1 : -1));
   const entries: Day['entries'] = [];
   for (const e of all.slice(0, DAY_ENTRIES)) {
     const room = DAY_IDS - idCount(entries);

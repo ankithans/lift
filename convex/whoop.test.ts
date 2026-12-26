@@ -302,13 +302,14 @@ describe('an hourly WHOOP sync', () => {
     const t = convexTest(schema, modules);
     rateLimiter.register(t);
     const asked: { path: string; start: number; cursor: string | null }[] = [];
-    const down = new Set<string>();
+    const down = new Map<string, number>();
     vi.stubGlobal('fetch', async (input: string) => {
       const url = new URL(input);
       const path = url.pathname.replace('/developer/v2/', '');
       const cursor = url.searchParams.get('nextToken');
       asked.push({ path, start: Date.parse(url.searchParams.get('start')!), cursor });
-      if (down.has(path)) return new Response(null, { status: 503 });
+      const wait = down.get(path);
+      if (wait) return new Response(null, { status: 429, headers: { 'Retry-After': String(wait) } });
       return Response.json({ records: records[path] ?? [], next_token: cursor ? undefined : more[path] });
     });
     const { userId, connectionId } = await t.run(async (ctx) => {
@@ -324,6 +325,7 @@ describe('an hourly WHOOP sync', () => {
         connectedAt: 1,
         backfilledAt: 1,
         lastSyncedAt: Date.now() - 3600_000,
+        syncedTo: Date.now() - 3600_000,
       });
       return { userId, connectionId };
     });
@@ -380,8 +382,10 @@ describe('an hourly WHOOP sync', () => {
   test('readings that arrived before a request failed are kept, and the retry goes on from there', async () => {
     const { t, asked, down, later, sync, saved, connection } = await connected({ cycle: [cycle(5)] });
     const { _id } = await connection();
-    down.add('activity/sleep');
+    down.set('activity/sleep', 90);
     await sync();
+    const next = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').order('desc').first());
+    expect(next!.scheduledTime - Date.now()).toBeGreaterThanOrEqual(90_000);
     expect(await saved()).toEqual([['cycle', '1', { strain: 5 }]]);
     expect(await connection()).toMatchObject({ status: 'syncing', job: { resource: 2 } });
     expect((await connection()).syncedTo).toBe(NOW - 3600_000);
@@ -424,7 +428,7 @@ describe('an hourly WHOOP sync', () => {
     const { t, asked, sync, connection } = await connected({});
     const { _id } = await connection();
     const last = Date.now() - 9 * DAY;
-    await t.run((ctx) => ctx.db.patch(_id, { lastSyncedAt: last }));
+    await t.run((ctx) => ctx.db.patch(_id, { lastSyncedAt: last, syncedTo: last }));
     await t.mutation(internal.whoopStore.webhook, {
       whoopUserId: 7,
       traceId: 'first-back',
@@ -444,20 +448,43 @@ describe('an hourly WHOOP sync', () => {
     const { t, asked, sync, connection } = await connected({});
     const { _id } = await connection();
     const end = Date.now() - 9 * DAY;
-    await t.run((ctx) =>
-      ctx.db.patch(_id, { job: { start: end - 3 * DAY, end, resource: 2 }, lastSyncedAt: end - DAY }),
-    );
+    await t.run((ctx) => ctx.db.patch(_id, { job: { start: end - 3 * DAY, end, resource: 2 }, syncedTo: end - DAY }));
     await sync();
     expect(asked.map((x) => x.start)).toEqual([end - 3 * DAY, end - 3 * DAY]);
     await sync();
     expect(asked[0].start).toBe(end - DAY);
   });
 
+  test('what an older version called synced is not trusted: the first sync reads sixty days, once', async () => {
+    const { t, asked, sync, connection } = await connected({});
+    const { _id } = await connection();
+    const end = Date.now() - 60_000;
+    const job = { start: end - 3 * DAY, end, resource: 0 };
+    await t.run((ctx) => ctx.db.patch(_id, { syncedTo: undefined, lastSyncedAt: end, job }));
+    await sync();
+    expect(asked[0].start).toBe(end - 3 * DAY);
+    expect((await connection()).syncedTo).toBeUndefined();
+    await sync();
+    expect(asked[0].start).toBe(Date.now() - 60 * DAY);
+    await sync();
+    expect(asked[0].start).toBe(Date.now() - 3 * DAY);
+  });
+
+  test('an outage longer than sixty days ends with one sync, not the same one every hour', async () => {
+    const { t, asked, sync, connection } = await connected({});
+    const { _id } = await connection();
+    await t.run((ctx) => ctx.db.patch(_id, { syncedTo: Date.now() - 90 * DAY }));
+    await sync();
+    expect(asked[0].start).toBe(Date.now() - 60 * DAY);
+    await sync();
+    expect(asked[0].start).toBe(Date.now() - 3 * DAY);
+  });
+
   test('after an outage it goes back to a day before the last good sync, and never past sixty days', () => {
     const now = Date.parse('2027-01-01T06:00:00Z');
-    expect(syncFrom({ backfilledAt: 1, lastSyncedAt: now - 3600_000 }, now)).toBe(now - 3 * DAY);
-    expect(syncFrom({ backfilledAt: 1, lastSyncedAt: now - 9 * DAY }, now)).toBe(now - 10 * DAY);
-    expect(syncFrom({ backfilledAt: 1, lastSyncedAt: now - 200 * DAY }, now)).toBe(now - 60 * DAY);
+    expect(syncFrom({ syncedTo: now - 3600_000 }, now)).toBe(now - 3 * DAY);
+    expect(syncFrom({ syncedTo: now - 9 * DAY }, now)).toBe(now - 10 * DAY);
+    expect(syncFrom({ syncedTo: now - 200 * DAY }, now)).toBe(now - 60 * DAY);
     expect(syncFrom({}, now)).toBe(now - 60 * DAY);
   });
 });
