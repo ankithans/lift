@@ -151,7 +151,8 @@ component NotesHome
   state pickDeleted = false
   state pickNote = false
   state confirmPurge = false
-  resource groups = notesList(kind, query, trash, today, rev) as shape NoteGroup[] else empty()
+  state opened = now
+  resource groups = notesList(kind, query, trash, today, opened, rev) as shape NoteGroup[] else empty()
   resource marks = accountMarks(rev) as shape AgentMark[] else empty()
   mutation done as shape Reply
   derive failMessage = match failure(groups) { case some(f) => f.message, case none => "" }

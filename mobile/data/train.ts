@@ -26,6 +26,7 @@ import {
   write,
   ymd,
 } from './core.ts';
+import { startWorkout } from './start.ts';
 
 type Week = FunctionReturnType<typeof api.programs.week>;
 type WeekDay = Week['days'][number];
@@ -482,7 +483,7 @@ export const sources: Pick<
 
   // --- Writes ---
 
-  trainStart: ([id]) => write(api.workouts.start, id ? { programDayId: dayId(id) } : {}),
+  trainStart: ([id]) => startWorkout(id ? { programDayId: dayId(id) } : {}),
 
   // Swap what is planned on two days of the shown week: `ids` and `weekdays` are its days', in order.
   trainSwapDays: ([ids, weekdays, a, b]) => {

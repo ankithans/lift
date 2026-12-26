@@ -110,6 +110,7 @@ import type * as music_youtube from "../music/youtube.js";
 import type * as musicHttp from "../musicHttp.js";
 import type * as musicStore from "../musicStore.js";
 import type * as notes from "../notes.js";
+import type * as notes_list from "../notes/list.js";
 import type * as notes_model from "../notes/model.js";
 import type * as notes_text from "../notes/text.js";
 import type * as notesStore from "../notesStore.js";
@@ -263,6 +264,7 @@ declare const fullApi: ApiFromModules<{
   musicHttp: typeof musicHttp;
   musicStore: typeof musicStore;
   notes: typeof notes;
+  "notes/list": typeof notes_list;
   "notes/model": typeof notes_model;
   "notes/text": typeof notes_text;
   notesStore: typeof notesStore;

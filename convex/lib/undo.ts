@@ -63,9 +63,11 @@ export function tableOf(db: Pick<Db, 'normalizeId'>, id: string): TableNames | n
 
 const asTable = (name: string): TableNames | null => TABLES.find((t) => t === name) ?? null;
 
+const NOT_IN_SNAPSHOTS: ReadonlySet<string> = new Set([...REDACTED_FIELDS, 'countedBy']);
+
 function clean(doc: Row): Row {
   const out: Row = {};
-  for (const [k, v] of Object.entries(doc)) if (!k.startsWith('_') && !REDACTED_FIELDS.has(k)) out[k] = v;
+  for (const [k, v] of Object.entries(doc)) if (!k.startsWith('_') && !NOT_IN_SNAPSHOTS.has(k)) out[k] = v;
   return out;
 }
 
