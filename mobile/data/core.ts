@@ -217,7 +217,7 @@ export function readPair<A extends Query, B extends Query, T>(
   if (first instanceof Promise || second instanceof Promise) {
     const answer = pairOnceAnswered([first, second], () => readPair(rev, a, b, shape));
     const last = lastSeen(seen)?.value as [FunctionReturnType<A>, FunctionReturnType<B>] | undefined;
-    if (!last) return answer;
+    if (!last || held) return answer;
     answer.catch((e) => console.log(`${seen} still shows this phone's copy: ${String(e)}`));
     return shape(...last);
   }

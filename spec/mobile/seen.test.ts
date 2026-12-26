@@ -50,11 +50,11 @@ beforeEach(() => {
 });
 
 async function phone() {
-  const { api, act, mutate, read, readPair } = await import('../../mobile/data/core.ts');
+  const { api, act, holdSession, mutate, read, readPair } = await import('../../mobile/data/core.ts');
   const { sources } = await import('../../mobile/data/account.ts');
   const show = (ref: FunctionReference<'query'>, args: Record<string, unknown> = {}): unknown =>
     read(1, ref, args, (v: unknown) => v);
-  return { api, act, mutate, readPair, sources, show };
+  return { api, act, holdSession, mutate, readPair, sources, show };
 }
 type App = Awaited<ReturnType<typeof phone>>;
 
@@ -62,11 +62,8 @@ const SCREENS: [string, (app: App) => unknown][] = [
   ['Notes, recently deleted', ({ api, show }) => show(api.notes.list, { deleted: true, limit: 100 })],
   ['the Library', ({ api, show }) => show(api.library.search, { limit: 400 })],
   ['Money', ({ api, show }) => show(api.money.overview, { month: '2026-12', today: '2026-12-03' })],
-  ['Nutrition', ({ api, show }) => show(api.nutrition.day, { date: '2026-12-03' })],
-  ['Medical', ({ api, show }) => show(api.medical.list, { limit: 100 })],
-  ['Partners', ({ api, show }) => show(api.partners.overview)],
 ];
-const QUERY = ['notes:list', 'library:search', 'money:overview', 'nutrition:day', 'medical:list', 'partners:overview'];
+const QUERY = ['notes:list', 'library:search', 'money:overview'];
 
 test.each(SCREENS.map(([screen, look], i) => ({ screen, look, name: QUERY[i] })))(
   'going back to $screen shows what it last showed, until Lift answers',
@@ -97,11 +94,31 @@ test('none of it reaches the phone’s disk', async () => {
 test('signing out leaves none of it for the next person', async () => {
   const app = await phone();
   for (const name of QUERY) lift.live.set(name, ['private']);
-  for (const [, look] of SCREENS) expect(look(app)).toEqual(['private']);
+  for (const [, look] of SCREENS) look(app);
   lift.live.clear();
+  for (const [, look] of SCREENS) expect(look(app)).toEqual(['private']);
   await app.sources.accountSignOut([true], store, storage, native);
-  lift.offline = true;
-  for (const [, look] of SCREENS) expect(() => look(app)).toThrow('Can’t reach Lift');
+  for (const [, look] of SCREENS) expect(look(app)).toBeInstanceOf(Promise);
+});
+
+test('answers a form saves back are never remembered', async () => {
+  const app = await phone();
+  const { api, show } = app;
+  const forms = [
+    () => show(api.notes.forDay, { date: '2026-12-03' }),
+    () => show(api.notes.get, { id: 'n1' }),
+    () => show(api.nutrition.day, { date: '2026-12-03' }),
+    () => show(api.money.budgets, { month: '2026-12', today: '2026-12-03' }),
+    () => show(api.money.get, { id: 't1' }),
+    () => show(api.medical.list, { limit: 100 }),
+    () => show(api.partners.overview),
+  ];
+  for (const name of ['notes:forDay', 'notes:get', 'nutrition:day', 'money:budgets', 'money:get', 'medical:list'])
+    lift.live.set(name, ['before']);
+  lift.live.set('partners:overview', ['before']);
+  for (const look of forms) expect(look()).toEqual(['before']);
+  lift.live.clear();
+  for (const look of forms) expect(look()).toBeInstanceOf(Promise);
 });
 
 test('with no connection a screen says so, as before, and does not pass old answers off as today’s', async () => {
@@ -116,11 +133,11 @@ test('with no connection a screen says so, as before, and does not pass old answ
 
 test('what a person’s own change made old is not shown, while it is sent or after', async () => {
   const app = await phone();
-  const notes = () => app.show(app.api.notes.forDay, { date: '2026-12-03' });
+  const notes = () => app.show(app.api.notes.list, { deleted: true, limit: 100 });
   const money = () => app.show(app.api.money.categories);
   const seen = () => [notes, money].map((look) => !(look() instanceof Promise));
   const look = () => {
-    lift.live.set('notes:forDay', ['a']).set('money:categories', ['b']);
+    lift.live.set('notes:list', ['a']).set('money:categories', ['b']);
     notes();
     money();
     lift.live.clear();
@@ -143,6 +160,21 @@ test('what a person’s own change made old is not shown, while it is sent or af
   lift.write = async () => Promise.reject(new Error('refused'));
   await expect(app.act(app.api.money.importStatement, {} as never)).rejects.toThrow();
   expect(seen()).toEqual([true, false]);
+  lift.write = async () => null;
+  look();
+  await app.mutate(app.api.activity.undo, {} as never);
+  expect(seen()).toEqual([false, false]);
+});
+
+test('a logged workout drops the Library’s dates of when each exercise was last done', async () => {
+  const app = await phone();
+  const library = () => app.show(app.api.library.search, { limit: 400 });
+  lift.live.set('library:search', ['before']);
+  library();
+  lift.live.clear();
+  expect(library()).toEqual(['before']);
+  await app.mutate(app.api.workouts.finish, {} as never);
+  expect(library()).toBeInstanceOf(Promise);
 });
 
 test('the two halves of Notes always come from one moment', async () => {
@@ -160,11 +192,24 @@ test('the two halves of Notes always come from one moment', async () => {
   expect(list()).toEqual(['r2', 'o2']);
 });
 
+test('Notes waits while the session opens again, and says when Lift can’t be reached', async () => {
+  const app = await phone();
+  const half = (part: 'recent' | 'older') =>
+    ({ ref: app.api.notes.listPart, args: { kind: 'note', part, cut: 1 } }) as const;
+  const list = () => app.readPair(1, half('recent'), half('older'), (a, b) => [a, b] as unknown);
+  lift.live.set('notes:listPart recent', 'r1').set('notes:listPart older', 'o1');
+  expect(list()).toEqual(['r1', 'o1']);
+  lift.live.clear();
+  app.holdSession();
+  lift.offline = true;
+  await expect(list()).rejects.toThrow('Can’t reach Lift');
+});
+
 test('typed searches are not remembered, and only the 24 newest answers are', async () => {
   const app = await phone();
-  lift.live.set('library:search', ['x']).set('nutrition:day', ['y']);
+  lift.live.set('library:search', ['x']).set('money:categories', ['y']);
   const search = () => app.show(app.api.library.search, { query: 'curl', limit: 400 });
-  const day = (i: number) => app.show(app.api.nutrition.day, { date: `day ${i}` });
+  const day = (i: number) => app.show(app.api.money.categories, { month: `m${i}` });
   search();
   for (let i = 0; i < 40; i++) day(i);
   lift.live.clear();

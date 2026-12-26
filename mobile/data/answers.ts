@@ -39,22 +39,18 @@ const KEPT = new Set([
 const MOST_SEEN = 24;
 const SEEN = new Set([
   'library:search',
-  'medical:list',
   'money:breakdown',
-  'money:budgets',
   'money:categories',
   'money:list',
   'money:overview',
-  'notes:forDay',
   'notes:list',
-  'nutrition:day',
-  'partners:overview',
-  'partners:scoreboard',
 ]);
 const SEEN_PAIRS = new Set(['notes:listPart']);
+const WRITES_ANYWHERE = new Set(['account', 'activity', 'profile']);
 const ALSO_WRITES = new Map([
   ['moneyLinks', 'money'],
   ['planner', 'notes'],
+  ['workouts', 'library'],
 ]);
 
 type Kept = { text: string } | { value: unknown; text?: string };
@@ -85,7 +81,7 @@ export function answerKey(name: string, args: Record<string, unknown>): string {
 
 export const answersFor = () => generation;
 
-export const seenKey = (name: string, { at: _clock, ...args }: Record<string, unknown>): string =>
+export const seenKey = (name: string, args: Record<string, unknown>): string =>
   SEEN.has(name) && args.query === undefined && args.search === undefined ? `${name} ${JSON.stringify(args)}` : '';
 
 export const seenPairKey = (name: string, a: Record<string, unknown>, b: Record<string, unknown>): string =>
@@ -104,7 +100,7 @@ export function forgetSeen(write: string) {
   const area = write.split(':')[0];
   for (const key of [...seen.keys()]) {
     const of = key.split(':')[0];
-    if (of === area || of === ALSO_WRITES.get(area)) seen.delete(key);
+    if (of === area || of === ALSO_WRITES.get(area) || WRITES_ANYWHERE.has(area)) seen.delete(key);
   }
 }
 
