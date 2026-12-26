@@ -8,6 +8,7 @@ const lift = vi.hoisted(() => ({
   asked: [] as string[],
   renew: async (): Promise<unknown> => ({ tokens: null }),
   log: async (_args: unknown): Promise<unknown> => null,
+  token: undefined as string | undefined,
 }));
 
 vi.mock('../../mobile/node_modules/@exact/convex/index.ts', () => {
@@ -20,7 +21,7 @@ vi.mock('../../mobile/node_modules/@exact/convex/index.ts', () => {
   return {
     ConvexFailure,
     convex: () => ({
-      setAuth: () => {},
+      setAuth: (token: string | undefined) => void (lift.token = token),
       mutation: run,
       action: run,
       query: (
@@ -288,15 +289,24 @@ test('sets a session ended on are not sent as the next person to sign in, and wa
   const p = phone();
   const app = await launch(p);
   const { sources: workout } = await import('../../mobile/data/workout.ts');
-  const opens = (refreshToken: string) => async () => ({ tokens: { token: 'jwt', refreshToken } });
+  const opens = (user: string, id: string) => async () => ({
+    tokens: {
+      token: `h.${btoa(JSON.stringify({ sub: `${user}|${id}` })).replace(/=+$/, '')}.s`,
+      refreshToken: `r|${id}`,
+    },
+  });
   const edit = (set: string, user = 'u1') =>
     workout.workoutEditSet([set, 'reps', '8', 'weight_reps', 'kg', user, 1], p.store, p.storage, native);
-  lift.renew = opens('r2|s1');
+  lift.renew = opens('u1', 's1');
   await app.renew();
-  const sent: unknown[] = [];
+  const sent: string[] = [];
+  const send = (args: unknown) => {
+    const { sub } = JSON.parse(atob(lift.token?.split('.')[1] ?? btoa('{"sub":"nobody"}'))) as { sub: string };
+    sent.push(`${(args as { setId: string }).setId} as ${sub}`);
+  };
   let answer: (v: unknown) => void = () => {};
   lift.log = (args) => {
-    sent.push(args);
+    send(args);
     return new Promise((resolve) => (answer = resolve));
   };
   const first = edit('set1');
@@ -305,19 +315,19 @@ test('sets a session ended on are not sent as the next person to sign in, and wa
 
   lift.renew = async () => ({ tokens: null });
   expect(await app.renew()).toMatchObject({ signedIn: false });
-  p.kept.set('lift.pairing', 'secret');
-  lift.renew = opens('r9|s2');
-  expect(await app.sources.accountPairFinish([], p.store, p.storage, native)).toMatchObject({ signedIn: true });
+  lift.log = async (args) => send(args);
   answer(null);
   expect(await first).toMatchObject({ ok: true, queued: false });
   expect(await second).toMatchObject({ ok: true, queued: true });
-  expect(sent).toHaveLength(1);
-
-  lift.log = async (args) => void sent.push(args);
+  p.kept.set('lift.pairing', 'secret');
+  lift.renew = opens('u2', 's2');
+  expect(await app.sources.accountPairFinish([], p.store, p.storage, native)).toMatchObject({ signedIn: true });
   expect(await edit('set3', 'u2')).toMatchObject({ ok: true, queued: false });
+
   const back = await launch(p);
+  lift.renew = opens('u1', 's3');
   await back.renew();
   const { sources: again } = await import('../../mobile/data/workout.ts');
   await again.workoutFlush(['u1', true], p.store, p.storage, native);
-  expect(sent.map((args) => (args as { setId: string }).setId)).toEqual(['set1', 'set3', 'set2']);
+  expect(sent).toEqual(['set1 as u1|s1', 'set3 as u2|s2', 'set2 as u1|s3']);
 });

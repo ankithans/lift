@@ -29,7 +29,7 @@ import {
 } from './core.ts';
 import { eraseAnswers, forgetAnswers, loadAnswers, saveAnswers } from './answers.ts';
 import { forgetMusic } from './music.ts';
-import { currentExercise, forgetOutbox, stopSending } from './workout.ts';
+import { currentExercise, forgetOutbox, sendSetsAs } from './workout.ts';
 import { closeWidgets, forgetWidgets, openWidgets } from './widgets.ts';
 
 export const SESSION = 'lift.session';
@@ -63,12 +63,25 @@ function safeGet(store: Store, name: string) {
 
 const sessionOf = (store: Store) => (web() ? '' : (stored(store)?.split('|')[1] ?? ''));
 
+/** Protocol: Convex Auth's `sub` is `<user>|<session>`. */
+function userOf(token: string): string | null {
+  try {
+    const claims: unknown = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (typeof claims === 'object' && claims && 'sub' in claims && typeof claims.sub === 'string')
+      return claims.sub.split('|')[0];
+  } catch {
+    console.log('account: the session does not say whose it is, so waiting sets are not sent');
+  }
+  return null;
+}
+
 /** Use a session's tokens: the JWT for the socket, the refresh token kept for next time. */
 export const signedInGeneration = () => generation;
 export function begin(store: Store, tokens: Tokens): boolean {
   if (!tokens) return false;
   keep(store, tokens.refreshToken);
   cx.setAuth(tokens.token);
+  sendSetsAs(userOf(tokens.token));
   openSession();
   openWidgets();
   return true;
@@ -91,6 +104,7 @@ async function clearAnswers(storage: Storage): Promise<boolean> {
 
 async function endHere(store: Store, storage: Storage): Promise<SignOutReply> {
   cx.setAuth(undefined);
+  sendSetsAs(null);
   openSession();
   keep(store, null);
   store.forget(PAIR);
@@ -178,9 +192,9 @@ export const sources: Pick<
       const { tokens } = await act(api.auth.signIn, { refreshToken });
       if (asked !== generation) return session(false);
       if (begin(store, tokens)) return session(true);
-      stopSending();
       keep(store, null); // the session ended: signed out on the web, or expired
       cx.setAuth(undefined);
+      sendSetsAs(null);
       openSession();
       closeWidgets();
       forgetMusic();

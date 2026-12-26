@@ -25,7 +25,7 @@ vi.mock('../../mobile/data/core.ts', async (load) => {
     mutate: call,
   };
 });
-vi.mock('../../mobile/data/workout.ts', () => ({ forgetOutbox: async () => {}, stopSending: () => {} }));
+vi.mock('../../mobile/data/workout.ts', () => ({ forgetOutbox: async () => {}, sendSetsAs: () => {} }));
 const widgets = vi.hoisted(() => ({ clear: async () => {} }));
 vi.mock('../../mobile/data/widgets.ts', () => ({
   forgetWidgets: () => widgets.clear(),
