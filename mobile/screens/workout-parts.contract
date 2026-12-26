@@ -208,7 +208,7 @@ component WorkoutNotSent
     column width="100%" box-sizing="border-box" padding=16 gap=12 border-radius=20 background-color="surface" testId="workout-unsent"
       column gap=4
         text (sets.length == 1 ? "1 set not sent" : `${sets.length} sets not sent`) role="heading" aria-level=2 font="-exact-headline" font-weight=650 color="ink"
-        text "The workout had ended or changed before this reached Lift. It’s kept on this phone. Add it in History, then remove it here."
+        text "This may no longer fit the workout, so Lift didn’t save it. It’s kept on this phone. Check the set in the workout or in History, then remove it here."
           font="-exact-footnote" line-height=1.4 color="muted"
       for s in sets key=s.id
         row align-items="center" gap=12 testId=`unsent-${s.id}`

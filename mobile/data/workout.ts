@@ -452,7 +452,7 @@ const UNREAD = 'This phone couldn’t open the sets it still has to send, so not
 const SESSION_OVER = 'Not signed in';
 const setId = (id: string) => id as Id<'sets'>;
 const workoutIdOf = (id: string) => id as Id<'workouts'>;
-const KEPT = 'A set could not be added to its workout, which has ended or changed. It’s kept here as not sent.';
+const KEPT = 'A set may no longer fit its workout, so Lift didn’t save the change. It’s kept here as not sent.';
 let loading: Promise<void> = Promise.resolve();
 let reading = false;
 let loaded = false;
