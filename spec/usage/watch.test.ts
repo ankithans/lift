@@ -32,8 +32,8 @@ test('December 2026 would have warned on its first day, three weeks before Conve
 
 test('a slow leak warns by its pace, and half a month used warns by itself', () => {
   expect(warned(meter([0.022, 0.09]), at('2027-01-05T00:00:00Z'))).toEqual([IO]);
-  expect(warned(meter([0.02, 0.045]), at('2027-01-03T00:00:00Z'))).toEqual([IO]);
-  expect(warned(meter([0.02, 0.045]), at('2027-01-02T23:20:00Z'))).toEqual([]);
+  expect(warned(meter([0.02, 0.045], [6000, 12_000]), at('2027-01-03T00:00:00Z'))).toEqual([IO]);
+  expect(warned(meter([0.02, 0.045], [6000, 12_000]), at('2027-01-02T23:20:00Z'))).toEqual([]);
   expect(warned(meter([0.018, 0.51]), at('2027-01-29T00:00:00Z'))).toEqual([IO]);
 });
 
