@@ -91,6 +91,10 @@ function isDocOf<T extends TableNames>(value: unknown, id: Id<T>): value is Doc<
   return typeof value === 'object' && value !== null && Reflect.get(value, '_id') === id;
 }
 
+const RAW = new WeakMap<Db, Db>();
+
+export const unrecorded = (db: Db): Db => RAW.get(db) ?? db;
+
 export class Recorder {
   private readonly entries = new Map<string, Entry>();
 
@@ -112,7 +116,7 @@ export class Recorder {
 
   db(): Db {
     const raw = this.raw;
-    return new Proxy(raw, {
+    const recorded = new Proxy(raw, {
       get: (target, prop) => {
         if (prop === 'insert')
           return async (...args: unknown[]) => {
@@ -133,6 +137,8 @@ export class Recorder {
         return typeof value === 'function' ? value.bind(target) : value;
       },
     });
+    RAW.set(recorded, raw);
+    return recorded;
   }
 
   look(userId: Id<'users'>): Look {
@@ -315,6 +321,10 @@ async function childrenOf(ctx: MutationCtx, table: TableNames, id: string): Prom
         .query('workoutExercises')
         .withIndex('by_workoutId_and_order', (q) => q.eq('workoutId', workout))
         .take(100)),
+      ...(await ctx.db
+        .query('restTimers')
+        .withIndex('by_workoutId', (q) => q.eq('workoutId', workout))
+        .take(1)),
     );
   if (table === 'workoutExercises' && exercise)
     out.push(
@@ -338,6 +348,7 @@ export async function planUndo(ctx: MutationCtx, rows: Stored[]): Promise<{ conf
     }
     const id = ctx.db.normalizeId(table, row.docId);
     const now = id ? await ctx.db.get(id) : null;
+    if (!now && table === 'restTimers') return { conflict: row };
     if (!id || !now) continue;
     if (!row.before) {
       if (!same(clean(now), row.after ?? null)) {

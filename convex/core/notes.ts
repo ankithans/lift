@@ -155,8 +155,9 @@ export async function reindex(ctx: MutationCtx, note: Doc<'notes'>, text: string
 }
 
 async function retext(ctx: MutationCtx, note: Doc<'notes'>, was: string, next: string) {
-  const had = await termsIn(note.userId, was);
-  const want = await termsIn(note.userId, next);
+  const [had, want] = [await termsIn(note.userId, was), await termsIn(note.userId, next)];
+  const [gone, added] = [[...had].filter((t) => !want.has(t)), [...want].filter((t) => !had.has(t))];
+  if (gone.length + added.length > 200) return await reindex(ctx, note, next);
   const rowsOf = (term: string) =>
     ctx.db
       .query('noteTerms')
@@ -164,10 +165,9 @@ async function retext(ctx: MutationCtx, note: Doc<'notes'>, was: string, next: s
         q.eq('userId', note.userId).eq('term', term).eq('createdAt', note.createdAt),
       )
       .take(20);
-  for (const term of had)
-    if (!want.has(term)) for (const r of await rowsOf(term)) if (r.noteId === note._id) await ctx.db.delete(r._id);
-  for (const term of want)
-    if (!had.has(term) && !(await rowsOf(term)).some((r) => r.noteId === note._id)) await addTerm(ctx, note, term);
+  for (const term of gone) for (const r of await rowsOf(term)) if (r.noteId === note._id) await ctx.db.delete(r._id);
+  for (const term of added)
+    if (!(await rowsOf(term)).some((r) => r.noteId === note._id)) await addTerm(ctx, note, term);
 }
 
 const areaView = v.union(v.null(), v.object({ _id: v.id('areas'), name: v.string(), colorId: v.string() }));

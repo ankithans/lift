@@ -213,6 +213,11 @@ describe('a calendar sync plans only what changed', () => {
     await user.mutation(api.workouts.updateSet, { setId, weightKg: 65 });
     expect((await connection()).planned).toBeUndefined();
 
+    await sync();
+    const [first] = await t.run((ctx) => ctx.db.query('workoutExercises').collect());
+    await user.mutation(api.workouts.updateExercise, { workoutExerciseId: first._id, position: 0 });
+    expect((await connection()).planned).toBeUndefined();
+
     await session('active', Date.now() - 2.5 * 86_400_000);
     await sync();
     expect((await connection()).planned).toBeTruthy();

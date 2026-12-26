@@ -712,6 +712,8 @@ export const updateWorkoutExercise = defineMutation(access('training', 'write'),
       for (const [i, r] of rows.entries()) if (r.order !== i) await ctx.db.patch(r._id, { order: i });
     }
     await normalizeGroups(ctx, we.workoutId);
+    if (position !== undefined && (await ctx.db.get(we.workoutId))?.status === 'completed')
+      await requestCalendarSync(ctx, userId);
     return null;
   },
   summarize: async (a, _r, look) => `changed ${await workoutExerciseName(look, a.workoutExerciseId)} in the workout`,
@@ -847,6 +849,7 @@ export async function finalizeWorkout(ctx: MutationCtx, workout: Doc<'workouts'>
   await ctx.db.patch(workout._id, {
     status: 'completed',
     finishedAt,
+    restEndsAt: undefined,
     ...(notes !== undefined ? { notes } : {}),
     stats: await computeStats(ctx, patched),
   });

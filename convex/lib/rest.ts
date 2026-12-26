@@ -12,14 +12,14 @@ async function rowOf(ctx: QueryCtx, workoutId: Id<'workouts'>) {
 
 export async function restOf(ctx: QueryCtx, workout: Doc<'workouts'>): Promise<Rest> {
   if (workout.status !== 'active') return {};
-  const row = await rowOf(ctx, workout._id);
-  return { restEndsAt: row?.restEndsAt, restTotalSec: row?.restTotalSec };
+  const { restEndsAt, restTotalSec } = (await rowOf(ctx, workout._id)) ?? workout;
+  return { restEndsAt, restTotalSec };
 }
 
 export async function setRestOf(ctx: MutationCtx, workout: Doc<'workouts'>, rest: Rest) {
   const row = await rowOf(ctx, workout._id);
   if (row) await ctx.db.patch(row._id, rest);
-  else if (rest.restEndsAt !== undefined)
+  else if (rest.restEndsAt !== undefined || workout.restEndsAt !== undefined)
     await ctx.db.insert('restTimers', { userId: workout.userId, workoutId: workout._id, ...rest });
 }
 

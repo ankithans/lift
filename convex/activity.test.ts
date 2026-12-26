@@ -341,6 +341,52 @@ describe('undo, for each command group', () => {
     expect(await user.query(api.workouts.get, { workoutId })).not.toBeNull();
   });
 
+  test('training: an agent’s edit to a finished workout can be undone while a calendar is connected', async () => {
+    const { t, user, call, latest, undoLatest, userId, press } = await fixture();
+    await t.run((ctx) =>
+      ctx.db.insert('calendarConnections', {
+        userId,
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        expiresAt: 9e15,
+        scope: 'calendar',
+        status: 'connected',
+        connectedAt: 1,
+        planned: 'as synced',
+      }),
+    );
+    const workoutId = await user.mutation(api.workouts.start, {});
+    await user.mutation(api.workouts.addExercise, { workoutId, exerciseId: press, sets: 1 });
+    const setId = (await user.query(api.workouts.active, {}))!.exercises[0].sets[0]._id;
+    await user.mutation(api.workouts.completeSet, { setId, weightKg: 60, reps: 8 });
+    await user.mutation(api.workouts.finish, { workoutId });
+    await call('update_set', { setId, weightKg: 70 });
+    expect((await latest()).undo).toBe('ready');
+    await undoLatest();
+    expect((await t.run((ctx) => ctx.db.get(setId)))!.weightKg).toBe(60);
+  });
+
+  test('training: a set an agent ticked off cannot be undone once the workout is finished', async () => {
+    const { t, user, call, latest, press } = await fixture();
+    const workoutId = await user.mutation(api.workouts.start, {});
+    await user.mutation(api.workouts.addExercise, { workoutId, exerciseId: press, sets: 1 });
+    const setId = (await user.query(api.workouts.active, {}))!.exercises[0].sets[0]._id;
+    await call('complete_set', { setId, weightKg: 60, reps: 8 });
+    const ticked = await latest();
+    await user.mutation(api.workouts.finish, { workoutId });
+    await expect(user.mutation(api.activity.undo, { id: ticked._id })).rejects.toThrow('changed again since');
+    expect((await t.run((ctx) => ctx.db.get(setId)))!.done).toBe(true);
+  });
+
+  test('training: a workout an agent started stays while the person’s rest timer runs in it', async () => {
+    const { t, user, call, latest } = await fixture();
+    const workoutId: Id<'workouts'> = await call('start_workout');
+    const started = await latest();
+    await user.mutation(api.workouts.rest, { workoutId, addSec: 30 });
+    await expect(user.mutation(api.activity.undo, { id: started._id })).rejects.toThrow('changed again since');
+    expect(await t.run((ctx) => ctx.db.get(workoutId))).not.toBeNull();
+  });
+
   test('training: a custom exercise an agent made goes away', async () => {
     const { t, call, undoLatest } = await fixture();
     await call('create_custom_exercise', { name: 'Landmine Press', primaryGroups: ['Shoulders'] });

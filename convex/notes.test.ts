@@ -138,7 +138,8 @@ describe('notes', () => {
     const words = async (id: Id<'notes'>) => (await terms(id)).map((r) => r.term).sort();
     const { id } = await user.mutation(api.notes.create, { title: 'Plan', body: 'oats and eggs, oats again' });
     const { id: twin } = await user.mutation(api.notes.create, { title: 'Plan', body: 'oats and eggs' });
-    const texts = ['oats and rice', '', 'Élan rice RICE 42', 'oats and eggs, oats again'];
+    const long = Array.from({ length: 300 }, (_, i) => `word${i}`).join(' ');
+    const texts = ['oats and rice', long, '', 'Élan rice RICE 42', 'oats and eggs, oats again'];
     for (const body of texts) {
       await user.mutation(api.notes.update, { id, body });
       const fresh = await user.mutation(api.notes.create, { title: 'Plan', body });
