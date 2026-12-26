@@ -11,6 +11,13 @@ its own guide is `mobile/AGENTS.md`), and an MCP endpoint so agents can use it (
 native app's tests, and the TLA+ models and Lean proofs (`spec/README.md`). A change also shows its proof: the test that
 failed before and passes now, or a screenshot of the screen it changed.
 
+- **A new worktree has nothing installed.** Run `bun install --frozen-lockfile` before anything else, never
+  `npm install`. Until then the rules check calls good files "stale", and `npx` fetches the wrong tools.
+- **Write no comments.** Say it in a name or a test. Only a link, or a quirk of something outside the code tagged
+  `Vendor:`, `Platform:` or `Protocol:`, may stay.
+- **Finish the edits, then `npm run check && npx prettier --check .`** (seconds). Start the full gate (minutes) only
+  when both pass, and start it whole: its steps run by hand do not count.
+
 ## The web app: see it work
 
 `tools/verify-web.mjs` drives `src/` in headless Chromium against Lift's real backend in memory
@@ -70,7 +77,7 @@ code still breaks is a ratchet: `tools/check-baseline.json` holds its count, whi
 never rise (`node tools/check.mjs --ratchet` writes a lower floor; `--show <rule>` lists the lines).
 When a mistake happens twice, add a check for it here, proven on the mistake, rather than a sentence.
 
-Run by: the pre-commit hook (`.githooks/`, set by `npm install`), the Claude Code Stop hook
+Run by: the pre-commit hook (`.githooks/`, set by `bun install`), the Claude Code Stop hook
 (`.claude/settings.json`), CI (`.github/workflows/ci.yml`), and `npm run gate`.
 
 ## Never
