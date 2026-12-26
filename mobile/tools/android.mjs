@@ -12,7 +12,7 @@ const thin = process.argv.includes('--thin-lto');
 const flags = process.argv.slice(2).filter((a) => a !== '--prod' && a !== '--thin-lto');
 let env = { ...process.env, ...(prod ? { LIFT_CONVEX: PRODUCTION } : {}) };
 try {
-  if (thin || flags.includes('--release')) env = releaseEnv(env, thin);
+  if (flags.includes('--release') || flags.includes('--bundle')) env = releaseEnv(env, thin);
 } catch (e) {
   console.error(`android: ${e.message}`);
   process.exit(1);

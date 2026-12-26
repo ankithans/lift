@@ -93,7 +93,7 @@ the upload key used for a signed APK. If a change of key requires a fresh instal
 save local drafts first. Confirm the next sign-in method while the current installation is still available.
 
 **A3. Build the bundle.** On a machine with 16 GB, nothing else heavy may run beside it. With less than 7 GB of memory available
-it refuses to start; `--thin-lto` needs about 4.5 GB, for an app about 9 MB larger. The cap stops the build, not the laptop:
+it refuses to start; `--thin-lto` asks for 5 GB, for an app about 9 MB larger. The cap stops the build, not the laptop:
 
 ```sh
 cd ~/Documents/personal/lift/mobile
