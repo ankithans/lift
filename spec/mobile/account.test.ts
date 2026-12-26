@@ -102,6 +102,47 @@ test('after signing out, the next person’s music library is theirs, page after
   expect((await browse()).map((i) => i.id)).toEqual(['bob-first', 'bob-p2']);
 });
 
+const EMPTY_NOTICE = { id: '', message: '', undo: false };
+async function dayDone() {
+  const { remember, sources: plan } = await import('../../mobile/data/plan.ts');
+  const { store, storage } = phone();
+  lift.calls.set('planner:updateBlock', () => null).set('planner:restoreDay', () => null);
+  remember({ date: '2026-12-28', blocks: [], snapshot: {} } as unknown as Parameters<typeof remember>[0]);
+  const done = async (title: string) => {
+    await plan.planStatus(['2026-12-28', 'b1', 'done', title], store, storage, {} as NativeModule);
+    return plan.planNotice([0], store, storage, {} as NativeModule);
+  };
+  expect(await done('Therapy')).toMatchObject({ message: 'Therapy done', undo: true });
+  return { plan, done, notice: () => plan.planNotice([0], store, storage, {} as NativeModule) };
+}
+
+test('after signing out, the next person sees no notice of this one’s plan, and can undo none of it', async () => {
+  const { kept, store, storage } = phone();
+  const { done, notice } = await dayDone();
+  await account.accountSignOut([true, 0], store, storage);
+  expect(notice()).toEqual(EMPTY_NOTICE);
+  expect(await done('Run')).toMatchObject({ message: 'Run done', undo: false });
+
+  const next = await dayDone();
+  kept.set(SESSION, 'refresh-1');
+  lift.calls.set('auth:signIn', () => ({ tokens: null }));
+  await account.accountResume([], store, storage);
+  expect(next.notice()).toEqual(EMPTY_NOTICE);
+});
+
+test('an Undo that fails after signing out does not bring the notice back', async () => {
+  const { store, storage } = phone();
+  const { plan, notice } = await dayDone();
+  const { id } = await notice();
+  let fail = () => {};
+  lift.calls.set('planner:restoreDay', () => new Promise((_, reject) => (fail = () => reject(new Error('dropped')))));
+  const undoing = plan.planUndo([id], store, storage, {} as NativeModule);
+  await account.accountSignOut([true, 0], store, storage);
+  fail();
+  expect(await undoing).toMatchObject({ ok: false });
+  expect(notice()).toEqual(EMPTY_NOTICE);
+});
+
 function library() {
   let who = 'ann';
   const held: (() => void)[] = [];

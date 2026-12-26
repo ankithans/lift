@@ -91,6 +91,11 @@ function retract(id: string) {
   undoTo = null;
 }
 
+export function forgetPlan() {
+  days.clear();
+  retract(notice.id);
+}
+
 const skippedText = (res: unknown) => {
   const skipped = (res as { skipped?: string[] } | null)?.skipped ?? [];
   if (!skipped.length) return '';

@@ -31,6 +31,7 @@ import {
 } from './core.ts';
 import { eraseAnswers, forgetAnswers, loadAnswers, saveAnswers } from './answers.ts';
 import { forgetMusic } from './music.ts';
+import { forgetPlan } from './plan.ts';
 import { GIVE_UP_MS } from './start.ts';
 import { currentExercise, forgetOutbox, isAgreed, sendSetsAs, setsToForget, UNREADABLE } from './workout.ts';
 import { closeWidgets, forgetWidgets, openWidgets } from './widgets.ts';
@@ -148,6 +149,7 @@ async function endHere(store: Store, storage: Storage, agreed: number): Promise<
   keep(store, null);
   store.forget(PAIR);
   forgetMusic();
+  forgetPlan();
   const cleared = forgetWidgets(storage);
   const erased = clearAnswers(storage);
   const leaving = person;
@@ -253,6 +255,7 @@ export const sources: Pick<
       openSession();
       closeWidgets();
       forgetMusic();
+      forgetPlan();
       await clearAnswers(storage);
       return session(false, 'You were signed out. Sign in again.');
     } catch (e) {
