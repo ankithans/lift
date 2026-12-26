@@ -436,6 +436,8 @@ export default defineSchema({
     .index('by_userId_and_day', ['userId', 'day'])
     .index('by_day', ['day']),
 
+  appliedVersions: defineTable({ name: v.string(), version: v.string() }).index('by_name', ['name']),
+
   betaSignups: defineTable({
     name: v.string(),
     email: v.string(),
