@@ -27,6 +27,7 @@ import { useMe } from '#/lib/me'
 import { dateKey, fromDateKey } from '#/lib/time'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
+import { useWeek } from '#/components/plan/useWeek'
 import {
   shiftDate,
   weekdayOf,
@@ -75,7 +76,7 @@ function Plan() {
   useCalendarReturnNotice()
 
   const rhythm = useQuery(api.planner.rhythm)
-  const week = useQuery(api.planner.week, { start: wStart, today, nowMin: Math.floor(nowMin / 30) * 30 })
+  const week = useWeek(wStart, today, nowMin)
   const day = useQuery(api.planner.day, { date })
   const tomorrow = useQuery(api.planner.day, date === today ? { date: shiftDate(today, 1) } : 'skip')
   const areas: Area[] = rhythm?.areas ?? []
