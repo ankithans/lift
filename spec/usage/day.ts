@@ -6,6 +6,7 @@ import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import type { MutationCtx } from '../../convex/_generated/server';
 import crons from '../../convex/crons';
+import { cardOf } from '../../convex/lib/util';
 import schema from '../../convex/schema';
 import { weekArgs } from '../../src/components/plan/weekAt';
 import { Meter } from './meter';
@@ -28,7 +29,7 @@ export type Clients = {
 };
 
 async function exercise(ctx: MutationCtx, i: number) {
-  return await ctx.db.insert('exercises', {
+  const id = await ctx.db.insert('exercises', {
     slug: `lift-${i}`,
     name: `Exercise number ${i}`,
     aliases: ['another name', 'a third name'],
@@ -47,6 +48,9 @@ async function exercise(ctx: MutationCtx, i: number) {
     searchText: words(20),
     source: 'bws',
   });
+  const exercise = await ctx.db.get(id);
+  if (exercise) await ctx.db.insert('exerciseCards', cardOf(exercise));
+  return id;
 }
 
 async function person(ctx: MutationCtx, email: string, whoopUserId: number, exercises: Id<'exercises'>[]) {

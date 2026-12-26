@@ -1,15 +1,18 @@
 import type { Infer } from 'convex/values';
-import { internalMutation } from './_generated/server';
+import type { Id } from './_generated/dataModel';
+import { internalMutation, type MutationCtx } from './_generated/server';
 import exercises from './data/exercises.json';
 import { isApplied, setApplied } from './lib/applied';
 import { sha256Hex } from './lib/crypto';
 import { sameFields } from './lib/same';
-import { fail } from './lib/util';
+import { cardOf, fail } from './lib/util';
 import { exerciseKind } from './schema';
 
 type Row = (typeof exercises)[number];
 
 const isExerciseKind = (k: string): k is Infer<typeof exerciseKind> => exerciseKind.members.some((m) => m.value === k);
+
+const CARDS = 'with cards';
 
 const libraryDoc = (row: Row) => ({
   slug: row.slug,
@@ -41,12 +44,22 @@ const libraryDoc = (row: Row) => ({
   source: row.source,
 });
 
+async function putCard(ctx: MutationCtx, id: Id<'exercises'>, doc: ReturnType<typeof libraryDoc>) {
+  const next = cardOf({ _id: id, ...doc });
+  const card = await ctx.db
+    .query('exerciseCards')
+    .withIndex('by_exerciseId', (q) => q.eq('exerciseId', id))
+    .unique();
+  if (!card) await ctx.db.insert('exerciseCards', next);
+  else if (!sameFields(card, next)) await ctx.db.replace(card._id, next);
+}
+
 /** Upsert the shared exercise library from convex/data/exercises.json. Idempotent. */
 export const syncLibrary = internalMutation({
   args: {},
   handler: async (ctx) => {
     const docs = (exercises as Row[]).map(libraryDoc);
-    const version = await sha256Hex(JSON.stringify(docs));
+    const version = await sha256Hex(JSON.stringify([CARDS, docs]));
     let inserted = 0;
     let updated = 0;
     if (await isApplied(ctx, 'library', version)) return { inserted, updated };
@@ -55,14 +68,16 @@ export const syncLibrary = internalMutation({
         .query('exercises')
         .withIndex('by_slug', (q) => q.eq('slug', doc.slug))
         .first();
-      if (existing && sameFields(existing, doc)) continue;
-      if (existing) {
+      if (!existing) {
+        await putCard(ctx, await ctx.db.insert('exercises', doc), doc);
+        inserted++;
+        continue;
+      }
+      if (!sameFields(existing, doc)) {
         await ctx.db.replace(existing._id, doc);
         updated++;
-      } else {
-        await ctx.db.insert('exercises', doc);
-        inserted++;
       }
+      await putCard(ctx, existing._id, doc);
     }
     await setApplied(ctx, 'library', version);
     return { inserted, updated };
