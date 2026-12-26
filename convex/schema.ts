@@ -259,6 +259,7 @@ export default defineSchema({
     bestReps: v.optional(v.number()),
     bestSetAt: v.optional(v.number()),
     totalSets: v.number(),
+    countedBy: v.optional(v.number()),
   }).index('by_userId_and_exerciseId', ['userId', 'exerciseId']),
 
   bodyMetrics: defineTable({

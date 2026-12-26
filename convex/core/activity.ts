@@ -4,14 +4,15 @@ import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { requestCalendarSync } from '../calendar/trigger';
 import { access } from '../lib/access';
 import { defineMutation, defineQuery } from '../lib/commands';
-import { exercisesInHistory, recountKeptStats } from '../lib/exerciseStats';
 import { agentLabel, asClause, sentence } from '../lib/sentence';
 import { applyUndo, planUndo, UNDO_WINDOW_MS } from '../lib/undo';
 import { dropMark, marksOf } from '../lib/marks';
 import { fail, own } from '../lib/util';
+import { recountAtNextFinish } from './workouts';
 
 const PAGE = 60;
 const MAX_PAGE = 300;
+const COUNTED_TABLES = new Set(['workouts', 'sets', 'exerciseStats']);
 
 const undoState = v.union(v.literal('ready'), v.literal('done'), v.literal('never'), v.literal('expired'));
 
@@ -129,9 +130,8 @@ async function undo(ctx: MutationCtx, userId: Id<'users'>, id: Id<'activity'>) {
     .take(500);
   const plan = await planUndo(ctx, changes);
   if ('conflict' in plan) fail(await laterChange(ctx, userId, row, plan.conflict.docId));
-  const trained = await exercisesInHistory(ctx, changes);
   await applyUndo(ctx, plan.steps);
-  await recountKeptStats(ctx, userId, trained);
+  if (changes.some((c) => COUNTED_TABLES.has(c.table))) await recountAtNextFinish(ctx, userId);
   for (const c of changes) await ctx.db.delete(c._id);
   const now = Date.now();
   await ctx.db.patch(row._id, { undoneAt: now });

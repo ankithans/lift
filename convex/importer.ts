@@ -3,8 +3,7 @@ import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx } from './_generated/server';
 import { ensureProfileFor } from './core/profile';
-import { insertCompletedWorkout } from './core/workouts';
-import { recountExerciseHoweverLong } from './lib/exerciseStats';
+import { insertCompletedWorkout, rebuildPrs, recomputeExerciseStats, recountAtNextFinish } from './core/workouts';
 import { fail } from './lib/util';
 
 /** Exactly one account must own the email; refuse ambiguous matches. */
@@ -175,6 +174,7 @@ export const importHistory = internalMutation({
       );
       created++;
     }
+    if (created > 0) await recountAtNextFinish(ctx, userId);
     return { userId, programId, created, skipped, missing: [...missing] };
   },
 });
@@ -201,7 +201,8 @@ async function rebuild(ctx: MutationCtx, userId: Id<'users'>) {
     .withIndex('by_userId_and_doneAt', (q) => q.eq('userId', userId).gt('doneAt', 0)))
     exerciseIds.add(s.exerciseId);
   for (const id of exerciseIds) {
-    await recountExerciseHoweverLong(ctx, userId, id);
+    await rebuildPrs(ctx, userId, id);
+    await recomputeExerciseStats(ctx, userId, id);
   }
   return { exercises: exerciseIds.size };
 }
