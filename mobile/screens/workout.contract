@@ -11,7 +11,7 @@
 // applies what waits to the answer.
 use Account from "../shapes.contract"
 use Thumb from "../parts.contract"
-use WorkoutView, WorkoutEx, WorkoutSet, WorkoutEcho, WorkoutReply, WorkoutDone, WorkoutFlush, WorkoutPage, WorkoutInfo from "./workout-parts.contract"
+use WorkoutView, WorkoutEx, WorkoutSet, WorkoutEcho, WorkoutReply, WorkoutDone, WorkoutFlush, WorkoutPage, WorkoutInfo, WorkoutNotSent from "./workout-parts.contract"
 use wHas, wVal, wDone, wGone, wPr, wKind, wLabel, wText, wSug, wTabs, wMain, wColLabel, wSpeak, wClock, wNum, wOdd, wHard from "./workout-parts.contract"
 use WorkoutKeypad from "./workout-keypad.contract"
 use WorkoutSheet from "./workout-sheet.contract"
@@ -78,11 +78,12 @@ component WorkoutScreen
   state flushWaited = 0
 
   resource pg = exactPage() as shape WorkoutPage
-  resource wk = workoutActive(me.unit, me.userId, floor(now / 3600000), rev) as shape WorkoutView else empty(has=false, blocks=[], unit="kg")
+  resource wk = workoutActive(me.unit, me.userId, floor(now / 3600000), rev) as shape WorkoutView else empty(has=false, blocks=[], unsent=[], unit="kg")
   resource info = workoutInfo(sExercise, me.unit, rev) when sheet == "info" and sExercise != "" as shape WorkoutInfo else empty(steps=[], dots=[], sessions=[])
   // The outbox is this device's: a set write asks `wk` again so the answer shows what waits.
   mutation saved as shape WorkoutReply parallel refreshes wk
   mutation flushed as shape WorkoutFlush refreshes wk then afterFlushed
+  mutation dropped as shape WorkoutDone refreshes wk
   mutation edited as shape WorkoutDone queue then afterEdited
   mutation rested as shape WorkoutDone queue then afterRested
   mutation finished as shape WorkoutDone then afterFinish
@@ -131,7 +132,7 @@ component WorkoutScreen
   task toSet when kSet != "" key=kSet
     after(80, showEditing)
   // What waits is sent once the connection is back, and while Lift fails, again after 2, 8, 18 … 60 s.
-  task flush when connected and wk.queued > 0 and not writing
+  task flush when connected and (wk.queued > 0 or wk.untold) and not writing
     every(1000, flushTick)
 
   action flushTick
@@ -149,6 +150,8 @@ component WorkoutScreen
       case none
         flushTries = 0
 
+  action dropUnsent(id: string)
+    send dropped = workoutDropUnsent(id, me.userId)
   action retryWorkout
     refresh wk
   // What waits could not be read: the sets on screen may be older, so none is changed from here.
@@ -625,11 +628,16 @@ component WorkoutScreen
           button appearance="none" press=open("/train") testId="workout-to-train" margin-top=16 height=52 padding="0 24px" border-radius=26
             background-color="accent.fill" display="flex" align-items="center"
             text "Go to Train" font="-exact-callout" font-weight=650 color="accent.ink"
+          if wk.unsent.length > 0
+            column width="100%" align-items="center" margin-top=24
+              WorkoutNotSent(sets=wk.unsent, remove=dropUnsent)
       else
         WorkoutHeader(title=wk.title, clock=(now > 0 ? wClock((now - wk.startedAt) / 1000) : "0:00"), done=doneN, total=totalN, offline=offline,
           waiting=waiting, queued=wk.queued, gold=gold, me=me, now=now, rev=rev, shown=shown, back=back, finish=openSheet("finish", "", ""))
         scroll id="ws-scroll" flex=1 min-height=0 testId="workout-scroll"
           column padding=(kOpen ? "12px 12px 470px 12px" : "12px 12px 170px 12px") gap=12 max-width=680 width="100%" margin="0 auto" box-sizing="border-box"
+            if wk.unsent.length > 0
+              WorkoutNotSent(sets=wk.unsent, remove=dropUnsent)
             if wk.count == 0
               column align-items="center" gap=6 padding="64px 16px" testId="workout-empty"
                 text "Choose your first exercise" role="heading" aria-level=2 font-size="1.5rem" font-weight=700 letter-spacing="-0.02em" color="ink"

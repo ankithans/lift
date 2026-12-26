@@ -97,10 +97,10 @@ export const activityFeed = defineQuery(access('account', 'none'), {
 export const agentMarks = defineQuery(access('account', 'none'), {
   name: 'get_agent_marks',
   description:
-    'What agents created or changed in the last 30 days and is still as they left it: ids of documents and of blocks inside a day, with who did it. Drives the "by Claude" chip.',
-  args: {},
+    'What agents created or changed in the last 30 days and is still as they left it: ids of documents and of blocks inside a day, with who did it. Drives the "by Claude" chip. `from` and `before` are UTC days since 1970: a page asks for the days before today and for today apart, so a change today reads today alone.',
+  args: { from: v.optional(v.number()), before: v.optional(v.number()) },
   returns: v.array(v.object({ id: v.string(), by: v.string(), at: v.number() })),
-  run: async (ctx, { userId }) => await marksOf(ctx, userId),
+  run: async (ctx, { userId }, { from, before }) => await marksOf(ctx, userId, from, before),
 });
 
 async function laterChange(ctx: QueryCtx, userId: Id<'users'>, row: Doc<'activity'>, docId: string) {

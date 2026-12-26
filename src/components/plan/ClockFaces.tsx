@@ -10,6 +10,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { DayDial } from './DayDial'
 import { DialReadout } from './DialReadout'
 import { alpha, clock, duration } from './colors'
+import { useStylesheet } from '#/lib/hooks/stylesheet'
 import { wholeSeconds } from '#/lib/time'
 
 export const FACES = [
@@ -580,7 +581,10 @@ function Focus({ blocks, nowMin, after, size }: FaceProps) {
   )
 }
 
+const SERIF = 'https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap'
+
 function Sentence({ blocks, nowMin, size, dateLabel, after }: FaceProps) {
+  useStylesheet(SERIF)
   const c = ctx(blocks, nowMin)
   const done = c.live.filter((b) => b.end <= nowMin).length
   const part = c.h < 12 ? 'morning' : c.h < 17 ? 'afternoon' : 'evening'

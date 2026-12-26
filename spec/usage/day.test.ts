@@ -12,7 +12,7 @@ afterEach(() => {
 
 const DAYS = 31;
 const FREE = { mb: 1000, calls: 1_000_000 };
-const SHARE = 0.2;
+const SHARE = { mb: 0.25, calls: 0.2 };
 
 const clients: Clients = {
   beatMinutes: SCREEN_BEAT_MS / 60_000,
@@ -27,11 +27,11 @@ const measure = async (c: Clients) => {
 };
 
 test(
-  'a day with the wall screen always on stays under a fifth of Convex’s free month',
+  'a day with the wall screen always on and a phone in use stays under a quarter of Convex’s free month',
   { timeout: 120_000 },
   async () => {
     const day = await measure(clients);
-    expect(day.mb * DAYS, day.table).toBeLessThan(FREE.mb * SHARE);
-    expect(day.calls * DAYS, day.table).toBeLessThan(FREE.calls * SHARE);
+    expect(day.mb * DAYS, day.table).toBeLessThan(FREE.mb * SHARE.mb);
+    expect(day.calls * DAYS, day.table).toBeLessThan(FREE.calls * SHARE.calls);
   },
 );

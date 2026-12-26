@@ -49,7 +49,7 @@ These block submission. Each is owned elsewhere or is a decision only you can ma
 
 ## P. Ship the web pages and the beta backend (you approve)
 
-After this PR is merged into `exact-app`, and with your go-ahead:
+After this PR is merged into `main`, and with your go-ahead:
 
 ```sh
 cd ~/Documents/personal/lift && git pull
@@ -92,14 +92,15 @@ Check the installed signing certificate before switching channels. A Play app-si
 the upload key used for a signed APK. If a change of key requires a fresh install, sync offline sets and
 save local drafts first. Confirm the next sign-in method while the current installation is still available.
 
-**A3. Build the bundle.** It runs under the shared build lock and memory cap, like every Lift native build:
+**A3. Build the bundle.** `turn` runs it when no other heavy job does. With less than 7 GB of memory available
+it refuses to start; `--thin-lto` asks for 5 GB, for an app about 9 MB larger. Past 7 GB the build stops, not the laptop:
 
 ```sh
 cd ~/Documents/personal/lift/mobile
 node tools/release.mjs check android            # every row "ok"
 . ~/.local/opt/exact-android-env.sh
-flock /tmp/lift-build.lock systemd-run --user --scope -q -p MemoryMax=7G -p MemorySwapMax=2G \
-  env CARGO_BUILD_JOBS=4 GRADLE_OPTS="-Dorg.gradle.workers.max=2 -Xmx1536m" \
+turn --memory 7G --limit 45m -- \
+  env CARGO_BUILD_JOBS=2 GRADLE_OPTS="-Dorg.gradle.workers.max=1 -Xmx1024m" \
   node tools/release.mjs android > /tmp/lift-aab.log 2>&1
 tail -1 /tmp/lift-aab.log                        # {"path": ".../mobile/dist/release/lift-1.0.0-<build>.aab", …}
 ```
@@ -169,7 +170,7 @@ English (U.S.), bundle ID `com.ankithans.lift`, SKU `lift-ios`, full access.
 **B6. Set up the Mac once.** You need Xcode 27.1 or newer, Bun 1.4.2, rustup and Node:
 
 ```sh
-cd ~/src && git clone https://github.com/ankithans/lift && cd lift && git checkout exact-app
+cd ~/src && git clone https://github.com/ankithans/lift && cd lift
 bun install && (cd mobile && bun install)
 git clone https://github.com/expo/exact ~/src/exact && git -C ~/src/exact checkout e63fcbb05
 mkdir -p mobile/.exact && ln -sfn ~/src/exact mobile/.exact/checkout
