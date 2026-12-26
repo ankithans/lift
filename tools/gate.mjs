@@ -10,6 +10,8 @@
 // Steps run side by side, a few at a time (6 to 7 GB of memory in all); what a step says is printed when it ends, with
 // its time.
 import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { availableParallelism } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +19,46 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const mobile = join(root, 'mobile');
 const env = { ...process.env, LIFT_CONVEX: 'ws://127.0.0.1:3210' };
+
+/** What this machine lacks to run the steps, each with its fix: found in a second, not by a step minutes later. */
+function missing() {
+  const lock = readFileSync(join(root, 'bun.lock'), 'utf8');
+  const manifest = (dir) => JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  const { dependencies, devDependencies } = manifest(root);
+  const stale = Object.keys({ ...dependencies, ...devDependencies }).filter((name) => {
+    const dir = join(root, 'node_modules', name);
+    if (!existsSync(join(dir, 'package.json'))) return true;
+    const locked = lock.split(`"${name}": ["${name}@`)[1]?.split('"')[0];
+    return /^\d/.test(locked ?? '') && manifest(dir).version !== locked;
+  });
+  const absent = Object.keys(manifest(mobile).dependencies).filter(
+    (name) => !existsSync(join(mobile, 'node_modules', name, 'package.json')),
+  );
+  const found = [];
+  if (stale.length)
+    found.push(`packages not as bun.lock has them (${stale.join(', ')}): bun install --frozen-lockfile`);
+  if (absent.length)
+    found.push(`the app lacks packages (${absent.join(', ')}): cd mobile && bun exact.mjs --help && bun install`);
+  return found;
+}
+const lacks = missing();
+if (lacks.length) {
+  console.log(`gate: this machine is not ready\n${lacks.map((l) => `- ${l}`).join('\n')}`);
+  process.exit(1);
+}
+
+const isFree = (port) =>
+  new Promise((done) => {
+    const probe = createServer().once('error', () => done(false));
+    probe.listen(port, '127.0.0.1', () => probe.close(() => done(true)));
+  });
+/** The web smoke's port and the next one: 3220, or the first pair that nothing else holds. */
+async function smokePort() {
+  for (let port = 3220; port < 3320; port += 2)
+    if ((await isFree(port)) && (await isFree(port + 1))) return String(port);
+  throw new Error('no free pair of ports from 3220 to 3319 for the web smoke');
+}
+
 const APP_BUILD = 'app build';
 // The app's build comes first: the steps that name it last wait for it.
 const quick = [
@@ -96,7 +138,10 @@ async function runAll(steps) {
 await runAll(quick);
 const fast = process.argv.includes('--fast');
 const skipped = !fast && failed.length > 0 && !process.argv.includes('--all');
-if (!fast && !skipped) await runAll(slow);
+if (!fast && !skipped) {
+  env.VERIFY_WEB_PORT ||= await smokePort();
+  await runAll(slow);
+}
 console.log(failed.length ? `\ngate: FAILED (${failed.join(', ')})` : '\ngate: ok');
 if (skipped) console.log(`The slow steps did not run (${slow.map(([name]) => name).join(', ')}); --all runs them too.`);
 process.exit(failed.length ? 1 : 0);
