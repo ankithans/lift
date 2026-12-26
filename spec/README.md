@@ -3,7 +3,6 @@
 Tests say what one run did. These say what every run does:
 
 - `props/`: property tests (fast-check) over pure logic: the planner's `pushRest`, kg/lb display.
-- `drift.test.ts`: hand-kept name lists against the code they name.
 - `mobile/`: the native app's data logic under vitest, run after the app build (it needs Exact's
   packages): time zones, and the set outbox when saving on the phone fails.
 - `tla/`: TLA+ models of the concurrent parts, model-checked by TLC (`node tools/tla.mjs`).
