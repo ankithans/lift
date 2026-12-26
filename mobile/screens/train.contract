@@ -464,7 +464,7 @@ component TrainHome
       swapA = a
       swapB = b
       flashKey = flashKey + 1
-      haptic("success")
+      haptic("selection")
       send swapped = trainSwapDays(days.map(d => d.plannedId), days.map(d => d.weekday), a, b)
       toast = db.rest ? `${da.planTitle} moved to ${db.long}` : (da.rest ? `${db.planTitle} moved to ${da.long}` : `${da.planTitle} ↔ ${db.planTitle} swapped`)
       toastKey = toastKey + 1
@@ -827,12 +827,13 @@ component TrainDayPreview
     toastKey = toastKey + 1
 
   action start
-    haptic("success")
-    send started = trainStart(day.id)
+    if not pending(started)
+      send started = trainStart(day.id)
   action afterStart
     match started
       case some(r)
         if r.ok
+          haptic("success")
           open("/workout")
         else
           say(r.error)

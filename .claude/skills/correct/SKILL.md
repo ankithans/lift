@@ -33,7 +33,7 @@ mistakes into classes; a class counts once it has happened twice.
 
 Show the new check fails on the real past mistake (`git show <sha>` it would have caught, or a
 fixture you add and remove), then fix every existing case in the same change when you can.
-Run `npm run gate`. Add the rule to the table in `AGENTS.md` (root or `mobile/`) beside what
-enforces it.
+Run `npm run gate`. If knowing the rule first saves a failed run, add one line to `AGENTS.md` (root
+or `mobile/`).
 
 **Reply:** each class with its evidence, the level picked, and why a higher level didn't work.

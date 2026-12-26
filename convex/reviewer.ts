@@ -1,4 +1,4 @@
-// Run by scripts/seed-reviewer.mjs: https://github.com/ankithans/lift/blob/exact-app/docs/launch/connectors/reviewer-account.md
+// Run by scripts/seed-reviewer.mjs: https://github.com/ankithans/lift/blob/main/docs/launch/connectors/reviewer-account.md
 import { v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx } from './_generated/server';

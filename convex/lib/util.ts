@@ -74,7 +74,11 @@ export const exerciseSummaryV = v.object({
 });
 export type ExerciseSummary = Infer<typeof exerciseSummaryV>;
 
-export function exerciseSummary(e: Doc<'exercises'>): ExerciseSummary {
+export type ListedExercise = ExerciseSummary & Pick<Doc<'exercises'>, 'categories' | 'listed'>;
+
+type LibraryRow = Omit<Doc<'exercises'>, '_creationTime'>;
+
+export function exerciseSummary(e: LibraryRow | ListedExercise): ExerciseSummary {
   return {
     _id: e._id,
     slug: e.slug,
@@ -85,17 +89,43 @@ export function exerciseSummary(e: Doc<'exercises'>): ExerciseSummary {
     equipment: e.equipment,
     tracking: e.tracking,
     unilateral: e.unilateral,
-    hasVideo: Boolean(e.videoUrl),
+    hasVideo: 'hasVideo' in e ? e.hasVideo : Boolean(e.videoUrl),
   };
 }
 
-/** Cache exercise reads within one function invocation. */
+export const listedExercise = (e: LibraryRow): ListedExercise => ({
+  ...exerciseSummary(e),
+  categories: e.categories,
+  listed: e.listed,
+});
+
+export function cardOf(e: LibraryRow) {
+  const { _id: exerciseId, ...card } = listedExercise(e);
+  return { exerciseId, ...card };
+}
+
+export const fromCard = ({ exerciseId, categories, listed, ...card }: Doc<'exerciseCards'>): ListedExercise => ({
+  ...exerciseSummary({ ...card, _id: exerciseId, categories, listed }),
+  categories,
+  listed,
+});
+
+async function loadExercise(ctx: Ctx, id: Id<'exercises'>) {
+  const card = await ctx.db
+    .query('exerciseCards')
+    .withIndex('by_exerciseId', (q) => q.eq('exerciseId', id))
+    .unique();
+  if (card) return fromCard(card);
+  const exercise = await ctx.db.get(id);
+  return exercise && listedExercise(exercise);
+}
+
 export function exerciseLoader(ctx: Ctx) {
-  const cache = new Map<string, Promise<Doc<'exercises'> | null>>();
+  const cache = new Map<string, Promise<ListedExercise | null>>();
   return (id: Id<'exercises'>) => {
     let hit = cache.get(id);
     if (!hit) {
-      hit = ctx.db.get(id);
+      hit = loadExercise(ctx, id);
       cache.set(id, hit);
     }
     return hit;

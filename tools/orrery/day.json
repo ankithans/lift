@@ -1,0 +1,15 @@
+{
+  "date": "WED  16  DEC",
+  "blocks": [
+    [390, 435, "Morning walk", "4fc98f"],
+    [450, 485, "Breakfast", "f6c945"],
+    [510, 595, "Research", "9aa5e0"],
+    [615, 705, "Design review", "35b4f0"],
+    [750, 810, "Lunch", "ff7a4a"],
+    [840, 975, "Deep work", "9aa5e0"],
+    [1020, 1050, "Evening walk", "4fc98f"],
+    [1080, 1155, "Gym · Pull day", "ff5a5a"],
+    [1200, 1250, "Dinner", "f6c945"],
+    [1290, 1350, "Reading", "6dc3ff"]
+  ]
+}

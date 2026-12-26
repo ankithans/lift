@@ -44,6 +44,7 @@ import {
   type QuickFix,
   type QuickKind,
 } from './shared.gen.ts';
+import { startWorkout } from './start.ts';
 
 type RawDay = FunctionReturnType<typeof api.planner.day>;
 type RawBlock = RawDay['blocks'][number];
@@ -689,8 +690,7 @@ export const sources: Pick<Sources, PlanSources> = {
 
   planSetup: () => plain('', () => mutate(api.planner.setup, {})),
   planSyncNow: () => plain('Syncing with Google Calendar.', () => mutate(api.calendar.syncNow, {})),
-  planStartWorkout: ([programDayId]) =>
-    plain('', () => mutate(api.workouts.start, { programDayId: programDayId as Id<'programDays'> })),
+  planStartWorkout: ([programDayId]) => startWorkout({ programDayId: programDayId as Id<'programDays'> }),
 
   planQuick: ([text, today, epochMinute, areas, ignore, fixKind, fixDate, fixStart, fixMinutes, fixArea]) =>
     quickView(text, today, epochMinute, areas, ignore, fixKind, fixDate, fixStart, fixMinutes, fixArea),

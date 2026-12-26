@@ -1,6 +1,6 @@
 // Lift's rules that a compiler does not already enforce, as checks, for the whole repository:
-// the backend (convex/), the web (src/) and the native app (mobile/). AGENTS.md lists each rule
-// beside what enforces it. Every failure is reported in one run, and each names its fix.
+// the backend (convex/), the web (src/) and the native app (mobile/). AGENTS.md names
+// only those worth knowing before they fail. Every failure is reported in one run, and each names its fix.
 //
 // A rule old code still breaks is a ratchet: tools/check-baseline.json holds its count, which may
 // fall and never rise. When a count falls, `--ratchet` writes the new floor.
@@ -9,8 +9,19 @@
 //   node tools/check.mjs --fast           without ESLint (the pre-commit hook)
 //   node tools/check.mjs --show <rule>    list every line a rule counts
 //   node tools/check.mjs --ratchet        lower the baseline to today's counts (never raises it)
-import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -432,18 +443,35 @@ for (const [what, cmd] of [
 
 // ESLint's rules (TypeScript, React's hooks and compiler rules), counted per rule as ratchets.
 if (!fast) {
-  let report = [];
+  const lock = createHash('sha256')
+    .update(readFileSync(join(root, 'bun.lock')))
+    .digest('hex');
+  const cacheFile = join(root, `node_modules/.cache/lift/eslint-${lock.slice(0, 16)}.json`);
+  const ownCache = `${cacheFile}.${process.pid}`;
+  mkdirSync(dirname(cacheFile), { recursive: true });
+  rmSync(ownCache, { force: true });
+  if (existsSync(cacheFile)) copyFileSync(cacheFile, ownCache);
+  const started = Date.now() - 1000;
+  const eslint = spawnSync(
+    'npx',
+    [
+      ...['eslint', '--format', 'json', '--cache', '--cache-strategy', 'content', '--cache-location', ownCache],
+      ...['src', 'convex', 'mobile/data', 'mobile/tools', 'tools'],
+    ],
+    { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 },
+  );
+  let report;
   try {
-    report = JSON.parse(
-      execFileSync('npx', ['eslint', '--format', 'json', 'src', 'convex', 'mobile/data', 'mobile/tools', 'tools'], {
-        cwd: root,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        maxBuffer: 64 << 20,
-      }).toString(),
-    );
-  } catch (e) {
-    report = JSON.parse(String(e.stdout || '[]'));
+    report = JSON.parse(eslint.stdout || '');
+  } catch {
+    rmSync(ownCache, { force: true });
+    console.error(`eslint did not run: ${String(eslint.stderr || eslint.error?.message).trim()}`);
+    process.exit(1);
   }
+  const linted = [join(root, 'eslint.config.js'), ...report.map((file) => file.filePath)];
+  const editedMeanwhile = linted.some((file) => !(statSync(file, { throwIfNoEntry: false })?.ctimeMs < started));
+  if (editedMeanwhile || !existsSync(ownCache)) rmSync(ownCache, { force: true });
+  else renameSync(ownCache, cacheFile);
   const byRule = {};
   for (const file of report) {
     for (const m of file.messages) {

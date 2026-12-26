@@ -1,5 +1,5 @@
 import { destination } from './worlds'
-import { Orbit } from './Orbit'
+import { Orbit, type OrbitStyle } from './Orbit'
 import { useCourse } from '#/lib/hooks/flight'
 import { areaColor, clock, duration } from '#/components/plan/colors'
 import { flightPlan, type FlightPlan } from './flightPlan'
@@ -86,14 +86,14 @@ function Instruments({ plan, recovery }: { plan: FlightPlan; recovery: number | 
   )
 }
 
-export function FlightView({ data, t }: { data: ViewData; t: Zoned }) {
+export function FlightView({ data, t, dial = 'raised' }: { data: ViewData; t: Zoned; dial?: OrbitStyle }) {
   const plan = flightPlan(data, t)
   const sky = destination(t, plan)
-  const canvas = useCourse(sky, plan.remainingSec)
+  const canvas = useCourse(sky, plan.remainingSec, dial !== 'flat')
   return (
     <div className="flight" data-phase={plan.phase} data-sky={sky.id}>
       <canvas aria-hidden="true" ref={canvas} />
-      <Orbit data={data} t={t} plan={plan} />
+      <Orbit dial={dial} data={data} t={t} plan={plan} />
       <div className="flight-hud">
         <Pending plan={plan} />
         <Instruments plan={plan} recovery={data.recovery} />

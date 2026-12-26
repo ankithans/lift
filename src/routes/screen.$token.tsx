@@ -19,6 +19,7 @@ import {
   type ViewData,
   type Zoned,
 } from '#/components/screen/parts'
+import type { OrbitStyle } from '#/components/screen/Orbit'
 import { FlightView } from '#/components/screen/FlightView'
 import { useLatest } from '#/lib/hooks/latest'
 import { ClockView, DayView, WeekView } from '#/components/screen/ClassicViews'
@@ -46,7 +47,10 @@ const BODY: ScreenMode[] = ['health', 'recovery', 'sleep', 'strain', 'trends']
 
 export const Route = createFileRoute('/screen/$token')({
   head: () => ({ meta: [{ title: 'Lift · Screen' }, { name: 'robots', content: 'noindex' }] }),
-  validateSearch: (s: Record<string, unknown>): { mode?: ScreenMode; host?: boolean; flight?: boolean } => ({
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { mode?: ScreenMode; host?: boolean; flight?: boolean; dial?: OrbitStyle } => ({
+    dial: s.dial === 'titanium' || s.dial === 'flat' || s.dial === 'raised' ? s.dial : undefined,
     mode: isScreenMode(s.mode) ? s.mode : undefined,
     flight:
       s.flight === false || s.flight === 0 || s.flight === '0'
@@ -167,7 +171,7 @@ function Screen() {
             style={flight ? undefined : { transform: `translate(${drift.x}px, ${drift.y}px)` }}
           >
             {flight ? (
-              <FlightView data={data} t={t} />
+              <FlightView data={data} t={t} dial={search.dial} />
             ) : mode === 'clock' ? (
               <ClockView data={data} t={t} vp={area} name={meta?.name ?? null} face={face} />
             ) : mode === 'day' ? (
