@@ -5,6 +5,7 @@ import { useEffect } from 'react'
 import { api } from '../../convex/_generated/api'
 import { AppShell } from '#/components/AppShell'
 import { Splash } from '#/components/Splash'
+import { KeptQueriesProvider } from '#/lib/kept'
 import { MeProvider } from '#/lib/me'
 import { Toaster } from '#/lib/toast'
 import { Announcer } from '#/lib/announce'
@@ -73,9 +74,11 @@ function AppLayout() {
 
   return (
     <MeProvider key={me.userId} value={me}>
-      <AppShell>
-        <Outlet />
-      </AppShell>
+      <KeptQueriesProvider>
+        <AppShell>
+          <Outlet />
+        </AppShell>
+      </KeptQueriesProvider>
       <Toaster owner={me.userId} />
       <Announcer owner={me.userId} />
     </MeProvider>

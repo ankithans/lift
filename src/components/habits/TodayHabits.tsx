@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useMutation, useQuery } from 'convex/react'
+import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { Check, ChevronDown, Ellipsis, Flame, Plus, CircleDashed } from 'lucide-react'
 import { ConvexError } from 'convex/values'
@@ -10,6 +10,7 @@ import { alpha, areaColor } from '#/components/plan/colors'
 import { toast } from '#/lib/toast'
 import { tap } from '#/lib/haptics'
 import { spring, useMovingRows } from '#/lib/movingRows'
+import { useKeptQuery } from '#/lib/kept'
 import { HABIT_ICONS, segment, wedge } from './habitParts'
 
 type Week = FunctionReturnType<typeof api.habits.week>
@@ -252,7 +253,7 @@ function HabitLine({
 }
 
 export function TodayHabits({ today }: { today: string }) {
-  const week = useQuery(api.habits.week, { today })
+  const week = useKeptQuery(api.habits.week, { today })
   const check = useMutation(api.habits.check)
   const uncheck = useMutation(api.habits.uncheck)
   const [showDone, setShowDone] = useState(false)

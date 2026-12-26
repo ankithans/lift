@@ -1,12 +1,12 @@
 import { Link } from '@tanstack/react-router'
-import { useQuery } from 'convex/react'
 import { ChevronRight, NotebookPen, Plus, Search } from 'lucide-react'
 import { api } from '../../../convex/_generated/api'
+import { useKeptQuery } from '#/lib/kept'
 import { AgentChip } from '#/components/activity/AgentChip'
 import { EnergyDots } from './JournalFields'
 
 export function TodayNotes({ date }: { date: string }) {
-  const day = useQuery(api.notes.forDay, { date })
+  const day = useKeptQuery(api.notes.forDay, { date })
   if (day === undefined) return null
   const { journal, notes, lastNight } = day
 

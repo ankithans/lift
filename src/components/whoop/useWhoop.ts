@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import type { WhoopWeek } from '../../../convex/whoop/model'
 import { useMe } from '#/lib/me'
 import { useOnline } from '#/lib/convex'
 import { useNow } from '#/lib/useNow'
 import { toast } from '#/lib/toast'
+import { useKeptQuery } from '#/lib/kept'
 
 const PREFIX = 'lift:whoop:'
 export type WhoopView = { data: WhoopWeek | undefined; online: boolean; stale: boolean; timezone: string; now: number }
@@ -23,7 +23,7 @@ export function useWhoop(start: number, end: number): WhoopView {
   const timezone = me.profile?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const localNow = new Date()
   const todayAt = new Date(localNow.getFullYear(), localNow.getMonth(), localNow.getDate()).getTime()
-  const data = useQuery(api.whoop.week, { start, end, timezone, todayAt })
+  const data = useKeptQuery(api.whoop.week, { start, end, timezone, todayAt })
   const online = useOnline()
   const now = useNow(60_000)
   const key = `${PREFIX}${me.userId}:${start}:${timezone}`
