@@ -12,6 +12,7 @@ import type { TLBlock } from '#/components/plan/Timeline'
 import { DayDial } from '#/components/plan/DayDial'
 import { ClockFace, isFace, type FaceBlock } from '#/components/plan/ClockFaces'
 import { tap } from '#/lib/haptics'
+import { useUpdateBlock } from '#/lib/ticks'
 import { dateKey, fromDateKey } from '#/lib/time'
 import { useNow } from '#/lib/useNow'
 import { useWhoop } from '#/components/whoop/useWhoop'
@@ -309,7 +310,7 @@ export function NowActions({
   onOpen: (key: string) => void
   onAdjust: () => void
 }) {
-  const update = useMutation(api.planner.updateBlock)
+  const update = useUpdateBlock()
   const extend = useMutation(api.planner.extendBlock)
   const startWorkout = useMutation(api.workouts.start)
   const navigate = useNavigate()
