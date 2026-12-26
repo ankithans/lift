@@ -117,17 +117,34 @@ async function dayDone() {
 }
 
 test('after signing out, the next person sees no notice of this one’s plan, and can undo none of it', async () => {
-  const { kept, store, storage } = phone();
-  const { done, notice } = await dayDone();
+  const { store, storage } = phone();
+  const { plan, done, notice } = await dayDone();
+  const { id } = await notice();
   await account.accountSignOut([true, 0], store, storage);
   expect(notice()).toEqual(EMPTY_NOTICE);
+  const restoreDay = vi.fn();
+  lift.calls.set('planner:restoreDay', restoreDay);
+  await plan.planUndo([id], store, storage, {} as NativeModule);
+  expect(restoreDay).not.toHaveBeenCalled();
   expect(await done('Run')).toMatchObject({ message: 'Run done', undo: false });
+});
 
-  const next = await dayDone();
-  kept.set(SESSION, 'refresh-1');
+test.each([
+  ['Lift ended the session', 'refresh-1'],
+  ['this phone lost its session', null],
+])('when %s, the next person to sign in sees no notice of the last one’s plan', async (_, session) => {
+  const { kept, store, storage } = phone();
+  const { done, notice } = await dayDone();
+  if (session) kept.set(SESSION, session);
   lift.calls.set('auth:signIn', () => ({ tokens: null }));
-  await account.accountResume([], store, storage);
-  expect(next.notice()).toEqual(EMPTY_NOTICE);
+  expect(await account.accountResume([], store, storage)).toMatchObject({ signedIn: false });
+
+  kept.set(PAIR, 'secret');
+  lift.calls.set('auth:signIn', () => ({ tokens: { token: 'jwt-2', refreshToken: 'refresh-2' } }));
+  lift.calls.set('profile:ensure', () => null);
+  expect(await account.accountPairFinish([], store, storage, {} as NativeModule)).toMatchObject({ signedIn: true });
+  expect(notice()).toEqual(EMPTY_NOTICE);
+  expect(await done('Run')).toMatchObject({ message: 'Run done', undo: false });
 });
 
 test('an Undo that fails after signing out does not bring the notice back', async () => {

@@ -86,6 +86,7 @@ function userOf(token: string): string | null {
 export const signedInGeneration = () => generation;
 export function begin(store: Store, tokens: Tokens): boolean {
   if (tokens) signIns++;
+  forgetPlan();
   return use(store, tokens);
 }
 function use(store: Store, tokens: Tokens): boolean {
@@ -255,7 +256,6 @@ export const sources: Pick<
       openSession();
       closeWidgets();
       forgetMusic();
-      forgetPlan();
       await clearAnswers(storage);
       return session(false, 'You were signed out. Sign in again.');
     } catch (e) {
