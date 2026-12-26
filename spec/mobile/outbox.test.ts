@@ -18,7 +18,8 @@ vi.mock('../../mobile/data/core.ts', async (load) => {
   const core = await load<typeof import('../../mobile/data/core.ts')>();
   return {
     ...core,
-    mutate: async (ref: FunctionReference<'mutation'>, args: unknown) => {
+    mutate: async (ref: FunctionReference<'mutation'>, args: unknown, allowed = () => {}) => {
+      allowed();
       if (!lift.online) throw new core.LiftError('offline', 'Can’t reach Lift.');
       lift.ran.push({ name: getFunctionName(ref), args });
       lift.afterRun();
@@ -189,7 +190,9 @@ test('sets the phone cannot read at launch are neither overwritten nor forgotten
   expect(lift.ran).toEqual([]);
 
   disk.locked = false;
+  lift.workout = null;
   expect(await app.workoutFlush(['ann', false], store, storage)).toMatchObject({ queued: 0 });
+  await app.workoutActive(['kg', 'ann', Math.floor(NOW / 3_600_000), 1], store, storage);
   expect(await edit(app, storage, 'set3')).toMatchObject({ ok: true, queued: false });
   expect(sent()).toEqual(['set1', 'set2', 'set3']);
   expect(kept()).toEqual([]);
@@ -289,6 +292,29 @@ test('a set Lift answers after someone else signed in is not sent again, and a s
   expect(kept()).toEqual(['set2', 'set3']);
 });
 
+test('a tap while the found sets are still being sent does not replace them with what the screen had', async () => {
+  const { storage, disk, kept } = await twoSetsOffline();
+  disk.locked = true;
+  const app = await launch();
+  lift.workout = null;
+  const open = (rev: number) => app.workoutActive(['kg', 'ann', Math.floor(NOW / 3_600_000), rev], store, storage);
+  await open(1);
+  const answer = gate();
+  disk.locked = false;
+  lift.online = true;
+  lift.answered = answer.shut;
+  const flushing = app.workoutFlush(['ann', true], store, storage);
+  await vi.waitFor(() => expect(sent()).toEqual(['set1']));
+  expect(await edit(app, storage, 'set1', '5')).toMatchObject({ ok: false });
+  await open(2);
+  const newer = edit(app, storage, 'set1', '9');
+  answer.open();
+  await flushing;
+  expect(await newer).toMatchObject({ ok: true });
+  expect(lift.ran.map((r) => (r.args as { reps: number }).reps)).toEqual([8, 8, 9]);
+  expect(kept()).toEqual([]);
+});
+
 test('why a set was refused is told to the person who logged it, not to the next one', async () => {
   const { app, storage } = await twoSetsOffline();
   const { LiftError } = await import('../../mobile/data/core.ts');
@@ -311,6 +337,31 @@ test('why a set was refused is told to the person who logged it, not to the next
     queued: 0,
     error: 'That set was already removed.',
   });
+});
+
+test('a send that ends after the person changed does not take the next one’s refusal', async () => {
+  const { app, storage } = await twoSetsOffline();
+  const { LiftError } = await import('../../mobile/data/core.ts');
+  lift.online = true;
+  lift.afterRun = () => {
+    throw new LiftError('refused', 'That set was already removed.');
+  };
+  await app.workoutFlush(['ann', false], store, storage);
+  lift.afterRun = () => {};
+  const answer = gate();
+  lift.answered = answer.shut;
+  await signIn('bob');
+  const bobs = [
+    edit(app, storage, 'set9', '5', 'bob'),
+    app.workoutFlush(['bob', true], store, storage),
+    app.workoutFinish(['w9', '', 'bob'], store, storage),
+  ];
+  await vi.waitFor(() => expect(sent()).toContain('set9'));
+  await signIn('ann');
+  const ann = app.workoutFlush(['ann', true], store, storage);
+  answer.open();
+  for (const reply of await Promise.all(bobs)) expect(reply).toMatchObject({ error: '' });
+  expect(await ann).toMatchObject({ error: 'That set was already removed.' });
 });
 
 test('signing out keeps nothing that was still being logged or read', async () => {

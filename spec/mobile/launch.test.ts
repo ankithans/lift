@@ -331,3 +331,31 @@ test('sets a session ended on are not sent as the next person to sign in, and wa
   await again.workoutFlush(['u1', true], p.store, p.storage, native);
   expect(sent).toEqual(['set1 as u1|s1', 'set3 as u2|s2', 'set2 as u1|s3']);
 });
+
+test('a set goes out only if its own person is still signed in at the moment it leaves', async () => {
+  const p = phone();
+  await launch(p);
+  const { begin } = await import('../../mobile/data/account.ts');
+  const { sources: workout } = await import('../../mobile/data/workout.ts');
+  let who = '';
+  const signIn = (user: string) => {
+    begin(p.store, { token: `h.${btoa(JSON.stringify({ sub: `${user}|s` }))}.s`, refreshToken: 'r|s' });
+    who = user;
+  };
+  const sentAs: string[] = [];
+  lift.log = async () => void sentAs.push(who);
+  const edit = (set: string) =>
+    workout.workoutEditSet([set, 'reps', '8', 'weight_reps', 'kg', 'u1', 1], p.store, p.storage, native);
+  const turnsBeforeTheSwitch = Array.from({ length: 40 }, (_, n) => n);
+  for (const turns of turnsBeforeTheSwitch) {
+    signIn('u1');
+    const sending = edit(`set${turns}`);
+    for (let n = 0; n < turns; n++) await Promise.resolve();
+    signIn('u2');
+    expect(await sending).toMatchObject({ ok: true });
+  }
+  signIn('u1');
+  expect(await workout.workoutFlush(['u1', true], p.store, p.storage, native)).toMatchObject({ queued: 0 });
+  expect(sentAs).toHaveLength(turnsBeforeTheSwitch.length);
+  expect(new Set(sentAs)).toEqual(new Set(['u1']));
+});

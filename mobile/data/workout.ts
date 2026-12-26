@@ -430,7 +430,7 @@ let owner: string | null = null;
 let loading: Promise<void> = Promise.resolve();
 let reading = false;
 let loaded = false;
-let unreadable = false;
+let screenMissesOps = false;
 let outbox: Op[] = [];
 const mine = () => outbox.filter((o) => o.user === owner);
 /** Why the oldest op still waits: it reached no server, or the server failed. */
@@ -482,7 +482,7 @@ function loadOutbox(storage: Storage, user: string): Promise<void> {
       if (!isMissing(e)) {
         console.log(`workout: the kept sets were not read: ${String(e)}`);
         reading = false;
-        unreadable = !loaded;
+        screenMissesOps = !loaded;
         return;
       }
     }
@@ -492,7 +492,6 @@ function loadOutbox(storage: Storage, user: string): Promise<void> {
     outbox = Array.isArray(kept) ? kept.filter(isOp) : [];
     opSeq = Math.max(opSeq, ...outbox.map((o) => o.id));
     loaded = true;
-    unreadable = false;
   })();
   return loading;
 }
@@ -511,7 +510,7 @@ export async function forgetOutbox(storage: Storage) {
   signOuts++;
   owner = null;
   loaded = true;
-  unreadable = false;
+  screenMissesOps = false;
   outbox = [];
   stuck = '';
   untold = [];
@@ -525,14 +524,16 @@ export function sendSetsAs(user: string | null) {
 
 function sendOp(op: Op): Promise<unknown> {
   refuseWhileOpening();
-  if (op.user !== signedIn) throw new LiftError('server', SESSION_OVER);
+  const theirSession = () => {
+    if (op.user !== signedIn) throw new LiftError('server', SESSION_OVER);
+  };
   switch (op.name) {
     case 'updateSet':
-      return mutate(api.workouts.updateSet, op.args);
+      return mutate(api.workouts.updateSet, op.args, theirSession);
     case 'completeSet':
-      return mutate(api.workouts.completeSet, op.args);
+      return mutate(api.workouts.completeSet, op.args, theirSession);
     case 'uncompleteSet':
-      return mutate(api.workouts.uncompleteSet, op.args);
+      return mutate(api.workouts.uncompleteSet, op.args, theirSession);
   }
 }
 const refusedWords = (message: string) =>
@@ -594,9 +595,9 @@ async function drainQuietly(storage: Storage, user: string) {
 
 async function send(storage: Storage, user: string, at: number, call: Call): Promise<Outcome> {
   const signOut = signOuts;
-  const screenMissedWhatWaits = unreadable;
+  const missed = screenMissesOps;
   await loadOutbox(storage, user);
-  if (!loaded || screenMissedWhatWaits) return { state: 'refused', error: UNREAD };
+  if (!loaded || missed) return { state: 'refused', error: UNREAD };
   const op: Op = { ...call, id: ++opSeq, user, workoutId: shownId, at };
   awaited.add(op.id);
   const kept = await inTurn(async () => {
@@ -618,9 +619,9 @@ async function send(storage: Storage, user: string, at: number, call: Call): Pro
 }
 
 /** Refusals of ops no send was waiting on (sent after a reconnect), for the next reply to tell. */
-function takeUntold(): string {
-  const told = [...new Set(untold.filter((u) => u.user === owner).map((u) => u.why))].join(' ');
-  untold = untold.filter((u) => u.user !== owner);
+function takeUntold(user: string): string {
+  const told = [...new Set(untold.filter((u) => u.user === user).map((u) => u.why))].join(' ');
+  untold = untold.filter((u) => u.user !== user);
   return told;
 }
 
@@ -678,9 +679,9 @@ const argKey = (f: string) =>
 const KINDS = ['working', 'warmup', 'drop', 'failure'] as const;
 const setId = (id: string) => id as Id<'sets'>;
 
-function reply(out: Outcome, id: string, name: string): Reply {
+function reply(user: string, out: Outcome, id: string, name: string): Reply {
   const seq = ++replySeq;
-  const told = takeUntold();
+  const told = takeUntold(user);
   if (out.state === 'refused')
     return {
       ok: false,
@@ -847,6 +848,7 @@ export const sources: Pick<
     const ask = () =>
       read(rev, api.workouts.active, {}, (w) => {
         shownId = w?._id ?? '';
+        if (loaded) screenMissesOps = false;
         expire(w, hour);
         return present(w ? applyOutbox(w) : null, unit, sending());
       });
@@ -857,29 +859,34 @@ export const sources: Pick<
     const args: SetArgs['completeSet'] = { setId: setId(id) };
     const texts: Record<string, string> = { weight, reps, rir, duration: dur };
     for (const f of tabsFor(tracking)) args[argKey(f)] = toServer(f, texts[f], tracking, unit);
-    return reply(await send(storage, user, now, { name: 'completeSet', args }), id, name);
+    return reply(user, await send(storage, user, now, { name: 'completeSet', args }), id, name);
   },
 
   workoutEditSet: async ([id, field, text, tracking, unit, user, now], _store, storage) => {
     const args: SetArgs['updateSet'] = { setId: setId(id) };
     args[argKey(field)] = toServer(field, text, tracking, unit);
-    return reply(await send(storage, user, now, { name: 'updateSet', args }), id, '');
+    return reply(user, await send(storage, user, now, { name: 'updateSet', args }), id, '');
   },
 
   workoutUnlogSet: async ([id, user, now], _store, storage) =>
-    reply(await send(storage, user, now, { name: 'uncompleteSet', args: { setId: setId(id) } }), id, ''),
+    reply(user, await send(storage, user, now, { name: 'uncompleteSet', args: { setId: setId(id) } }), id, ''),
 
   workoutSetKind: async ([id, kind, user, now], _store, storage) => {
     const k = KINDS.find((x) => x === kind);
     if (!k) return failed(id, 'Not a kind of set.');
-    return reply(await send(storage, user, now, { name: 'updateSet', args: { setId: setId(id), kind: k } }), id, '');
+    return reply(
+      user,
+      await send(storage, user, now, { name: 'updateSet', args: { setId: setId(id), kind: k } }),
+      id,
+      '',
+    );
   },
 
   workoutAddSet: async ([weId, user], _store, storage) => {
     await loadOutbox(storage, user);
     await drainQuietly(storage, user);
     const r = await edit(mutate(api.workouts.addSet, { workoutExerciseId: weId as Id<'workoutExercises'> }), '');
-    return r.ok ? reply({ state: 'sent', isPr: false }, '', '') : failed('', r.error);
+    return r.ok ? reply(user, { state: 'sent', isPr: false }, '', '') : failed('', r.error);
   },
 
   workoutRemoveSet: async ([id, user], _store, storage) => {
@@ -891,7 +898,7 @@ export const sources: Pick<
       outbox = outbox.filter((o) => o.args.setId !== id);
       await saveOutbox(storage);
     }
-    return reply({ state: 'sent', isPr: false }, id, '');
+    return reply(user, { state: 'sent', isPr: false }, id, '');
   },
 
   // Sends what waits (the screen asks when the connection returns, and again with a backoff).
@@ -899,7 +906,7 @@ export const sources: Pick<
     await loadOutbox(storage, user);
     await drainQuietly(storage, user);
     const { queued, waiting } = sending();
-    return { queued, waiting, error: tell ? takeUntold() : '' };
+    return { queued, waiting, error: tell ? takeUntold(user) : '' };
   },
 
   workoutEdit: async ([name, argsJson, message]) => {
