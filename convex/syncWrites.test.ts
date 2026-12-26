@@ -32,7 +32,7 @@ test('a calendar sync that finds the same busy times keeps the rows it has', asy
       userId,
       lease,
       writes: [],
-      busy: { from: '2026-12-08', to: '2026-12-16', rows: busyRows },
+      busy: { as: 'seen', from: '2026-12-08', to: '2026-12-16', rows: busyRows },
     });
   const stored = () =>
     t.run((ctx) =>

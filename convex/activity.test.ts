@@ -387,6 +387,38 @@ describe('undo, for each command group', () => {
     expect(await t.run((ctx) => ctx.db.get(workoutId))).not.toBeNull();
   });
 
+  test('training: undoing an agent’s finish is refused once the workout is deleted', async () => {
+    const { t, user, call, latest } = await fixture();
+    const workoutId = await user.mutation(api.workouts.start, {});
+    await user.mutation(api.workouts.rest, { workoutId, addSec: 30 });
+    await call('finish_workout', { workoutId });
+    const finished = await latest();
+    await user.mutation(api.workouts.remove, { workoutId });
+    await expect(user.mutation(api.activity.undo, { id: finished._id })).rejects.toThrow('no longer there');
+    expect(await t.run((ctx) => ctx.db.query('restTimers').collect())).toEqual([]);
+  });
+
+  test('training: a set ticked off before timers had their own record stays once its rest was extended', async () => {
+    const { t, user, call, latest, press } = await fixture();
+    const workoutId = await user.mutation(api.workouts.start, {});
+    await user.mutation(api.workouts.addExercise, { workoutId, exerciseId: press, sets: 1 });
+    const setId = (await user.query(api.workouts.active, {}))!.exercises[0].sets[0]._id;
+    await call('complete_set', { setId, weightKg: 60, reps: 8 });
+    const ticked = await latest();
+    await t.run(async (ctx) => {
+      const timer = (await ctx.db.query('restTimers').first())!;
+      const change = (await ctx.db.query('activityChanges').collect()).find((c) => c.docId === timer._id)!;
+      const before = (await ctx.db.get(workoutId))!;
+      const rest = { restEndsAt: timer.restEndsAt, restTotalSec: timer.restTotalSec };
+      await ctx.db.patch(workoutId, rest);
+      await ctx.db.patch(change._id, { table: 'workouts', docId: workoutId, before, after: { ...before, ...rest } });
+      await ctx.db.delete(timer._id);
+    });
+    await user.mutation(api.workouts.rest, { workoutId, addSec: 30 });
+    await expect(user.mutation(api.activity.undo, { id: ticked._id })).rejects.toThrow('changed again since');
+    expect((await t.run((ctx) => ctx.db.get(setId)))!.done).toBe(true);
+  });
+
   test('training: a custom exercise an agent made goes away', async () => {
     const { t, call, undoLatest } = await fixture();
     await call('create_custom_exercise', { name: 'Landmine Press', primaryGroups: ['Shoulders'] });
