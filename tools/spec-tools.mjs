@@ -187,9 +187,23 @@ require('node:stream').pipeline(
   (e) => { if (e) throw e; },
 );`;
 
+// Platform: Node 22 reads only the first zstd frame, and accepts one cut short, without an error.
+function mustBeWholeTar(tar) {
+  const END_OF_TAR = Buffer.alloc(1024);
+  const end = Buffer.alloc(END_OF_TAR.length, 1);
+  const fd = openSync(tar, 'r');
+  try {
+    readSync(fd, end, 0, end.length, Math.max(0, statSync(tar).size - end.length));
+  } finally {
+    closeSync(fd);
+  }
+  if (!end.equals(END_OF_TAR)) throw new Error(`spec tools: ${tar} stops before its end`);
+}
+
 export function unpackZstd(archive, into) {
   const tar = `${archive}.tar`;
   run(process.execPath, ['-e', UNZSTD, archive, tar]);
+  mustBeWholeTar(tar);
   rmSync(archive);
   mkdirSync(into);
   run('tar', ['-xf', tar, '-C', into, '--strip-components=1']);

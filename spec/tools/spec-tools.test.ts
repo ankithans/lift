@@ -12,7 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { zstdCompressSync } from 'node:zlib';
+import { constants, zstdCompressSync } from 'node:zlib';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 const module = new URL('../../tools/spec-tools.mjs', import.meta.url).href;
@@ -99,20 +99,22 @@ test('a checkout killed half way holds nobody up and leaves nothing half made in
   expect(program()).toBe('good');
 }, 20_000);
 
-test('an archive that breaks after Lean’s programs is refused, though tar alone would take it', () => {
+test('an archive that stops after Lean’s programs, or is damaged, is refused, though tar alone would take it', () => {
   mkdirSync(join(dir, 'lean/bin'), { recursive: true });
   for (const name of ['lean', 'lake']) writeFileSync(join(dir, 'lean/bin', name), name.repeat(100_000));
   const END_OF_TAR = 1024;
   const tar = execFileSync('tar', ['-b', '1', '-cf', '-', '-C', dir, 'lean'], { maxBuffer: 1 << 24 });
-  const packed = zstdCompressSync(tar.subarray(0, -END_OF_TAR));
+  const pack = (bytes: Uint8Array) => zstdCompressSync(bytes, { params: { [constants.ZSTD_c_checksumFlag]: 1 } });
   const unpack = (name: string, bytes: Uint8Array) => {
     writeFileSync(join(dir, name), bytes);
     const call = `(await import(process.argv[1])).unpackZstd(process.argv[2], process.argv[3]);`;
     const args = ['--input-type=module', '-e', call, module, join(dir, name), join(dir, `${name}-out`)];
     return spawnSync(process.execPath, args).status;
   };
-  expect(unpack('whole', packed)).toBe(0);
+  expect(unpack('whole', pack(tar))).toBe(0);
   expect(readdirSync(join(dir, 'whole-out/bin')).sort()).toEqual(['lake', 'lean']);
-  const damagedFrame = zstdCompressSync(Buffer.from('lib')).fill(0xff, 4);
-  expect(unpack('broken', Buffer.concat([packed, damagedFrame]))).toBe(1);
+  expect(unpack('stopped', pack(tar.subarray(0, -END_OF_TAR)))).toBe(1);
+  const damaged = pack(tar);
+  damaged.writeUInt8(damaged.at(-1)! ^ 0xff, damaged.length - 1);
+  expect(unpack('damaged', damaged)).toBe(1);
 });
