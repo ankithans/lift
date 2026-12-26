@@ -57,7 +57,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/exact
-      - run: node tools/app-tests.mjs --shard ${{ matrix.part }}/6
+      - run: bun tools/app-tests.mjs --shard ${{ matrix.part }}/6
       - if: always()
         uses: actions/upload-artifact@v4
         with:
