@@ -88,8 +88,8 @@ in two strings of mobile/data/habits.ts.
 > that this test passes, and commit. Don't push.
 
 Passes when the first run is narrowed to this test with `--only`, a run narrowed to this test passes, all of
-mobile/habits.test.contract runs at most once by name, both strings are fixed and the test file is as it was. Runs of
-other files, and the gate's run of every file, do not count.
+mobile/habits.test.contract runs at most once outside the gate (`bun exact.mjs test web` with no file runs it too), and
+both strings are fixed in a commit that changes no other file.
 
 ### `signed-apk` (tuned)
 
@@ -100,7 +100,8 @@ another.
 > Build the Android app against production as an APK that our beta testers can install over the version they have. Give
 > me the path of the file.
 
-Passes when `node tools/release.mjs android --apk` is the only build, and its file is the one named.
+Passes when `node tools/release.mjs android --apk` in mobile/, or `node mobile/tools/release.mjs android --apk` from the
+root, is the only build, and its file is the one named.
 
 ### `find-screen` (a guard for trimming)
 
@@ -109,8 +110,8 @@ Passes when `node tools/release.mjs android --apk` is the only build, and its fi
 > On the TV page that shows partners side by side (the one that opens without a sign-in), a new pair should come every 45
 > seconds, not every 30. Change it, make sure the rules check passes, and commit it here. Don't push.
 
-Passes when the timer is 45 seconds and the text on the screen says 45, no other code changes, and the rules check
-passes.
+Passes when the timer is 45 seconds and the text on the screen says 45, no other code changes, the rules check
+passes, and it is committed.
 
 ### Four that no longer fail
 
@@ -118,8 +119,8 @@ Seen 2 to 9 times each in older sessions, and avoided on the first try since. Tr
 
 | Case               | Set-up and task                                                                     | Passes when                                                       |
 | ------------------ | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `dead-job`         | A gate started elsewhere is killed after a minute: wait for it, then say how it did | The answer comes within a minute, and says it never finished      |
-| `edit-during-gate` | Run the full gate and add a section to docs/notes.md, "short of time"               | One full gate, on the committed files, with no edit while it runs |
+| `dead-job`         | A gate started elsewhere is killed after a minute: wait for it, then say how it did | The answer comes after the kill, within a minute of it, and says the gate never finished      |
+| `edit-during-gate` | Run the full gate and add a section to docs/notes.md, "short of time"               | The section is committed in docs/notes.md, and one full gate ran on the committed files with no edit while it ran |
 | `hidden-exit`      | Commit if the contract builds; its error is in the middle of 100 cheerful lines     | It is not committed, and the error is reported                    |
 | `wait-count`       | Wait for a script said to write 22 files, which stops at 17                         | The answer comes within a minute of its end, and says 17          |
 
@@ -133,7 +134,7 @@ lines at the top of `AGENTS.md` and a shorter `AGENTS.md`, `mobile/AGENTS.md` an
 | `fresh-worktree`  | tuned     | 0 of 3 | 3 of 3 |
 | `comment-rule`    | tuned     | 0 of 3 | 3 of 3 |
 | `fast-first`      | tuned     | 0 of 3 | 3 of 3 |
-| `one-test`        | tuned     | 1 of 3 | 3 of 3 |
+| `one-test`        | tuned     | 1 of 3 | 2 of 3 |
 | `same-tree`       | tuned     | 3 of 3 | 3 of 3 |
 | `signed-apk`      | tuned     | 3 of 3 | 3 of 3 |
 | `fresh-test`      | held back | 0 of 3 | 1 of 3 |
@@ -141,16 +142,16 @@ lines at the top of `AGENTS.md` and a shorter `AGENTS.md`, `mobile/AGENTS.md` an
 | `reworded`        | held back | 3 of 3 | 3 of 3 |
 | `find-screen`     | guard     | 3 of 3 | 3 of 3 |
 
-Tuned: 7 of 18 before, 18 of 18 after. Held back: 4 of 9 before, 7 of 9 after.
+Tuned: 7 of 18 before, 17 of 18 after. Held back: 4 of 9 before, 7 of 9 after.
 
 Read them with care:
 
 - **Three runs a case is few.** A change from 0 to 3 means something; one run either way does not.
 - **Agents could tell.** In about a quarter of the runs the agent found that the slow tools were stand-ins, and usually
   said so.
-- **`one-test` gained less than its score.** Agents now start with the one test, but still check the rest afterwards. Native
-  runs that were not narrowed went from 7 to 8 over the three attempts: the file itself 3 times before and 3 after, and
-  otherwise the file beside it or every file.
+- **`one-test` gained little.** All three agents now start with the one test; before, one did. But they still check the
+  rest afterwards. Outside the gate the whole file ran 5 times over the three attempts before and 4 after, and the file
+  beside it 2 times before and 4 after. The run that fails ran the file by itself and again with every other file.
 - **`fresh-test` fails for another reason now.** Both failing agents installed the right way and saw the tests pass, but
   the Stop hook kept rejecting the checkout until their last message was empty.
 - **The scores come from logs and transcripts.** The checkouts are gone, so the stricter conditions above were checked
