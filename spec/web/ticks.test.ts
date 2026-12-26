@@ -110,6 +110,25 @@ test('a tick for another day than the one on screen changes nothing', async () =
 async function planOnScreen(trained: boolean) {
   const { t, userId, user } = await person();
   await user.mutation(api.planner.setup, {});
+  await user.mutation(api.profile.update, { timezone: 'Asia/Kolkata' });
+  const { areas } = await user.query(api.planner.rhythm, {});
+  for (const [title, start] of [
+    ['Deep focus', 720],
+    ['Walk', 900],
+  ] as const)
+    await user.mutation(api.planner.addBlock, { date: TODAY, areaId: areas[0]._id, title, start, end: start + 60 });
+  const plan = await user.query(api.planner.day, { date: TODAY });
+  const midnight = Date.parse(`${TODAY}T00:00:00+05:30`);
+  await t.run(async (ctx) => {
+    for (const { key, start, end } of plan.blocks)
+      await ctx.db.insert('calendarBusy', {
+        userId,
+        date: TODAY,
+        title: `Copy of ${key}`,
+        startAt: midnight + start * 60_000,
+        endAt: midnight + end * 60_000,
+      });
+  });
   if (trained)
     await t.run((ctx) =>
       ctx.db.insert('workouts', {
@@ -128,30 +147,41 @@ async function planOnScreen(trained: boolean) {
     day: await user.query(api.planner.day, day),
     week: await user.query(api.planner.week, week),
   });
-  const first = await lift();
-  page.show(api.planner.day, day, first.day);
-  page.show(api.planner.week, week, first.week);
+  const answer = async () => {
+    const lifts = await lift();
+    page.show(api.planner.day, day, lifts.day);
+    page.show(api.planner.week, week, lifts.week);
+    return lifts;
+  };
+  const first = await answer();
+  expect(first.day.blocks).toHaveLength(3);
+  expect(first.day.busy).toHaveLength(trained ? 1 : 0);
   const shown = () => ({
     day: page.see(api.planner.day, day) as typeof first.day,
     week: weekAt(page.see(api.planner.week, week) as typeof first.week, TODAY, 0),
   });
-  return { user, page, lift, shown, blocks: first.day.blocks };
+  return { user, page, answer, shown, blocks: first.day.blocks };
 }
 
 test.each([false, true])(
   'a block marked done, skipped or back on shows at once what Lift then answers (trained today: %s)',
   async (trained) => {
-    const { user, page, lift, shown, blocks } = await planOnScreen(trained);
+    const { user, page, answer, shown, blocks } = await planOnScreen(trained);
     expect(blocks.some((b) => b.kind === 'workout')).toBe(true);
     for (const { key } of blocks)
-      for (const status of ['done', 'planned', 'skipped'] as const) {
+      for (const status of ['done', 'skipped', 'planned'] as const) {
         const args = { date: TODAY, key, status };
         tickBlock(page.store, args);
         await user.mutation(api.planner.updateBlock, args);
-        const answered = await lift();
-        const { nowKey: _now, nextKey: _next, snapshot: _undo, ...day } = answered.day;
-        expect(shown().day).toMatchObject(day);
-        expect(shown().week).toEqual(answered.week);
+        const atOnce = shown();
+        const lifts = await answer();
+        const { nowKey: _now, nextKey: _next, snapshot: _undo, busy, ...day } = lifts.day;
+        expect(atOnce.day).toMatchObject(day);
+        expect(atOnce.week.scoreboard).toEqual(lifts.week.scoreboard);
+        const copies = blocks.some((b) => b.key === key && lifts.day.blocks.some((x) => x.key === key));
+        if (status === 'skipped' && copies) continue;
+        expect(atOnce.day.busy).toEqual(busy);
+        expect(atOnce.week).toEqual(lifts.week);
       }
   },
 );

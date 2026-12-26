@@ -3,11 +3,14 @@ import type { OptimisticLocalStore } from 'convex/browser'
 import type { FunctionArgs, FunctionReturnType } from 'convex/server'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
+import { withoutCopies } from '../../shared/busy'
 import { afterTick } from '../../shared/habits'
 
 type HabitWeek = FunctionReturnType<typeof api.habits.week>
 type Status = NonNullable<FunctionArgs<typeof api.planner.updateBlock>['status']>
-type Block = { key: string; status: Status; workout: { status: string | null } | null }
+type Slot = { start: number; end: number }
+type Block = Slot & { key: string; status: Status; workout: { status: string | null } | null }
+type Day = { custom: boolean; blocks: Block[]; busy: Slot[] }
 
 export function withHabitTick(week: HabitWeek, habitId: Id<'habits'>, ticked: boolean): HabitWeek {
   const habit = week.habits.find((h) => h._id === habitId)
@@ -28,9 +31,10 @@ export const tickHabit =
       store.setQuery(api.habits.week, { today }, withHabitTick(week, args.habitId, ticked))
   }
 
-function withStatus<D extends { custom: boolean; blocks: Block[] }>(day: D, key: string, status: Status): D {
+function withStatus<D extends Day>(day: D, key: string, status: Status): D {
   const trained = (b: Block) => b.workout?.status === 'completed'
-  return { ...day, custom: true, blocks: day.blocks.map((b) => (b.key === key && !trained(b) ? { ...b, status } : b)) }
+  const blocks = day.blocks.map((b) => (b.key === key && !trained(b) ? { ...b, status } : b))
+  return { ...day, custom: true, blocks, busy: withoutCopies(day.busy, blocks) }
 }
 
 export function tickBlock(
