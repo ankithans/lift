@@ -7,7 +7,7 @@
 //
 // The files are the ones Exact itself finds. Each belongs to exactly one part, whatever the number of parts, and a part
 // fails unless as many tests pass as its files declare. One file alone stays `bun exact.mjs test web <file>`.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join, relative } from 'node:path';
@@ -31,6 +31,7 @@ function split(n) {
       };
     })
     .sort((a, b) => b.weight - a.weight);
+  if (!files.length || !(n >= 1)) throw new Error(`${files.length} test files in ${n} parts: nothing would run`);
   const parts = Array.from({ length: n }, () => ({ files: [], weight: 0, tests: 0 }));
   for (const f of files) {
     const part = parts.reduce((a, b) => (b.weight < a.weight ? b : a));
@@ -41,14 +42,25 @@ function split(n) {
   return parts.filter((p) => p.files.length);
 }
 
-const freePort = () =>
-  new Promise((done, fail) => {
-    const probe = createServer().once('error', fail);
-    probe.listen(0, '127.0.0.1', () => {
+/** `n` free ports, all held until the last is found, so that no two are the same. */
+async function freePorts(n) {
+  const probes = await Promise.all(
+    Array.from(
+      { length: n },
+      () =>
+        new Promise((done, fail) => {
+          const probe = createServer().once('error', fail);
+          probe.listen(0, '127.0.0.1', () => done(probe));
+        }),
+    ),
+  );
+  return Promise.all(
+    probes.map((probe) => {
       const { port } = probe.address();
-      probe.close(() => done(port));
-    });
-  });
+      return new Promise((done) => probe.close(() => done(port)));
+    }),
+  );
+}
 
 /** Runs one part and answers whether every test its files declare passed. */
 async function run(part, name, env) {
@@ -79,12 +91,10 @@ if (option('--list')) {
   if (!parts[index - 1]) throw new Error(`--shard ${index}/${of}: there are ${parts.length} parts`);
   process.exitCode = (await run(parts[index - 1], '', {})) ? 0 : 1;
 } else {
-  // Each part has its own backend, and its own build of the app, which holds that backend's address.
-  const runs = parts.map(async (part, i) =>
-    run(part, `[${i + 1}] `, {
-      LIFT_CONVEX: `ws://127.0.0.1:${await freePort()}`,
-      EXACT_WEB_DIST: join(mobile, `target/web-dist-${i + 1}`),
-    }),
-  );
+  // Every build puts Exact's patches on and writes the note editor's page: done here once, the parts find it done.
+  execFileSync('node', ['tools/patches.mjs'], { cwd: mobile, stdio: 'inherit' });
+  // Each part has its own backend; Exact gives each its own build, which holds that backend's address.
+  const ports = await freePorts(parts.length);
+  const runs = parts.map((part, i) => run(part, `[${i + 1}] `, { LIFT_CONVEX: `ws://127.0.0.1:${ports[i]}` }));
   process.exitCode = (await Promise.all(runs)).every(Boolean) ? 0 : 1;
 }
