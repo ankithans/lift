@@ -1,13 +1,13 @@
 // Checks the Lean proofs in spec/lean (spec/README.md): builds them, where any `sorry` or warning
 // fails, then runs spec/lean/agree.test.ts, which holds the Lean model to the TypeScript it
-// models. elan and the Lean that spec/lean/lean-toolchain names are fetched the first time
+// models. The Lean that spec/lean/lean-toolchain names is fetched the first time
 // (tools/spec-tools.mjs).
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { elan, root } from './spec-tools.mjs';
+import { lean, root } from './spec-tools.mjs';
 
 const dir = join(root, 'spec/lean');
-const env = elan();
+const env = lean();
 const build = spawnSync('lake', ['build'], { cwd: dir, env, stdio: 'inherit' });
 if (build.status !== 0) {
   console.log('lean: FAILED (a proof does not check)');

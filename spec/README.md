@@ -9,7 +9,7 @@ Tests say what one run did. These say what every run does:
 - `lean/`: Lean 4 proofs about the planner's `pushRest` (`node tools/lean.mjs`).
 
 `npm run gate` runs all of them; `--fast` skips the models and the proofs. Their tools (a Java
-runtime, `tla2tools.jar`, elan and Lean) are fetched the first time into `~/.cache/lift/spec-tools`, which
+runtime, `tla2tools.jar` and Lean) are fetched the first time into `~/.cache/lift/spec-tools`, which
 every checkout on the machine shares: no sudo, about 3 GB with Lean. A `spec/.tools/` from before can go.
 
 ## TLA+ models (`tla/`)

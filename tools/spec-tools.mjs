@@ -1,9 +1,21 @@
 // The pinned tools the formal specs need (spec/README.md), fetched once per machine into ~/.cache/lift/spec-tools
 // (LIFT_SPEC_TOOLS moves it), so neither needs sudo: a Java runtime and TLA+'s tools for tools/tla.mjs, and
-// elan with the pinned Lean for tools/lean.mjs. Each is built beside its place and moved there whole.
+// Lean for tools/lean.mjs. Each is checked against the SHA-256 here, built beside its place and moved there whole.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,25 +29,36 @@ const TLA_JAR = {
   url: 'https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar',
   sha256: '936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88',
 };
-const JRE = { release: 'jdk-21.0.5+11', file: '21.0.5_11' };
-const ELAN = {
-  release: 'v4.4.0',
+const JRE = {
+  release: 'jdk-21.0.5+11',
+  file: '21.0.5_11',
   sha256: {
-    'aarch64-unknown-linux-gnu': '45cde3006f82f98804c94cf2ca4949d117060a5f3cc8afa62f523759947ee21f',
-    'x86_64-unknown-linux-gnu': '0e8250aa2be86c7af929ade68db617af9edc8b9ccf6eaf5ece228250d0d032e2',
-    'aarch64-apple-darwin': '27af24edeace839730e8c9119783f12d5f694327d4771605021ca09db1ab0a87',
-    'x86_64-apple-darwin': 'a5123096d662216ceaf69d68d6bbabb118c024d20d270bf0d639a830dd4ff97e',
+    aarch64_linux: 'e4d02c33aeaf8e1148c1c505e129a709c5bc1889e855d4fb4f001b1780db42b4',
+    x64_linux: '553dda64b3b1c3c16f8afe402377ffebe64fb4a1721a46ed426a91fd18185e62',
+    aarch64_mac: '12249a1c5386957c93fc372260c483ae921b1ec6248a5136725eabd0abc07f93',
+    x64_mac: '0e0dcb571f7bf7786c111fe066932066d9eab080c9f86d8178da3e564324ee81',
+  },
+};
+// The version is spec/lean/lean-toolchain's too. `gh api repos/leanprover/lean4/releases/tags/v<version>` gives the
+// hashes of a new one.
+const LEAN = {
+  version: '4.35.0',
+  sha256: {
+    linux_aarch64: 'c8f0f8a3920e839718b1343e6781fd80a3e9b1024fbcd7078eb30f54e806b028',
+    linux: '7289597a44543246c9227b8cae501767e095ce17f6d448b95fc4a8dc97268f6d',
+    darwin_aarch64: 'c0c6f34f35ba1dcc5c4a5fd106fefab9eb5e8469712624dd2c868d51b63177c2',
+    darwin: '0b43be5c7ecfb36016566a41005ab62bdb04743e6bfd5837e45f796ef4750b4e',
   },
 };
 
 const arch = () => {
-  if (process.arch === 'arm64') return { jre: 'aarch64', elan: 'aarch64' };
-  if (process.arch === 'x64') return { jre: 'x64', elan: 'x86_64' };
+  if (process.arch === 'arm64') return { jre: 'aarch64', lean: '_aarch64' };
+  if (process.arch === 'x64') return { jre: 'x64', lean: '' };
   throw new Error(`spec tools: no download for ${process.arch}`);
 };
 const os = () => {
-  if (process.platform === 'linux') return { jre: 'linux', elan: 'unknown-linux-gnu' };
-  if (process.platform === 'darwin') return { jre: 'mac', elan: 'apple-darwin' };
+  if (process.platform === 'linux') return { jre: 'linux', lean: 'linux' };
+  if (process.platform === 'darwin') return { jre: 'mac', lean: 'darwin' };
   throw new Error(`spec tools: no download for ${process.platform}`);
 };
 
@@ -44,7 +67,28 @@ function run(cmd, args, opts = {}) {
   if (r.status !== 0) throw new Error(`spec tools: ${cmd} ${args.join(' ')} failed`);
 }
 
-const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+/** Read in pieces: Lean's archive is 600 MB. */
+function sha256(file) {
+  const hash = createHash('sha256');
+  const piece = Buffer.allocUnsafe(1 << 20);
+  const fd = openSync(file, 'r');
+  try {
+    for (let n; (n = readSync(fd, piece)) > 0;) hash.update(piece.subarray(0, n));
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest('hex');
+}
+
+/** Whether `file` has this SHA-256. A file that is not there, or is moved away right now, does not. */
+export function holds(file, expected) {
+  try {
+    return sha256(file) === expected;
+  } catch (e) {
+    if (e.code === 'ENOENT') return false;
+    throw e;
+  }
+}
 
 /** Downloads `url` to `dest` and checks its SHA-256. */
 function download(url, dest, expected) {
@@ -65,38 +109,61 @@ export function scratch(prefix) {
   return mkdtempSync(join(toolsDir, prefix));
 }
 
-/** The tool called `name`, made by `make(folder, into)` when it is not there yet or not `whole`. */
-function once(name, make, whole = existsSync) {
-  const place = join(toolsDir, name);
-  if (existsSync(place) && whole(place)) return place;
-  const folder = scratch('.making-');
+/**
+ * Waits until no other process holds `name`'s lock, takes it, and returns what lets it go. It is SQLite's lock on an
+ * empty file, which the system frees when its process ends, even a killed one.
+ */
+function lock(name) {
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const db = new DatabaseSync(join(toolsDir, `.lock-${name}`));
   try {
-    const into = join(folder, 'out');
-    make(folder, into);
     try {
-      if (existsSync(place) && !whole(place)) renameSync(place, join(folder, 'broken'));
-      renameSync(into, place);
+      db.exec('PRAGMA busy_timeout = 0; BEGIN EXCLUSIVE');
     } catch (e) {
-      if (!existsSync(place) || !whole(place)) throw e;
+      const SQLITE_BUSY = 5;
+      if (e.errcode !== SQLITE_BUSY) throw e;
+      console.log(`spec tools: waiting for another checkout to fetch ${name}`);
+      db.exec('PRAGMA busy_timeout = 1800000; BEGIN EXCLUSIVE');
     }
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
+  } catch (e) {
+    db.close();
+    throw e;
   }
-  return place;
+  return () => db.close();
 }
 
-/** A published checksum file's hash (`<hex>  <name>`). */
-function publishedSha(url) {
-  const r = spawnSync('curl', ['-fsSL', '--retry', '3', url], { encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`spec tools: could not fetch ${url}`);
-  return r.stdout.trim().split(/\s+/)[0];
+/**
+ * The tool called `name`, made by `make(folder, into)` when it is not there yet or not `whole`. Only the lock's holder
+ * moves a tool, and never a whole one, so nothing takes away a tool another checkout is using.
+ */
+export function once(name, make, whole) {
+  const place = join(toolsDir, name);
+  if (whole(place)) return place;
+  mkdirSync(toolsDir, { recursive: true });
+  const unlock = lock(name);
+  try {
+    if (whole(place)) return place;
+    const folder = scratch('.making-');
+    try {
+      const into = join(folder, 'out');
+      make(folder, into);
+      if (!whole(into)) throw new Error(`spec tools: ${name} was fetched, but its programs are not there`);
+      if (existsSync(place)) renameSync(place, join(folder, 'broken'));
+      renameSync(into, place);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+    return place;
+  } finally {
+    unlock();
+  }
 }
 
 export const tlaJar = () =>
   once(
     `tla2tools-${TLA_JAR.sha256.slice(0, 12)}.jar`,
     (_, into) => download(TLA_JAR.url, into, TLA_JAR.sha256),
-    (jar) => sha256(jar) === TLA_JAR.sha256,
+    (jar) => holds(jar, TLA_JAR.sha256),
   );
 
 const runs = (file) => {
@@ -109,30 +176,37 @@ const javaIn = (home) => [join(home, 'bin/java'), join(home, 'Contents/Home/bin/
 /** Temurin's JRE. */
 export function java() {
   const make = (folder, into) => {
-    const name = `OpenJDK21U-jre_${arch().jre}_${os().jre}_hotspot_${JRE.file}.tar.gz`;
+    const target = `${arch().jre}_${os().jre}`;
+    const name = `OpenJDK21U-jre_${target}_hotspot_${JRE.file}.tar.gz`;
     const url = `https://github.com/adoptium/temurin21-binaries/releases/download/${encodeURIComponent(JRE.release)}/${name}`;
-    download(url, join(folder, name), publishedSha(`${url}.sha256.txt`));
+    download(url, join(folder, name), JRE.sha256[target]);
     mkdirSync(into);
     run('tar', ['-xzf', join(folder, name), '-C', into, '--strip-components=1']);
   };
   return javaIn(once(`jre-${JRE.file}`, make, javaIn));
 }
 
-const elanEnv = (home) => ({ ...process.env, ELAN_HOME: home, PATH: `${join(home, 'bin')}:${process.env.PATH}` });
+// Node's own zstd, since macOS's tar has none.
+const UNZSTD = `require('node:stream').pipeline(require('node:fs').createReadStream(process.argv[1]),
+  require('node:zlib').createZstdDecompress(), process.stdout, (e) => { if (e) throw e; })`;
 
-/** elan with the Lean that spec/lean/lean-toolchain names. */
-export function elan() {
-  const lean = readFileSync(join(root, 'spec/lean/lean-toolchain'), 'utf8').trim();
+/** The environment with the Lean that spec/lean/lean-toolchain names first on PATH. */
+export function lean() {
+  const named = readFileSync(join(root, 'spec/lean/lean-toolchain'), 'utf8').trim();
+  if (named !== `leanprover/lean4:v${LEAN.version}`)
+    throw new Error(
+      `spec tools: lean-toolchain names ${named}; put its version and hashes in LEAN (tools/spec-tools.mjs)`,
+    );
   const make = (folder, into) => {
-    const target = `${arch().elan}-${os().elan}`;
-    const url = `https://github.com/leanprover/elan/releases/download/${ELAN.release}/elan-${target}.tar.gz`;
-    const tarball = join(folder, 'elan.tar.gz');
-    download(url, tarball, ELAN.sha256[target]);
-    run('tar', ['-xzf', tarball, '-C', folder]);
-    const env = elanEnv(into);
-    run(join(folder, 'elan-init'), ['-y', '--no-modify-path', '--default-toolchain', 'none'], { env });
-    run('elan', ['toolchain', 'install', lean], { env });
+    const target = `${os().lean}${arch().lean}`;
+    const url = `https://github.com/leanprover/lean4/releases/download/v${LEAN.version}/lean-${LEAN.version}-${target}.tar.zst`;
+    const archive = join(folder, 'lean.tar.zst');
+    download(url, archive, LEAN.sha256[target]);
+    mkdirSync(into);
+    const unpack = '"$0" -e "$1" "$2" | tar -xf - -C "$3" --strip-components=1';
+    run('sh', ['-c', unpack, process.execPath, UNZSTD, archive, into]);
   };
-  const whole = (home) => ['elan', 'lake', 'lean'].every((name) => runs(join(home, 'bin', name)));
-  return elanEnv(once(`elan-${ELAN.release}-${lean.replace(/\W+/g, '-')}`, make, whole));
+  const whole = (home) => ['lean', 'lake'].every((name) => runs(join(home, 'bin', name)));
+  const home = once(`lean-${LEAN.version}`, make, whole);
+  return { ...process.env, PATH: `${join(home, 'bin')}:${process.env.PATH}` };
 }
