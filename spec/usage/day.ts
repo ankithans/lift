@@ -310,6 +310,7 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
   let visit: (() => void) | undefined;
   let workoutId: Id<'workouts'> | undefined;
   let gym: (() => void) | undefined;
+  let writing: (() => void) | undefined;
   let blocks = 0;
   const agent = { tokenId, userId: ann.userId };
 
@@ -367,6 +368,8 @@ export async function runDay(glob: Record<string, unknown>, clients: Clients) {
         start: 1200 + (m % 100),
         end: 1230 + (m % 100),
       });
+    if (m === at(13)) writing = await live('me', 'notes:get', { id: noteId });
+    if (m === at(13, 10)) writing?.();
     if (m >= at(13) && m < at(13, 10))
       await me.mutation(api.notes.update, { id: noteId, body: `${noteText} ${words(1 + m - at(13), 5000)}` });
     if (m === at(18)) workoutId = await me.mutation(api.workouts.start, { programDayId: ann.dayIds[2] });

@@ -168,6 +168,10 @@ export class Meter {
             if (key === 'now') call.clock = true;
             return Reflect.get(target, key);
           },
+          construct(target, args: ConstructorParameters<typeof Date>) {
+            if (!args.length) call.clock = true;
+            return Reflect.construct(target, args);
+          },
         });
         return handler({ ...ctx, db: meteredDb(ctx.db as object, call) }, args);
       });
