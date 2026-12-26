@@ -49,6 +49,11 @@ const seen = (page: Page, text: string) =>
     return row ? { top: row.getBoundingClientRect().top, opacity: Number(getComputedStyle(row).opacity) } : null;
   }, text);
 
+const longest = (page: Page) =>
+  page.evaluate(() =>
+    Math.max(...document.getAnimations().map((move) => Number(move.effect?.getComputedTiming().duration))),
+  );
+
 describe('rows that move (the habits card)', () => {
   test('a row taken away while it still slides leaves from where it is, not from where it was going', async () => {
     const page = await list('no-preference');
@@ -79,5 +84,20 @@ describe('rows that move (the habits card)', () => {
     const leaving = await seen(page, 'a');
     expect(leaving?.top).toBe(0);
     expect(leaving?.opacity).toBeLessThan(1);
+  });
+
+  test('reduced motion swaps a long bounce for a short fade', async () => {
+    const bouncing = await list('no-preference');
+    await show(bouncing, ['a', 'b', 'c', 'd'], 0);
+    expect(await longest(bouncing)).toBeGreaterThan(700);
+    const still = await list('reduce');
+    await show(still, ['a', 'b', 'c', 'd'], 0);
+    expect(await longest(still)).toBeLessThanOrEqual(220);
+  });
+
+  test('a row that is leaving lets a tap through to the row under it', async () => {
+    const page = await list('no-preference');
+    await show(page, ['b', 'c'], 219);
+    expect(await page.evaluate(() => document.elementFromPoint(5, 20)?.textContent)).toBe('b');
   });
 });

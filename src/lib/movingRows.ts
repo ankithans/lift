@@ -51,7 +51,7 @@ function leave(box: HTMLElement, row: HTMLElement, at: Place, exit: Look, runnin
   ghost.removeAttribute('data-row')
   ghost.setAttribute('aria-hidden', 'true')
   ghost.inert = true
-  Object.assign(ghost.style, { position: 'absolute', margin: '0' })
+  Object.assign(ghost.style, { position: 'absolute', margin: '0', pointerEvents: 'none' })
   for (const [side, px] of Object.entries(at)) ghost.style.setProperty(side, `${px}px`)
   box.appendChild(ghost)
   const gone = ghost.animate([lookNow(ghost, running), exit], QUICK)
@@ -81,7 +81,7 @@ export function useMovingRows<E extends HTMLElement>({ enter, exit, timing = QUI
     for (const [row, at] of before ?? []) if (!now.has(row)) leave(box, row, at, calm(exit), movesOf(row))
     for (const [row, at] of now) {
       const was = before?.get(row)
-      if (!was && (before || row.dataset.row === 'enter')) start(row, [calm(enter), {}], timing)
+      if (!was && (before || row.dataset.row === 'enter')) start(row, [calm(enter), {}], still ? QUICK : timing)
       if (was && was.top !== at.top && !still)
         start(row, [{ transform: `translateY(${was.top - at.top}px)` }, { transform: 'none' }], {
           ...QUICK,
