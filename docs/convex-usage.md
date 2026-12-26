@@ -27,6 +27,7 @@ training pages, and tabs that still run an older build. The dashboard's usage pa
 | Calendar sync (`convex/calendarSync.ts`, `convex/calendar/trigger.ts`) | A connection remembers a fingerprint of what its last whole sync was planned from. An edit to one date plans that date; an edit that names none clears the fingerprint, and the next sync plans every day. The fingerprint is also cleared while a sync runs, so one that dies half way is followed by a whole one. A command says what it can change with `calendarScope`; without it, everything. `recomputeExerciseStats` asks too, because an event shows the last sets of each exercise. |
 | WHOOP (`convex/whoopSync.ts`) | One run asks for all four kinds of record and sends only those the last run did not see. After an outage it goes back to a day before the last good sync, at most 60 days. |
 | The exercise library (`exerciseLoader` in `convex/lib/util.ts`) | `exerciseCards` holds what a list shows of each library exercise, a quarter of the full row (steps, cues, search words). A deploy's `syncLibrary` is its only writer. A custom exercise has no card and is read whole, and so is any exercise whose card is missing. |
+| The usual week (`loadUsualWeek` in `convex/core/planner.ts`) | A day nobody changed is drawn from the usual week, so only the blocks of that week are read. The minimum day’s blocks are read when someone picks a minimum day. |
 | The rest timer (`convex/lib/rest.ts`) | A running rest has its own `restTimers` row, so logging a set does not make every open plan read its week again because the workout changed. Queries still return it as part of the workout. |
 | Notes (`retext` in `convex/core/notes.ts`) | Saving a note reads only the search words that came or went. |
 | A forgotten tab (`src/lib/parkedSocket.ts`) | A browser slows a hidden tab until Convex's client thinks its socket died; it then reconnects every minute or two and asks for every query again. A socket opened after two minutes hidden now waits until the page is looked at. |
@@ -38,3 +39,18 @@ training pages, and tabs that still run an older build. The dashboard's usage pa
 
 Do not read `Date.now()` in it or pass it the time: Convex then cannot reuse its answer. Read by an index that ends
 where the answer ends. Keep what changes every minute (check-ins, leases) in another table from what the screen reads.
+
+## Taking back the quick finish
+
+A finished workout is added to each exercise's `exerciseStats` row instead of recounting years of sets. It does so
+only while the row's `countedBy` equals `COUNTED_BY` (`convex/core/workouts.ts`), which says the row equals a full
+recount. Going back to the code before it is not a plain redeploy of the old commit:
+
+1. Keep `countedBy` in `convex/schema.ts`. Convex refuses a schema without it once one row has the field.
+2. Keep `NOT_IN_SNAPSHOTS` and its use in `convex/lib/undo.ts`. Without it, some undos from the last 24 hours fail with
+   "changed again since".
+3. Before the quick finish goes out again, raise `COUNTED_BY`. The old code changes rows and leaves the field as it
+   was, so with the same number a wrong row would be trusted. A higher one recounts each row once.
+
+After changing sets or stats by hand in Convex's dashboard, run `importer:rebuildStats` for that person: a finish no
+longer repairs such a change by itself.

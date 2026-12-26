@@ -213,8 +213,16 @@ async function eraseChildren(ctx: MutationCtx, userId: Id<'users'>, budget: numb
   return deleted;
 }
 
+async function eraseStatsBeforeTheirSets(ctx: MutationCtx, userId: Id<'users'>) {
+  const rows = await rowsOf(ctx.db, 'exerciseStats', userId).take(BATCH);
+  for (const row of rows) await ctx.db.delete(row._id);
+  return rows.length;
+}
+
 export async function eraseBatch(ctx: MutationCtx, userId: Id<'users'>) {
-  let deleted = await eraseChildren(ctx, userId, BATCH);
+  let deleted = await eraseStatsBeforeTheirSets(ctx, userId);
+  if (deleted >= BATCH) return { done: false, deleted };
+  deleted += await eraseChildren(ctx, userId, BATCH - deleted);
   if (deleted >= BATCH) return { done: false, deleted };
   for (const table of OWNED_TABLES satisfies OwnedTable[]) {
     for (const row of await rowsOf(ctx.db, table, userId).take(BATCH - deleted)) {
