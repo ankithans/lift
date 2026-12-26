@@ -1315,7 +1315,10 @@ test('a tick taken back offline does not un-tick the same set logged elsewhere s
   expect(kept()).toEqual(['set1', 'set1']);
 });
 
-test('a set shown as done and un-ticked offline is un-ticked in Lift', async () => {
+test.each([
+  ['as it was', NOW, 0],
+  ['un-ticked and logged again with the same numbers', NOW + 60_000, 1],
+])('a set un-ticked offline, which Lift has %s', async (_how, doneAt, cards) => {
   const { storage, kept } = phone();
   const app = await launch();
   lift.workout = push([lifted(60, 8)]);
@@ -1323,7 +1326,43 @@ test('a set shown as done and un-ticked offline is un-ticked in Lift', async () 
   lift.online = false;
   await app.workoutUnlogSet(['set1', 'ann', NOW], store, storage);
   await liftHas('set1');
+  lift.workout = push([{ ...lifted(60, 8), doneAt }]);
+  expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: cards });
+  expect(names()).toEqual(cards ? [] : ['uncompleteSet']);
+  expect(kept()).toHaveLength(cards);
+});
+
+test.each([
+  ['un-ticked and logged again since', { doneAt: NOW + 60_000 }, [], 1],
+  ['left alone', {}, ['uncompleteSet'], 0],
+])(
+  'a done set corrected there and back and un-ticked offline, which elsewhere was %s',
+  async (_how, is, ran, cards) => {
+    const { storage } = phone();
+    const app = await launch();
+    lift.workout = push([lifted(60, 8)]);
+    await openAt(app, storage, NOW);
+    lift.online = false;
+    await edit(app, storage, 'set1', '9');
+    await edit(app, storage, 'set1', '8');
+    await app.workoutUnlogSet(['set1', 'ann', NOW], store, storage);
+    await liftHas('set1');
+    lift.workout = push([{ ...lifted(60, 8), ...is }]);
+    expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: cards });
+    expect(names()).toEqual(ran);
+  },
+);
+
+test('a tick made and taken back offline leaves the set open in Lift', async () => {
+  const { storage, kept } = await loggedOffline();
+  const app = await launch();
+  await openAt(app, storage, NOW);
+  await app.workoutUnlogSet(['set1', 'ann', NOW], store, storage);
+  await liftHas('set1');
+  lift.afterRun = () => {
+    if (lift.ran.length === 1) lift.workout = push([{ ...lifted(60, 8), rir: 2, doneAt: NOW + 60_000 }]);
+  };
   expect(await app.workoutFlush(['ann', true], store, storage)).toMatchObject({ queued: 0, unsent: 0 });
-  expect(names()).toEqual(['uncompleteSet']);
+  expect(names()).toEqual(['completeSet', 'uncompleteSet']);
   expect(kept()).toEqual([]);
 });

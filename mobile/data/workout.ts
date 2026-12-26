@@ -430,7 +430,7 @@ type SetArgs = {
   uncompleteSet: FunctionArgs<typeof api.workouts.uncompleteSet>;
 };
 type Call = { [N in keyof SetArgs]: { name: N; args: SetArgs[N] } }[keyof SetArgs];
-type SetIs = Pick<RawSet, 'done' | (typeof FIELDS)[number]>;
+type SetIs = Pick<RawSet, 'done' | 'doneAt' | (typeof FIELDS)[number]>;
 /** `at`: when it was made (the view's clock); `workoutId` and `base`: the workout and its set shown then. */
 type Op = Call & {
   id: number;
@@ -653,9 +653,10 @@ function overwrites(ops: Op[], s: RawSet): boolean {
 function baseOf(op: Op): SetIs | undefined {
   const shown = exerciseOf.get(op.args.setId);
   if (!shown) return undefined;
-  const { done, weightKg, reps, rir, durationSec, kind } = withWaiting(shown.is, shown.exerciseId);
+  const { done, doneAt, weightKg, reps, rir, durationSec, kind } = withWaiting(shown.is, shown.exerciseId);
   return {
     done,
+    doneAt,
     weightKg: weightKg ?? null,
     reps: reps ?? null,
     rir: rir ?? null,
@@ -688,9 +689,10 @@ const drain = (storage: Storage, user: string) =>
           const itsOps = waitingOf(user).filter(sameSet(op));
           const next = itsOps.map((o) => isAsShown(o, now.is)).lastIndexOf(true);
           const ended = there.ended && !cleared.has(id);
-          const maybeNotItsTick = next > 0 && together(itsOps).undone;
+          const itsTick = cleared.has(id) || (itsOps[0].base?.done && itsOps[0].base.doneAt === now.is.doneAt);
+          const unsure = !itsTick && together(itsOps).undone;
           has = now.is.done && !changes(itsOps, now.is);
-          keep = !has && (now.is.done ? ended || next < 0 || maybeNotItsTick : next < 0 && overwrites(itsOps, now.is));
+          keep = !has && (now.is.done ? ended || next < 0 || unsure : next < 0 && overwrites(itsOps, now.is));
           if (has || keep) decided = itsOps;
           else if (next > 0) {
             has = true;
