@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
@@ -8,6 +8,7 @@ import type { Id } from './_generated/dataModel';
 import { sha256Hex } from './lib/crypto';
 import { access, writes } from './lib/access';
 import { defineQuery, runLoggedQuery } from './lib/commands';
+import { addMark } from './lib/marks';
 import { agentLabel, dayLabel } from './lib/sentence';
 import { COMMANDS, TOOLS } from './tools/registry';
 import { logsReads } from './agent';
@@ -16,6 +17,9 @@ import { v } from 'convex/values';
 const modules = import.meta.glob('./**/*.ts');
 const TOKEN = 'lift_activity-test-token';
 const THU = '2026-12-03';
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 async function fixture() {
   const t = convexTest(schema, modules);
@@ -678,7 +682,30 @@ describe('the by-Claude chips', () => {
     expect(await user.query(api.activity.marks, {})).toEqual([before]);
   });
 
+  test('a crowded day keeps the same chips in whatever order its changes are read', async () => {
+    const { t, userId } = await fixture();
+    const sizes = [1, ...Array.from({ length: 10 }, () => 60), 30];
+    const kept = async (order: (rows: number[]) => number[]) =>
+      await t.run(async (ctx) => {
+        for (const m of await ctx.db.query('agentMarks').collect()) await ctx.db.delete(m._id);
+        for (const i of order(sizes.map((_, n) => n))) {
+          const at = Date.UTC(2026, 11, 3) + i;
+          const row = { userId, actor: 'agent' as const, command: 'x', summary: 'x', at };
+          const _id = await ctx.db.insert('activity', row);
+          const ids = Array.from({ length: sizes[i] }, (_, n) => `${i}-${n}`);
+          await addMark(ctx, { _id, userId, at, actorName: 'Claude' }, ids);
+        }
+        const [day] = await ctx.db.query('agentMarks').collect();
+        expect(day.trimmed).toBe(true);
+        return day.entries.flatMap((e) => e.ids);
+      });
+    const live = await kept((rows) => rows);
+    expect(live).toHaveLength(600);
+    expect(await kept((rows) => rows.reverse())).toEqual(live);
+  });
+
   test('a chip is gone after 30 days', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-03T06:00:00Z') });
     const { t, user, call, pushA } = await fixture();
     await call('update_program_day', { dayId: pushA, title: 'Push' });
     const [row] = await t.run((ctx) => ctx.db.query('agentMarks').collect());
