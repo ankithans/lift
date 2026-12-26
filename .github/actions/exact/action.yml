@@ -10,8 +10,10 @@ runs:
         node-version: 22
     # Exact as an earlier run left it: patched, with its Rust tools built. Everything below still runs, and builds
     # again only what changed. The key holds all that goes into those builds, and the job, since each job builds tools
-    # of its own; another key starts from nothing.
+    # of its own. When only the patches differ, the newest cache of the same Exact commit is restored, its files are put
+    # back as that commit has them, and the patches go on anew; another Exact commit starts from nothing.
     - uses: actions/cache@v4
+      id: cache
       with:
         path: |
           ${{ runner.temp }}/exact
@@ -21,12 +23,18 @@ runs:
           ~/.cargo/registry
           ~/.rustup/toolchains/nightly-*
         key: exact-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ env.EXACT_REF }}-${{ hashFiles('mobile/patches/**', 'mobile/tools/patches.mjs') }}
+        restore-keys: exact-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ env.EXACT_REF }}-
     - name: Exact
       shell: bash
+      env:
+        SAME_PATCHES: ${{ steps.cache.outputs.cache-hit }}
       run: |
         if [ ! -d "$RUNNER_TEMP/exact/.git" ]; then
           git clone --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/exact"
           git -C "$RUNNER_TEMP/exact" checkout "${EXACT_REF:?}"
+        elif [ "$SAME_PATCHES" != true ]; then
+          git -C "$RUNNER_TEMP/exact" reset --hard "${EXACT_REF:?}"
+          git -C "$RUNNER_TEMP/exact" clean -fd
         fi
         mkdir -p mobile/.exact && ln -s "$RUNNER_TEMP/exact" mobile/.exact/checkout
     - run: bun install --frozen-lockfile
