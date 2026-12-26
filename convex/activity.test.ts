@@ -675,7 +675,8 @@ describe('the by-Claude chips', () => {
         await user.query(api.activity.marks, ask.today),
       ];
       expect(byAgent(earlier, now)).toEqual(new Map(all.map((m) => [m.id, m.by])));
-      return byAgent(earlier, now).get(pushA);
+      expect([byAgent(earlier, undefined), byAgent(undefined, now)]).toEqual([undefined, undefined]);
+      return byAgent(earlier, now)?.get(pushA);
     };
     expect(await chipsOf()).toBe('Claude');
     await t.run((ctx) => dropMark(ctx, latest));

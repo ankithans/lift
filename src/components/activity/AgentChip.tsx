@@ -1,6 +1,6 @@
 import { useQuery } from 'convex/react'
 import { Sparkles } from 'lucide-react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { useUtcDay } from '#/lib/utcDay'
 import { byAgent, marksArgs } from './marks'
@@ -9,7 +9,10 @@ export function useAgentMarks() {
   const ask = marksArgs(useUtcDay())
   const earlier = useQuery(api.activity.marks, ask.earlier)
   const today = useQuery(api.activity.marks, ask.today)
-  return useMemo(() => byAgent(earlier, today), [earlier, today])
+  const now = useMemo(() => byAgent(earlier, today), [earlier, today])
+  const [kept, keep] = useState(now)
+  if (now && now !== kept) keep(now)
+  return now ?? kept
 }
 
 export function AgentChip({
@@ -22,7 +25,7 @@ export function AgentChip({
   compact?: boolean
 }) {
   const marks = useAgentMarks()
-  const by = ids.map((id) => (id ? marks.get(id) : undefined)).find((x) => x !== undefined)
+  const by = ids.map((id) => (id ? marks?.get(id) : undefined)).find((x) => x !== undefined)
   if (!by) return null
   if (compact)
     return (
