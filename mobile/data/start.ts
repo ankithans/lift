@@ -9,7 +9,7 @@ const neverLeft = (why: LiftError) => why.code !== 'offline' || why.message.star
 
 export async function startWorkout(args: FunctionArgs<typeof api.workouts.start>, waitedMs = 0): Promise<Reply> {
   const left = GIVE_UP_MS - waitedMs;
-  if (left <= 0) return notStarted(NO_ANSWER);
+  if (waitedMs < 0 || left <= 0) return notStarted(NO_ANSWER);
   let gaveUp = false;
   let sent = false;
   const stillWanted = () => {

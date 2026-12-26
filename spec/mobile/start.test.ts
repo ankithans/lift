@@ -106,6 +106,12 @@ test('a start that waited 8 seconds for Lift is not sent once Lift is there', as
   expect(lift.sent).toEqual([]);
 });
 
+test('a start that waited less than nothing, the date set back meanwhile, is not sent', async () => {
+  const { startWorkout } = await load();
+  expect(await startWorkout({}, -60_000)).toEqual({ ok: false, error: SILENT });
+  expect(lift.sent).toEqual([]);
+});
+
 test('a start that waited 5 seconds for Lift has 3 left', async () => {
   const { startWorkout } = await load();
   let first: unknown = 'waiting';

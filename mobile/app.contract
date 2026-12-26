@@ -233,9 +233,11 @@ component Mobile
     after(1, finishPair)
   task pairExpired when pairing and pairStatus.status == "expired"
     after(1, expirePair)
-  task notifiedAct when ready and connected and intent != ""
+  task stamped when intent != "" and intentAt == 0
+    after(1, stampIntent)
+  task notifiedAct when ready and connected and intent != "" and intentAt > 0
     after(1, runIntent)
-  task startUnheard when intent == "start" and not (ready and connected)
+  task startUnheard when intent == "start" and intentAt > 0 and not (ready and connected)
     after(8000, runIntent)
   task hideCaptureToast when captureToast != "" key=captureToastKey
     after(4500, clearCaptureToast)
@@ -323,9 +325,11 @@ component Mobile
         if a == "start" or (a == "rest30" and d != "")
           intent = a
           intentData = d
-          intentAt = time.epochAtZero + performanceNow()
+          intentAt = 0
       case none
         signinError = signinError
+  action stampIntent
+    intentAt = time.epochAtZero + performanceNow()
   action runIntent
     if intent == "start"
       send kicked = trainStartReminded(intentData, time.epochAtZero + performanceNow() - intentAt)
