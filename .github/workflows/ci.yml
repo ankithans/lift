@@ -18,7 +18,43 @@ env:
   LIFT_CONVEX: ws://127.0.0.1:3210
   CARGO_INCREMENTAL: 0
 jobs:
+  # A merge often puts on main the very files its pull request passed with. Then this names that run, and the jobs below
+  # are skipped. Only when the files are the same, the pull request already had everything main had (so its run tested
+  # exactly these files), and that run is at most three days old. A merge that changes what the caches are keyed by runs
+  # the jobs, since pull requests start from the caches main fills. If anything goes wrong here, the jobs run; so they do
+  # on "Re-run all jobs".
+  passed:
+    if: github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          read -r tree before head more < <(gh api "repos/$REPO/commits/$SHA" --jq '[.commit.tree.sha, .parents[].sha] | join(" ")')
+          [ -n "$head" ] && [ -z "$more" ] || { echo "not a merge of one branch"; exit 0; }
+          [ "$(gh api "repos/$REPO/commits/$head" --jq .commit.tree.sha)" = "$tree" ] || { echo "the merge changed files"; exit 0; }
+          gh api "repos/$REPO/compare/$before...$head" > "$RUNNER_TEMP/compare.json"
+          [ "$(jq .behind_by "$RUNNER_TEMP/compare.json")" = 0 ] || { echo "the branch lacked commits of main"; exit 0; }
+          keyed='^(\.github/|mobile/patches/|mobile/tools/patches\.mjs|tools/spec-tools\.mjs|spec/lean/lean-toolchain)'
+          jq -e --arg keyed "$keyed" '.files | length < 300 and all(.filename | test($keyed) | not)' "$RUNNER_TEMP/compare.json" > /dev/null ||
+            { echo "the merge changes what the caches are keyed by"; exit 0; }
+          run=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success" --jq "
+            [.workflow_runs[] | select(.head_repository.full_name == \"$REPO\" and (.updated_at | fromdate) > now - 3 * 86400)][0].id // empty")
+          [ -n "$run" ] || { echo "no recent green run of $head"; exit 0; }
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "::notice::The same files passed in run $run"
   check:
+    needs: passed
+    if: ${{ !cancelled() && !needs.passed.outputs.run }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,6 +80,8 @@ jobs:
             .verify/*.log
           if-no-files-found: ignore
   app:
+    needs: passed
+    if: ${{ !cancelled() && !needs.passed.outputs.run }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -54,6 +92,8 @@ jobs:
       - run: npx tsc --noEmit -p spec/mobile
   app-tests:
     name: app tests (${{ matrix.part }}/6)
+    needs: passed
+    if: ${{ !cancelled() && !needs.passed.outputs.run }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -72,6 +112,8 @@ jobs:
             mobile/target/web-runs/**/notes*
           if-no-files-found: ignore
   models:
+    needs: passed
+    if: ${{ !cancelled() && !needs.passed.outputs.run }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
