@@ -6,9 +6,9 @@
 //   node tools/tla.mjs            every model
 //   node tools/tla.mjs Outbox     the configs whose name starts with Outbox
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { java, root, tlaJar, toolsDir } from './spec-tools.mjs';
+import { java, root, scratch, tlaJar } from './spec-tools.mjs';
 
 const dir = join(root, 'spec/tla');
 const only = process.argv[2] ?? '';
@@ -22,7 +22,7 @@ const failed = [];
 for (const cfg of configs) {
   const model = cfg.replace(/(_.*)?\.cfg$/, '');
   const expect = readFileSync(join(dir, cfg), 'utf8').match(/^\\\* expect: (\w+)$/m)?.[1] ?? null;
-  const meta = mkdtempSync(join(toolsDir, '.tlc-'));
+  const meta = scratch('.tlc-');
   const started = Date.now();
   const r = spawnSync(
     bin,

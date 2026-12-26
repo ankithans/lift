@@ -54,17 +54,22 @@ function download(url, dest, expected) {
   if (got !== expected) throw new Error(`spec tools: ${url} has SHA-256 ${got}, expected ${expected}`);
 }
 
-/** The tool called `name`, made by `make(folder, into)` when it is not there yet or not `whole`. */
-function once(name, make, whole = existsSync) {
-  const place = join(toolsDir, name);
-  if (existsSync(place) && whole(place)) return place;
+/** A new temporary folder beside the tools. Those a killed run left are removed after a day. */
+export function scratch(prefix) {
   mkdirSync(toolsDir, { recursive: true });
-  for (const left of readdirSync(toolsDir).filter((f) => f.startsWith('.making-'))) {
+  for (const left of readdirSync(toolsDir).filter((f) => f.startsWith(prefix))) {
     const old = join(toolsDir, left);
     if (Date.now() - (statSync(old, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) > 86_400_000)
       rmSync(old, { recursive: true, force: true });
   }
-  const folder = mkdtempSync(join(toolsDir, '.making-'));
+  return mkdtempSync(join(toolsDir, prefix));
+}
+
+/** The tool called `name`, made by `make(folder, into)` when it is not there yet or not `whole`. */
+function once(name, make, whole = existsSync) {
+  const place = join(toolsDir, name);
+  if (existsSync(place) && whole(place)) return place;
+  const folder = scratch('.making-');
   try {
     const into = join(folder, 'out');
     make(folder, into);
