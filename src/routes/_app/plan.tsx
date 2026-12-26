@@ -26,6 +26,7 @@ import { Timeline, type TLBlock, type TLColumn } from '#/components/plan/Timelin
 import { useMe } from '#/lib/me'
 import { dateKey, fromDateKey } from '#/lib/time'
 import { toast } from '#/lib/toast'
+import { useUpdateBlock } from '#/lib/ticks'
 import { useNow } from '#/lib/useNow'
 import { useKeptQuery } from '#/lib/kept'
 import { useWeek } from '#/components/plan/useWeek'
@@ -274,7 +275,7 @@ function DayView({
   onNew: (start: number) => void
   onAdjust: () => void
 }) {
-  const update = useMutation(api.planner.updateBlock)
+  const update = useUpdateBlock()
   const undoable = useUndoable()
   if (!day) return <BlockSkeleton h={520} />
   const isToday = date === today

@@ -1,5 +1,4 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMutation } from 'convex/react'
 import { ChevronRight, Moon, Plus, RotateCcw, Sparkles, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
@@ -29,6 +28,7 @@ import { AdjustSheet, BlockSheet, CloseoutSheet, useUndoable } from '#/component
 import type { Area } from '#/components/plan/fields'
 import { useMe } from '#/lib/me'
 import { dateKey, fromDateKey } from '#/lib/time'
+import { useUpdateBlock } from '#/lib/ticks'
 import { useNow } from '#/lib/useNow'
 import { useKeptQuery } from '#/lib/kept'
 import { useWeek } from '#/components/plan/useWeek'
@@ -60,7 +60,7 @@ function Today() {
   const day = useKeptQuery(api.planner.day, { date: today })
   const tomorrow = useKeptQuery(api.planner.day, { date: shiftDate(today, 1) })
   const week = useWeek(weekStart(today, startsOn), today, nowMin)
-  const update = useMutation(api.planner.updateBlock)
+  const update = useUpdateBlock()
   const undoable = useUndoable()
   const dialSize = useDialSize(desktop)
   const size = Math.min(dialSize, desktop ? 440 : 296)
