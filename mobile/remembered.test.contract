@@ -1,0 +1,108 @@
+epoch "2026-01-05T06:30:00Z"
+time-zone "Asia/Kolkata"
+
+test "Notes says the line is gone while it shows what it last heard, and then shows what is new"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "notes:create", "kind": "mutation", "args": {"title": "Before"}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "tab-menu"
+  clock settle
+  tap "menu-notes"
+  clock data
+  clock settle
+  expect tree has "notes-row-0-0"
+  expect tree missing "behind"
+  request POST "/test/away" {} as ann
+  drop stream "ws://127.0.0.1"
+  request POST "/test/call" {"path": "notes:create", "kind": "mutation", "args": {"title": "After"}} as ann
+  clock +1000
+  clock data
+  clock +5000
+  expect tree has "behind"
+  expect tree missing "notes-row-0-1"
+  request POST "/test/away" {"away": false} as ann
+  clock +8000
+  clock data
+  clock +100
+  clock data
+  clock settle
+  expect tree missing "behind"
+  expect tree has "notes-row-0-1"
+
+test "the Library says the line is gone"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "tab-menu"
+  clock settle
+  tap "menu-library"
+  clock data
+  clock settle
+  expect tree has "route-library"
+  expect tree missing "behind"
+  request POST "/test/away" {} as ann
+  drop stream "ws://127.0.0.1"
+  clock +1000
+  clock data
+  clock +5000
+  expect tree has "behind"
+  request POST "/test/away" {"away": false} as ann
+  clock +8000
+  clock data
+  clock +100
+  clock data
+  clock settle
+  expect tree missing "behind"
+
+test "Money says the line is gone"
+  request POST "/test/program" {} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "tab-menu"
+  clock settle
+  tap "menu-money"
+  clock data
+  clock settle
+  expect tree has "route-money"
+  expect tree missing "behind"
+  request POST "/test/away" {} as ann
+  drop stream "ws://127.0.0.1"
+  clock +1000
+  clock data
+  clock +5000
+  expect tree has "behind"
+  request POST "/test/away" {"away": false} as ann
+  clock +8000
+  clock data
+  clock +100
+  clock data
+  clock settle
+  expect tree missing "behind"
