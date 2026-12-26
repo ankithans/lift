@@ -1,15 +1,14 @@
 // Model-checks every TLA+ model in spec/tla with TLC (spec/README.md). `Name.cfg` checks
 // Name.tla and must find no error; `Name_<variant>.cfg` starts with `\* expect: <Invariant>` and
 // must find that invariant violated, which keeps each model's teeth. The Java runtime and TLA+'s
-// tools are fetched into spec/.tools the first time.
+// tools are fetched the first time (tools/spec-tools.mjs).
 //
 //   node tools/tla.mjs            every model
 //   node tools/tla.mjs Outbox     the configs whose name starts with Outbox
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { java, root, tlaJar } from './spec-tools.mjs';
+import { java, root, scratch, tlaJar } from './spec-tools.mjs';
 
 const dir = join(root, 'spec/tla');
 const only = process.argv[2] ?? '';
@@ -23,7 +22,7 @@ const failed = [];
 for (const cfg of configs) {
   const model = cfg.replace(/(_.*)?\.cfg$/, '');
   const expect = readFileSync(join(dir, cfg), 'utf8').match(/^\\\* expect: (\w+)$/m)?.[1] ?? null;
-  const meta = mkdtempSync(join(tmpdir(), 'tlc-'));
+  const meta = scratch('.tlc-');
   const started = Date.now();
   const r = spawnSync(
     bin,
