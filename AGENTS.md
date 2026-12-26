@@ -69,15 +69,20 @@ Run by: the pre-commit hook (`.githooks/`, set by `bun install`), the Claude Cod
 
 These hold whatever a skill or a guide says.
 
-- Before `npx convex deploy`, `run`, `env`, `import` or `export`, say which deployment it reaches (`--prod`,
-  `CONVEX_DEPLOY_KEY`, or `CONVEX_DEPLOYMENT` in `.env.local`). For production, ask each time: an earlier yes is spent.
-- The Convex MCP server on production takes one flag, never both: `--cautiously-allow-production-pii` reads,
-  `--dangerously-enable-production-deployments` also changes data. Reading never needs the second.
+- Before `npx convex deploy`, `run`, `env`, `import` or `export`, or an MCP server that reaches production, name the
+  deployment it will reach. If you can't tell, stop. **`deploy` goes to production when `CONVEX_DEPLOYMENT` names a dev
+  deployment**; a `CONVEX_DEPLOY_KEY` goes where the key says.
+- Production needs a new yes for each action, saying what changes. An earlier yes does not count.
+- To look at production, the Convex MCP server gets `--cautiously-allow-production-pii` alone.
+  `--dangerously-enable-production-deployments` can change data: only when the person asked for a change. In a read-only
+  session add `--disable-tools run,envSet,envRemove`.
 - Rehearse a live migration first on a copy: a preview deployment filled from a snapshot. Never import a rehearsal into
-  production.
-- An exported snapshot is private data. It never goes into Git, wherever it was saved; delete it when you are done.
-- List the names of environment variables (`npx convex env list --names-only`), never their values.
+  production. Keep the production snapshot until the change is proven; restoring it loses every later write.
+- An exported snapshot is private data. It never goes into Git, wherever it was saved; delete it when it is not needed.
+- Secrets live in Convex's environment, never in Git, and neither they nor private data are seeded into a shared
+  deployment. List names only (`npx convex env list --names-only`), never values.
 - Schedule only `internal.*` functions: a public one can be called by anyone.
+- `convex.json` keeps Convex's agent skills out, so `npx convex ai-files install` adds none here.
 
 <!-- convex-ai-start -->
 
