@@ -55,6 +55,13 @@ export async function loadRhythm(ctx: Ctx, userId: Id<'users'>) {
     .take(300);
 }
 
+async function loadUsualWeek(ctx: Ctx, userId: Id<'users'>) {
+  return await ctx.db
+    .query('rhythmBlocks')
+    .withIndex('by_userId_and_variant', (q) => q.eq('userId', userId).eq('variant', 'standard'))
+    .take(300);
+}
+
 async function dayRow(ctx: Ctx, userId: Id<'users'>, date: string) {
   return await ctx.db
     .query('planDays')
@@ -93,7 +100,7 @@ export async function resolveRange(ctx: Ctx, userId: Id<'users'>, from: string, 
   const rows = await dayRows(ctx, userId, from, to);
   const dates: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) dates.push(d);
-  const rhythm = dates.every((d) => rows.has(d)) ? [] : await loadRhythm(ctx, userId);
+  const rhythm = dates.every((d) => rows.has(d)) ? [] : await loadUsualWeek(ctx, userId);
   return dates.map((d) => resolveDay(d, rhythm, rows.get(d) ?? null));
 }
 
@@ -159,7 +166,7 @@ async function ensureDay(ctx: MutationCtx, userId: Id<'users'>, date: string) {
   if (!isDate(date)) fail('date must be YYYY-MM-DD');
   const row = await dayRow(ctx, userId, date);
   if (row) return row;
-  const rhythm = await loadRhythm(ctx, userId);
+  const rhythm = await loadUsualWeek(ctx, userId);
   const id = await ctx.db.insert('planDays', {
     userId,
     date,
@@ -989,7 +996,7 @@ export const applyRhythmToDay = defineMutation(access('plan', 'write'), {
     const tz = await timezoneOf(ctx, userId);
     const today = localDate(Date.now(), tz);
     const at = date > today ? 0 : (nowMin ?? minutesNow(tz));
-    const rhythm = await loadRhythm(ctx, userId);
+    const rhythm = await loadUsualWeek(ctx, userId);
     await saveBlocks(ctx, row, switchRest(row.blocks, fromRhythm(rhythm, weekdayOf(date), 'standard'), at), {
       mode: 'normal',
     });
