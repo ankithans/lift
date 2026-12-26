@@ -90,11 +90,11 @@ function minutesNow(tz: string) {
 
 /** Resolved days for a range (inclusive). */
 export async function resolveRange(ctx: Ctx, userId: Id<'users'>, from: string, to: string) {
-  const rhythm = await loadRhythm(ctx, userId);
   const rows = await dayRows(ctx, userId, from, to);
-  const days: ResolvedDay[] = [];
-  for (let d = from; d <= to; d = addDays(d, 1)) days.push(resolveDay(d, rhythm, rows.get(d) ?? null));
-  return days;
+  const dates: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) dates.push(d);
+  const rhythm = dates.every((d) => rows.has(d)) ? [] : await loadRhythm(ctx, userId);
+  return dates.map((d) => resolveDay(d, rhythm, rows.get(d) ?? null));
 }
 
 /** What Lift's training plan says about each date, and any workout logged on it. */
@@ -279,6 +279,7 @@ async function checkArea(ctx: Ctx, userId: Id<'users'>, areaId: string) {
 
 const dateArg = v.string();
 const nowArg = v.optional(v.number());
+const onItsDate = (a: { date: string }) => ({ date: a.date });
 const DAY_SNAPSHOT = v.object({ mode: dayMode, blocks: v.array(blockValidator) });
 
 // ---------------------------------------------------------------------------
@@ -315,6 +316,73 @@ function view(
   };
 }
 
+type LoadedPlan = {
+  tz: string;
+  areaList: Doc<'areas'>[];
+  days: Map<string, ReturnType<typeof view>>;
+  stored: Map<string, ResolvedDay>;
+  busy: Doc<'calendarBusy'>[];
+};
+
+export async function loadPlan(ctx: Ctx, userId: Id<'users'>, from: string, to: string): Promise<LoadedPlan> {
+  const tz = await timezoneOf(ctx, userId);
+  const resolved = await resolveRange(ctx, userId, from, to);
+  const areaList = await loadAreas(ctx, userId);
+  const areas = new Map(areaList.map((a) => [a._id as string, a]));
+  const training = await trainingByDate(ctx, userId, from, to, tz);
+  const busy = await ctx.db
+    .query('calendarBusy')
+    .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).gte('date', from).lte('date', to))
+    .take(400);
+  return {
+    tz,
+    areaList,
+    days: new Map(resolved.map((d) => [d.date, view(d, areas, training, tz)])),
+    stored: new Map(resolved.map((d) => [d.date, d])),
+    busy,
+  };
+}
+
+function plannedDay(plan: LoadedPlan, date: string) {
+  const day = plan.days.get(date) ?? fail('That date was not loaded');
+  const busy = plan.busy
+    .filter((b) => b.date === date)
+    .map((b) => ({
+      title: b.title,
+      start: minuteOfDay(b.startAt, date, plan.tz),
+      end: minuteOfDay(b.endAt, date, plan.tz),
+    }));
+  return { ...day, busy: dedupeBusy(busy, day.blocks) };
+}
+
+export function dayPlan(plan: LoadedPlan, date: string, nowMin: number) {
+  const day = plannedDay(plan, date);
+  const { now, next } = nowAndNext(day.blocks as Block[], nowMin);
+  return { ...day, nowKey: now?.key ?? null, nextKey: next?.key ?? null };
+}
+
+export function weekPlan(plan: LoadedPlan, start: string, today: string, nowMin: number) {
+  const days = Array.from({ length: 7 }, (_, i) => plannedDay(plan, addDays(start, i)));
+  const minutes = areaMinutes(
+    days.map((d) => ({ date: d.date, blocks: d.blocks as Block[] })),
+    today,
+    nowMin,
+  );
+  return {
+    start,
+    days,
+    scoreboard: plan.areaList
+      .filter((a) => !a.archived)
+      .map((a) => ({
+        areaId: a._id,
+        name: a.name,
+        colorId: a.colorId,
+        plannedMin: minutes.get(a._id)?.planned ?? 0,
+        doneMin: minutes.get(a._id)?.done ?? 0,
+      })),
+  };
+}
+
 export const getDay = defineQuery(access('plan', 'read'), {
   name: 'get_day_plan',
   description:
@@ -348,32 +416,14 @@ export const getDay = defineQuery(access('plan', 'read'), {
   }),
   run: async (ctx, { userId, actor }, { date, nowMin }) => {
     if (!isDate(date)) fail('date must be YYYY-MM-DD');
-    const tz = await timezoneOf(ctx, userId);
-    const [day] = await resolveRange(ctx, userId, date, date);
-    const areas = new Map((await loadAreas(ctx, userId)).map((a) => [a._id as string, a]));
-    const training = await trainingByDate(ctx, userId, date, date, tz);
-    const out = view(day, areas, training, tz);
-    const busy = await ctx.db
-      .query('calendarBusy')
-      .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).eq('date', date))
-      .take(50);
+    const plan = await loadPlan(ctx, userId, date, date);
     // The app passes nowMin (and works out now/next itself); agents get it from the clock.
-    const m = nowMin ?? (actor !== 'user' && date === localDate(Date.now(), tz) ? minutesNow(tz) : -1);
-    const { now, next } = nowAndNext(out.blocks as Block[], m);
+    const m = nowMin ?? (actor !== 'user' && date === localDate(Date.now(), plan.tz) ? minutesNow(plan.tz) : -1);
+    const stored = plan.stored.get(date) ?? fail('That date was not loaded');
     return {
-      ...out,
-      busy: dedupeBusy(
-        busy.map((b) => ({
-          title: b.title,
-          start: minuteOfDay(b.startAt, date, tz),
-          end: minuteOfDay(b.endAt, date, tz),
-        })),
-        out.blocks,
-      ),
-      nowKey: now?.key ?? null,
-      nextKey: next?.key ?? null,
+      ...dayPlan(plan, date, m),
       /** Exactly what is stored, for undo (restore_day). */
-      snapshot: { mode: day.mode, blocks: day.blocks },
+      snapshot: { mode: stored.mode, blocks: stored.blocks },
     };
   },
 });
@@ -422,48 +472,9 @@ export const getWeek = defineQuery(access('plan', 'read'), {
   }),
   run: async (ctx, { userId }, { start, today, nowMin }) => {
     if (!isDate(start)) fail('start must be YYYY-MM-DD');
-    const tz = await timezoneOf(ctx, userId);
-    const end = addDays(start, 6);
-    const days = await resolveRange(ctx, userId, start, end);
-    const areaList = await loadAreas(ctx, userId);
-    const areas = new Map(areaList.map((a) => [a._id as string, a]));
-    const training = await trainingByDate(ctx, userId, start, end, tz);
-    const views = days.map((d) => view(d, areas, training, tz));
-    const busyRows = await ctx.db
-      .query('calendarBusy')
-      .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).gte('date', start).lte('date', end))
-      .take(300);
-    const t = today && isDate(today) ? today : localDate(Date.now(), tz);
-    const minutes = areaMinutes(
-      views.map((d) => ({ date: d.date, blocks: d.blocks as Block[] })),
-      t,
-      nowMin ?? minutesNow(tz),
-    );
-    return {
-      start,
-      days: views.map((d) => ({
-        ...d,
-        busy: dedupeBusy(
-          busyRows
-            .filter((b) => b.date === d.date)
-            .map((b) => ({
-              title: b.title,
-              start: minuteOfDay(b.startAt, d.date, tz),
-              end: minuteOfDay(b.endAt, d.date, tz),
-            })),
-          d.blocks,
-        ),
-      })),
-      scoreboard: areaList
-        .filter((a) => !a.archived)
-        .map((a) => ({
-          areaId: a._id,
-          name: a.name,
-          colorId: a.colorId,
-          plannedMin: minutes.get(a._id)?.planned ?? 0,
-          doneMin: minutes.get(a._id)?.done ?? 0,
-        })),
-    };
+    const plan = await loadPlan(ctx, userId, start, addDays(start, 6));
+    const t = today && isDate(today) ? today : localDate(Date.now(), plan.tz);
+    return weekPlan(plan, start, t, nowMin ?? minutesNow(plan.tz));
   },
 });
 
@@ -531,6 +542,7 @@ export async function placeBlock(
 export const addBlock = defineMutation(access('plan', 'write'), {
   name: 'add_block',
   syncsCalendar: true,
+  calendarScope: onItsDate,
   description:
     'Add a one-off block to one date (start/end in minutes from local midnight), with its steps (todos) if any. Does not change the Rhythm.',
   args: {
@@ -555,6 +567,7 @@ export const addBlock = defineMutation(access('plan', 'write'), {
 export const updateBlock = defineMutation(access('plan', 'write'), {
   name: 'update_block',
   syncsCalendar: true,
+  calendarScope: (a) => (a.alsoRhythm ? {} : { date: a.date }),
   description:
     "Change one block on one date: title, areaId, start/end (minutes), intent (what exactly; null clears), todos, fixed, status (planned | done | skipped), remindMin. `alsoRhythm: true` also applies title/area/times/intent/fixed to the Rhythm block it came from (every weekday it's on). Only today's copy changes otherwise.",
   args: {
@@ -630,6 +643,7 @@ export const updateBlock = defineMutation(access('plan', 'write'), {
 export const removeBlock = defineMutation(access('plan', 'write'), {
   name: 'remove_block',
   syncsCalendar: true,
+  calendarScope: onItsDate,
   description:
     'Remove a block from one date. A Rhythm block that is just not happening today can instead stay, marked skipped with update_block.',
   args: { date: dateArg, key: v.string() },
@@ -657,6 +671,7 @@ export async function splitOffPlan(ctx: Ctx, userId: Id<'users'>, date: string, 
 export const shiftDay = defineMutation(access('plan', 'write'), {
   name: 'shift_day',
   syncsCalendar: true,
+  calendarScope: onItsDate,
   description:
     'Running late / something overran: push every planned, non-fixed block that starts at or after `fromMin` (minutes from midnight; default now) by `minutes`. Blocks keep their order, jump past fixed blocks, and anything pushed past 23:30 is skipped (listed in the result).',
   args: { date: dateArg, minutes: v.number(), fromMin: v.optional(v.number()) },
@@ -679,6 +694,7 @@ export const shiftDay = defineMutation(access('plan', 'write'), {
 export const extendBlock = defineMutation(access('plan', 'write'), {
   name: 'extend_block',
   syncsCalendar: true,
+  calendarScope: onItsDate,
   description:
     'A block is running over: make it `minutes` longer and push every later planned, non-fixed block by the same amount (fixed blocks stay; anything pushed past 23:30 is skipped).',
   args: { date: dateArg, key: v.string(), minutes: v.number() },
@@ -707,6 +723,7 @@ export const extendBlock = defineMutation(access('plan', 'write'), {
 export const setDayMode = defineMutation(access('plan', 'write'), {
   name: 'set_day_mode',
   syncsCalendar: true,
+  calendarScope: onItsDate,
   description:
     "Bend the rest of a date: 'minimum' swaps what's ahead for the minimum-day plan (bad day, low energy), 'off' clears what's ahead (sick, travel, day off), 'normal' brings the usual Rhythm back for what's ahead. What already happened stays. `nowMin` minutes since midnight (default now; 0 for a future date).",
   args: { date: dateArg, mode: dayMode, nowMin: nowArg },
@@ -752,6 +769,7 @@ export const setDayMode = defineMutation(access('plan', 'write'), {
 export const resetDay = defineMutation(access('plan', 'write'), {
   name: 'reset_day',
   syncsCalendar: true,
+  calendarScope: onItsDate,
   description:
     'Throw away every change to one date: it becomes the Rhythm again (statuses, intents and check-in for that date are lost).',
   args: { date: dateArg },
@@ -770,6 +788,7 @@ export const resetDay = defineMutation(access('plan', 'write'), {
 export const swapBlocks = defineMutation(access('plan', 'write'), {
   name: 'swap_blocks',
   syncsCalendar: true,
+  calendarScope: onItsDate,
   description: 'Swap what two blocks on one date are about (title, area, intent, todos); their time slots stay put.',
   args: { date: dateArg, a: v.string(), b: v.string() },
   audit: true,
@@ -811,6 +830,7 @@ export const swapBlocks = defineMutation(access('plan', 'write'), {
 export const restoreDay = defineMutation(access('plan', 'write'), {
   name: 'restore_day',
   syncsCalendar: true,
+  calendarScope: onItsDate,
   description: 'Undo: put a date back exactly as a previous snapshot (mode + blocks) from get_day_plan.',
   args: { date: dateArg, snapshot: DAY_SNAPSHOT },
   returns: v.null(),
@@ -957,6 +977,7 @@ export const removeRhythmBlock = defineMutation(access('plan', 'write'), {
 export const applyRhythmToDay = defineMutation(access('plan', 'write'), {
   name: 'apply_rhythm_to_day',
   syncsCalendar: true,
+  calendarScope: onItsDate,
   description:
     "Re-apply the current Rhythm to what's ahead on a date that was already changed (keeps what already happened).",
   args: { date: dateArg, nowMin: nowArg },

@@ -261,10 +261,10 @@ test("a screen's check-ins write only screenPresence, which the wall's views nev
   await t.mutation(api.screenView.heartbeat, { token, mode: 'day', fullscreen: false });
   await t.mutation(api.screenView.hostReport, { token, brightness: 30 });
   expect(changed(after, await dump())).toEqual([]);
-  vi.setSystemTime(noon + 61_000);
+  vi.setSystemTime(noon + 121_000);
   await t.mutation(api.screenView.heartbeat, { token, mode: 'day', fullscreen: false });
   const seen = await user.query(api.screen.myLink, {});
-  expect(Math.floor(((seen?.seenAt ?? 0) - noon) / 1000)).toBe(61);
+  expect(Math.floor(((seen?.seenAt ?? 0) - noon) / 1000)).toBe(121);
   expect(Math.floor(((seen?.hostSeenAt ?? 0) - noon) / 1000)).toBe(0);
   await t.mutation(api.screenView.heartbeat, { token, mode: 'week', fullscreen: false });
   expect((await user.query(api.screen.myLink, {}))?.seenMode).toBe('week');

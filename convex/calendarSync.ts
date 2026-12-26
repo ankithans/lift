@@ -16,7 +16,8 @@ import { eventKind } from './calendar/model';
 import { API, describeError, GoogleError, googleFetch, refreshAccess } from './calendar/google';
 import { epochToLocal, hashText, localToEpoch, addDays } from './calendar/render';
 import { requestCalendarSync } from './calendar/trigger';
-import { buildPlan, getConnection } from './core/calendar';
+import { buildPlan, datesToPlan, getConnection, planBasis } from './core/calendar';
+import { backgroundSyncOff } from './lib/background';
 import { sha256Hex } from './lib/crypto';
 import { openTokens, sealTokens } from './lib/vault';
 
@@ -35,19 +36,30 @@ const write = v.object({
   summary: v.optional(v.string()),
   startAt: v.optional(v.number()),
   endAt: v.optional(v.number()),
-  htmlLink: v.optional(v.string()),
 });
 type Write = typeof write.type;
 const busyRow = v.object({ date: v.string(), title: v.string(), startAt: v.number(), endAt: v.number() });
 type Busy = typeof busyRow.type;
+
+type Claim = {
+  connection: Doc<'calendarConnections'>;
+  basis: string;
+  current: string[];
+  from: string;
+  today: string;
+  to: string;
+  timezone: string;
+};
 
 export const run = internalAction({
   args: userArg,
   returns: v.null(),
   handler: async (ctx, { userId }) => {
     const lease = crypto.randomUUID();
-    const c: Doc<'calendarConnections'> | null = await ctx.runMutation(internal.calendarSync.claim, { userId, lease });
-    if (!c) return null;
+    const claimed: Claim | null = await ctx.runMutation(internal.calendarSync.claim, { userId, lease });
+    if (!claimed) return null;
+    const { connection: c, basis, today, to, timezone } = claimed;
+    let pace = c.pace;
     const purge = c.status === 'disconnecting';
     let error: string | undefined;
     let reconnect = false;
@@ -57,18 +69,37 @@ export const run = internalAction({
     let busy: { from: string; to: string; rows: Busy[] } | null = null;
     try {
       const token = await accessToken(ctx, c, lease);
-      const plan = await ctx.runQuery(internal.calendarSync.plan, { userId, now: Date.now(), purge });
-      if (!purge)
-        busy = { from: plan.today, to: plan.to, rows: await busyBetween(token, plan.timezone, plan.today, plan.to) };
-      more = await apply(token, userId, plan, writes);
+      if (!purge) busy = { from: today, to, rows: await busyBetween(token, timezone, today, to) };
+      const dates = purge ? undefined : datesToPlan(c, claimed);
+      if (!dates || dates.length) {
+        const part = dates && { dates, pace };
+        const plan = await ctx.runQuery(internal.calendarSync.plan, { userId, now: Date.now(), purge, part });
+        if (!dates) pace = plan.pace;
+        more = await apply(token, userId, plan, writes);
+      }
     } catch (e) {
       error = describeError(e);
       reconnect = e instanceof GoogleError && (e.status === 401 || e.reason === 'invalid_grant');
       retry = !reconnect && (!(e instanceof GoogleError) || e.status === 429 || e.status >= 500);
     }
-    if (writes.length || busy)
-      await ctx.runMutation(internal.calendarSync.record, { userId, lease, writes, busy: busy ?? undefined });
-    await ctx.runMutation(internal.calendarSync.release, { userId, lease, error, reconnect, retry, more });
+    const busyAs = busy ? hashText(JSON.stringify(busy)) : c.busyAs;
+    if (writes.length || busyAs !== c.busyAs)
+      await ctx.runMutation(internal.calendarSync.record, {
+        userId,
+        lease,
+        writes,
+        busy: busy && busyAs && busyAs !== c.busyAs ? { ...busy, as: busyAs } : undefined,
+      });
+    await ctx.runMutation(internal.calendarSync.release, {
+      userId,
+      lease,
+      error,
+      reconnect,
+      retry,
+      more,
+      basis,
+      pace,
+    });
     return null;
   },
 });
@@ -176,21 +207,20 @@ async function apply(token: string, userId: Id<'users'>, plan: Plan, writes: Wri
         method: 'PUT',
         headers: auth,
         body: JSON.stringify(body),
-      }) as Promise<{ htmlLink?: string }>;
+      });
     const insert = () =>
       googleFetch(`${API}/calendars/primary/events`, {
         method: 'POST',
         headers: auth,
         body: JSON.stringify({ id: eventId, ...body }),
-      }) as Promise<{ htmlLink?: string }>;
-    let saved: { htmlLink?: string };
+      });
     try {
-      saved = prev ? await put() : await insert();
+      await (prev ? put() : insert());
     } catch (e) {
       if (!(e instanceof GoogleError)) throw e;
-      if (prev && (e.status === 404 || e.status === 410)) saved = await insert();
+      if (prev && (e.status === 404 || e.status === 410)) await insert();
       else if (!prev && e.status === 409)
-        saved = await put(); // already there (or deleted in Google): take it over
+        await put(); // already there (or deleted in Google): take it over
       else throw e;
     }
     writes.push({
@@ -203,7 +233,6 @@ async function apply(token: string, userId: Id<'users'>, plan: Plan, writes: Wri
       summary: item.summary,
       startAt: item.startAt,
       endAt: item.endAt,
-      htmlLink: saved?.htmlLink,
     });
   }
   return false;
@@ -213,13 +242,18 @@ async function apply(token: string, userId: Id<'users'>, plan: Plan, writes: Wri
 // Bookkeeping (mutations / queries the action calls)
 
 export const plan = internalQuery({
-  args: { ...userArg, now: v.number(), purge: v.boolean() },
-  handler: async (ctx, { userId, now, purge }) => await buildPlan(ctx, userId, now, purge),
+  args: {
+    ...userArg,
+    now: v.number(),
+    purge: v.boolean(),
+    part: v.optional(v.object({ dates: v.array(v.string()), pace: v.optional(v.union(v.number(), v.null())) })),
+  },
+  handler: async (ctx, { userId, now, purge, part }) => await buildPlan(ctx, userId, now, purge, part),
 });
 
 export const claim = internalMutation({
   args: { ...userArg, lease: v.string() },
-  handler: async (ctx, { userId, lease }) => {
+  handler: async (ctx, { userId, lease }): Promise<Claim | null> => {
     const c = await getConnection(ctx, userId);
     if (!c) return null;
     if (c.status === 'reconnect') {
@@ -231,8 +265,18 @@ export const claim = internalMutation({
       await ctx.db.patch(c._id, { dirty: true });
       return null;
     }
-    await ctx.db.patch(c._id, { lease, leaseUntil: now + 4 * MIN, queuedAt: undefined, dirty: false });
-    return await openTokens(ctx, 'calendarConnections', (await ctx.db.get(c._id))!);
+    await ctx.db.patch(c._id, {
+      lease,
+      leaseUntil: now + 4 * MIN,
+      queuedAt: undefined,
+      dirty: false,
+      planned: undefined,
+      edited: undefined,
+    });
+    return {
+      connection: await openTokens(ctx, 'calendarConnections', c),
+      ...(await planBasis(ctx, userId, now)),
+    };
   },
 });
 
@@ -255,7 +299,7 @@ export const record = internalMutation({
     ...userArg,
     lease: v.string(),
     writes: v.array(write),
-    busy: v.optional(v.object({ from: v.string(), to: v.string(), rows: v.array(busyRow) })),
+    busy: v.optional(v.object({ from: v.string(), to: v.string(), rows: v.array(busyRow), as: v.string() })),
   },
   returns: v.null(),
   handler: async (ctx, { userId, lease, writes, busy }) => {
@@ -280,13 +324,13 @@ export const record = internalMutation({
         summary: w.summary!,
         startAt: w.startAt!,
         endAt: w.endAt!,
-        ...(w.htmlLink ? { htmlLink: w.htmlLink } : {}),
         syncedAt: Date.now(),
       };
       if (row) await ctx.db.replace(row._id, doc);
       else await ctx.db.insert('calendarEvents', doc);
     }
     if (busy) {
+      await ctx.db.patch(c._id, { busyAs: busy.as });
       const old = await ctx.db
         .query('calendarBusy')
         .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).gte('date', busy.from).lte('date', busy.to))
@@ -325,9 +369,11 @@ export const release = internalMutation({
     reconnect: v.boolean(),
     retry: v.boolean(),
     more: v.boolean(),
+    basis: v.optional(v.string()),
+    pace: v.optional(v.union(v.number(), v.null())),
   },
   returns: v.null(),
-  handler: async (ctx, { userId, lease, error, reconnect, retry, more }) => {
+  handler: async (ctx, { userId, lease, error, reconnect, retry, more, basis, pace }) => {
     const c = await getConnection(ctx, userId);
     if (!c || c.lease !== lease) return null;
     if (c.status === 'disconnecting') {
@@ -357,6 +403,9 @@ export const release = internalMutation({
       dirty: undefined,
       error,
       ...(error ? {} : { lastSyncedAt: now }),
+      planned: error || more || c.dirty ? undefined : basis,
+      edited: undefined,
+      pace,
       ...(reconnect ? { status: 'reconnect' as const } : {}),
     });
     if (reconnect) return null;
@@ -374,11 +423,13 @@ export const sweep = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
+    if (backgroundSyncOff()) return null;
     const connected = await ctx.db
       .query('calendarConnections')
       .withIndex('by_status', (q) => q.eq('status', 'connected'))
       .take(500);
-    for (const [i, c] of connected.entries()) await requestCalendarSync(ctx, c.userId, 1000 + i * 2000);
+    for (const [i, c] of connected.entries())
+      await requestCalendarSync(ctx, c.userId, 1000 + i * 2000, { routine: true });
     const expired = await ctx.db
       .query('calendarStates')
       .withIndex('by_expiresAt', (q) => q.lt('expiresAt', Date.now()))

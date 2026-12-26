@@ -1,6 +1,7 @@
 import { ConvexError, v } from 'convex/values';
 import type { Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
+import { restOf } from '../lib/rest';
 import { access } from '../lib/access';
 import { defineMutation, defineQuery } from '../lib/commands';
 import { isDate, localDate } from '../lib/time';
@@ -110,7 +111,12 @@ export const me = defineQuery(access('account', 'read'), {
       sex: profile?.sex ?? null,
       profile,
       activeWorkout: active
-        ? { _id: active._id, title: active.title, startedAt: active.startedAt, restEndsAt: active.restEndsAt ?? null }
+        ? {
+            _id: active._id,
+            title: active.title,
+            startedAt: active.startedAt,
+            restEndsAt: (await restOf(ctx, active)).restEndsAt ?? null,
+          }
         : null,
     };
   },

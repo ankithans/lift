@@ -133,10 +133,16 @@ function headingOf(kind: NoteKind, date: string | undefined, h: Head) {
 
 const live = (n: Doc<'notes'>) => n.deletedAt === undefined;
 
+async function termsIn(userId: Id<'users'>, text: string) {
+  const hash = await fingerprinter(userId, TERM);
+  return new Set(await Promise.all([...termsOf(text)].map(hash)));
+}
+
+const addTerm = (ctx: MutationCtx, note: Doc<'notes'>, term: string) =>
+  ctx.db.insert('noteTerms', { userId: note.userId, term, noteId: note._id, createdAt: note.createdAt });
+
 export async function reindex(ctx: MutationCtx, note: Doc<'notes'>, text: string) {
-  const hash = await fingerprinter(note.userId, TERM);
-  const want = new Set<string>();
-  for (const t of termsOf(text)) want.add(await hash(t));
+  const want = await termsIn(note.userId, text);
   const have = await ctx.db
     .query('noteTerms')
     .withIndex('by_noteId', (q) => q.eq('noteId', note._id))
@@ -145,8 +151,23 @@ export async function reindex(ctx: MutationCtx, note: Doc<'notes'>, text: string
     if (want.has(row.term)) want.delete(row.term);
     else await ctx.db.delete(row._id);
   }
-  for (const term of want)
-    await ctx.db.insert('noteTerms', { userId: note.userId, term, noteId: note._id, createdAt: note.createdAt });
+  for (const term of want) await addTerm(ctx, note, term);
+}
+
+async function retext(ctx: MutationCtx, note: Doc<'notes'>, was: string, next: string) {
+  const [had, want] = [await termsIn(note.userId, was), await termsIn(note.userId, next)];
+  const [gone, added] = [[...had].filter((t) => !want.has(t)), [...want].filter((t) => !had.has(t))];
+  if (gone.length + added.length > 200) return await reindex(ctx, note, next);
+  const rowsOf = (term: string) =>
+    ctx.db
+      .query('noteTerms')
+      .withIndex('by_userId_and_term_and_createdAt', (q) =>
+        q.eq('userId', note.userId).eq('term', term).eq('createdAt', note.createdAt),
+      )
+      .collect();
+  for (const term of gone) for (const r of await rowsOf(term)) if (r.noteId === note._id) await ctx.db.delete(r._id);
+  for (const term of added)
+    if (!(await rowsOf(term)).some((r) => r.noteId === note._id)) await addTerm(ctx, note, term);
 }
 
 const areaView = v.union(v.null(), v.object({ _id: v.id('areas'), name: v.string(), colorId: v.string() }));
@@ -307,7 +328,7 @@ async function changeNote(ctx: MutationCtx, note: Doc<'notes'>, c: Change) {
   if (Object.keys(patch).length === 0) return false;
   await ctx.db.patch(note._id, real ? { ...patch, updatedAt: Date.now() } : patch);
   if (!real) return false;
-  if (searchable(next) !== searchable(was)) await reindex(ctx, note, searchable(next));
+  if (searchable(next) !== searchable(was)) await retext(ctx, note, searchable(was), searchable(next));
   return true;
 }
 

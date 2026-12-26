@@ -158,7 +158,9 @@ describe('completing sets', () => {
     const f = await workoutFixture();
     const { workoutId, sets } = await startWith(f.user, f.press, 1);
     await f.user.mutation(api.workouts.completeSet, { setId: sets[0], weightKg: 60, reps: 8 });
-    await f.t.run(async (ctx) => ctx.db.patch(workoutId, { restEndsAt: Date.now() - 45_000 }));
+    await f.t.run(async (ctx) =>
+      ctx.db.patch((await ctx.db.query('restTimers').first())!._id, { restEndsAt: Date.now() - 45_000 }),
+    );
     const before = Date.now();
     await f.user.mutation(api.workouts.rest, { workoutId, addSec: 30 });
     const w = (await f.user.query(api.workouts.active, {}))!;
@@ -167,6 +169,26 @@ describe('completing sets', () => {
 
     await f.user.mutation(api.workouts.rest, { workoutId, addSec: -15 });
     expect((await f.user.query(api.workouts.active, {}))!.restEndsAt! - before).toBeLessThan(16_000);
+  });
+
+  test('a rest that was running before timers had their own record goes on, and can be skipped', async () => {
+    const f = await workoutFixture();
+    const { workoutId } = await startWith(f.user, f.press, 1);
+    const ends = Date.now() + 60_000;
+    const rest = async () => (await f.user.query(api.workouts.active, {}))!;
+    await f.t.run((ctx) => ctx.db.patch(workoutId, { restEndsAt: ends, restTotalSec: 90 }));
+    expect(await rest()).toMatchObject({ restEndsAt: ends, restTotalSec: 90 });
+    await f.user.mutation(api.workouts.rest, { workoutId, addSec: 30 });
+    expect(await rest()).toMatchObject({ restEndsAt: ends + 30_000, restTotalSec: 120 });
+    await f.user.mutation(api.workouts.rest, { workoutId, skip: true });
+    expect((await rest()).restEndsAt).toBeUndefined();
+
+    await f.t.run(async (ctx) => ctx.db.delete((await ctx.db.query('restTimers').first())!._id));
+    expect((await rest()).restEndsAt).toBe(ends);
+    await f.user.mutation(api.workouts.rest, { workoutId, skip: true });
+    expect((await rest()).restEndsAt).toBeUndefined();
+    await f.user.mutation(api.workouts.finish, { workoutId });
+    expect((await f.t.run((ctx) => ctx.db.get(workoutId)))!.restEndsAt).toBeUndefined();
   });
 
   test('d87a008 back-fill: a set completed on a finished workout is dated inside it, and its stats are recomputed', async () => {

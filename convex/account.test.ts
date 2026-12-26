@@ -70,6 +70,7 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
   const workoutId = add(
     await ctx.db.insert('workouts', { userId, title: 'Push', status: 'completed', startedAt: 1, source: 'user' }),
   );
+  add(await ctx.db.insert('restTimers', { userId, workoutId, restEndsAt: 1, restTotalSec: 90 }));
   const workoutExerciseId = add(
     await ctx.db.insert('workoutExercises', { userId, workoutId, exerciseId, order: 0, restSec: 90 }),
   );
@@ -354,6 +355,13 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
   add(await ctx.db.insert('noteTerms', { userId, term: `${tag}-term`, noteId, createdAt: 1 }));
   const activityId = add(
     await ctx.db.insert('activity', { userId, actor: 'user', command: 'x', summary: 'did x', at: 1 }),
+  );
+  add(
+    await ctx.db.insert('agentMarks', {
+      userId,
+      day: 0,
+      entries: [{ activityId, at: 1, by: 'Claude', ids: [`${tag}-doc`] }],
+    }),
   );
   add(
     await ctx.db.insert('activityChanges', {

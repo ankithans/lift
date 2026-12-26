@@ -19,6 +19,7 @@ import {
   addDays,
   doneDescription,
   fmtMinutes,
+  hashText,
   liveDescription,
   localToEpoch,
   paceFromHistory,
@@ -29,7 +30,7 @@ import {
 } from '../calendar/render';
 import { DAY_END, hhmm } from '../planner/engine';
 import type { Block } from '../planner/model';
-import { loadAreas, resolveRange, timezoneOf, trainingByDate, withTraining } from './planner';
+import { loadAreas, resolveRange, trainingByDate, withTraining } from './planner';
 import { loadDayDetail } from './programs';
 import { getProfile } from './profile';
 import { calendarStatus } from '../calendar/model';
@@ -54,16 +55,26 @@ async function recentSessions(ctx: Ctx, userId: Id<'users'>) {
   return rows.filter((w) => w.status === 'completed' && w.stats);
 }
 
-/** Latest scored WHOOP recovery from the last day, if any. */
-export async function latestRecovery(ctx: Ctx, userId: Id<'users'>, now: number) {
+export const RECOVERY_FRESH_MS = 30 * HOUR;
+
+export async function scoredRecoveries(ctx: Ctx, userId: Id<'users'>, from: number) {
   const rows = await ctx.db
     .query('whoopRecords')
-    .withIndex('by_userId_and_startAt', (q) => q.eq('userId', userId).gte('startAt', now - 30 * HOUR))
-    .take(40);
-  const scored = rows.filter(
-    (r) => r.kind === 'recovery' && r.scoreState === 'SCORED' && r.metrics.recovery !== undefined,
+    .withIndex('by_userId_and_kind_and_startAt', (q) =>
+      q.eq('userId', userId).eq('kind', 'recovery').gte('startAt', from),
+    )
+    .order('desc')
+    .take(10);
+  return rows.flatMap((r) =>
+    r.scoreState === 'SCORED' && r.metrics.recovery !== undefined
+      ? [{ startAt: r.startAt, recovery: r.metrics.recovery }]
+      : [],
   );
-  return scored.length ? scored[scored.length - 1].metrics.recovery! : null;
+}
+
+/** Latest scored WHOOP recovery from the last day, if any. */
+export async function latestRecovery(ctx: Ctx, userId: Id<'users'>, now: number): Promise<number | null> {
+  return (await scoredRecoveries(ctx, userId, now - RECOVERY_FRESH_MS))[0]?.recovery ?? null;
 }
 
 export type PlanItem = {
@@ -101,29 +112,85 @@ async function doneExercises(ctx: Ctx, workout: Doc<'workouts'>) {
   return out;
 }
 
+export async function planWindow(ctx: Ctx, userId: Id<'users'>, now: number) {
+  const profile = await getProfile(ctx, userId);
+  const timezone = profile?.timezone ?? 'UTC';
+  const today = localDate(now, timezone);
+  return { timezone, unit: profile?.unit ?? 'kg', today, from: addDays(today, -1), to: addDays(today, 7) };
+}
+
+export async function planBasis(ctx: Ctx, userId: Id<'users'>, at: number) {
+  const { today, from, to, timezone, unit } = await planWindow(ctx, userId, at);
+  const workouts = await ctx.db
+    .query('workouts')
+    .withIndex('by_userId_and_startedAt', (q) =>
+      q.eq('userId', userId).gte('startedAt', localToEpoch(from, '00:00', timezone)),
+    )
+    .take(60);
+  const done = workouts.filter((w) => w.status !== 'active');
+  const live = workouts.filter((w) => w.status === 'active');
+  const days = [today, timezone, unit, done.map((w) => [w._id, w.status, w.title, w.notes, w.finishedAt, w.stats])];
+  const now = [await latestRecovery(ctx, userId, at), live.map((w) => [w._id, at])];
+  return {
+    today,
+    from,
+    to,
+    timezone,
+    current: [...new Set([today, ...live.map((w) => localDate(w.startedAt, timezone))])],
+    basis: `${hashText(JSON.stringify(days))}.${hashText(JSON.stringify(now))}`,
+  };
+}
+
+export function datesToPlan(
+  c: Pick<Doc<'calendarConnections'>, 'planned' | 'edited'>,
+  next: { basis: string; current: string[] },
+) {
+  const [days, now] = next.basis.split('.');
+  const [wasDays, wasNow] = c.planned?.split('.') ?? [];
+  if (days !== wasDays) return undefined;
+  return [...new Set([...(c.edited ?? []), ...(now === wasNow ? [] : next.current)])];
+}
+
 /**
  * Desired events from yesterday to a week ahead. With `purge` (disconnecting)
- * nothing is desired, so the sync removes Lift's events from today on.
+ * nothing is desired, so the sync removes Lift's events from today on. With
+ * `part`, only the days from the first to the last of them.
  */
-export async function buildPlan(ctx: Ctx, userId: Id<'users'>, now: number, purge = false) {
-  const tz = await timezoneOf(ctx, userId);
-  const unit = (await getProfile(ctx, userId))?.unit ?? 'kg';
-  const today = localDate(now, tz);
-  const from = addDays(today, -1);
-  const to = addDays(today, 7);
+export async function buildPlan(
+  ctx: Ctx,
+  userId: Id<'users'>,
+  now: number,
+  purge = false,
+  part?: { dates: string[]; pace?: number | null },
+) {
+  const window = await planWindow(ctx, userId, now);
+  const { timezone: tz, unit, today } = window;
+  const asked = part?.dates.filter((d) => d >= window.from && d <= window.to).sort();
+  const from = asked?.at(0) ?? window.from;
+  const to = asked?.at(-1) ?? window.to;
   const existing = await ctx.db
     .query('calendarEvents')
-    .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).gte('date', from))
+    .withIndex('by_userId_and_date', (q) => {
+      const upcoming = q.eq('userId', userId).gte('date', from);
+      return asked ? upcoming.lte('date', to) : upcoming;
+    })
     .take(400);
   const items: PlanItem[] = [];
-  if (purge) return { timezone: tz, today, from, to, items, existing, deleteFrom: today };
+  const nothing = { timezone: tz, today, from, to, items, pace: part?.pace };
+  if (purge) return { ...nothing, existing, deleteFrom: today };
+  if (asked && !asked.length) return { ...nothing, existing: [], deleteFrom: from };
 
   const days = await resolveRange(ctx, userId, from, to);
   const areas = new Map((await loadAreas(ctx, userId)).map((a) => [a._id as string, a]));
   const training = await trainingByDate(ctx, userId, from, to, tz);
-  const pace = paceFromHistory(
-    (await recentSessions(ctx, userId)).map((w) => ({ durationSec: w.stats!.durationSec, sets: w.stats!.sets })),
-  );
+  const details = new Map<string, Awaited<ReturnType<typeof loadDayDetail>>>();
+  let known = part?.pace;
+  const pace = async () =>
+    known === undefined
+      ? (known = paceFromHistory(
+          (await recentSessions(ctx, userId)).map((w) => ({ durationSec: w.stats!.durationSec, sets: w.stats!.sets })),
+        ))
+      : known;
   const recovery = await latestRecovery(ctx, userId, now);
 
   const workoutItem = async (
@@ -205,7 +272,8 @@ export async function buildPlan(ctx: Ctx, userId: Id<'users'>, now: number, purg
         if (workout?.rest) continue;
         const programDay = t?.day && t.day.kind === 'workout' ? t.day : null;
         if (programDay) {
-          const detail = await loadDayDetail(ctx, programDay);
+          const detail = details.get(programDay._id) ?? (await loadDayDetail(ctx, programDay));
+          details.set(programDay._id, detail);
           const slots = detail.exercises.map((s) => ({
             name: s.exercise.name,
             sets: s.sets,
@@ -219,7 +287,7 @@ export async function buildPlan(ctx: Ctx, userId: Id<'users'>, now: number, purg
             last: s.last ? topSet(s.last.sets) : null,
           }));
           const sets = slots.reduce((n, s) => n + s.sets, 0);
-          const need = trainingMinutes(sets || 15, detail.estimatedMinutes, pace);
+          const need = trainingMinutes(sets || 15, detail.estimatedMinutes, await pace());
           const blockMin = block.end - block.start;
           const dayLink = `${appUrl()}/day/${programDay._id}`;
           items.push({
@@ -232,7 +300,7 @@ export async function buildPlan(ctx: Ctx, userId: Id<'users'>, now: number, purg
               slots,
               trainingMin: Math.min(need, blockMin),
               bufferMin: Math.max(0, blockMin - need),
-              paceSec: pace,
+              paceSec: await pace(),
               unit,
               notes: [programDay.notes, raw.intent].filter(Boolean).join('\n') || undefined,
               recovery: day.date === today ? recovery : null,
@@ -277,7 +345,7 @@ export async function buildPlan(ctx: Ctx, userId: Id<'users'>, now: number, purg
     for (const w of t?.workouts ?? [])
       if (!used.has(w._id)) items.push(await workoutItem(day.date, `${day.date}:w:${w._id}`, w, null, '10'));
   }
-  return { timezone: tz, today, from, to, items, existing, deleteFrom: from };
+  return { timezone: tz, today, from, to, items, existing, deleteFrom: from, pace: known };
 }
 
 export const getCalendarSync = defineQuery(access('calendar', 'read'), {

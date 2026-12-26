@@ -1,15 +1,21 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
-import { describe, expect, test, vi, afterEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
 import { dateKey, matchingWorkout } from './whoop/model';
 import { parseRecord } from './whoop/api';
 import { verifySignature } from './whoop/signature';
 import { openTokens, SEALED } from './lib/vault';
+import { syncFrom } from './whoopStore';
 import type { Id } from './_generated/dataModel';
 const modules = import.meta.glob('./**/*.ts');
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 const sensor = {
   kind: 'workout' as const,
   externalId: 'sport-1',
@@ -281,3 +287,217 @@ async function sealedRefresh(t: ReturnType<typeof convexTest>, id: Id<'whoopConn
     return (await openTokens(ctx, 'whoopConnections', c)).refreshToken;
   });
 }
+
+describe('an hourly WHOOP sync', () => {
+  const DAY = 86_400_000;
+  const NOW = Date.parse('2026-12-10T06:00:00Z');
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout'], now: NOW });
+  });
+
+  async function connected(
+    records: Record<string, Record<string, unknown>[]>,
+    more: Partial<Record<string, string>> = {},
+  ) {
+    const t = convexTest(schema, modules);
+    rateLimiter.register(t);
+    const asked: { path: string; start: number; cursor: string | null }[] = [];
+    const down = new Map<string, number>();
+    vi.stubGlobal('fetch', async (input: string) => {
+      const url = new URL(input);
+      const path = url.pathname.replace('/developer/v2/', '');
+      const cursor = url.searchParams.get('nextToken');
+      asked.push({ path, start: Date.parse(url.searchParams.get('start')!), cursor });
+      const wait = down.get(path);
+      if (wait) return new Response(null, { status: 429, headers: { 'Retry-After': String(wait) } });
+      return Response.json({ records: records[path] ?? [], next_token: cursor ? undefined : more[path] });
+    });
+    const { userId, connectionId } = await t.run(async (ctx) => {
+      const userId = await ctx.db.insert('users', {});
+      const connectionId = await ctx.db.insert('whoopConnections', {
+        userId,
+        whoopUserId: 7,
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        expiresAt: 9e15,
+        scope: 'offline',
+        status: 'connected',
+        connectedAt: 1,
+        backfilledAt: 1,
+        lastSyncedAt: Date.now() - 3600_000,
+        syncedTo: Date.now() - 3600_000,
+      });
+      return { userId, connectionId };
+    });
+    const later = () => vi.setSystemTime(Date.now() + 60_000);
+    const sync = async () => {
+      later();
+      await t.run((ctx) => ctx.db.patch(connectionId, { lastAttemptAt: undefined }));
+      await t.mutation(internal.whoopStore.enqueue, { userId });
+      asked.length = 0;
+      await t.action(internal.whoopSync.page, { connectionId });
+    };
+    const saved = async () =>
+      (await t.run((ctx) => ctx.db.query('whoopRecords').collect())).map((r) => [r.kind, r.externalId, r.metrics]);
+    const connection = async () => (await t.run((ctx) => ctx.db.get(connectionId)))!;
+    return { t, asked, down, later, sync, saved, connection };
+  }
+  const at = (ago: number) => new Date(Date.now() - ago).toISOString();
+  const cycle = (strain: number) => ({
+    id: 1,
+    start: at(DAY),
+    updated_at: at(0),
+    score_state: 'SCORED',
+    score: { strain },
+  });
+
+  test('asks for all four kinds in one run and keeps what WHOOP says, a changed score included', async () => {
+    const records = { cycle: [cycle(5)], recovery: [], 'activity/sleep': [], 'activity/workout': [] };
+    const { asked, sync, saved, connection } = await connected(records);
+    await sync();
+    expect(asked.map((a) => a.path)).toEqual(['cycle', 'recovery', 'activity/sleep', 'activity/workout']);
+    expect(await saved()).toEqual([['cycle', '1', { strain: 5 }]]);
+    expect((await connection()).status).toBe('connected');
+    expect((await connection()).seen).toHaveLength(1);
+    records.cycle = [cycle(9)];
+    await sync();
+    expect(await saved()).toEqual([['cycle', '1', { strain: 9 }]]);
+  });
+
+  test('a second page is asked for from where the first ended', async () => {
+    const { t, asked, sync, connection } = await connected({ cycle: [cycle(5)] }, { recovery: 'page-2' });
+    await sync();
+    expect(asked.map((a) => a.path)).toEqual(['cycle', 'recovery']);
+    expect((await connection()).job).toMatchObject({ resource: 1, nextToken: 'page-2' });
+    asked.length = 0;
+    await t.action(internal.whoopSync.page, { connectionId: (await connection())._id });
+    expect(asked.map((a) => [a.path, a.cursor])).toEqual([
+      ['recovery', 'page-2'],
+      ['activity/sleep', null],
+      ['activity/workout', null],
+    ]);
+    expect((await connection()).status).toBe('connected');
+  });
+
+  test('readings that arrived before a request failed are kept, and the retry goes on from there', async () => {
+    const { t, asked, down, later, sync, saved, connection } = await connected({ cycle: [cycle(5)] });
+    const { _id } = await connection();
+    down.set('activity/sleep', 90);
+    await sync();
+    const next = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').order('desc').first());
+    expect(next!.scheduledTime - Date.now()).toBeGreaterThanOrEqual(90_000);
+    expect(await saved()).toEqual([['cycle', '1', { strain: 5 }]]);
+    expect(await connection()).toMatchObject({ status: 'syncing', job: { resource: 2 } });
+    expect((await connection()).syncedTo).toBe(NOW - 3600_000);
+    for (let i = 0; i < 5; i++) {
+      later();
+      later();
+      await t.action(internal.whoopSync.page, { connectionId: _id });
+    }
+    expect((await connection()).status).toBe('error');
+    down.clear();
+    await sync();
+    expect(asked.map((a) => a.path)).toEqual(['activity/sleep', 'activity/workout']);
+    expect(await connection()).toMatchObject({ status: 'connected', syncedTo: NOW + 60_000 });
+  });
+
+  test('a cycle that moves its recovery asks for a calendar sync', async () => {
+    const recovery = { cycle_id: 1, sleep_id: 's', created_at: at(DAY), updated_at: at(DAY), score_state: 'SCORED' };
+    const records = { cycle: [cycle(5)], recovery: [{ ...recovery, score: { recovery_score: 60 } }] };
+    const { t, sync, connection } = await connected(records);
+    await sync();
+    const { userId } = await connection();
+    const calendar = await t.run((ctx) =>
+      ctx.db.insert('calendarConnections', {
+        userId,
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        expiresAt: 9e15,
+        scope: 'calendar',
+        status: 'connected',
+        connectedAt: 1,
+      }),
+    );
+    await sync();
+    expect((await t.run((ctx) => ctx.db.get(calendar)))!.queuedAt).toBeUndefined();
+    records.cycle = [{ ...cycle(5), start: at(DAY / 2) }];
+    await sync();
+    expect((await t.run((ctx) => ctx.db.get(calendar)))!.queuedAt).toBeTruthy();
+  });
+
+  test('a webhook that lands first after an outage does not hide the days before it', async () => {
+    const { t, asked, sync, connection } = await connected({});
+    const { _id } = await connection();
+    const last = Date.now() - 9 * DAY;
+    await t.run((ctx) => ctx.db.patch(_id, { lastSyncedAt: last, syncedTo: last }));
+    await t.mutation(internal.whoopStore.webhook, {
+      whoopUserId: 7,
+      traceId: 'first-back',
+      kind: 'workout',
+      externalId: 'gone',
+      deleted: true,
+    });
+    await t.action(internal.whoopSync.page, { connectionId: _id });
+    expect((await connection()).status).toBe('connected');
+    await sync();
+    expect(asked[0].start).toBe(last - DAY);
+    await sync();
+    expect(asked[0].start).toBeGreaterThan(Date.now() - 4 * DAY);
+  });
+
+  test('a sync left half done by an outage is finished, and the next one covers the days since', async () => {
+    const { t, asked, sync, connection } = await connected({});
+    const { _id } = await connection();
+    const end = Date.now() - 9 * DAY;
+    await t.run((ctx) => ctx.db.patch(_id, { job: { start: end - 3 * DAY, end, resource: 2 }, syncedTo: end - DAY }));
+    await sync();
+    expect(asked.map((x) => x.start)).toEqual([end - 3 * DAY, end - 3 * DAY]);
+    await sync();
+    expect(asked[0].start).toBe(end - DAY);
+  });
+
+  test('a short sync finished weeks after it began does not count as the sixty days', async () => {
+    const { t, asked, sync, connection } = await connected({});
+    const { _id } = await connection();
+    const start = Date.now() - 59.5 * DAY;
+    const job = { start, end: start + 3 * DAY, resource: 0 };
+    await t.run((ctx) => ctx.db.patch(_id, { syncedTo: undefined, job }));
+    await sync();
+    expect((await connection()).syncedTo).toBeUndefined();
+    await sync();
+    expect(asked[0].start).toBe(Date.now() - 60 * DAY);
+  });
+
+  test('what an older version called synced is not trusted: the first sync reads sixty days, once', async () => {
+    const { t, asked, sync, connection } = await connected({});
+    const { _id } = await connection();
+    const end = Date.now() - 60_000;
+    const job = { start: end - 3 * DAY, end, resource: 0 };
+    await t.run((ctx) => ctx.db.patch(_id, { syncedTo: undefined, lastSyncedAt: end, job }));
+    await sync();
+    expect(asked[0].start).toBe(end - 3 * DAY);
+    expect((await connection()).syncedTo).toBeUndefined();
+    await sync();
+    expect(asked[0].start).toBe(Date.now() - 60 * DAY);
+    await sync();
+    expect(asked[0].start).toBe(Date.now() - 3 * DAY);
+  });
+
+  test('an outage longer than sixty days ends with one sync, not the same one every hour', async () => {
+    const { t, asked, sync, connection } = await connected({});
+    const { _id } = await connection();
+    await t.run((ctx) => ctx.db.patch(_id, { syncedTo: Date.now() - 90 * DAY }));
+    await sync();
+    expect(asked[0].start).toBe(Date.now() - 60 * DAY);
+    await sync();
+    expect(asked[0].start).toBe(Date.now() - 3 * DAY);
+  });
+
+  test('after an outage it goes back to a day before the last good sync, and never past sixty days', () => {
+    const now = Date.parse('2027-01-01T06:00:00Z');
+    expect(syncFrom({ syncedTo: now - 3600_000 }, now)).toBe(now - 3 * DAY);
+    expect(syncFrom({ syncedTo: now - 9 * DAY }, now)).toBe(now - 10 * DAY);
+    expect(syncFrom({ syncedTo: now - 200 * DAY }, now)).toBe(now - 60 * DAY);
+    expect(syncFrom({}, now)).toBe(now - 60 * DAY);
+  });
+});

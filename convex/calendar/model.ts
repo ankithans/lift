@@ -30,6 +30,10 @@ export const calendarTables = {
     leaseUntil: v.optional(v.number()),
     /** Something changed while a sync was running: run again when it ends. */
     dirty: v.optional(v.boolean()),
+    planned: v.optional(v.string()),
+    edited: v.optional(v.array(v.string())),
+    pace: v.optional(v.union(v.number(), v.null())),
+    busyAs: v.optional(v.string()),
     lastSyncedAt: v.optional(v.number()),
     error: v.optional(v.string()),
   })
