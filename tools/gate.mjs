@@ -74,6 +74,7 @@ const quick = [
 ];
 // Not beside the quick ones: the web smoke's server writes src/routeTree.gen.ts, which the web types read.
 const slow = [
+  ['web size', 'node', ['tools/web-size.mjs'], root],
   ['app tests', 'bun', ['tools/app-tests.mjs'], root],
   ['web smoke', 'node', ['tools/verify-web.mjs', 'run', 'tools/web-smoke.json', '--fresh'], root],
   ['models (TLA+)', 'node', ['tools/tla.mjs'], root],

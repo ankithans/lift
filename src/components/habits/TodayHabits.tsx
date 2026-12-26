@@ -2,7 +2,6 @@ import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { Check, ChevronDown, Ellipsis, Flame, Plus, CircleDashed } from 'lucide-react'
-import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react'
 import { ConvexError } from 'convex/values'
 import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
@@ -10,13 +9,28 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { alpha, areaColor } from '#/components/plan/colors'
 import { toast } from '#/lib/toast'
 import { tap } from '#/lib/haptics'
+import { spring, useMovingRows } from '#/lib/movingRows'
 import { HABIT_ICONS, segment, wedge } from './habitParts'
 
 type Week = FunctionReturnType<typeof api.habits.week>
 type Habit = Week['habits'][number]
 type Day = Week['days'][number]
 
-const SPRING = { type: 'spring', stiffness: 300, damping: 18 } as const
+const SPRING = spring(300, 18)
+const STREAK = {
+  enter: { opacity: 0.4, transform: 'scale(1.45)' },
+  exit: { opacity: 0 },
+  timing: spring(420, 14),
+}
+const ROWS = {
+  enter: { opacity: 0, transform: 'translateY(6px)' },
+  exit: { opacity: 0, transform: 'scale(0.96)' },
+}
+const pop = (opacity: number, transform: string) => ({
+  opacity,
+  transform,
+  transition: `opacity ${SPRING.duration}ms ${SPRING.easing}, transform ${SPRING.duration}ms ${SPRING.easing}`,
+})
 const STATUS_WORDS: Record<Day['status'], string> = {
   done: 'all done',
   partial: 'partly done',
@@ -41,15 +55,13 @@ export function HabitCircle({ week, size = 56 }: { week: Week; size?: number }) 
   const ring = due.length > 4
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }} role="img" aria-label={summaryOf(week)}>
-      <motion.svg
+      <svg
         viewBox="0 0 64 64"
         width={size}
         height={size}
         className="absolute inset-0"
         aria-hidden
-        initial={false}
-        animate={{ opacity: week.allDone ? 0 : 1, scale: week.allDone ? 0.55 : 1, rotate: week.allDone ? -40 : 0 }}
-        transition={SPRING}
+        style={week.allDone ? pop(0, 'scale(0.55) rotate(-40deg)') : pop(1, 'scale(1) rotate(0deg)')}
         data-testid="habit-circle"
       >
         {due.length === 0 ? (
@@ -67,59 +79,57 @@ export function HabitCircle({ week, size = 56 }: { week: Week; size?: number }) 
           <>
             <circle cx={32} cy={32} r={26} fill="none" className="stroke-raised" strokeWidth={9} />
             {due.map((h, i) => (
-              <motion.path
+              <path
                 key={h._id}
                 d={segment(i, due.length)}
                 fill="none"
                 strokeWidth={9}
                 strokeLinecap="round"
-                initial={false}
-                animate={{ stroke: h.done ? areaColor(h.colorId) : alpha(areaColor(h.colorId), 0.28) }}
-                transition={{ duration: 0.32 }}
+                className="transition-[stroke] duration-[320ms]"
+                style={{ stroke: h.done ? areaColor(h.colorId) : alpha(areaColor(h.colorId), 0.28) }}
                 data-testid={`habit-slice-${i}`}
               />
             ))}
           </>
         ) : (
           due.map((h, i) => (
-            <motion.path
+            <path
               key={h._id}
               d={wedge(i, due.length)}
-              className="stroke-surface"
+              className="stroke-surface transition-[fill] duration-[320ms]"
               strokeWidth={2.5}
               strokeLinejoin="round"
-              initial={false}
-              animate={{ fill: h.done ? areaColor(h.colorId) : alpha(areaColor(h.colorId), 0.22) }}
-              transition={{ duration: 0.32 }}
+              style={{ fill: h.done ? areaColor(h.colorId) : alpha(areaColor(h.colorId), 0.22) }}
               data-testid={`habit-slice-${i}`}
             />
           ))
         )}
-      </motion.svg>
-      <motion.svg
+      </svg>
+      <svg
         viewBox="0 0 64 64"
         width={size}
         height={size}
         className="absolute inset-0"
         aria-hidden
-        initial={false}
-        animate={{ opacity: week.allDone ? 1 : 0, scale: week.allDone ? 1 : 0.4 }}
-        transition={SPRING}
+        style={week.allDone ? pop(1, 'scale(1)') : pop(0, 'scale(0.4)')}
         data-testid={week.allDone ? 'habit-check' : 'habit-check-hidden'}
       >
         <circle cx={32} cy={32} r={30} className="fill-success" />
-        <motion.path
+        <path
           d="M19 33 L28 42 L46 23"
           fill="none"
           className="stroke-surface"
           strokeWidth={6}
           strokeLinecap="round"
           strokeLinejoin="round"
-          initial={false}
-          animate={{ pathLength: week.allDone ? 1 : 0 }}
-          transition={{ duration: 0.36, delay: week.allDone ? 0.14 : 0 }}
+          pathLength={1}
+          strokeDasharray={1}
+          style={{
+            strokeDashoffset: week.allDone ? 0 : 1,
+            transition: `stroke-dashoffset 360ms ease ${week.allDone ? 140 : 0}ms`,
+          }}
         />
-      </motion.svg>
+      </svg>
     </div>
   )
 }
@@ -198,12 +208,8 @@ function HabitLine({
           ? 'Checks itself when you log a workout'
           : ''
   return (
-    <motion.button
-      layout="position"
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.96 }}
-      transition={{ duration: 0.22 }}
+    <button
+      data-row={group === 'rest' ? 'enter' : ''}
       type="button"
       role="checkbox"
       aria-checked={h.done}
@@ -239,7 +245,7 @@ function HabitLine({
       >
         {h.done && <Check className="size-4" strokeWidth={3} />}
       </span>
-    </motion.button>
+    </button>
   )
 }
 
@@ -248,7 +254,8 @@ export function TodayHabits({ today }: { today: string }) {
   const check = useMutation(api.habits.check)
   const uncheck = useMutation(api.habits.uncheck)
   const [showDone, setShowDone] = useState(false)
-  const reduce = useReducedMotion()
+  const streak = useMovingRows<HTMLSpanElement>(STREAK)
+  const rows = useMovingRows<HTMLDivElement>(ROWS)
   if (week === undefined) return null
 
   const due = week.habits.filter((h) => h.due)
@@ -300,89 +307,77 @@ export function TodayHabits({ today }: { today: string }) {
   }
 
   return (
-    <MotionConfig reducedMotion="user">
-      <section
-        data-testid="today-habits"
-        className={`py-4 transition-colors duration-300 ${week.allDone ? 'border-success' : 'border-line'}`}
-      >
-        <div className="flex items-center gap-3.5">
-          <HabitCircle week={week} />
-          <div className="min-w-0 flex-1">
-            <h3
-              data-testid="habit-title"
-              className={`text-lg font-[650] ${week.allDone ? 'text-success' : 'text-ink'}`}
-            >
-              {title}
-            </h3>
-            <p data-testid="habit-subtitle" className="text-caption text-muted">
-              {subtitle}
-            </p>
-          </div>
-          {has && (
-            <AnimatePresence initial={false} mode="popLayout">
-              <motion.span
-                key={week.streak}
-                data-testid="habit-streak"
-                aria-label={`${week.streak}-day streak`}
-                initial={reduce ? false : { scale: 1.45, opacity: 0.4 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 14 }}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 ${
-                  week.streak > 0 ? 'bg-pr-dim text-pr' : 'bg-raised text-subtle'
-                }`}
-              >
-                <Flame className="size-4" />
-                <span data-testid="habit-streak-count" className="num text-callout font-[700]">
-                  {week.streak}
-                </span>
-              </motion.span>
-            </AnimatePresence>
-          )}
-          {has && (
-            <Link
-              to="/habits"
-              aria-label="Edit habits"
-              data-testid="habit-manage"
-              className="icon-btn grid size-11 place-items-center"
-            >
-              <Ellipsis className="size-5" />
-            </Link>
-          )}
+    <section
+      data-testid="today-habits"
+      className={`py-4 transition-colors duration-300 ${week.allDone ? 'border-success' : 'border-line'}`}
+    >
+      <div className="flex items-center gap-3.5">
+        <HabitCircle week={week} />
+        <div className="min-w-0 flex-1">
+          <h3 data-testid="habit-title" className={`text-lg font-[650] ${week.allDone ? 'text-success' : 'text-ink'}`}>
+            {title}
+          </h3>
+          <p data-testid="habit-subtitle" className="text-caption text-muted">
+            {subtitle}
+          </p>
         </div>
+        {has && (
+          <span ref={streak} className="relative inline-flex">
+            <span
+              key={week.streak}
+              data-row=""
+              data-testid="habit-streak"
+              aria-label={`${week.streak}-day streak`}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 ${
+                week.streak > 0 ? 'bg-pr-dim text-pr' : 'bg-raised text-subtle'
+              }`}
+            >
+              <Flame className="size-4" />
+              <span data-testid="habit-streak-count" className="num text-callout font-[700]">
+                {week.streak}
+              </span>
+            </span>
+          </span>
+        )}
+        {has && (
+          <Link
+            to="/habits"
+            aria-label="Edit habits"
+            data-testid="habit-manage"
+            className="icon-btn grid size-11 place-items-center"
+          >
+            <Ellipsis className="size-5" />
+          </Link>
+        )}
+      </div>
 
-        <div className="mt-4 flex gap-0.5" data-testid="habit-week">
-          {week.days.map((d, i) => (
-            <DayCell key={d.date} d={d} today={week.today} i={i} />
-          ))}
-        </div>
-        <div className="mt-2">
-          <AnimatePresence initial={false} mode="popLayout">
-            {todo.map((h, i) => (
-              <HabitLine key={`todo-${h._id}`} h={h} group="todo" i={i} onToggle={toggle} />
-            ))}
-          </AnimatePresence>
-          {finished.length > 0 && (
-            <button
-              type="button"
-              data-testid="habit-done-toggle"
-              aria-expanded={showDone}
-              onClick={() => setShowDone((x) => !x)}
-              className="flex h-10 items-center gap-1.5 text-caption font-[650] text-muted"
-            >
-              Done ({finished.length})
-              <ChevronDown className={`size-3.5 transition-transform ${showDone ? 'rotate-180' : ''}`} />
-            </button>
-          )}
-          <AnimatePresence initial={false} mode="popLayout">
-            {showDone &&
-              finished.map((h, i) => <HabitLine key={`done-${h._id}`} h={h} group="done" i={i} onToggle={toggle} />)}
-          </AnimatePresence>
-          {resting.map((h, i) => (
-            <HabitLine key={`rest-${h._id}`} h={h} group="rest" i={i} onToggle={toggle} />
-          ))}
-        </div>
-      </section>
-    </MotionConfig>
+      <div className="mt-4 flex gap-0.5" data-testid="habit-week">
+        {week.days.map((d, i) => (
+          <DayCell key={d.date} d={d} today={week.today} i={i} />
+        ))}
+      </div>
+      <div ref={rows} className="relative mt-2">
+        {todo.map((h, i) => (
+          <HabitLine key={`todo-${h._id}`} h={h} group="todo" i={i} onToggle={toggle} />
+        ))}
+        {finished.length > 0 && (
+          <button
+            type="button"
+            data-testid="habit-done-toggle"
+            aria-expanded={showDone}
+            onClick={() => setShowDone((x) => !x)}
+            className="flex h-10 items-center gap-1.5 text-caption font-[650] text-muted"
+          >
+            Done ({finished.length})
+            <ChevronDown className={`size-3.5 transition-transform ${showDone ? 'rotate-180' : ''}`} />
+          </button>
+        )}
+        {showDone &&
+          finished.map((h, i) => <HabitLine key={`done-${h._id}`} h={h} group="done" i={i} onToggle={toggle} />)}
+        {resting.map((h, i) => (
+          <HabitLine key={`rest-${h._id}`} h={h} group="rest" i={i} onToggle={toggle} />
+        ))}
+      </div>
+    </section>
   )
 }
