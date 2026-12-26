@@ -7,7 +7,9 @@ const UNCONFIRMED = 'Lift didn’t answer in time, so the workout may have start
 const notStarted = (why: string) => refusal(`The workout hasn’t started. ${why}`);
 const neverLeft = (why: LiftError) => why.code !== 'offline' || why.message.startsWith('Can’t reach Lift');
 
-export async function startWorkout(args: FunctionArgs<typeof api.workouts.start>): Promise<Reply> {
+export async function startWorkout(args: FunctionArgs<typeof api.workouts.start>, waitedMs = 0): Promise<Reply> {
+  const left = GIVE_UP_MS - waitedMs;
+  if (left <= 0) return notStarted(NO_ANSWER);
   let gaveUp = false;
   let sent = false;
   const stillWanted = () => {
@@ -18,7 +20,7 @@ export async function startWorkout(args: FunctionArgs<typeof api.workouts.start>
     setTimeout(() => {
       gaveUp = true;
       answer(sent ? refusal(UNCONFIRMED) : notStarted(NO_ANSWER));
-    }, GIVE_UP_MS);
+    }, left);
   });
   const start = async (): Promise<Reply> => {
     try {
