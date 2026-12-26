@@ -17,6 +17,7 @@ import {
   explain,
   holdSession,
   isBake,
+  LiftError,
   mutate,
   ok,
   openSession,
@@ -30,6 +31,7 @@ import {
 } from './core.ts';
 import { eraseAnswers, forgetAnswers, loadAnswers, saveAnswers } from './answers.ts';
 import { forgetMusic } from './music.ts';
+import { GIVE_UP_MS } from './start.ts';
 import { currentExercise, forgetOutbox, isAgreed, sendSetsAs, setsToForget, UNREADABLE } from './workout.ts';
 import { closeWidgets, forgetWidgets, openWidgets } from './widgets.ts';
 
@@ -117,6 +119,26 @@ function settledSince(askedIn: number, asked: number): SignOutReply | null {
   if (signedInSince) return { ...ok, ended: false, sets: 0 };
   const alreadyOver = asked !== generation && person === NOBODY;
   return alreadyOver ? { ...ok, ended: true, sets: 0 } : null;
+}
+
+const NOT_COUNTED =
+  'This phone couldn’t check for sets to send to Lift, so nothing was signed out and nothing was deleted. Try again.';
+const NOT_ASKED =
+  'Lift isn’t answering, so nothing was signed out and nothing was deleted. Check your connection and try again.';
+const UNCONFIRMED = 'Lift didn’t answer in time. It may still sign this phone out, but nothing was deleted. Try again.';
+type Attempt = { gaveUp: boolean; ending: boolean; ifSilent: string };
+const stillHere = ({ ifSilent }: Attempt): SignOutReply => ({ ...refusal(ifSilent), ended: false, sets: 0 });
+
+function unlessSilent(signOut: (attempt: Attempt) => Promise<SignOutReply>): Promise<SignOutReply> {
+  const attempt = { gaveUp: false, ending: false, ifSilent: NOT_COUNTED };
+  const silence = new Promise<SignOutReply>((answer) => {
+    setTimeout(() => {
+      if (attempt.ending) return;
+      attempt.gaveUp = true;
+      answer(stillHere(attempt));
+    }, GIVE_UP_MS);
+  });
+  return Promise.race([signOut(attempt), silence]);
 }
 
 async function endHere(store: Store, storage: Storage, agreed: number): Promise<SignOutReply> {
@@ -286,27 +308,34 @@ export const sources: Pick<
   // End the session on Lift too, so a lost phone holds nothing that works; offline, `localOnly` ends it
   // here alone. `ended`: this phone's session is over; ok only once the widgets' snapshot is cleared on disk.
   // Nothing ends if it would delete more sets than the `agreed` the person was shown: `sets` and `error` say how many.
-  accountSignOut: async ([localOnly, agreed], store, storage): Promise<SignOutReply> => {
-    const askedIn = signIns;
-    const asked = generation;
-    const sets = await setsLeft(storage);
-    const settledWhileCounting = settledSince(askedIn, asked);
-    if (settledWhileCounting) return settledWhileCounting;
-    if (!isAgreed(sets, agreed)) return { ...refusal(setsLeftNote(sets)), ended: false, sets };
-    if (!localOnly) {
-      let failed = '';
-      try {
-        await act(api.auth.signOut, {});
-      } catch (e) {
-        if (isBake(e)) throw e;
-        failed = `${explain(e).message} Until Lift hears from this phone, its session stays open.`;
+  accountSignOut: ([localOnly, agreed], store, storage): Promise<SignOutReply> =>
+    unlessSilent(async (attempt) => {
+      const askedIn = signIns;
+      const asked = generation;
+      const sets = await setsLeft(storage);
+      const settledWhileCounting = settledSince(askedIn, asked);
+      if (settledWhileCounting) return settledWhileCounting;
+      if (!isAgreed(sets, agreed)) return { ...refusal(setsLeftNote(sets)), ended: false, sets };
+      if (!localOnly) {
+        attempt.ifSilent = NOT_ASKED;
+        let failed = '';
+        try {
+          await act(api.auth.signOut, {}, () => {
+            if (attempt.gaveUp || settledSince(askedIn, asked)) throw new LiftError('offline', NOT_ASKED);
+            attempt.ifSilent = UNCONFIRMED;
+          });
+        } catch (e) {
+          if (isBake(e)) throw e;
+          failed = `${explain(e).message} Until Lift hears from this phone, its session stays open.`;
+        }
+        const settled = settledSince(askedIn, asked);
+        if (settled) return settled;
+        if (failed && asked === generation) return { ...refusal(failed), ended: false, sets: 0 };
       }
-      const settled = settledSince(askedIn, asked);
-      if (settled) return settled;
-      if (failed && asked === generation) return { ...refusal(failed), ended: false, sets: 0 };
-    }
-    return await endHere(store, storage, agreed);
-  },
+      if (attempt.gaveUp) return stillHere(attempt);
+      attempt.ending = true;
+      return await endHere(store, storage, agreed);
+    }),
 
   accountSetsLeft: async (_args, _store, storage) => {
     const sets = await setsLeft(storage);

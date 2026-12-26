@@ -1,7 +1,7 @@
 import type { FunctionArgs } from 'convex/server';
 import { api, explain, isBake, LiftError, mutate, ok, refusal, type Reply } from './core.ts';
 
-const GIVE_UP_MS = 8000;
+export const GIVE_UP_MS = 8000;
 const NO_ANSWER = 'Lift isn’t answering. Check your connection and try again.';
 const UNCONFIRMED = 'Lift didn’t answer in time, so the workout may have started. Tapping Start again is safe.';
 const notStarted = (why: string) => refusal(`The workout hasn’t started. ${why}`);

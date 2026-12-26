@@ -582,22 +582,28 @@ export const isAgreed = (sets: number, agreed: number) =>
   sets === UNREADABLE ? agreed === UNREADABLE : sets <= Math.max(agreed, 0);
 
 /** Signing out deletes this person's sets, or everyone's (null), if they are no more than the `agreed`; else false. */
-export const forgetOutbox = (storage: Storage, user: string | null, agreed: number) =>
-  writeInTurn(async () => {
+export const forgetOutbox = (storage: Storage, user: string | null, agreed: number) => {
+  const askedIn = signIns;
+  return writeInTurn(async () => {
     const sets = await countOf(storage, user);
     const theirs = ofPerson(user);
-    left.add(user ?? ANYONE);
-    shownId = '';
+    if (askedIn === signIns) {
+      left.add(user ?? ANYONE);
+      shownId = '';
+    }
     untold = untold.filter((u) => !theirs(u));
     if (sets === UNREADABLE || !isAgreed(sets, agreed)) return false;
     outbox = outbox.filter((o) => !theirs(o));
     fileBehind = !(await saved(storage, outbox));
     return !fileBehind;
   });
+};
 
+let signIns = 0;
 export function sendSetsAs(user: string | null) {
   signedIn = user;
   if (user === null) return;
+  signIns++;
   left.delete(user);
   left.delete(ANYONE);
 }

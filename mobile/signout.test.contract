@@ -73,7 +73,40 @@ test "signing out says which sets it deletes, and offline still can on this phon
   expect disabled "settings-signout-confirm"
   expect tree missing "settings-signout-error"
   expect tree missing "settings-signout-local"
+  tap "settings-signout-cancel"
+  clock +400
+  tap "settings-signout"
+  clock +400
+  expect disabled "settings-signout-confirm"
+  expect text "settings-signout-confirm" == "Signing out…"
+  clock +8000
+  clock data
+  expect text "settings-signout-error" == "Lift didn’t answer in time. It may still sign this phone out, but nothing was deleted. Try again."
+  expect enabled "settings-signout-confirm"
+  request POST "/test/release" {} as ann
+  clock data
+  clock +600000
+  clock data
+  clock settle
+  expect text "signin-error" == "You were signed out. Sign in again."
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-signout"
+  clock data
+  clock settle
+  expect text "settings-signout-sets" == "1 set hasn’t been sent to Lift. Signing out deletes it from this phone."
   drop stream "ws://127.0.0.1"
+  tap "settings-signout-confirm"
   clock data
   expect tree has "settings-signout-error"
   tap "settings-signout-local"
