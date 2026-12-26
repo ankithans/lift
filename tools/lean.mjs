@@ -1,7 +1,7 @@
 // Checks the Lean proofs in spec/lean (spec/README.md): builds them, where any `sorry` or warning
 // fails, then runs spec/lean/agree.test.ts, which holds the Lean model to the TypeScript it
-// models. elan and the Lean that spec/lean/lean-toolchain names are fetched into spec/.tools the
-// first time.
+// models. elan and the Lean that spec/lean/lean-toolchain names are fetched the first time
+// (tools/spec-tools.mjs).
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { elan, root } from './spec-tools.mjs';

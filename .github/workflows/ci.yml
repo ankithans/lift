@@ -81,7 +81,7 @@ jobs:
           node-version: 22
       - uses: actions/cache@v4
         with:
-          path: spec/.tools
+          path: ~/.cache/lift/spec-tools
           key: spec-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/spec-tools.mjs', 'spec/lean/lean-toolchain') }}
       - run: bun install --frozen-lockfile
       - run: node tools/tla.mjs

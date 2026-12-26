@@ -1,14 +1,15 @@
-// The pinned tools the formal specs need (spec/README.md), fetched into spec/.tools (git-ignored)
-// the first time they are asked for, so neither needs sudo: a Java runtime and TLA+'s tools for
-// tools/tla.mjs, and elan (Lean's installer) for tools/lean.mjs.
+// The pinned tools the formal specs need (spec/README.md), fetched once per machine into ~/.cache/lift/spec-tools
+// (LIFT_SPEC_TOOLS moves it), so neither needs sudo: a Java runtime and TLA+'s tools for tools/tla.mjs, and
+// elan with the pinned Lean for tools/lean.mjs. Each is built beside its place and moved there whole.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const toolsDir = join(root, 'spec/.tools');
+export const toolsDir = process.env.LIFT_SPEC_TOOLS || join(homedir(), '.cache/lift/spec-tools');
 
 // The newest finished release. v1.8.0 is upstream's rolling build: its jar is replaced under the same URL. The release
 // notes give this one's SHA-1, bee4a54f3ee3d4afc347c3240ec2d9e93b075104; the SHA-256 is of the file with that SHA-1.
@@ -45,18 +46,37 @@ function run(cmd, args, opts = {}) {
 
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
-/** Downloads `url` to `dest` and checks its SHA-256, leaving nothing behind when it fails. */
+/** Downloads `url` to `dest` and checks its SHA-256. */
 function download(url, dest, expected) {
-  mkdirSync(dirname(dest), { recursive: true });
-  const part = `${dest}.part`;
   console.log(`spec tools: fetching ${url}`);
-  run('curl', ['-fsSL', '--retry', '3', '-o', part, url]);
-  const got = sha256(part);
-  if (got !== expected) {
-    rmSync(part, { force: true });
-    throw new Error(`spec tools: ${url} has SHA-256 ${got}, expected ${expected}`);
+  run('curl', ['-fsSL', '--retry', '3', '-o', dest, url]);
+  const got = sha256(dest);
+  if (got !== expected) throw new Error(`spec tools: ${url} has SHA-256 ${got}, expected ${expected}`);
+}
+
+/** The tool called `name`, made by `make(folder, into)` when it is not there yet. */
+function once(name, make) {
+  const place = join(toolsDir, name);
+  if (existsSync(place)) return place;
+  mkdirSync(toolsDir, { recursive: true });
+  for (const left of readdirSync(toolsDir).filter((f) => f.startsWith('.making-'))) {
+    const old = join(toolsDir, left);
+    if (Date.now() - (statSync(old, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) > 86_400_000)
+      rmSync(old, { recursive: true, force: true });
   }
-  renameSync(part, dest);
+  const folder = mkdtempSync(join(toolsDir, '.making-'));
+  try {
+    const into = join(folder, 'out');
+    make(folder, into);
+    try {
+      renameSync(into, place);
+    } catch (e) {
+      if (!existsSync(place)) throw e;
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+  return place;
 }
 
 /** A published checksum file's hash (`<hex>  <name>`). */
@@ -66,43 +86,35 @@ function publishedSha(url) {
   return r.stdout.trim().split(/\s+/)[0];
 }
 
-/** The pinned jar: one already here from an older pin is fetched again. */
-export function tlaJar() {
-  const jar = join(toolsDir, 'tla2tools.jar');
-  if (!existsSync(jar) || sha256(jar) !== TLA_JAR.sha256) download(TLA_JAR.url, jar, TLA_JAR.sha256);
-  return jar;
-}
+export const tlaJar = () =>
+  once(`tla2tools-${TLA_JAR.sha256.slice(0, 12)}.jar`, (_, into) => download(TLA_JAR.url, into, TLA_JAR.sha256));
 
-/** Temurin's JRE, unpacked into spec/.tools/jre. */
+/** Temurin's JRE. */
 export function java() {
-  const home = join(toolsDir, 'jre');
-  const bin = [join(home, 'bin/java'), join(home, 'Contents/Home/bin/java')].find((p) => existsSync(p));
-  if (bin) return bin;
-  const name = `OpenJDK21U-jre_${arch().jre}_${os().jre}_hotspot_${JRE.file}.tar.gz`;
-  const url = `https://github.com/adoptium/temurin21-binaries/releases/download/${encodeURIComponent(JRE.release)}/${name}`;
-  const tarball = join(toolsDir, name);
-  download(url, tarball, publishedSha(`${url}.sha256.txt`));
-  rmSync(home, { recursive: true, force: true });
-  mkdirSync(home, { recursive: true });
-  run('tar', ['-xzf', tarball, '-C', home, '--strip-components=1']);
-  rmSync(tarball);
-  return java();
+  const home = once(`jre-${JRE.file}`, (folder, into) => {
+    const name = `OpenJDK21U-jre_${arch().jre}_${os().jre}_hotspot_${JRE.file}.tar.gz`;
+    const url = `https://github.com/adoptium/temurin21-binaries/releases/download/${encodeURIComponent(JRE.release)}/${name}`;
+    download(url, join(folder, name), publishedSha(`${url}.sha256.txt`));
+    mkdirSync(into);
+    run('tar', ['-xzf', join(folder, name), '-C', into, '--strip-components=1']);
+  });
+  return [join(home, 'bin/java'), join(home, 'Contents/Home/bin/java')].find((p) => existsSync(p));
 }
 
-/** elan in spec/.tools/elan; it installs the Lean that spec/lean/lean-toolchain names on first use. */
+const elanEnv = (home) => ({ ...process.env, ELAN_HOME: home, PATH: `${join(home, 'bin')}:${process.env.PATH}` });
+
+/** elan with the Lean that spec/lean/lean-toolchain names. */
 export function elan() {
-  const home = join(toolsDir, 'elan');
-  const env = { ...process.env, ELAN_HOME: home, PATH: `${join(home, 'bin')}:${process.env.PATH}` };
-  if (existsSync(join(home, 'bin/lake'))) return env;
-  const target = `${arch().elan}-${os().elan}`;
-  const url = `https://github.com/leanprover/elan/releases/download/${ELAN.release}/elan-${target}.tar.gz`;
-  const tarball = join(toolsDir, `elan-${target}.tar.gz`);
-  download(url, tarball, ELAN.sha256[target]);
-  const unpack = join(toolsDir, 'elan-init');
-  mkdirSync(unpack, { recursive: true });
-  run('tar', ['-xzf', tarball, '-C', unpack]);
-  run(join(unpack, 'elan-init'), ['-y', '--no-modify-path', '--default-toolchain', 'none'], { env });
-  rmSync(unpack, { recursive: true });
-  rmSync(tarball);
-  return env;
+  const lean = readFileSync(join(root, 'spec/lean/lean-toolchain'), 'utf8').trim();
+  const home = once(`elan-${ELAN.release}-${lean.replace(/\W+/g, '-')}`, (folder, into) => {
+    const target = `${arch().elan}-${os().elan}`;
+    const url = `https://github.com/leanprover/elan/releases/download/${ELAN.release}/elan-${target}.tar.gz`;
+    const tarball = join(folder, 'elan.tar.gz');
+    download(url, tarball, ELAN.sha256[target]);
+    run('tar', ['-xzf', tarball, '-C', folder]);
+    const env = elanEnv(into);
+    run(join(folder, 'elan-init'), ['-y', '--no-modify-path', '--default-toolchain', 'none'], { env });
+    run('elan', ['toolchain', 'install', lean], { env });
+  });
+  return elanEnv(home);
 }
