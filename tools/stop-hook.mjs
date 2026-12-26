@@ -9,9 +9,9 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' });
 
-/** Whether a file here differs from HEAD, or HEAD ever moved by more than a checkout or a fast-forward. */
+/** Whether a file here differs from HEAD, or HEAD ever moved here by more than a checkout. */
 function changed() {
-  const madeHere = /^(commit|merge|pull|rebase|cherry-pick|revert|am)\b(?!.*: Fast-forward$)/;
+  const madeHere = /^(commit|merge|pull|rebase|cherry-pick|revert|am)\b/;
   return (
     git('status', '--porcelain') !== '' ||
     git('reflog', '--format=%gs')

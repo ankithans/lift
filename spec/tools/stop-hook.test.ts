@@ -11,7 +11,7 @@ let checkout: string;
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'pipe' });
 const stop = () => spawnSync('node', [join(checkout, 'tools/stop-hook.mjs')], { encoding: 'utf8' });
-const edit = () => writeFileSync(join(checkout, 'code.ts'), 'changed');
+const write = (file: string) => writeFileSync(join(checkout, file), 'changed');
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'lift-stop-hook-'));
@@ -28,15 +28,19 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-test('an agent may stop where nothing is installed and nothing changed, and hears what was skipped', () => {
+test('an agent may stop where nothing is installed and nothing changed, with a line that says what was skipped', () => {
   const { status, stdout } = stop();
   expect(status).toBe(0);
   expect(JSON.parse(stdout).systemMessage).toMatch(/^Skipped .*check\.mjs/);
 });
 
 test.each([
-  ['a new or edited file', edit],
-  ['a commit made here', () => (edit(), git(checkout, 'add', '.'), git(checkout, 'commit', '-qm', 'unchecked'))],
+  ['a new file', () => write('code.ts')],
+  ['an edited file', () => write('.gitignore')],
+  [
+    'a commit made here',
+    () => (write('code.ts'), git(checkout, 'add', '.'), git(checkout, 'commit', '-qm', 'Fast-forward')),
+  ],
   ['packages installed', () => mkdirSync(join(checkout, 'node_modules'))],
 ])('an agent is sent back when the rules fail: %s', (_, arrange) => {
   arrange();
