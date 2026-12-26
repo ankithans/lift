@@ -3,11 +3,11 @@
 // cannot import convex/_generated/api.d.ts; this file is that API, self-contained.
 //
 //   node tools/api.mjs          write it (after changing a function the app calls)
-//   node tools/api.mjs --check  fail when it is stale (tools/check.mjs runs this)
-import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+//   node tools/api.mjs --check  fail when it is stale (tools/check.mjs runs this); a pass is remembered until a file it read changes
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
 
 // The backend modules the app may call. A module not listed here is not reachable from mobile/.
 const MODULES = [
@@ -43,7 +43,39 @@ const app = join(dirname(fileURLToPath(import.meta.url)), '..');
 const root = join(app, '..');
 const out = join(app, 'data/api.gen.ts');
 const apiFile = join(root, 'convex/_generated/api.d.ts');
+const passFile = join(root, 'node_modules/.cache/lift/api-check.json');
+const checking = process.argv.includes('--check');
 
+const sha256 = (parts) => {
+  const hash = createHash('sha256');
+  for (const part of parts) hash.update(`${Buffer.byteLength(part)}:`).update(part);
+  return hash.digest('hex');
+};
+const read = (file) => readFileSync(file, 'utf8');
+const surroundings = () =>
+  sha256([
+    process.version,
+    ...[fileURLToPath(import.meta.url), out, 'convex/tsconfig.json', 'package.json', 'bun.lock'].map((f) =>
+      read(isAbsolute(f) ? f : join(root, f)),
+    ),
+    read(join(root, 'node_modules/typescript/package.json')),
+    ...['convex', 'shared'].flatMap((dir) => readdirSync(join(root, dir), { recursive: true }).sort()),
+  ]);
+const passed = () => {
+  try {
+    const pass = JSON.parse(read(passFile));
+    return (
+      pass.surroundings === surroundings() &&
+      Object.entries(pass.files).every(([file, hash]) => sha256([read(join(root, file))]) === hash)
+    );
+  } catch {
+    return false;
+  }
+};
+if (checking && passed()) process.exit(0);
+const before = checking && surroundings();
+
+const { default: ts } = await import('typescript');
 const config = ts.getParsedCommandLineOfConfigFile(
   join(root, 'convex/tsconfig.json'),
   {},
@@ -113,14 +145,20 @@ const generated = [...lines.slice(0, 6), ...[...named.keys()].sort().map((n) => 
   '\n',
 );
 
-if (process.argv.includes('--check')) {
+if (checking) {
   let current = '';
   try {
-    current = readFileSync(out, 'utf8');
+    current = read(out);
   } catch {}
   if (current !== generated) {
     console.error('data/api.gen.ts is stale: run `node tools/api.mjs` in mobile/.');
     process.exit(1);
+  }
+  const files = Object.fromEntries(program.getSourceFiles().map((f) => [relative(root, f.fileName), sha256([f.text])]));
+  if (surroundings() === before) {
+    mkdirSync(dirname(passFile), { recursive: true });
+    writeFileSync(`${passFile}.${process.pid}`, JSON.stringify({ surroundings: before, files }));
+    renameSync(`${passFile}.${process.pid}`, passFile);
   }
 } else {
   writeFileSync(out, generated);
