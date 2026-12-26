@@ -292,6 +292,15 @@ describe('a calendar sync plans only what changed', () => {
     expect(first.title).toBe('Standup');
     await sync();
     expect((await saved())[0]._id).toBe(first._id);
+
+    await t.mutation(internal.calendarSync.claim, { userId, lease: 'dies' });
+    const moved = { date: MON, title: 'Moved', startAt: 1, endAt: 2 };
+    const busy = { from: MON, to: MON, rows: [moved], as: 'moved' };
+    await t.mutation(internal.calendarSync.record, { userId, lease: 'dies', writes: [], busy });
+    vi.setSystemTime(new Date(Date.now() + 5 * 60_000));
+    await sync();
+    expect((await saved()).map((r) => r.title)).toEqual(['Standup']);
+
     calendar.busy.length = 0;
     await sync();
     expect(await saved()).toEqual([]);

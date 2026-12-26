@@ -88,7 +88,7 @@ export const run = internalAction({
         userId,
         lease,
         writes,
-        busy: busyAs === c.busyAs ? undefined : (busy ?? undefined),
+        busy: busy && busyAs && busyAs !== c.busyAs ? { ...busy, as: busyAs } : undefined,
       });
     await ctx.runMutation(internal.calendarSync.release, {
       userId,
@@ -99,7 +99,6 @@ export const run = internalAction({
       more,
       basis,
       pace,
-      busyAs,
     });
     return null;
   },
@@ -300,7 +299,7 @@ export const record = internalMutation({
     ...userArg,
     lease: v.string(),
     writes: v.array(write),
-    busy: v.optional(v.object({ from: v.string(), to: v.string(), rows: v.array(busyRow) })),
+    busy: v.optional(v.object({ from: v.string(), to: v.string(), rows: v.array(busyRow), as: v.string() })),
   },
   returns: v.null(),
   handler: async (ctx, { userId, lease, writes, busy }) => {
@@ -331,6 +330,7 @@ export const record = internalMutation({
       else await ctx.db.insert('calendarEvents', doc);
     }
     if (busy) {
+      await ctx.db.patch(c._id, { busyAs: busy.as });
       const old = await ctx.db
         .query('calendarBusy')
         .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).gte('date', busy.from).lte('date', busy.to))
@@ -371,10 +371,9 @@ export const release = internalMutation({
     more: v.boolean(),
     basis: v.optional(v.string()),
     pace: v.optional(v.union(v.number(), v.null())),
-    busyAs: v.optional(v.string()),
   },
   returns: v.null(),
-  handler: async (ctx, { userId, lease, error, reconnect, retry, more, basis, pace, busyAs }) => {
+  handler: async (ctx, { userId, lease, error, reconnect, retry, more, basis, pace }) => {
     const c = await getConnection(ctx, userId);
     if (!c || c.lease !== lease) return null;
     if (c.status === 'disconnecting') {
@@ -407,7 +406,6 @@ export const release = internalMutation({
       planned: error || more || c.dirty ? undefined : basis,
       edited: undefined,
       pace,
-      busyAs,
       ...(reconnect ? { status: 'reconnect' as const } : {}),
     });
     if (reconnect) return null;

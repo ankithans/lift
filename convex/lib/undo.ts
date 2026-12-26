@@ -336,6 +336,20 @@ async function childrenOf(ctx: MutationCtx, table: TableNames, id: string): Prom
   return out.map((d) => d._id);
 }
 
+const restOfRow = (row: unknown) =>
+  stable([Reflect.get(Object(row), 'restEndsAt'), Reflect.get(Object(row), 'restTotalSec')]);
+
+async function hasTimer(ctx: MutationCtx, workoutId: string) {
+  const id = ctx.db.normalizeId('workouts', workoutId);
+  const timers = ctx.db.query('restTimers');
+  return id !== null && (await timers.withIndex('by_workoutId', (q) => q.eq('workoutId', id)).first()) !== null;
+}
+
+async function workoutOfTimerIsBack(ctx: MutationCtx, rows: Stored[], timer: Stored) {
+  const id = ctx.db.normalizeId('workouts', String(Reflect.get(Object(timer.before), 'workoutId')));
+  return id !== null && (rows.some((r) => r.docId === id && !r.after) || (await ctx.db.get(id)) !== null);
+}
+
 export async function planUndo(ctx: MutationCtx, rows: Stored[]): Promise<{ conflict: Stored } | { steps: Step[] }> {
   const steps: Step[] = [];
   const created = new Set(rows.filter((r) => !r.before && r.after).map((r) => r.docId));
@@ -343,6 +357,7 @@ export async function planUndo(ctx: MutationCtx, rows: Stored[]): Promise<{ conf
     const table = asTable(row.table);
     if (!table) continue;
     if (row.before && !row.after) {
+      if (table === 'restTimers' && !(await workoutOfTimerIsBack(ctx, rows, row))) fail(NOT_UNDOABLE.gone);
       steps.push({ kind: 'restore', table, row });
       continue;
     }
@@ -361,6 +376,8 @@ export async function planUndo(ctx: MutationCtx, rows: Stored[]): Promise<{ conf
       steps.push({ kind: 'remove', id });
       continue;
     }
+    if (table === 'workouts' && restOfRow(row.before) !== restOfRow(row.after) && (await hasTimer(ctx, row.docId)))
+      return { conflict: row };
     const patch = revertFields(row.before, row.after ?? {}, clean(now));
     if (!patch) return { conflict: row };
     steps.push({ kind: 'revert', id, patch });

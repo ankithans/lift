@@ -179,7 +179,7 @@ describe('scheduling into the plan', () => {
         userId,
         lease: 'sync',
         writes: [],
-        busy: { from: THU, to: '2026-12-10', rows },
+        busy: { as: 'seen', from: THU, to: '2026-12-10', rows },
       });
     await sync(afternoon);
     await sync([{ date: FRI, title: 'Early', startAt: at('09:00'), endAt: at('09:30') }, ...afternoon]);
