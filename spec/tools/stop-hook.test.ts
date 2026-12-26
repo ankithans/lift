@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
-// A new worktree of a small repository that holds the real hook and rules that always fail, as they do without packages.
+// A new worktree of a small repository that holds the real hook and rules that fail unless `node_modules/good` exists.
 let dir: string;
 let checkout: string;
 const git = (cwd: string, ...args: string[]) =>
@@ -18,7 +18,11 @@ beforeEach(() => {
   const main = join(dir, 'main');
   mkdirSync(join(main, 'tools'), { recursive: true });
   cpSync('tools/stop-hook.mjs', join(main, 'tools/stop-hook.mjs'));
-  writeFileSync(join(main, 'tools/check.mjs'), 'console.log("a rule is broken"); process.exit(1);');
+  writeFileSync(
+    join(main, 'tools/check.mjs'),
+    `import { existsSync } from 'node:fs';
+     if (!process.argv.includes('--fast') || !existsSync('node_modules/good')) throw 'a rule is broken';`,
+  );
   writeFileSync(join(main, '.gitignore'), 'node_modules');
   git(dir, 'init', '-q', main);
   git(main, 'add', '.');
@@ -41,10 +45,21 @@ test.each([
     'a commit made here',
     () => (write('code.ts'), git(checkout, 'add', '.'), git(checkout, 'commit', '-qm', 'Fast-forward')),
   ],
+  ['no record of what was done here', () => git(checkout, 'reflog', 'expire', '--expire=now', '--all')],
+  [
+    'a new file that git is set to hide',
+    () => (git(checkout, 'config', 'status.showUntrackedFiles', 'no'), write('code.ts')),
+  ],
   ['packages installed', () => mkdirSync(join(checkout, 'node_modules'))],
 ])('an agent is sent back when the rules fail: %s', (_, arrange) => {
   arrange();
   const { status, stderr } = stop();
   expect(status).toBe(2);
   expect(stderr).toContain('a rule is broken');
+});
+
+test('an agent that changed code may stop when the rules pass', () => {
+  write('code.ts');
+  mkdirSync(join(checkout, 'node_modules/good'), { recursive: true });
+  expect(stop().status).toBe(0);
 });
