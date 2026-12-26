@@ -151,7 +151,7 @@ export const api = {
   },
   activity: {
     feed: makeFunctionReference<'query', { before?: number | undefined; limit?: number | undefined; only?: "agents" | "all" | undefined; }, { items: { agent: boolean; at: number; sentence: string; undo: "done" | "expired" | "ready" | "never" | null; kind: "undo" | "read" | "write"; command: string; module: string | null; by: string; _id: Id<"activity">; undoUntil: number | null; reason: string | null; }[]; next: number | null; }>('activity:feed'),
-    marks: makeFunctionReference<'query', {}, { at: number; id: string; by: string; }[]>('activity:marks'),
+    marks: makeFunctionReference<'query', { from?: number | undefined; before?: number | undefined; }, { at: number; id: string; by: string; }[]>('activity:marks'),
     undo: makeFunctionReference<'mutation', { id: Id<"activity">; }, { sentence: string; }>('activity:undo'),
   },
   money: {
