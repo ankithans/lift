@@ -356,6 +356,13 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
     await ctx.db.insert('activity', { userId, actor: 'user', command: 'x', summary: 'did x', at: 1 }),
   );
   add(
+    await ctx.db.insert('agentMarks', {
+      userId,
+      day: 0,
+      entries: [{ activityId, at: 1, by: 'Claude', ids: [`${tag}-doc`] }],
+    }),
+  );
+  add(
     await ctx.db.insert('activityChanges', {
       userId,
       activityId,

@@ -2,7 +2,8 @@ import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import { internalAction, env } from './_generated/server';
 import { API, TOKEN, WhoopError, object, parseRecord, parseTokens, request } from './whoop/api';
-import type { SensorRecord } from './whoop/model';
+import { hashText } from './calendar/render';
+import type { Job, SensorRecord } from './whoop/model';
 import { fail } from './lib/util';
 
 const resources = ['cycle', 'recovery', 'activity/sleep', 'activity/workout'];
@@ -20,14 +21,14 @@ export const page = internalAction({
     const c = await ctx.runMutation(internal.whoopStore.claim, { connectionId, lease });
     if (!c?.job) return null;
     const claim = { connectionId, lease };
-    const budget = async () => {
-      const delay: number = await ctx.runMutation(internal.whoopStore.budget, {});
+    const budget = async (count: number) => {
+      const delay: number = await ctx.runMutation(internal.whoopStore.budget, { count });
       if (delay > 0) throw new Defer(delay);
     };
     let token = c.accessToken;
     const refresh = async () => {
       if (!env.WHOOP_CLIENT_ID || !env.WHOOP_CLIENT_SECRET) fail('WHOOP credentials are not configured.');
-      await budget();
+      await budget(1);
       if (!(await ctx.runMutation(internal.whoopStore.beginRefresh, claim))) fail('WHOOP sync was superseded.');
       const t = parseTokens(
         await request(TOKEN, {
@@ -52,19 +53,12 @@ export const page = internalAction({
         fail('WHOOP connection changed during refresh.');
       token = t.accessToken;
     };
-    const get = async (url: string) => {
-      await budget();
-      return await request(url, { headers: { Authorization: `Bearer ${token}` } });
-    };
+    const get = async (url: string) => await request(url, { headers: { Authorization: `Bearer ${token}` } });
     try {
-      // Refresh in its own step so both API calls have independent rate reservations.
-      if (c.expiresAt < Date.now() + 120_000) {
-        await refresh();
-        await ctx.runMutation(internal.whoopStore.defer, { ...claim, delay: 1100 });
-        return null;
-      }
+      if (c.expiresAt < Date.now() + 120_000) await refresh();
       const task = c.job;
       if (task.target) {
+        if (!task.target.deleted) await budget(1);
         const t = task.target;
         const done = { ...claim, eventDoneId: t.eventId };
         if (t.deleted) {
@@ -107,24 +101,33 @@ export const page = internalAction({
         }
         return null;
       }
-      const url = new URL(`${API}/${resources[task.resource]}`);
-      url.search = new URLSearchParams({
-        limit: '25',
-        start: new Date(task.start).toISOString(),
-        end: new Date(task.end).toISOString(),
-        ...(task.nextToken ? { nextToken: task.nextToken } : {}),
-      }).toString();
-      const payload = object(await get(url.toString()));
-      if (!Array.isArray(payload.records) || payload.records.length > 25) fail('WHOOP returned an invalid page.');
-      const records: SensorRecord[] = payload.records.map((r) => parseRecord(kinds[task.resource], r));
-      const nextToken = typeof payload.next_token === 'string' && payload.next_token ? payload.next_token : undefined;
-      if (nextToken && nextToken === task.nextToken) fail('WHOOP repeated a pagination cursor.');
-      const nextJob = nextToken
-        ? { ...task, nextToken }
-        : task.resource < 3
-          ? { start: task.start, end: task.end, resource: task.resource + 1 }
-          : undefined;
-      await ctx.runMutation(internal.whoopStore.finishPage, { ...claim, records, nextJob });
+      await budget(resources.length - task.resource);
+      const records: SensorRecord[] = [];
+      let nextJob: Job | undefined;
+      for (let resource = task.resource; resource < resources.length && !nextJob; resource++) {
+        const cursor = resource === task.resource ? task.nextToken : undefined;
+        const url = new URL(`${API}/${resources[resource]}`);
+        url.search = new URLSearchParams({
+          limit: '25',
+          start: new Date(task.start).toISOString(),
+          end: new Date(task.end).toISOString(),
+          ...(cursor ? { nextToken: cursor } : {}),
+        }).toString();
+        const payload = object(await get(url.toString()));
+        if (!Array.isArray(payload.records) || payload.records.length > 25) fail('WHOOP returned an invalid page.');
+        records.push(...payload.records.map((r) => parseRecord(kinds[resource], r)));
+        const nextToken = typeof payload.next_token === 'string' && payload.next_token ? payload.next_token : undefined;
+        if (nextToken && nextToken === cursor) fail('WHOOP repeated a pagination cursor.');
+        if (nextToken) nextJob = { start: task.start, end: task.end, resource, nextToken };
+      }
+      const known = new Set(c.seen);
+      const seen = records.map((r) => hashText(JSON.stringify(r)));
+      await ctx.runMutation(internal.whoopStore.finishPage, {
+        ...claim,
+        records: records.filter((_, i) => !known.has(seen[i])),
+        seen: nextJob || task.nextToken || task.resource ? undefined : seen,
+        nextJob,
+      });
     } catch (e) {
       if (e instanceof WhoopError && e.status === 404 && c.job.target) {
         await ctx.runMutation(internal.whoopStore.finishPage, {

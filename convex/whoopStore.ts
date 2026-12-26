@@ -2,14 +2,16 @@ import { v } from 'convex/values';
 import { RateLimiter, MINUTE, DAY } from '@convex-dev/rate-limiter';
 import schema from './schema';
 import { components, internal } from './_generated/api';
-import { internalMutation } from './_generated/server';
+import type { Doc } from './_generated/dataModel';
+import { internalMutation, type MutationCtx } from './_generated/server';
 import { requestCalendarSync } from './calendar/trigger';
 import { record, job, kind } from './whoop/model';
+import { backgroundSyncOff } from './lib/background';
 import { fail } from './lib/util';
 import { openTokens, sealTokens } from './lib/vault';
 
 const limits = new RateLimiter(components.rateLimiter, {
-  whoopMinute: { kind: 'token bucket', rate: 75, period: MINUTE, capacity: 1 },
+  whoopMinute: { kind: 'token bucket', rate: 75, period: MINUTE, capacity: 10 },
   whoopDay: { kind: 'token bucket', rate: 8500, period: DAY, capacity: 100 },
 });
 const connId = { connectionId: v.id('whoopConnections') };
@@ -92,6 +94,23 @@ export const install = internalMutation({
     return null;
   },
 });
+export function syncFrom(c: Pick<Doc<'whoopConnections'>, 'backfilledAt' | 'lastSyncedAt'>, now: number) {
+  if (!c.backfilledAt) return now - 60 * DAY;
+  return Math.max(now - 60 * DAY, Math.min(now - 3 * DAY, (c.lastSyncedAt ?? now) - DAY));
+}
+async function startSync(ctx: MutationCtx, c: Doc<'whoopConnections'>) {
+  if (c.status === 'reconnect' || c.status === 'disconnecting') return;
+  const now = Date.now();
+  if (c.leaseUntil && c.leaseUntil > now) return;
+  if (c.lastAttemptAt && now - c.lastAttemptAt < MINUTE) return;
+  await ctx.db.patch(c._id, {
+    status: 'syncing',
+    error: undefined,
+    retryCount: 0,
+    job: c.job ?? { start: syncFrom(c, now), end: now, resource: 0 },
+  });
+  await ctx.scheduler.runAfter(0, internal.whoopSync.page, { connectionId: c._id });
+}
 export const enqueue = internalMutation({
   args: { userId: v.id('users') },
   returns: v.null(),
@@ -100,17 +119,7 @@ export const enqueue = internalMutation({
       .query('whoopConnections')
       .withIndex('by_userId', (q) => q.eq('userId', userId))
       .unique();
-    if (!c || c.status === 'reconnect' || c.status === 'disconnecting') return null;
-    const now = Date.now();
-    if (c.leaseUntil && c.leaseUntil > now) return null;
-    if (c.lastAttemptAt && now - c.lastAttemptAt < MINUTE) return null;
-    await ctx.db.patch(c._id, {
-      status: 'syncing',
-      error: undefined,
-      retryCount: 0,
-      job: c.job ?? { start: now - (c.backfilledAt ? 3 : 60) * DAY, end: now, resource: 0 },
-    });
-    await ctx.scheduler.runAfter(0, internal.whoopSync.page, { connectionId: c._id });
+    if (c) await startSync(ctx, c);
     return null;
   },
 });
@@ -135,12 +144,12 @@ export const claim = internalMutation({
   },
 });
 export const budget = internalMutation({
-  args: {},
+  args: { count: v.optional(v.number()) },
   returns: v.number(),
-  handler: async (ctx) => {
-    const minute = await limits.limit(ctx, 'whoopMinute');
+  handler: async (ctx, { count = 1 }) => {
+    const minute = await limits.limit(ctx, 'whoopMinute', { count });
     if (!minute.ok) return minute.retryAfter;
-    const daily = await limits.limit(ctx, 'whoopDay');
+    const daily = await limits.limit(ctx, 'whoopDay', { count });
     return daily.ok ? 0 : daily.retryAfter;
   },
 });
@@ -174,14 +183,16 @@ export const finishPage = internalMutation({
   args: {
     ...leased,
     records: v.array(record),
+    seen: v.optional(v.array(v.string())),
     nextJob: v.optional(job),
     eventDoneId: v.optional(v.id('whoopEvents')),
     remove: v.optional(v.object({ kind, externalId: v.string() })),
   },
   returns: v.null(),
-  handler: async (ctx, { connectionId, lease, records, nextJob, eventDoneId, remove }) => {
+  handler: async (ctx, { connectionId, lease, records, seen, nextJob, eventDoneId, remove }) => {
     const c = await ctx.db.get(connectionId);
     if (!c || c.lease !== lease || c.status !== 'syncing') return null;
+    let recovered = remove?.kind === 'sleep' || remove?.kind === 'recovery';
     for (const data of records) {
       const old = await ctx.db
         .query('whoopRecords')
@@ -207,6 +218,7 @@ export const finishPage = internalMutation({
         if (old && sameRecord(old, value)) continue;
         if (old) await ctx.db.replace(old._id, value);
         else await ctx.db.insert('whoopRecords', value);
+        if (data.kind === 'recovery') recovered = true;
         if (data.kind === 'cycle') {
           for (const k of ['sleep', 'recovery'] as const) {
             for (const child of await ctx.db
@@ -268,13 +280,14 @@ export const finishPage = internalMutation({
       leaseUntil: undefined,
       retryCount: 0,
       error: undefined,
+      ...(remove || records.length || seen ? { seen } : {}),
       ...(nextJob
         ? {}
         : { status: 'connected' as const, lastSyncedAt: Date.now(), backfilledAt: c.backfilledAt ?? Date.now() }),
     });
     if (nextJob) await ctx.scheduler.runAfter(1100, internal.whoopSync.page, { connectionId });
     // Fresh recovery shows on today's gym event.
-    if (records.some((r) => r.kind === 'recovery')) await requestCalendarSync(ctx, c.userId, 5000);
+    if (recovered) await requestCalendarSync(ctx, c.userId, 5000, { routine: true });
     return null;
   },
 });
@@ -322,7 +335,7 @@ export const sweep = internalMutation({
       .query('whoopConnections')
       .withIndex('by_userId')
       .paginate({ cursor: cursor ?? null, numItems: 50 });
-    for (const c of page.page) await ctx.runMutation(internal.whoopStore.enqueue, { userId: c.userId });
+    if (!backgroundSyncOff()) for (const c of page.page) await startSync(ctx, c);
     if (!page.isDone) await ctx.scheduler.runAfter(1000, internal.whoopStore.sweep, { cursor: page.continueCursor });
     const expired = await ctx.db
       .query('whoopStates')

@@ -4,11 +4,12 @@
  * capability, like a calendar's secret iCal address: regenerate it to revoke.
  */
 import { v } from 'convex/values';
-import type { Doc } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
-import { latestRecovery } from './core/calendar';
+import { addDays, localToEpoch } from './calendar/render';
+import { RECOVERY_FRESH_MS, latestRecovery, scoredRecoveries } from './core/calendar';
 import { presenceOf } from './core/screen';
-import { getDay, getWeek } from './core/planner';
+import { dayPlan, loadPlan, weekPlan } from './core/planner';
 import { getProfile } from './core/profile';
 import { getProgramDay, getWeek as getProgramWeek } from './core/programs';
 import { muscleVolume, recentPrs, trainingSummary } from './core/progress';
@@ -63,13 +64,13 @@ async function checkIn(
   else await ctx.db.insert('screenPresence', doc);
 }
 
-/** An open screen checking in (at most about once a minute), so the remote can show it's live. */
+/** An open screen checking in (stored at most every two minutes), so the remote can show it's live. */
 export const heartbeat = mutation({
   args: { token: v.string(), mode: screenMode, fullscreen: v.optional(v.boolean()) },
   returns: v.null(),
   handler: async (ctx, { token, mode, fullscreen }) => {
     const link = await linkOf(ctx, token);
-    if (link) await checkIn(ctx, link, 'screen', { mode, fullscreen: Boolean(fullscreen) }, 50_000);
+    if (link) await checkIn(ctx, link, 'screen', { mode, fullscreen: Boolean(fullscreen) }, 110_000);
     return null;
   },
 });
@@ -143,18 +144,34 @@ export const meta = query({
   },
 });
 
+async function planOf(ctx: QueryCtx, userId: Id<'users'>, date: string, weekStart: string, nowMin: number) {
+  if (!isDate(date) || !isDate(weekStart)) fail('dates must be YYYY-MM-DD');
+  const weekEnd = addDays(weekStart, 6);
+  const week = await loadPlan(ctx, userId, weekStart, weekEnd);
+  const inWeek = date >= weekStart && date <= weekEnd;
+  const today = inWeek ? week : await loadPlan(ctx, userId, date, date);
+  return { tz: week.tz, day: dayPlan(today, date, nowMin), week: weekPlan(week, weekStart, date, nowMin) };
+}
+
 /** Today's plan, the week around it, and WHOOP recovery. `at` is the screen's clock rounded to 15 minutes. */
 export const view = query({
   args: { token: v.string(), date: v.string(), weekStart: v.string(), nowMin: v.number(), at: v.number() },
   handler: async (ctx, { token, date, weekStart, nowMin, at }) => {
     const userId = await ownerOf(ctx, token);
     if (!userId) return null;
-    const caller = { userId, actor: 'user' as const };
-    const day = await getDay.run(ctx, caller, { date, nowMin });
-    const week = await getWeek.run(ctx, caller, { start: weekStart, today: date, nowMin });
-    const recovery = await latestRecovery(ctx, userId, at);
-    const { snapshot: _s, ...dayView } = day;
-    return { day: dayView, week, recovery };
+    const { day, week } = await planOf(ctx, userId, date, weekStart, nowMin);
+    return { day, week, recovery: await latestRecovery(ctx, userId, at) };
+  },
+});
+
+export const plan = query({
+  args: { token: v.string(), date: v.string(), weekStart: v.string() },
+  handler: async (ctx, { token, date, weekStart }) => {
+    const userId = await ownerOf(ctx, token);
+    if (!userId) return null;
+    const { tz, day, week } = await planOf(ctx, userId, date, weekStart, 0);
+    const from = localToEpoch(date, '00:00', tz) - RECOVERY_FRESH_MS;
+    return { day, week, recoveries: await scoredRecoveries(ctx, userId, from) };
   },
 });
 

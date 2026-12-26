@@ -535,3 +535,61 @@ describe('agent reads of sensitive data are logged', () => {
     });
   });
 });
+
+describe('the by-Claude chips', () => {
+  const chips = async (user: Awaited<ReturnType<typeof fixture>>['user']) =>
+    (await user.query(api.activity.marks, {})).map((m) => m.id).sort();
+
+  test('a chip names what an agent changed, not what the person did or an agent only read', async () => {
+    const { user, call, pushA, legs, other, t } = await fixture();
+    await user.mutation(api.programs.rename, { name: 'Mine' });
+    await call('get_program');
+    expect(await chips(user)).toEqual([]);
+    await call('update_program_day', { dayId: pushA, title: 'Push' });
+    await call('update_program_day', { dayId: legs, title: 'Lower' });
+    expect(await chips(user)).toEqual([pushA, legs].sort());
+    expect(await chips(t.withIdentity({ subject: `${other}|session` }))).toEqual([]);
+  });
+
+  test('undoing the latest change leaves the chip of the one before it', async () => {
+    const { user, call, pushA, undoLatest } = await fixture();
+    await call('update_program_day', { dayId: pushA, title: 'Push' });
+    const [before] = await user.query(api.activity.marks, {});
+    await call('update_program_day', { dayId: pushA, title: 'Chest' });
+    await undoLatest();
+    expect(await user.query(api.activity.marks, {})).toEqual([before]);
+    const first = (await user.query(api.activity.feed, {})).items.find((i) => i.undo === 'ready')!;
+    await user.mutation(api.activity.undo, { id: first._id });
+    expect(await chips(user)).toEqual([]);
+  });
+
+  test('the backfill gives the chips the log already implies, once however often it runs', async () => {
+    const { t, user, call, pushA, legs, undoLatest } = await fixture();
+    await call('update_program_day', { dayId: pushA, title: 'Push' });
+    await call('update_program_day', { dayId: legs, title: 'Lower' });
+    await undoLatest();
+    const live = await user.query(api.activity.marks, {});
+    const wipe = () =>
+      t.run(async (ctx) => {
+        for (const m of await ctx.db.query('agentMarks').collect()) await ctx.db.delete(m._id);
+      });
+    await wipe();
+    expect(await chips(user)).toEqual([]);
+    await t.mutation(internal.activity.backfillMarks, {});
+    await t.mutation(internal.activity.backfillMarks, {});
+    expect(await user.query(api.activity.marks, {})).toEqual(live);
+    expect((await t.run((ctx) => ctx.db.query('agentMarks').collect()))[0].entries).toHaveLength(1);
+  });
+
+  test('a chip is gone after 30 days', async () => {
+    const { t, user, call, pushA } = await fixture();
+    await call('update_program_day', { dayId: pushA, title: 'Push' });
+    const [row] = await t.run((ctx) => ctx.db.query('agentMarks').collect());
+    await t.run((ctx) => ctx.db.patch(row._id, { day: row.day - 30 }));
+    await t.mutation(internal.activity.prune, {});
+    expect(await chips(user)).toEqual([pushA]);
+    await t.run((ctx) => ctx.db.patch(row._id, { day: row.day - 31 }));
+    await t.mutation(internal.activity.prune, {});
+    expect(await chips(user)).toEqual([]);
+  });
+});

@@ -133,6 +133,21 @@ describe('notes', () => {
     expect(await terms(id)).toEqual([]);
   });
 
+  test('an edited note is indexed by exactly the words it has now, as a new note with that text would be', async () => {
+    const { user, terms } = await fixture();
+    const words = async (id: Id<'notes'>) => (await terms(id)).map((r) => r.term).sort();
+    const { id } = await user.mutation(api.notes.create, { title: 'Plan', body: 'oats and eggs, oats again' });
+    const { id: twin } = await user.mutation(api.notes.create, { title: 'Plan', body: 'oats and eggs' });
+    const texts = ['oats and rice', '', 'Élan rice RICE 42', 'oats and eggs, oats again'];
+    for (const body of texts) {
+      await user.mutation(api.notes.update, { id, body });
+      const fresh = await user.mutation(api.notes.create, { title: 'Plan', body });
+      expect(await words(id)).toEqual(await words(fresh.id));
+    }
+    expect((await words(twin)).length).toBeGreaterThan(0);
+    expect(new Set(await words(id)).size).toBe((await words(id)).length);
+  });
+
   test('a note links to a day, an area and inbox items, and lists by each', async () => {
     const { user, areaId } = await fixture();
     const item = await user.mutation(api.inbox.capture, { text: 'Book physio' });

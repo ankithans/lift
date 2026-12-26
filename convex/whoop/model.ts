@@ -45,6 +45,7 @@ export const target = v.object({
   phase: v.number(),
   cycleId: v.optional(v.string()),
 });
+export type Job = Infer<typeof job>;
 export const job = v.object({
   start: v.number(),
   end: v.number(),
@@ -80,6 +81,7 @@ export const whoopTables = {
     refreshCount: v.optional(v.number()),
     job: v.optional(job),
     retryCount: v.optional(v.number()),
+    seen: v.optional(v.array(v.string())),
   })
     .index('by_userId', ['userId'])
     .index('by_whoopUserId', ['whoopUserId'])
@@ -96,6 +98,7 @@ export const whoopTables = {
   whoopRecords: defineTable({ userId: v.id('users'), ...record.fields })
     .index('by_userId_and_kind_and_externalId', ['userId', 'kind', 'externalId'])
     .index('by_userId_and_startAt', ['userId', 'startAt'])
+    .index('by_userId_and_kind_and_startAt', ['userId', 'kind', 'startAt'])
     .index('by_userId_and_kind_and_cycleId', ['userId', 'kind', 'cycleId'])
     .index('by_userId_and_kind_and_sleepId', ['userId', 'kind', 'sleepId']),
   whoopEvents: defineTable({

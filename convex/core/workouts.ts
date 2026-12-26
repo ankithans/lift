@@ -234,6 +234,7 @@ async function insertExercise(
 export const startWorkout = defineMutation(access('training', 'write'), {
   name: 'start_workout',
   syncsCalendar: true,
+  calendarScope: () => ({ routine: true }),
   description:
     'Start a workout. Pass programDayId to start a planned day (pre-fills its exercises and sets), or nothing for an empty workout. If a workout is already in progress, nothing new is started and that workout’s id is returned, whatever was asked for (check get_active_workout first); one left open for more than 6 hours is closed out and a new one starts.',
   args: { programDayId: v.optional(v.id('programDays')), title: v.optional(v.string()) },

@@ -416,6 +416,16 @@ export default defineSchema({
     .index('by_userId_and_at', ['userId', 'at'])
     .index('by_at', ['at']),
 
+  agentMarks: defineTable({
+    userId: v.id('users'),
+    day: v.number(),
+    entries: v.array(
+      v.object({ activityId: v.id('activity'), at: v.number(), by: v.string(), ids: v.array(v.string()) }),
+    ),
+  })
+    .index('by_userId_and_day', ['userId', 'day'])
+    .index('by_day', ['day']),
+
   betaSignups: defineTable({
     name: v.string(),
     email: v.string(),
