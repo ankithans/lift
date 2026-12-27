@@ -992,6 +992,7 @@ test('a session the phone fails to read once is still there at the next launch',
 });
 
 type App = Awaited<ReturnType<typeof launch>>;
+const CHANGES_NOTHING = { signedIn: true, error: expect.stringMatching(/./) };
 test.each([
   [
     'the browser',
@@ -1034,7 +1035,7 @@ test.each(['while the last person’s copy is being erased', 'after it was'])(
       expect(await signingIn).toMatchObject({ signedIn: true });
     }
     erase();
-    expect(await resuming).toEqual({ signedIn: during, error: '' });
+    expect(await resuming).toEqual(during ? CHANGES_NOTHING : { signedIn: false, error: '' });
     answer();
     expect(await signingIn).toMatchObject({ signedIn: true });
     expect(lift.token).toBe(tokensOf('u2', 's2').token);
@@ -1097,7 +1098,7 @@ test.each([
   else await app.sources.accountSignOut([true, 0], p.store, p.storage, native);
   expect(await signsIn(app, p, 'u2')).toMatchObject({ signedIn: true });
   answer();
-  expect(await resuming).toEqual({ signedIn: true, error: '' });
+  expect(await resuming).toEqual(CHANGES_NOTHING);
   expect(lift.token).toBe(tokensOf('u2', 's2').token);
   expect(p.kept.get('lift.session')).toBe('r|s2');
 });

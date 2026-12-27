@@ -47,6 +47,7 @@ const web = () => typeof exactHost === 'function' && exactHost() === 'web';
 let webRefresh: string | null = null;
 let generation = 0;
 let signIns = 0;
+let turn = 0;
 let heldFor = -1;
 const NOBODY = null;
 let person: string | typeof NOBODY | undefined;
@@ -84,9 +85,14 @@ function userOf(token: string): string | null {
 
 /** Use a session's tokens: the JWT for the socket, the refresh token kept for next time. */
 export const signedInGeneration = () => generation;
+export function thisSignIn(): () => boolean {
+  const asked = turn;
+  return () => asked === turn;
+}
 export function begin(store: Store, tokens: Tokens): boolean {
   if (tokens) {
     signIns++;
+    turn++;
     forgetShown();
     if (safeGet(store, SMS_OWNER) !== userOf(tokens.token)) store.forget(SMS_OWNER);
   }
@@ -125,6 +131,7 @@ function forgetShown() {
 }
 
 function forgetPerson(storage: Storage): Promise<boolean> {
+  turn++;
   cx.setAuth(undefined);
   sendSetsAs(null);
   openSession();
@@ -133,12 +140,12 @@ function forgetPerson(storage: Storage): Promise<boolean> {
   return clearAnswers(storage);
 }
 
-const sessionNow = (store: Store) => session(stored(store) !== null);
+const leaveAsIs = (store: Store) => (stored(store) === null ? session(false) : session(true, STILL_OPENING));
 
 async function sessionOver(store: Store, storage: Storage, error = ''): Promise<SessionReply> {
   const askedIn = signIns;
   await forgetPerson(storage);
-  return askedIn === signIns ? session(false, error) : sessionNow(store);
+  return askedIn === signIns ? session(false, error) : leaveAsIs(store);
 }
 
 function settledSince(askedIn: number, asked: number): SignOutReply | null {
@@ -197,6 +204,7 @@ function setsLeftNote(sets: number): string {
     ? '1 set hasn’t been sent to Lift. Signing out deletes it from this phone.'
     : `${sets} sets haven’t been sent to Lift. Signing out deletes them from this phone.`;
 }
+const STILL_OPENING = 'Lift is still opening your account. Give it a moment.';
 export const WIDGETS_KEPT =
   'Signed out, but this phone’s widgets still show your day: Lift clears them as soon as it can write to this phone.';
 export const ANSWERS_KEPT =
@@ -270,13 +278,13 @@ export const sources: Pick<
     renewingSession(true);
     try {
       const { tokens } = await act(api.auth.signIn, { refreshToken });
-      if (overtaken()) return sessionNow(store);
+      if (overtaken()) return leaveAsIs(store);
       if (use(store, tokens)) return session(true);
       keep(store, null); // the session ended: signed out on the web, or expired
       return await sessionOver(store, storage, 'You were signed out. Sign in again.');
     } catch (e) {
       if (isBake(e)) throw e;
-      if (overtaken()) return sessionNow(store);
+      if (overtaken()) return leaveAsIs(store);
       // Offline or a hiccup: still signed in, try again later.
       return session(true, explain(e).message);
     } finally {
