@@ -88,7 +88,7 @@ export function agent(t: Lift, secret: string) {
     const res = await rpc(t, as, 'tools/call', { name, arguments: args });
     const body: { result?: { isError: boolean; content: { text: string }[] }; error?: { message: string } } =
       await res.json();
-    if (!body.result) return { isError: true, text: body.error?.message ?? '', data: null };
+    if (!body.result) throw fail(`${name} never ran (${res.status}): ${body.error?.message ?? ''}`);
     const { isError, content } = body.result;
     return { isError, text: content[0].text, data: isError ? null : JSON.parse(content[0].text) };
   };

@@ -5,7 +5,7 @@ import { firstImage, parseQuery, plain, snippet, tasksOf, termsOf, wordsOf } fro
 import { agent, apiToken, lift, person, signedIn } from './lift.fixture';
 
 const TUE = '2026-12-01';
-const TOKENS = { all: 'lift_notes-all-token', read: 'lift_notes-read-token', plan: 'lift_notes-plan-token' };
+const TOKENS = { all: 'lift_notes-all-token', plan: 'lift_notes-plan-token' };
 
 afterEach(() => {
   vi.useRealTimers();
@@ -20,7 +20,6 @@ async function fixture() {
     const other = await ctx.db.insert('users', {});
     const areaId = await ctx.db.insert('areas', { userId, name: 'Health', colorId: '2', order: 0 });
     await apiToken(ctx, userId, TOKENS.all);
-    await apiToken(ctx, userId, TOKENS.read, ['notes:read'], 'Reader');
     await apiToken(ctx, userId, TOKENS.plan, ['plan:*'], 'Planner bot');
     return { userId, other, areaId };
   });
@@ -85,12 +84,15 @@ describe('notes', () => {
 
   test('search reaches the oldest of many notes, the last word of a long one, and more than one page', async () => {
     const { user } = await fixture();
+    await user.mutation(api.notes.writeJournal, { date: TUE, win: 'Best session' });
     const long = Array.from({ length: 60 }, (_, i) => `word${i}x`).join(' ');
     for (let i = 0; i < 25; i++)
       await user.mutation(api.notes.create, { title: `Session ${i}`, body: i === 0 ? `${long} marker` : 'easy day' });
     const find = (query: string) => user.query(api.notes.search, { query, limit: 50 });
     expect((await find('session marker ')).map((n) => n.heading)).toEqual(['Session 0']);
-    expect(await find('session ')).toHaveLength(25);
+    expect(await find('session ')).toHaveLength(26);
+    const journals = await user.query(api.notes.search, { query: 'session ', kind: 'journal', limit: 5 });
+    expect(journals.map((n) => n.kind)).toEqual(['journal']);
   });
 
   test("a person never finds or reads someone else's notes", async () => {
