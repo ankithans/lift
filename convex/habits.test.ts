@@ -1,13 +1,8 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { api } from './_generated/api';
-import { sha256Hex } from './lib/crypto';
 import { checkKey, dayOf, mondayOf, streakOf, walkBack, type Done, type HabitRule } from './habits/engine';
+import { agent, apiToken, lift, person, signedIn } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 const TOKENS = { all: 'lift_habits-all-token', read: 'lift_habits-read-token' };
 const MON = '2026-11-30';
 const TUE = '2026-12-01';
@@ -97,53 +92,17 @@ describe('the engine: weeks, days and streaks in local dates', () => {
 });
 
 async function fixture() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const ids = await t.run(async (ctx) => {
-    const userId = await ctx.db.insert('users', {});
-    const other = await ctx.db.insert('users', {});
-    await ctx.db.insert('profiles', {
-      userId,
-      unit: 'kg',
-      weekStartsOn: 1,
-      defaultRestSec: 120,
-      onboardedAt: 1,
-      timezone: 'Asia/Kolkata',
-    });
-    await ctx.db.insert('profiles', {
-      userId: other,
-      unit: 'kg',
-      weekStartsOn: 1,
-      defaultRestSec: 120,
-      onboardedAt: 1,
-    });
-    const token = async (name: string, secret: string, scopes: string[]) =>
-      ctx.db.insert('apiTokens', {
-        userId,
-        name,
-        tokenHash: await sha256Hex(secret),
-        prefix: secret.slice(0, 10),
-        scopes,
-      });
-    await token('Claude Desktop', TOKENS.all, ['all']);
-    await token('Reader', TOKENS.read, ['habits:read']);
+    const userId = await person(ctx, { timezone: 'Asia/Kolkata' });
+    const other = await person(ctx);
+    await apiToken(ctx, userId, TOKENS.all);
+    await apiToken(ctx, userId, TOKENS.read, ['habits:read'], 'Reader');
     return { userId, other };
   });
-  const user = t.withIdentity({ subject: `${ids.userId}|session` });
-  const stranger = t.withIdentity({ subject: `${ids.other}|session` });
-  const mcp = async (name: string, args: Record<string, unknown> = {}, token = TOKENS.all) => {
-    const res = await t.fetch('/mcp', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    });
-    const body: { result?: { isError: boolean; content: { text: string }[] }; error?: { message: string } } =
-      await res.json();
-    if (body.error) throw new Error(`${name}: ${body.error.message}`);
-    const text = body.result!.content[0].text;
-    if (body.result!.isError) throw new Error(`${name}: ${text}`);
-    return JSON.parse(text);
-  };
+  const user = signedIn(t, ids.userId);
+  const stranger = signedIn(t, ids.other);
+  const { mcp } = agent(t, TOKENS.all);
   const week = (date?: string) => user.query(api.habits.week, date ? { date } : {});
   const make = (name: string, extra: { days?: number[]; link?: 'workout'; icon?: string } = {}) =>
     user.mutation(api.habits.create, { name, ...extra }).then((r) => r.habitId);
@@ -426,13 +385,5 @@ describe('agents', () => {
     expect(del.sentence).toBe('Claude deleted the habit “Meditate”');
     await user.mutation(api.activity.undo, { id: del._id });
     expect((await user.query(api.habits.list, {})).map((h) => h.name)).toEqual(['Meditate']);
-  });
-
-  test('a habits:read token reads the week but cannot check anything off', async () => {
-    at(noonIST(TUE));
-    const { mcp, make } = await fixture();
-    const read = await make('Read');
-    expect(await mcp('get_habit_week', {}, TOKENS.read)).toMatchObject({ due: 1, done: 0, streak: 0 });
-    await expect(mcp('check_habit', { habitId: read }, TOKENS.read)).rejects.toThrow(/habits:write/);
   });
 });

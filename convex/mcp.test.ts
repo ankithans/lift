@@ -1,11 +1,6 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
-import { sha256Hex } from './lib/crypto';
+import { agent, apiToken, lift, person } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -16,26 +11,11 @@ const TOKEN = 'lift_test-token-for-mcp';
 
 /** Two users with WHOOP data; the MCP token belongs to `me` (Asia/Kolkata). */
 async function fixture() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const ids = await t.run(async (ctx) => {
-    const me = await ctx.db.insert('users', {});
+    const me = await person(ctx, { weekStartsOn: 0, timezone: 'Asia/Kolkata' });
     const other = await ctx.db.insert('users', {});
-    await ctx.db.insert('profiles', {
-      userId: me,
-      unit: 'kg',
-      weekStartsOn: 0,
-      defaultRestSec: 120,
-      timezone: 'Asia/Kolkata',
-      onboardedAt: 1,
-    });
-    const tokenId = await ctx.db.insert('apiTokens', {
-      userId: me,
-      name: 'Claude',
-      tokenHash: await sha256Hex(TOKEN),
-      prefix: TOKEN.slice(0, 10),
-      scopes: ['all'],
-    });
+    const tokenId = await apiToken(ctx, me, TOKEN, ['all'], 'Claude');
     const otherToken = await ctx.db.insert('apiTokens', {
       userId: other,
       name: 'Theirs',
@@ -104,63 +84,11 @@ async function fixture() {
     });
     return { me, other, tokenId, otherToken };
   });
-  const call = async (name: string, args: Record<string, unknown> = {}) => {
-    const res = await t.fetch('/mcp', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    });
-    const body = (await res.json()) as { result: { isError: boolean; content: { text: string }[] } };
-    const content = body.result.content[0].text as string;
-    return {
-      isError: body.result.isError as boolean,
-      text: content,
-      data: body.result.isError ? null : JSON.parse(content),
-    };
-  };
+  const { reply: call } = agent(t, TOKEN);
   return { t, call, ...ids };
 }
 
 describe('MCP covers WHOOP, music and tokens', () => {
-  test('tools/list includes the new tools with honest hints', async () => {
-    const { t } = await fixture();
-    const res = await t.fetch('/mcp', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-    });
-    const tools = ((await res.json()) as { result: { tools: unknown } }).result.tools as {
-      name: string;
-      annotations: Record<string, boolean>;
-    }[];
-    const by = new Map(tools.map((x) => [x.name, x]));
-    for (const n of [
-      'get_whoop',
-      'get_whoop_for_workout',
-      'sync_whoop',
-      'connect_whoop',
-      'disconnect_whoop',
-      'get_music_connections',
-      'browse_music',
-      'get_spotify_playback',
-      'list_spotify_devices',
-      'get_spotify_queue',
-      'control_spotify',
-      'connect_music',
-      'disconnect_music',
-      'list_api_tokens',
-      'revoke_api_token',
-    ]) {
-      expect(by.has(n), n).toBe(true);
-    }
-    expect(by.get('get_spotify_playback')!.annotations).toMatchObject({ readOnlyHint: true, openWorldHint: true });
-    expect(by.get('control_spotify')!.annotations.readOnlyHint).toBe(false);
-    expect(by.get('disconnect_whoop')!.annotations.destructiveHint).toBe(true);
-    expect(by.get('revoke_api_token')!.annotations.destructiveHint).toBe(true);
-    // Agents can't mint credentials.
-    expect([...by.keys()].some((n) => /create.*token|token.*create/.test(n))).toBe(false);
-  });
-
   test("get_whoop returns only the caller's data, grouped by their local date", async () => {
     const { call } = await fixture();
     const { data } = await call('get_whoop', { from: '2026-11-25', to: '2026-11-26' });

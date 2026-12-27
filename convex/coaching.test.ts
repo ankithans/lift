@@ -1,14 +1,9 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import type { FunctionArgs } from 'convex/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { api, internal } from './_generated/api';
-import { sha256Hex } from './lib/crypto';
 import { SEALED } from './lib/vault';
+import { agent, apiToken, lift, person, signedIn } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 const TOKEN = 'lift_coaching-day5-token';
 const READ_ONLY = 'lift_coaching-readonly-token';
 
@@ -17,58 +12,31 @@ afterEach(() => {
 });
 
 async function fixture() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const ids = await t.run(async (ctx) => {
-    const me = await ctx.db.insert('users', { name: 'Ankit Hans', email: 'ankit@example.com' });
-    const other = await ctx.db.insert('users', { name: 'Other', email: 'other@example.com' });
-    await ctx.db.insert('profiles', {
-      userId: me,
-      displayName: 'Ankit',
-      unit: 'kg',
-      weekStartsOn: 1,
-      defaultRestSec: 120,
-      timezone: 'Asia/Kolkata',
-      goal: 'strength',
-      onboardedAt: 1,
-    });
-    await ctx.db.insert('profiles', {
-      userId: other,
-      displayName: 'Other',
-      unit: 'kg',
-      weekStartsOn: 1,
-      defaultRestSec: 120,
-      timezone: 'Asia/Kolkata',
-      onboardedAt: 1,
-    });
-    await ctx.db.insert('apiTokens', {
-      userId: me,
-      name: 'Coach Bot',
-      tokenHash: await sha256Hex(TOKEN),
-      prefix: TOKEN.slice(0, 10),
-      scopes: ['all'],
-    });
-    await ctx.db.insert('apiTokens', {
-      userId: me,
-      name: 'Read Bot',
-      tokenHash: await sha256Hex(READ_ONLY),
-      prefix: READ_ONLY.slice(0, 10),
-      scopes: ['training:read', 'nutrition:read', 'medical:read', 'account:read', 'health:read'],
-    });
+    const me = await person(
+      ctx,
+      { displayName: 'Ankit', timezone: 'Asia/Kolkata', goal: 'strength' },
+      { name: 'Ankit Hans', email: 'ankit@example.com' },
+    );
+    const other = await person(
+      ctx,
+      { displayName: 'Other', timezone: 'Asia/Kolkata' },
+      { name: 'Other', email: 'other@example.com' },
+    );
+    await apiToken(ctx, me, TOKEN, ['all'], 'Coach Bot');
+    await apiToken(
+      ctx,
+      me,
+      READ_ONLY,
+      ['training:read', 'nutrition:read', 'medical:read', 'account:read', 'health:read'],
+      'Read Bot',
+    );
     return { me, other };
   });
-  const asMe = t.withIdentity({ subject: `${ids.me}|session` });
-  const asOther = t.withIdentity({ subject: `${ids.other}|session` });
-  const call = async (name: string, args: Record<string, unknown> = {}, token = TOKEN) => {
-    const res = await t.fetch('/mcp', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    });
-    const body = (await res.json()) as { result: { isError: boolean; content: { text: string }[] } };
-    const text = body.result.content[0].text;
-    return { isError: body.result.isError, text, data: body.result.isError ? null : JSON.parse(text) };
-  };
+  const asMe = signedIn(t, ids.me);
+  const asOther = signedIn(t, ids.other);
+  const { reply: call } = agent(t, TOKEN);
   return { t, asMe, asOther, call, ...ids };
 }
 

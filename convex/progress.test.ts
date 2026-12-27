@@ -1,17 +1,14 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { makeFunctionReference } from 'convex/server';
 import { describe, expect, test } from 'vitest';
-import schema from './schema';
 import { api, internal } from './_generated/api';
 import exercises from './data/exercises.json';
-const modules = import.meta.glob('./**/*.ts');
+import { lift, signedIn } from './lift.fixture';
 
 describe('kinds the schema names', () => {
   test('a body metric of a kind Lift does not know is refused, not stored', async () => {
-    const t = convexTest(schema, modules);
+    const t = lift();
     const userId = await t.run(async (ctx) => await ctx.db.insert('users', {}));
-    const me = t.withIdentity({ subject: `${userId}|session` });
+    const me = signedIn(t, userId);
     await me.mutation(api.progress.logBodyMetric, { kind: 'waist', value: 82 });
     const untyped = makeFunctionReference<'mutation'>('progress:logBodyMetric');
     await expect(me.mutation(untyped, { kind: 'wiast', value: 82 })).rejects.toThrow(/wiast/);
@@ -20,7 +17,7 @@ describe('kinds the schema names', () => {
   });
 
   test('every exercise in the library has a kind the schema allows', async () => {
-    const t = convexTest(schema, modules);
+    const t = lift();
     await t.mutation(internal.seed.syncLibrary, {});
     const kinds = await t.run(async (ctx) => (await ctx.db.query('exercises').collect()).map((e) => e.kind));
     expect(kinds).toHaveLength(exercises.length);
@@ -28,9 +25,9 @@ describe('kinds the schema names', () => {
 });
 
 test('measurement percentages cannot exceed 100 or round to zero', async () => {
-  const t = convexTest(schema, modules);
+  const t = lift();
   const userId = await t.run(async (ctx) => await ctx.db.insert('users', {}));
-  const me = t.withIdentity({ subject: `${userId}|session` });
+  const me = signedIn(t, userId);
   for (const value of [150, 0.01])
     await expect(me.mutation(api.progress.logBodyMetric, { kind: 'bodyFat', value })).rejects.toThrow(/body fat/i);
   await me.mutation(api.progress.logBodyMetric, { kind: 'bodyFat', value: 19.62 });
@@ -56,7 +53,7 @@ describe('the training summary', () => {
   });
 
   async function person(rows: Row[]) {
-    const t = convexTest(schema, modules);
+    const t = lift();
     const userId = await t.run(async (ctx) => {
       const [me, other] = [await ctx.db.insert('users', {}), await ctx.db.insert('users', {})];
       for (const r of rows) await ctx.db.insert('workouts', { userId: me, title: 'Push', ...r });

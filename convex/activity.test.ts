@@ -1,11 +1,6 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import { sha256Hex } from './lib/crypto';
 import { access, writes } from './lib/access';
 import { defineQuery, runLoggedQuery } from './lib/commands';
 import { byAgent, marksArgs } from '../src/components/activity/marks';
@@ -15,8 +10,8 @@ import { agentLabel, dayLabel } from './lib/sentence';
 import { COMMANDS, TOOLS } from './tools/registry';
 import { logsReads } from './agent';
 import { v } from 'convex/values';
+import { agent, apiToken, exercise, lift, signedIn } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 const TOKEN = 'lift_activity-test-token';
 const THU = '2026-12-03';
 afterEach(() => {
@@ -24,8 +19,7 @@ afterEach(() => {
 });
 
 async function fixture() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const ids = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', {});
     const other = await ctx.db.insert('users', {});
@@ -38,33 +32,8 @@ async function fixture() {
       activeProgramId: programId,
       onboardedAt: 1,
     });
-    await ctx.db.insert('apiTokens', {
-      userId,
-      name: 'Claude Desktop',
-      tokenHash: await sha256Hex(TOKEN),
-      prefix: TOKEN.slice(0, 10),
-      scopes: ['all'],
-    });
-    const ex = async (slug: string, name: string) =>
-      ctx.db.insert('exercises', {
-        slug,
-        name,
-        aliases: [],
-        muscles: [],
-        primaryGroups: ['Chest'],
-        secondaryGroups: [],
-        categories: [],
-        equipment: [],
-        kind: 'compound',
-        tracking: 'weight_reps',
-        unilateral: false,
-        steps: [],
-        cues: [],
-        defaults: { sets: 3, repLow: 8, repHigh: 12, restSec: 90 },
-        listed: true,
-        searchText: slug,
-        source: 'test',
-      });
+    await apiToken(ctx, userId, TOKEN);
+    const ex = (slug: string, name: string) => exercise(ctx, slug, { name });
     const press = await ex('press', 'Bench Press');
     const fly = await ex('fly', 'Cable Fly');
     const squat = await ex('squat', 'Back Squat');
@@ -100,18 +69,8 @@ async function fixture() {
     await slot(legs, squat, 0);
     return { userId, other, programId, press, fly, squat, pushA, legs, pressSlot, flySlot };
   });
-  const user = t.withIdentity({ subject: `${ids.userId}|session` });
-  const call = async (name: string, args: Record<string, unknown> = {}) => {
-    const res = await t.fetch('/mcp', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    });
-    const body: { result: { isError: boolean; content: { text: string }[] } } = await res.json();
-    const text = body.result.content[0].text;
-    if (body.result.isError) throw new Error(`${name}: ${text}`);
-    return JSON.parse(text);
-  };
+  const user = signedIn(t, ids.userId);
+  const { mcp: call } = agent(t, TOKEN);
   const feed = async () => (await user.query(api.activity.feed, {})).items;
   const latest = async () => (await feed())[0];
   const undoLatest = async () => user.mutation(api.activity.undo, { id: (await latest())._id });
@@ -581,7 +540,7 @@ describe('undo, for each command group', () => {
     const { t, user, call, latest, pushA, other } = await fixture();
     await call('update_program_day', { dayId: pushA, title: 'Push' });
     const row = await latest();
-    const stranger = t.withIdentity({ subject: `${other}|session` });
+    const stranger = signedIn(t, other);
     await expect(stranger.mutation(api.activity.undo, { id: row._id })).rejects.toThrow(/not found/);
     await user.mutation(api.activity.undo, { id: row._id });
     await expect(user.mutation(api.activity.undo, { id: row._id })).rejects.toThrow(/already undone/);

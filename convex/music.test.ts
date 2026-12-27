@@ -1,18 +1,13 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { api, internal } from './_generated/api';
 import { parseTokens } from './music/api';
 import { spotifyItem } from './music/spotify';
 import { youtubeItem } from './music/youtube';
 import { openTokens, SEALED } from './lib/vault';
 import type { Id } from './_generated/dataModel';
-const modules = import.meta.glob('./**/*.ts');
+import { lift, signedIn, type Lift } from './lift.fixture';
 function setup() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   return t;
 }
 async function fixture() {
@@ -35,8 +30,8 @@ async function fixture() {
   return {
     t,
     ...ids,
-    owner: t.withIdentity({ subject: `${ids.userId}|session` }),
-    stranger: t.withIdentity({ subject: `${ids.other}|session` }),
+    owner: signedIn(t, ids.userId),
+    stranger: signedIn(t, ids.other),
   };
 }
 afterEach(() => {
@@ -294,9 +289,7 @@ describe('music refresh and cache fencing', () => {
           ),
     );
     vi.stubGlobal('fetch', fetcher);
-    const result = await t
-      .withIdentity({ subject: `${userId}|session` })
-      .action(api.music.browse, { provider: 'youtube', collection: 'liked' });
+    const result = await signedIn(t, userId).action(api.music.browse, { provider: 'youtube', collection: 'liked' });
     expect(result.items.map((i) => i.title)).toEqual(['Song']);
     expect(result.notice).toContain('liked YouTube videos');
     expect(result.next).toBe('page2');
@@ -324,7 +317,7 @@ test('provider parsers tolerate absent product/refresh fields and preserve ident
   expect(youtubeItem({ snippet: { title: 'Deleted video', resourceId: { videoId: 'x' } } }, false)).toBeNull();
 });
 
-async function sealedRefresh(t: ReturnType<typeof convexTest>, id: Id<'musicConnections'>) {
+async function sealedRefresh(t: Lift, id: Id<'musicConnections'>) {
   return await t.run(async (ctx) => {
     const c = (await ctx.db.get(id))!;
     expect(c.refreshToken.startsWith(SEALED)).toBe(true);

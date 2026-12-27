@@ -54,43 +54,30 @@ describe('the note toolbar on a phone that edits the markdown source', () => {
   });
 });
 
-describe("a note's row in the list does not repeat its heading", () => {
-  test('a titled note whose body opens with the title shows what follows it', async () => {
-    const { previewAfterHeading } = await import('../../mobile/data/notes');
-    expect(previewAfterHeading('Training ideas', 'Training ideas Add paused squats Try a deload')).toBe(
-      'Add paused squats Try a deload',
-    );
-  });
-  test('an untitled note whose heading is its whole first words shows nothing more', async () => {
-    const { previewAfterHeading } = await import('../../mobile/data/notes');
-    expect(previewAfterHeading('Groceries: eggs, oats', 'Groceries: eggs, oats')).toBe('');
-  });
-  test('a heading cut short continues where it stopped', async () => {
-    const { previewAfterHeading } = await import('../../mobile/data/notes');
-    expect(
-      previewAfterHeading(
-        'Groceries: eggs, oats, chicken, rice, spin…',
-        'Groceries: eggs, oats, chicken, rice, spinach, milk',
-      ),
-    ).toBe('…ach, milk');
-  });
-  test('a preview that starts elsewhere is kept whole', async () => {
-    const { previewAfterHeading } = await import('../../mobile/data/notes');
-    expect(previewAfterHeading('Journal · Sun 13 Dec', 'Felt strong on squats.')).toBe('Felt strong on squats.');
-  });
-
-  test('a title that is only the start of a longer first word is not taken off', async () => {
-    const { previewAfterHeading } = await import('../../mobile/data/notes');
-    expect(previewAfterHeading('Run', 'Running plans')).toBe('Running plans');
-  });
-
-  test('a note whose words end in an ellipsis is not read as cut short', async () => {
-    const { previewAfterHeading } = await import('../../mobile/data/notes');
-    expect(previewAfterHeading('Wait…', 'Wait…')).toBe('');
-  });
-
-  test('a heading cut just before a minus sign keeps it', async () => {
-    const { previewAfterHeading } = await import('../../mobile/data/notes');
-    expect(previewAfterHeading('Deficit…', 'Deficit -5 kg by March')).toBe('…-5 kg by March');
-  });
+test.each([
+  [
+    'a title is taken off',
+    'Training ideas',
+    'Training ideas Add paused squats Try a deload',
+    'Add paused squats Try a deload',
+  ],
+  ['a heading that is the whole note leaves nothing', 'Groceries: eggs, oats', 'Groceries: eggs, oats', ''],
+  [
+    'a heading cut short continues where it stopped',
+    'Groceries: eggs, spin…',
+    'Groceries: eggs, spinach, milk',
+    '…ach, milk',
+  ],
+  [
+    'a preview that starts elsewhere is kept whole',
+    'Journal · Sun 13 Dec',
+    'Felt strong on squats.',
+    'Felt strong on squats.',
+  ],
+  ['a title that only starts a longer word stays', 'Run', 'Running plans', 'Running plans'],
+  ['words that end in an ellipsis are not read as cut short', 'Wait…', 'Wait…', ''],
+  ['a cut just before a minus sign keeps it', 'Deficit…', 'Deficit -5 kg by March', '…-5 kg by March'],
+])("a note's row does not repeat its heading: %s", async (_, heading, preview, shown) => {
+  const { previewAfterHeading } = await import('../../mobile/data/notes');
+  expect(previewAfterHeading(heading, preview)).toBe(shown);
 });

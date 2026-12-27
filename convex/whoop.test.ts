@@ -1,8 +1,4 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { api, internal } from './_generated/api';
 import { dateKey, matchingWorkout } from './whoop/model';
 import { parseRecord } from './whoop/api';
@@ -10,7 +6,7 @@ import { verifySignature } from './whoop/signature';
 import { openTokens, SEALED } from './lib/vault';
 import { syncFrom } from './whoopStore';
 import type { Id } from './_generated/dataModel';
-const modules = import.meta.glob('./**/*.ts');
+import { lift, signedIn, type Lift } from './lift.fixture';
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -64,7 +60,7 @@ describe('WHOOP ownership, calendar dates and deduplication', () => {
     ).toEqual({});
   });
   test('one week query scopes all readings and matching history to the signed-in owner', async () => {
-    const t = convexTest(schema, modules);
+    const t = lift();
     const [u, other, w] = await t.run(async (ctx) => {
       const u = await ctx.db.insert('users', { email: 'one@test.local' }),
         other = await ctx.db.insert('users', { email: 'two@test.local' });
@@ -125,8 +121,8 @@ describe('WHOOP ownership, calendar dates and deduplication', () => {
       return [u, other, w] as const;
     });
     const args = { start: Date.parse('2026-10-19T00:00Z'), end: Date.parse('2026-10-26T00:00Z'), timezone: 'UTC' };
-    const owner = t.withIdentity({ subject: `${u}|session` }),
-      stranger = t.withIdentity({ subject: `${other}|session` });
+    const owner = signedIn(t, u),
+      stranger = signedIn(t, other);
     const data = await owner.query(api.whoop.week, args);
     expect(data.days[0].metrics.recovery).toBe(48);
     expect(data.days[0].activities).toHaveLength(0);
@@ -145,7 +141,7 @@ describe('WHOOP ownership, calendar dates and deduplication', () => {
     await expect(t.query(api.whoop.week, args)).rejects.toThrow('Not signed in');
   });
   test('OAuth states are single use and expire', async () => {
-    const t = convexTest(schema, modules);
+    const t = lift();
     const u = await t.run((ctx) => ctx.db.insert('users', {}));
     await t.mutation(internal.whoopStore.saveState, { userId: u, stateHash: 'hash', returnTo: 'http://localhost/' });
     expect(await t.mutation(internal.whoopStore.consumeState, { stateHash: 'hash' })).not.toBeNull();
@@ -156,7 +152,7 @@ describe('WHOOP ownership, calendar dates and deduplication', () => {
     expect(await t.mutation(internal.whoopStore.consumeState, { stateHash: 'expired' })).toBeNull();
   });
   test('concurrent workers cannot refresh twice; an uncertain expired refresh requires reconnect', async () => {
-    const t = convexTest(schema, modules);
+    const t = lift();
     const id = await t.run(async (ctx) => {
       const u = await ctx.db.insert('users', {});
       return await ctx.db.insert('whoopConnections', {
@@ -220,7 +216,7 @@ test('webhook signatures reject alteration, wrong keys and expired timestamps', 
 });
 
 test('v2 recovery webhook uses the sleep UUID, deduplicates delivery and deletes only that owner’s record', async () => {
-  const t = convexTest(schema, modules);
+  const t = lift();
   const c = await t.run(async (ctx) => {
     const owner = await ctx.db.insert('users', {}),
       other = await ctx.db.insert('users', {});
@@ -280,7 +276,7 @@ test('v2 recovery webhook uses the sleep UUID, deduplicates delivery and deletes
   expect(events[0].done).toBe(true);
 });
 
-async function sealedRefresh(t: ReturnType<typeof convexTest>, id: Id<'whoopConnections'>) {
+async function sealedRefresh(t: Lift, id: Id<'whoopConnections'>) {
   return await t.run(async (ctx) => {
     const c = (await ctx.db.get(id))!;
     expect(c.refreshToken.startsWith(SEALED)).toBe(true);
@@ -299,8 +295,7 @@ describe('an hourly WHOOP sync', () => {
     records: Record<string, Record<string, unknown>[]>,
     more: Partial<Record<string, string>> = {},
   ) {
-    const t = convexTest(schema, modules);
-    rateLimiter.register(t);
+    const t = lift();
     const asked: { path: string; start: number; cursor: string | null }[] = [];
     const down = new Map<string, number>();
     vi.stubGlobal('fetch', async (input: string) => {

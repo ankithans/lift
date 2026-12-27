@@ -1,12 +1,7 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { describe, expect, test } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-
-const modules = import.meta.glob('./**/*.ts');
+import { exercise, lift, signedIn } from './lift.fixture';
 
 // Thursday 26 Nov 2026 in UTC (profile has no time zone, so local = UTC).
 const THU = '2026-11-26';
@@ -14,8 +9,7 @@ const NOON_THU = Date.parse(`${THU}T12:00:00Z`);
 const WEEK = Array.from({ length: 8 }, (_, i) => Date.parse('2026-11-22T00:00:00Z') + i * 86400_000);
 
 async function fixture() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const ids = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', {});
     const programId = await ctx.db.insert('programs', { userId, name: 'ULPPL' });
@@ -27,26 +21,7 @@ async function fixture() {
       activeProgramId: programId,
       onboardedAt: 1,
     });
-    const ex = async (slug: string) =>
-      ctx.db.insert('exercises', {
-        slug,
-        name: slug,
-        aliases: [],
-        muscles: [],
-        primaryGroups: ['Chest'],
-        secondaryGroups: [],
-        categories: [],
-        equipment: [],
-        kind: 'compound',
-        tracking: 'weight_reps',
-        unilateral: false,
-        steps: [],
-        cues: [],
-        defaults: { sets: 3, repLow: 8, repHigh: 12, restSec: 90 },
-        listed: true,
-        searchText: slug,
-        source: 'test',
-      });
+    const ex = (slug: string) => exercise(ctx, slug);
     const press = await ex('press'),
       squat = await ex('squat'),
       fly = await ex('fly');
@@ -98,7 +73,7 @@ async function fixture() {
     });
     return { userId, programId, push, legs, press, squat, fly };
   });
-  return { t, ...ids, user: t.withIdentity({ subject: `${ids.userId}|session` }) };
+  return { t, ...ids, user: signedIn(t, ids.userId) };
 }
 
 const thursday = <D extends { weekday: number }>(week: { days: D[] }): D => {

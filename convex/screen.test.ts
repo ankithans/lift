@@ -1,35 +1,23 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
 import type { TableNames } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import * as screenView from './screenView';
 import { planAt } from '../src/components/screen/planAt';
+import { lift, person, signedIn } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 afterEach(() => vi.useRealTimers());
 
 test('the remote drives the screen; the screen checks in; bad tokens see nothing', async () => {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const userId = await t.run(async (ctx) => {
-    const id = await ctx.db.insert('users', { name: 'Ankit Hans' });
-    await ctx.db.insert('profiles', {
-      userId: id,
-      unit: 'kg',
-      weekStartsOn: 1,
-      defaultRestSec: 120,
-      onboardedAt: 1,
-      timezone: 'Asia/Kolkata',
-    });
+    const id = await person(ctx, { timezone: 'Asia/Kolkata' }, { name: 'Ankit Hans' });
     return id;
   });
   const token = 'screenTokenForTests_0123456789';
   await t.mutation(internal.screen.store, { userId, token });
-  const user = t.withIdentity({ subject: `${userId}|session` });
+  const user = signedIn(t, userId);
 
   const until = Date.now() + 3600_000;
   await user.mutation(api.screen.control, {
@@ -82,12 +70,11 @@ test('the remote drives the screen; the screen checks in; bad tokens see nothing
 });
 
 test("a screen host reports the monitor's brightness; the remote sees it, a bad token changes nothing", async () => {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const userId = await t.run((ctx) => ctx.db.insert('users', { name: 'Ankit' }));
   const token = 'screenTokenForTests_hostReport0';
   await t.mutation(internal.screen.store, { userId, token });
-  const user = t.withIdentity({ subject: `${userId}|session` });
+  const user = signedIn(t, userId);
 
   await t.mutation(api.screenView.hostReport, { token, brightness: 49.6 });
   const link = await user.query(api.screen.myLink, {});
@@ -100,8 +87,7 @@ test("a screen host reports the monitor's brightness; the remote sees it, a bad 
 });
 
 test('the health and training screens read only with a live link', async () => {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const userId = await t.run(async (ctx) => {
     const id = await ctx.db.insert('users', { name: 'Ankit' });
     await ctx.db.insert('profiles', {
@@ -129,8 +115,7 @@ test('the health and training screens read only with a live link', async () => {
 });
 
 test("the health screen sees last night's bedtime and wake time in the owner's zone", async () => {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const token = 'screenTokenForTests_sleepTimes0';
   const userId = await t.run(async (ctx) => {
     const id = await ctx.db.insert('users', { name: 'Ankit' });
@@ -209,8 +194,7 @@ test("a screen's check-ins write only screenPresence, which the wall's views nev
   vi.useFakeTimers({ toFake: ['Date'] });
   const noon = Date.parse('2026-11-30T06:30:00Z');
   vi.setSystemTime(noon);
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const userId = await t.run(async (ctx) => {
     const id = await ctx.db.insert('users', { name: 'Ankit' });
     await ctx.db.insert('profiles', {
@@ -224,7 +208,7 @@ test("a screen's check-ins write only screenPresence, which the wall's views nev
   });
   const token = 'screenTokenForTests_presence00';
   await t.mutation(internal.screen.store, { userId, token });
-  const user = t.withIdentity({ subject: `${userId}|session` });
+  const user = signedIn(t, userId);
 
   const at = noon;
   const views = await t.run(async (ctx) => ({
@@ -278,7 +262,7 @@ test("a screen's check-ins write only screenPresence, which the wall's views nev
 
 test('clearRetiredCheckIns empties the check-in fields screenLinks used to hold, past its first page', async () => {
   vi.useFakeTimers();
-  const t = convexTest(schema, modules);
+  const t = lift();
   const ids = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', { name: 'Ankit' });
     await ctx.db.insert('screenLinks', { userId, token: 'screenTokenForTests_cleanNone0', createdAt: 1 });
@@ -310,8 +294,7 @@ test('clearRetiredCheckIns empties the check-in fields screenLinks used to hold,
 });
 
 test('the plan the screen works out for itself is the one `view` gives, at every quarter hour of the day', async () => {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const token = 'screenTokenForTests_planAtAllDay';
   const midnight = Date.parse('2026-11-29T18:30:00Z');
   const userId = await t.run(async (ctx) => {
