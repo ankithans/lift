@@ -106,3 +106,166 @@ test "Money says the line is gone"
   clock data
   clock settle
   expect tree missing "behind"
+
+test "a habit saved before the line is cut stays done through Notes and back"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "notes:create", "kind": "mutation", "args": {"title": "Before"}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Read", "today": "2026-01-05"}} as ann
+  request POST "/test/call" {"path": "habits:create", "kind": "mutation", "args": {"name": "Walk", "today": "2026-01-05"}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  expect text "habit-subtitle" == "0 of 2 done"
+  tap "tab-menu"
+  clock settle
+  tap "menu-notes"
+  clock data
+  clock settle
+  expect tree has "notes-row-0-0"
+  tap "back"
+  clock data
+  clock settle
+  tap "tab-today"
+  clock data
+  clock settle
+  tap "habit-todo-0"
+  clock data
+  clock +10
+  clock data
+  clock settle
+  expect text "habit-subtitle" == "1 of 2 done"
+  request POST "/test/away" {} as ann
+  drop stream "ws://127.0.0.1"
+  clock data
+  clock +10
+  tap "tab-menu"
+  clock settle
+  tap "menu-notes"
+  clock data
+  clock settle
+  expect tree has "notes-row-0-0"
+  clock +5000
+  expect tree has "behind"
+  tap "back"
+  clock data
+  clock settle
+  tap "tab-today"
+  clock data
+  clock settle
+  expect text "habit-subtitle" == "1 of 2 done"
+  expect text "habit-todo-name-0" == "Walk"
+  expect tree missing "habit-toggle-error"
+  request POST "/test/away" {"away": false} as ann
+  clock +8000
+  clock data
+  clock +100
+  clock data
+  clock settle
+  expect tree missing "behind"
+  expect text "habit-subtitle" == "1 of 2 done"
+  tap "tab-menu"
+  clock settle
+  tap "menu-notes"
+  clock data
+  clock settle
+  expect tree has "notes-row-0-0"
+  tap "back"
+  clock data
+  clock settle
+  tap "tab-today"
+  clock data
+  clock settle
+  expect text "habit-subtitle" == "1 of 2 done"
+  request POST "/test/expect" {"path": "habits:week", "args": {"today": "2026-01-05"}, "has": {"done": 1}} as ann
+
+test "a step on its way when the line is cut shows what Lift saved once the line is back, through Notes and back"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "planner:setup", "kind": "mutation", "args": {}} as ann
+  request POST "/test/call" {"path": "notes:create", "kind": "mutation", "args": {"title": "Before"}} as ann
+  clock data
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock data
+  clock +100
+  clock data
+  clock +100
+  clock data
+  tap "today-add"
+  clock data
+  type "block-title" "Deep focus"
+  tap "block-more"
+  type "todo-new" "Outline"
+  type "todo-new" key "Enter"
+  type "todo-new" "Draft"
+  type "todo-new" key "Enter"
+  tap "block-save"
+  clock data
+  tap "plan-toast-close"
+  tap "tab-menu"
+  clock settle
+  tap "menu-notes"
+  clock data
+  clock settle
+  expect tree has "notes-row-0-0"
+  tap "back"
+  clock data
+  clock settle
+  tap "tab-today"
+  clock data
+  clock settle
+  expect tree missing "today-step-done-0"
+  request POST "/test/hold" {} as ann
+  tap "today-step-0"
+  expect tree has "today-step-done-0"
+  request POST "/test/away" {} as ann
+  drop stream "ws://127.0.0.1"
+  clock data
+  clock +10
+  request POST "/test/release" {} as ann
+  expect text "plan-toast-text" == "The connection dropped before Lift answered. Try again."
+  tap "tab-menu"
+  clock settle
+  tap "menu-notes"
+  clock data
+  clock settle
+  expect tree has "notes-row-0-0"
+  tap "back"
+  clock data
+  clock settle
+  tap "tab-today"
+  clock data
+  clock settle
+  expect tree missing "today-step-done-0"
+  request POST "/test/away" {"away": false} as ann
+  clock +8000
+  clock data
+  clock +100
+  clock data
+  clock settle
+  expect tree has "today-step-done-0"
+  tap "tab-menu"
+  clock settle
+  tap "menu-notes"
+  clock data
+  clock settle
+  expect tree has "notes-row-0-0"
+  tap "back"
+  clock data
+  clock settle
+  tap "tab-today"
+  clock data
+  clock settle
+  expect tree has "today-step-done-0"
+  expect tree missing "today-step-done-1"
+  request POST "/test/expect" {"path": "planner:day", "args": {"date": "2026-01-05"}, "has": {"blocks": {"0": {"todos": {"0": {"done": true}, "1": {"done": false}}}}}} as ann
