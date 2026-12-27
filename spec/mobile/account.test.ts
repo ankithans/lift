@@ -9,11 +9,20 @@ type Answer = (args: Record<string, unknown>) => unknown;
 const lift = vi.hoisted(() => ({
   auth: [] as (string | undefined)[],
   calls: new Map<string, Answer>(),
+  opened: Promise.resolve(),
+  asked: [] as string[],
 }));
 
 vi.mock('../../mobile/data/core.ts', async (load) => {
   const core = await load<typeof import('../../mobile/data/core.ts')>();
-  const call = async (ref: FunctionReference<'action' | 'mutation'>, args: Record<string, unknown>) => {
+  const call = async (
+    ref: FunctionReference<'action' | 'mutation'>,
+    args: Record<string, unknown>,
+    allowed = () => {},
+  ) => {
+    lift.asked.push(getFunctionName(ref));
+    if (getFunctionName(ref) !== 'auth:signIn') await lift.opened;
+    allowed();
     const answer = lift.calls.get(getFunctionName(ref));
     if (!answer) throw new core.LiftError('refused', `no fixture for ${getFunctionName(ref)}`);
     return answer(args);
@@ -31,11 +40,11 @@ vi.mock('../../mobile/data/workout.ts', () => ({
   sendSetsAs: () => {},
   setsToForget: async () => 0,
 }));
-const widgets = vi.hoisted(() => ({ clear: async () => {} }));
+const widgets = vi.hoisted(() => ({ clear: async () => {}, close: vi.fn() }));
 vi.mock('../../mobile/data/widgets.ts', () => ({
   forgetWidgets: () => widgets.clear(),
   openWidgets: () => {},
-  closeWidgets: () => {},
+  closeWidgets: widgets.close,
 }));
 
 function phone() {
@@ -56,6 +65,8 @@ beforeEach(() => {
   widgets.clear = async () => {};
   lift.auth = [];
   lift.calls.clear();
+  lift.asked = [];
+  lift.opened = Promise.resolve();
 });
 
 test('a renewal Lift answers after this phone signed out restores nothing', async () => {
@@ -137,7 +148,9 @@ test.each([
   const { done, notice } = await dayDone();
   if (session) kept.set(SESSION, session);
   lift.calls.set('auth:signIn', () => ({ tokens: null }));
+  widgets.close.mockClear();
   expect(await account.accountResume([], store, storage)).toMatchObject({ signedIn: false });
+  expect(widgets.close).toHaveBeenCalled();
 
   kept.set(PAIR, 'secret');
   lift.calls.set('auth:signIn', () => ({ tokens: { token: 'jwt-2', refreshToken: 'refresh-2' } }));
@@ -290,6 +303,96 @@ test('a delayed permission reply cannot opt the next session in, and sign-out in
   expect(await scan).toMatchObject({ ok: false });
   expect(capture).not.toHaveBeenCalled();
 });
+
+function bankPhone() {
+  const { kept, store, storage } = phone();
+  const as = (user: string) => ({ token: `h.${btoa(JSON.stringify({ sub: `${user}|s` }))}.s`, refreshToken: 'r' });
+  const signIn = (user: string) => {
+    kept.set(PAIR, 'secret');
+    lift.calls.set('auth:signIn', () => ({ tokens: as(user) })).set('profile:ensure', () => null);
+    return account.accountPairFinish([], store, storage, {} as NativeModule);
+  };
+  const replies = new Map<string, (v: Record<string, unknown>) => void>();
+  const native: NativeModule = {
+    available: true,
+    call: () => ({}),
+    watch: vi.fn(),
+    later: ({ op }) =>
+      op === 'status'
+        ? Promise.resolve({ granted: true, blocked: false })
+        : new Promise<Record<string, unknown>>((resolve) => void replies.set(String(op), resolve)),
+  };
+  const capture = vi.fn(() => ({ added: 0, pending: 0, skipped: 0 }));
+  lift.calls.set('money:captureAlerts', capture);
+  return {
+    signIn,
+    capture,
+    ask: () => alerts.moneySmsAsk(['ann'], store, storage, native),
+    scan: () => alerts.moneySmsScan([0, 'ann'], store, storage, native),
+    allowed: async (user: string) => (await alerts.moneySmsState([user], store, storage, native)).granted,
+    allow: () => replies.get('ask')?.({ granted: true, blocked: false }),
+    read: () => replies.get('scan')?.({ messages: [], scannedTo: 42 }),
+    lose: () => {
+      kept.delete(SESSION);
+      return account.accountResume([], store, storage);
+    },
+  };
+}
+async function annAllowsBankAlerts() {
+  const bank = bankPhone();
+  await bank.signIn('ann');
+  const asking = bank.ask();
+  bank.allow();
+  await asking;
+  return bank;
+}
+
+test('someone who signs in again keeps their bank alert approval', async () => {
+  const bank = await annAllowsBankAlerts();
+  await bank.signIn('ann');
+  expect(await bank.allowed('ann')).toBe(true);
+  const scan = bank.scan();
+  bank.read();
+  expect(await scan).toMatchObject({ ok: true });
+  expect(bank.capture).toHaveBeenCalledOnce();
+});
+
+test.each(['before the session was lost', 'before the next person signed in', 'after they signed in'])(
+  'bank messages of a lost session, read %s, are not saved as the next person’s',
+  async (when) => {
+    const bank = await annAllowsBankAlerts();
+    let open = () => {};
+    lift.opened = new Promise((resolve) => (open = resolve));
+    const scan = bank.scan();
+    if (when.startsWith('before the session')) {
+      bank.read();
+      await vi.waitFor(() => expect(lift.asked).toContain('money:captureAlerts'));
+    }
+    await bank.lose();
+    if (when.startsWith('before the next')) bank.read();
+    const signingIn = bank.signIn('bob');
+    await vi.waitFor(async () => expect(await bank.allowed('ann')).toBe(false));
+    open();
+    await signingIn;
+    if (when.startsWith('after')) bank.read();
+    expect(await scan).toMatchObject({ ok: false });
+    expect(bank.capture).not.toHaveBeenCalled();
+  },
+);
+
+test.each([true, false])(
+  'a permission reply after someone else signed in allows nothing (loss seen: %s)',
+  async (seen) => {
+    const bank = bankPhone();
+    await bank.signIn('ann');
+    const asking = bank.ask();
+    if (seen) await bank.lose();
+    await bank.signIn('bob');
+    bank.allow();
+    expect((await asking).granted).toBe(false);
+    expect(await bank.allowed('ann')).toBe(false);
+  },
+);
 
 test('an expired session clears this phone’s bank alert approval', async () => {
   const { store, storage } = phone();

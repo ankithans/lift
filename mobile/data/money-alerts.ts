@@ -1,7 +1,7 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { NativeModule, Result, Sources, Store } from '../app.contract.d.ts';
-import { signedInGeneration, SMS_OWNER } from './account.ts';
-import { act, api, explain, isBake, localDay, MONTHS, pad2, read, write } from './core.ts';
+import { SMS_OWNER, thisSignIn } from './account.ts';
+import { act, api, explain, isBake, LiftError, localDay, MONTHS, pad2, read, write } from './core.ts';
 import { inr } from './money.ts';
 import { isBankAlert, SMS_BODY_BANKS, SMS_SENDERS } from './money-sms.ts';
 
@@ -115,9 +115,9 @@ export const sources: Pick<
     return { ...status, granted: status.granted && ownsSms(store, userId) };
   },
   moneySmsAsk: async ([userId], store, _storage, native) => {
-    const generation = signedInGeneration();
+    const stillSignedIn = thisSignIn();
     const status = await smsState(native, 'ask');
-    if (!status.granted || !userId || generation !== signedInGeneration()) return { ...status, granted: false };
+    if (!status.granted || !userId || !stillSignedIn()) return { ...status, granted: false };
     store.set(SMS_OWNER, userId);
     return status;
   },
@@ -125,7 +125,7 @@ export const sources: Pick<
   moneySmsScan: async ([since, userId], store, _storage, native) => {
     try {
       if (!native?.available) return { ok: false, error: 'Reading SMS works in the Android app.', summary: '' };
-      const generation = signedInGeneration();
+      const stillSignedIn = thisSignIn();
       const denied = { ok: false, error: 'Allow bank alerts for this account on this phone first.', summary: '' };
       if (!ownsSms(store, userId)) return denied;
       const raw: unknown = await native.later({
@@ -135,7 +135,7 @@ export const sources: Pick<
         senders: SMS_SENDERS,
         bodyBanks: SMS_BODY_BANKS,
       });
-      if (generation !== signedInGeneration() || !ownsSms(store, userId)) return denied;
+      if (!ownsSms(store, userId)) return denied;
       if (!isScanned(raw)) return { ok: false, error: 'Lift couldn’t read your messages.', summary: '' };
       const alerts = raw.messages.filter((m) => isBankAlert(m.sender, m.body));
       let end = Math.min(50, alerts.length);
@@ -145,7 +145,9 @@ export const sources: Pick<
       const messages = alerts.slice(0, end);
       const more = end < alerts.length;
       const scannedTo = more ? messages[end - 1].receivedAt : raw.scannedTo;
-      const result = await act(api.money.captureAlerts, { messages, scannedTo });
+      const result = await act(api.money.captureAlerts, { messages, scannedTo }, () => {
+        if (!stillSignedIn()) throw new LiftError('refused', denied.error);
+      });
       const summary = smsSummary(result, end);
       return {
         ok: true,

@@ -47,6 +47,7 @@ const web = () => typeof exactHost === 'function' && exactHost() === 'web';
 let webRefresh: string | null = null;
 let generation = 0;
 let signIns = 0;
+let turn = 0;
 let heldFor = -1;
 const NOBODY = null;
 let person: string | typeof NOBODY | undefined;
@@ -84,9 +85,17 @@ function userOf(token: string): string | null {
 
 /** Use a session's tokens: the JWT for the socket, the refresh token kept for next time. */
 export const signedInGeneration = () => generation;
+export function thisSignIn(): () => boolean {
+  const asked = turn;
+  return () => asked === turn;
+}
 export function begin(store: Store, tokens: Tokens): boolean {
-  if (tokens) signIns++;
-  forgetPlan();
+  if (tokens) {
+    signIns++;
+    turn++;
+    forgetShown();
+    if (safeGet(store, SMS_OWNER) !== userOf(tokens.token)) store.forget(SMS_OWNER);
+  }
   return use(store, tokens);
 }
 function use(store: Store, tokens: Tokens): boolean {
@@ -104,7 +113,6 @@ function use(store: Store, tokens: Tokens): boolean {
 type SessionReply = Result<'accountResume'>;
 
 async function clearAnswers(storage: Storage): Promise<boolean> {
-  forgetAnswers();
   if (web()) return true;
   try {
     await eraseAnswers(storage);
@@ -114,6 +122,30 @@ async function clearAnswers(storage: Storage): Promise<boolean> {
     console.log(`account: the kept answers were not cleared: ${String(e)}`);
     return false;
   }
+}
+
+function forgetShown() {
+  forgetAnswers();
+  forgetMusic();
+  forgetPlan();
+}
+
+function forgetPerson(storage: Storage): Promise<boolean> {
+  turn++;
+  cx.setAuth(undefined);
+  sendSetsAs(null);
+  openSession();
+  closeWidgets();
+  forgetShown();
+  return clearAnswers(storage);
+}
+
+const leaveAsIs = (store: Store) => (stored(store) === null ? session(false) : session(true, STILL_OPENING));
+
+async function sessionOver(store: Store, storage: Storage, error = ''): Promise<SessionReply> {
+  const askedIn = signIns;
+  await forgetPerson(storage);
+  return askedIn === signIns ? session(false, error) : leaveAsIs(store);
 }
 
 function settledSince(askedIn: number, asked: number): SignOutReply | null {
@@ -144,15 +176,10 @@ function unlessSilent(signOut: (attempt: Attempt) => Promise<SignOutReply>): Pro
 }
 
 async function endHere(store: Store, storage: Storage, agreed: number): Promise<SignOutReply> {
-  cx.setAuth(undefined);
-  sendSetsAs(null);
-  openSession();
+  const erased = forgetPerson(storage);
   keep(store, null);
   store.forget(PAIR);
-  forgetMusic();
-  forgetPlan();
   const cleared = forgetWidgets(storage);
-  const erased = clearAnswers(storage);
   const leaving = person;
   person = NOBODY;
   const setsErased = leaving === NOBODY || (await forgetOutbox(storage, leaving ?? null, agreed));
@@ -177,6 +204,7 @@ function setsLeftNote(sets: number): string {
     ? '1 set hasn’t been sent to Lift. Signing out deletes it from this phone.'
     : `${sets} sets haven’t been sent to Lift. Signing out deletes them from this phone.`;
 }
+const STILL_OPENING = 'Lift is still opening your account. Give it a moment.';
 export const WIDGETS_KEPT =
   'Signed out, but this phone’s widgets still show your day: Lift clears them as soon as it can write to this phone.';
 export const ANSWERS_KEPT =
@@ -243,24 +271,20 @@ export const sources: Pick<
   // refresh token rotates, so the new one replaces the old before anything else can use it.
   accountResume: async (_args, store, storage) => {
     const refreshToken = stored(store);
-    if (!refreshToken) return session(false);
+    if (!refreshToken) return await sessionOver(store, storage);
     const asked = generation;
+    const askedIn = signIns;
+    const overtaken = () => asked !== generation || askedIn !== signIns;
     renewingSession(true);
     try {
       const { tokens } = await act(api.auth.signIn, { refreshToken });
-      if (asked !== generation) return session(false);
+      if (overtaken()) return leaveAsIs(store);
       if (use(store, tokens)) return session(true);
       keep(store, null); // the session ended: signed out on the web, or expired
-      cx.setAuth(undefined);
-      sendSetsAs(null);
-      openSession();
-      closeWidgets();
-      forgetMusic();
-      await clearAnswers(storage);
-      return session(false, 'You were signed out. Sign in again.');
+      return await sessionOver(store, storage, 'You were signed out. Sign in again.');
     } catch (e) {
       if (isBake(e)) throw e;
-      if (asked !== generation) return session(false);
+      if (overtaken()) return leaveAsIs(store);
       // Offline or a hiccup: still signed in, try again later.
       return session(true, explain(e).message);
     } finally {
