@@ -1,5 +1,5 @@
 const upstream = import.meta.env.VITE_CONVEX_SITE_URL as string
-const FORWARD = ['authorization', 'content-type', 'accept', 'mcp-protocol-version']
+const FORWARD = ['authorization', 'content-type', 'accept', 'mcp-protocol-version', 'mcp-session-id']
 
 export async function forwardToConvex(request: Request, path: string) {
   const headers = new Headers()

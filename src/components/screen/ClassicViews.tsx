@@ -1,29 +1,17 @@
 import { CalendarDays, Dumbbell, Lock } from 'lucide-react'
 import type { AgendaBlock } from '#/components/plan/Agenda'
-import { ClockFace, type FaceBlock, type FaceId } from '#/components/plan/ClockFaces'
+import { ClockFace, type FaceId } from '#/components/plan/ClockFaces'
 import { alpha, areaColor, clock, duration } from '#/components/plan/colors'
+import { toFaceBlocks } from '#/components/plan/parts'
 import { firstTomorrow, live, nowNext } from './schedule'
 import { BAND_COLOR, bandOf, type ViewData, type Zoned } from './parts'
 
 const fmtDate = (date: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(undefined, { ...o, timeZone: 'UTC' }).format(Date.parse(`${date}T12:00:00Z`))
 
-type ScreenData = ViewData
 type VP = { w: number; h: number }
 
-const toFace = (blocks: AgendaBlock[]): FaceBlock[] =>
-  blocks.map((b) => ({
-    key: b.key,
-    start: b.start,
-    end: b.end,
-    title: b.title,
-    intent: b.intent ?? null,
-    color: areaColor(b.area?.colorId),
-    area: b.area?.name ?? null,
-    status: b.status,
-  }))
-
-type ClassicProps = { data: ScreenData; t: Zoned; vp: VP; face: FaceId }
+type ClassicProps = { data: ViewData; t: Zoned; vp: VP; face: FaceId }
 
 export function ClockView(props: ClassicProps & { name: string | null }) {
   return <DailyDisplay {...props} detailed={false} />
@@ -96,7 +84,7 @@ function DailyDisplay({
   const next = upcoming[0]
   // A face that only knows about blocks would say “Free” during a calendar
   // meeting. Promote the same current and next meetings as the Day list.
-  const faceBlocks = toFace(blocks)
+  const faceBlocks = toFaceBlocks(blocks)
   const busy = []
   for (const event of meetings) {
     if (event === now || event === next) faceBlocks.push({ ...event, status: 'planned', color: areaColor(null) })
@@ -204,7 +192,7 @@ function DailyDisplay({
   )
 }
 
-export function WeekView({ data, t, vp }: { data: ScreenData; t: Zoned; vp: VP }) {
+export function WeekView({ data, t, vp }: { data: ViewData; t: Zoned; vp: VP }) {
   const narrow = vp.w < 900
   const u = Math.max(11, Math.min(vp.w / (narrow ? 48 : 68), vp.h / 48))
   const cols = Math.max(1, Math.min(6, Math.floor(vp.w / (u * 16))))

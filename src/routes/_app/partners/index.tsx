@@ -11,15 +11,8 @@ import { DisplaysSheet } from '#/components/partners/DisplaysSheet'
 import { HeadToHead } from '#/components/partners/HeadToHead'
 import { InviteSheet, ScoringSheet } from '#/components/partners/InviteSheet'
 import { pairOf } from '#/components/partners/pair'
-import {
-  BOARD_EVERY_MS,
-  Initial,
-  Medal,
-  WeekRows,
-  WeekStrip,
-  errorText,
-  type Overview,
-} from '#/components/partners/parts'
+import { BOARD_EVERY_MS, Initial, Medal, WeekRows, WeekStrip, type Overview } from '#/components/partners/parts'
+import { errorText } from '#/lib/errors'
 import { AcceptSheet, NeverShared, PartnerSheet } from '#/components/partners/ShareSheets'
 import { timeBucket, useLatest } from '#/lib/hooks/latest'
 import { toast } from '#/lib/toast'

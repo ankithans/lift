@@ -11,7 +11,7 @@ import { AgentChip } from '#/components/activity/AgentChip'
 import { Sheet } from '#/components/Sheet'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { announce } from '#/lib/announce'
-import { fmtDate, fmtDuration, WEEKDAYS, WEEKDAYS_LONG } from '#/lib/format'
+import { fmtDate, fmtDuration, rangeLabel, WEEKDAYS, WEEKDAYS_LONG } from '#/lib/format'
 import { usePendingWorkout } from '#/lib/hooks/workoutSync'
 import { tap } from '#/lib/haptics'
 import { useMe } from '#/lib/me'
@@ -39,14 +39,6 @@ const WHOOP_ROW_H = 68
 let lastDragEnd = 0
 
 const dayName = (d: Day | undefined) => (d?.planned?.kind === 'workout' ? d.planned.title : 'Rest')
-
-function rangeLabel(start: number, end: number) {
-  const a = new Date(start)
-  const b = new Date(end - 1)
-  return a.getMonth() === b.getMonth()
-    ? `${a.getDate()}–${b.getDate()} ${fmtDate(start, { month: 'short' })}`
-    : `${fmtDate(start, { day: 'numeric', month: 'short' })} – ${fmtDate(b.getTime(), { day: 'numeric', month: 'short' })}`
-}
 
 // Days before the account existed aren't missed.
 function weekDays(w: Week | undefined, joined: number): Day[] | undefined {

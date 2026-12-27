@@ -81,14 +81,6 @@ export function fmtRelativeDay(ms: number, now = Date.now()) {
   })
 }
 
-export const RIR_LABELS: Record<number, string> = {
-  0: 'Failure',
-  1: '1 left',
-  2: '2 left',
-  3: '3 left',
-  4: '4+ left',
-}
-
 /** "+10 × 8" for added load on bodyweight moves, "BW × 8" without load, "60 × 8" otherwise. */
 export function fmtSet(
   set: { weightKg?: number | null; reps?: number | null; durationSec?: number | null },
@@ -109,4 +101,12 @@ export function mainEquipment(list: string[]) {
     list.find((e) => /dumbbell|barbell|cable|machine|band|kettlebell|smith|ez|trap bar|plate/i.test(e)) ?? list[0] ?? ''
   // Library data is inconsistently cased ("dumbbells"); show it as a tidy noun.
   return main.charAt(0).toUpperCase() + main.slice(1)
+}
+
+export function rangeLabel(start: number, end: number) {
+  const a = new Date(start)
+  const b = new Date(end - 1)
+  return a.getMonth() === b.getMonth()
+    ? `${a.getDate()}–${b.getDate()} ${fmtDate(start, { month: 'short' })}`
+    : `${fmtDate(start, { day: 'numeric', month: 'short' })} – ${fmtDate(b.getTime(), { day: 'numeric', month: 'short' })}`
 }

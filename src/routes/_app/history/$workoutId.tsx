@@ -14,6 +14,7 @@ import { toast } from '#/lib/toast'
 import { useTitle } from '#/lib/useTitle'
 import { setLabel, toBlocks } from '#/lib/workout'
 import { WhoopWorkout } from '#/components/whoop/WhoopWorkout'
+import { errorText } from '#/lib/errors'
 
 export const Route = createFileRoute('/_app/history/$workoutId')({
   validateSearch: (s: Record<string, unknown>): { done?: number } => (s.done ? { done: 1 } : {}),
@@ -36,8 +37,7 @@ function WorkoutDetail() {
     updateSetMut(args).then(
       () => true,
       (err: unknown) => {
-        const data = (err as { data?: unknown })?.data
-        toast(typeof data === 'string' ? data : 'Could not save that change.', { tone: 'error' })
+        toast(errorText(err, 'Could not save that change.'), { tone: 'error' })
         return false
       },
     )

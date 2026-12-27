@@ -190,7 +190,7 @@ function Plan() {
         <RhythmEditor areas={areas} blocks={rhythm.blocks} desktop={desktop} startsOn={startsOn} />
       ) : view === 'week' ? (
         <div>
-          <Scoreboard week={week} variant="strip" className="mb-4" />
+          <Scoreboard week={week} className="mb-4" />
           <WeekGrid
             week={week}
             today={today}

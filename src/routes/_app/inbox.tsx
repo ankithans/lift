@@ -1,7 +1,6 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { ConvexError } from 'convex/values'
 import {
   Archive,
   Bookmark,
@@ -35,6 +34,7 @@ import { tap } from '#/lib/haptics'
 import { dateKey } from '#/lib/time'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
+import { errorText } from '#/lib/errors'
 
 type View = 'inbox' | 'kept' | 'done'
 type InboxItem = FunctionReturnType<typeof api.inbox.list>[number]
@@ -58,13 +58,6 @@ export const Route = createFileRoute('/_app/inbox')({
   head: () => ({ meta: [{ title: `Inbox · ${BRAND}` }] }),
   component: InboxPage,
 })
-
-function errorMessage(e: unknown) {
-  if (e instanceof ConvexError && typeof e.data === 'string') return e.data
-  if (e instanceof Error && e.message.includes('ConvexError: '))
-    return e.message.split('ConvexError: ')[1]?.split('\n')[0] ?? 'Something went wrong.'
-  return 'Something went wrong. Try again.'
-}
 
 const KIND_META = {
   note: { label: 'Note', icon: NotebookPen },
@@ -119,7 +112,7 @@ function InboxPage() {
       toast(`Made a note · ${item.title}`)
       void navigate({ to: '/notes/$id', params: { id } })
     } catch (e) {
-      toast(errorMessage(e), { tone: 'error' })
+      toast(errorText(e), { tone: 'error' })
     }
   }
 
@@ -149,7 +142,7 @@ function InboxPage() {
         ms: 7000,
       })
     } catch (e) {
-      toast(errorMessage(e), { tone: 'error' })
+      toast(errorText(e), { tone: 'error' })
     }
   }
 
@@ -159,7 +152,7 @@ function InboxPage() {
       tap('light')
       toast(`Unscheduled · ${item.title}`)
     } catch (e) {
-      toast(errorMessage(e), { tone: 'error' })
+      toast(errorText(e), { tone: 'error' })
     }
   }
 
@@ -534,7 +527,7 @@ function ScheduleSheet({
       onClose()
       onScheduled(item, info)
     } catch (e) {
-      setError(errorMessage(e))
+      setError(errorText(e))
     } finally {
       setBusy(false)
     }

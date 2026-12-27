@@ -84,7 +84,6 @@ export function Timeline({
   onTapBlock,
   onTapEmpty,
   onChange,
-  showHeader = true,
   scrollTo,
   maxHeight,
 }: {
@@ -99,7 +98,6 @@ export function Timeline({
   onTapBlock?: (id: string) => void
   onTapEmpty?: (col: number, minute: number) => void
   onChange?: (id: string, start: number, end: number) => void
-  showHeader?: boolean
   /** Scroll the (inner) scroller to this minute on mount; needs maxHeight. */
   scrollTo?: number
   maxHeight?: string
@@ -395,7 +393,7 @@ export function Timeline({
 
   return (
     <div>
-      {showHeader && columns.length > 1 && (
+      {columns.length > 1 && (
         <div className="sticky top-14 z-20 flex border-b border-line bg-black pb-2 pt-1">
           <div className="w-11 shrink-0" />
           {columns.map((c) => (

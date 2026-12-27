@@ -7,6 +7,7 @@ import { api } from '../../convex/_generated/api'
 import type { FunctionReturnType } from 'convex/server'
 import { Logo } from '#/components/Logo'
 import { Toggle } from '#/components/plan/fields'
+import { errorText } from '#/lib/errors'
 
 export const Route = createFileRoute('/oauth/authorize')({
   head: () => ({ meta: [{ title: 'Connect an app · Lift' }] }),
@@ -215,8 +216,7 @@ function Decide({ consent }: { consent: Consent }) {
         window.location.assign(res.redirectUrl)
       }
     } catch (e) {
-      const data = (e as { data?: unknown }).data
-      setError(typeof data === 'string' ? data : 'Something went wrong. Go back to the app and try again.')
+      setError(errorText(e, 'Something went wrong. Go back to the app and try again.'))
       setBusy(null)
     }
   }

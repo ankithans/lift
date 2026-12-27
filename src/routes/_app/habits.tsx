@@ -1,7 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { ConvexError } from 'convex/values'
 import { Check, ChevronRight, Dumbbell, Flame, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
@@ -15,6 +14,7 @@ import { areaColor } from '#/components/plan/colors'
 import { dateKey } from '#/lib/time'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
+import { errorText } from '#/lib/errors'
 
 export const Route = createFileRoute('/_app/habits')({
   head: () => ({ meta: [{ title: 'Habits · Lift' }] }),
@@ -25,11 +25,6 @@ type Habit = FunctionReturnType<typeof api.habits.list>[number]
 type Draft = { id: Id<'habits'> | null; name: string; icon: string; colorId: string; days: number[]; workout: boolean }
 
 const MAX = 6
-
-function errorText(e: unknown) {
-  if (e instanceof ConvexError && typeof e.data === 'string') return e.data
-  return 'Something went wrong. Try again.'
-}
 
 function HabitsPage() {
   const today = dateKey(useNow(60_000))

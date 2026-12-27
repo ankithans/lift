@@ -8,7 +8,8 @@ import { Sheet } from '#/components/Sheet'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
 import { copyText } from './InviteSheet'
-import { errorText, type Overview } from './parts'
+import { type Overview } from './parts'
+import { errorText } from '#/lib/errors'
 
 const LIVE_MS = 11 * 60_000
 const SEATS = 3
