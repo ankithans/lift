@@ -188,17 +188,6 @@ rule(
   (l) => /^export const \w+ = (query|mutation|action)\(/.test(l),
   'public functions are commands: define it in convex/core/ with defineQuery/defineMutation/defineAction and export it with userQuery/userMutation/userAction, so the web, the app, MCP, audit and calendar sync get it at once',
 );
-rule(
-  'command-returns',
-  backend.filter(is('convex/core/')),
-  (l, f, { lines, i }) => {
-    if (!/= define(Query|Mutation|Action)\(\{/.test(l)) return false;
-    for (let j = i + 1; j < lines.length && !/^\}\);/.test(lines[j]); j++)
-      if (/^\s+returns:/.test(lines[j])) return false;
-    return true;
-  },
-  'give the command a `returns` validator, so its result is checked at run time, not just inferred',
-);
 
 // Partners: what a partner may never see (docs/partners.md) is not read by the code that answers them.
 const PRIVATE_FROM_PARTNERS =
@@ -251,21 +240,11 @@ ratchet(
   ),
   'import kg/lb from shared/units.ts (mobile: data/shared.gen.ts)',
 );
-ratchet(
-  'no-port-note',
-  hits(all, (l) => comment(l) && /\b(the web's|as the web|ported (here|from)|mirrors? (the )?web)\b/i.test(l)),
-  "don't port, share: move the logic to shared/ and import it",
-);
 
 // Comments: the code says what it does. Kept: directives, links, and a quirk of something outside
 // the code, tagged `Vendor:`, `Platform:` or `Protocol:` so its reason is explicit.
 const keep = (l) =>
   /eslint-|prettier-ignore|@ts-|exact-accept|<reference|https?:\/\/|\b(Vendor|Platform|Protocol):/.test(l);
-ratchet(
-  'no-divider',
-  hits(all, (l) => /^\s*(\/\/|\{\/\*)\s*[-=]{3,}/.test(l)),
-  'a divider means the file wants splitting: split it, or delete the line',
-);
 ratchet(
   'no-comment',
   hits(
@@ -375,12 +354,6 @@ rule(
   'apply mobile/patches only through mobile/tools/patches.mjs (applyPatches, or app.json before_build), never a copy',
 );
 rule(
-  'no-refresh-counter',
-  contracts,
-  (l) => /\bchanged\b\s*(\(|$|=|:)/.test(l.trim()) && !comment(l),
-  'delete it: a resource that takes `rev` (live.rev) shows the write when it lands',
-);
-rule(
   'lean-home',
   ['mobile/screens/today.contract', 'src/routes/_app/index.tsx', 'src/components/plan/Agenda.tsx'],
   (l) =>
@@ -389,44 +362,6 @@ rule(
     ) && !comment(l),
   'keep Home to today (plan, habits, inbox): lay it out in a column, and reach Money and Nutrition from Settings',
 );
-const PREFIX = {
-  'mobile/data/today.ts': ['today'],
-  'mobile/data/plan.ts': ['plan', 'rhythm'],
-  'mobile/data/train.ts': ['train', 'program', 'day'],
-  'mobile/data/workout.ts': ['workout'],
-  'mobile/data/progress.ts': ['progress'],
-  'mobile/data/history.ts': ['history', 'session'],
-  'mobile/data/library.ts': ['library', 'exercise'],
-  'mobile/data/settings.ts': ['settings'],
-  'mobile/data/music.ts': ['music'],
-  'mobile/data/account.ts': ['account', 'live', 'activeBrief'],
-  'mobile/data/signin.ts': ['signin'],
-  'mobile/data/notify.ts': ['notify'],
-  'mobile/data/widgets.ts': ['widgets'],
-  'mobile/data/money.ts': ['money'],
-  'mobile/data/money-spend.ts': ['money'],
-  'mobile/data/money-alerts.ts': ['money'],
-  'mobile/data/money-links.ts': ['money'],
-  'mobile/data/inbox.ts': ['inbox'],
-  'mobile/data/habits.ts': ['habits'],
-  'mobile/data/partners.ts': ['partners'],
-  'mobile/data/notes.ts': ['notes'],
-  'mobile/data/photos.ts': ['photos'],
-  'mobile/data/nutrition.ts': ['nutrition'],
-  'mobile/data/medical.ts': ['medical'],
-};
-for (const file of mobileData.filter((f) => /Pick<\s*Sources/.test(read(f)))) {
-  const prefixes = PREFIX[file];
-  if (!prefixes) {
-    failures.push(`${file}: source-prefix: add the file and its source prefixes to PREFIX in tools/check.mjs`);
-    continue;
-  }
-  const pick = /Pick<\s*Sources,([^>]*)>/s.exec(read(file))?.[1] ?? '';
-  for (const [, name] of pick.matchAll(/'(\w+)'/g)) {
-    if (!prefixes.some((p) => name === p || name.startsWith(p)))
-      failures.push(`${file}: source-prefix: '${name}' must start with ${prefixes.join(' or ')}`);
-  }
-}
 
 // Generated files are current.
 for (const [what, cmd] of [

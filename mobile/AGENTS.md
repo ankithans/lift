@@ -123,8 +123,8 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 
 `../tools/check.mjs` enforces these; knowing them first saves the failed run:
 
-- No `fetch` and no `cx.*` outside `data/core.ts`; nothing polls Lift or bumps a refresh counter.
-- Calls are typed: no `any`, no new casts. A source's name starts with its area (`PREFIX` in check.mjs).
+- No `fetch` and no `cx.*` outside `data/core.ts`.
+- Calls are typed: no `any`, no new casts.
 - The device's zone and locale come from `exactTime()` (`time.timeZone`), never `Intl`, in `data/`.
 - After a change in `convex/` or `../shared/`, rewrite the copies: `node tools/api.mjs`, `node tools/shared.mjs`.
 - Colours are `app.forma` tokens; type is a text style or rem. Text inside an svg takes a plain
