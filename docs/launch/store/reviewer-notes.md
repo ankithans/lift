@@ -3,28 +3,13 @@
 The text in the code blocks is meant to be pasted: App Store Connect → App Review Information → Notes, and Play
 Console → App content → App access. The notes field takes 4000 characters; the block below is about 3,100.
 
-## Needs Ankit / legal skim
+## Before submitting
 
-1. **BLOCKER: Sign in with Apple (guideline 4.8).** The pairing page lets people sign in with Google.
-   Under 4.8, an app that offers a third-party login for the primary account must also offer a login that
-   limits data to name and email, lets people hide their email, and doesn't track. Lift's own email+password
-   doesn't let people hide their email, so it doesn't count. A sibling chat is adding Sign in with Apple. **Don't
-   submit until it's deployed to production** and appears on `/signin` inside the in-app browser. The native
-   sign-in screen also says "You approve this phone on the web, signed in with Google" (`mobile/app.contract`,
-   `SignIn`). Change that to mention Apple and email too, or a reviewer may read it as Google-only.
-2. **BLOCKER: Account deletion (5.1.1(v)) and the Play delete-account URL.** Settings → Account → Delete account
-   (web and app) and `https://lift.ankithans.com/delete-account` are on `launch/accounts`, not in this branch.
-   Accounts can be created during pairing (email sign-up on `/signin`), so in-app deletion is mandatory.
-   Check the menu path below against the shipped build.
-3. **The demo account must be prepared before submitting** (steps below). Without a program, the web app
-   sends a fresh account to `/welcome` before returning to `/pair/<code>` (`src/routes/_app.tsx`), which adds
-   steps and can confuse a reviewer. Set the password in App Store Connect and Play Console only, never in
-   this repo.
-4. **Is the email-only path enough?** Reviewers often try "Sign in with Google" in the in-app browser. Google
-   blocks embedded WebViews but allows SFSafariViewController / ASWebAuthenticationSession and Custom Tabs.
-   Confirm `@exact/in-app-browser` uses those, and test Google sign-in on a real device before submitting.
-5. **AI connector wording.** The notes describe bearer-token access, which is what this branch has. If the
-   OAuth connector branch (`launch/mcp-oauth`) ships first, update that paragraph.
+- **The demo account needs a program first.** Without one, the web sends a new account to `/welcome` before `/pair/<code>`,
+  which can confuse a reviewer. Its password goes only into App Store Connect and Play Console.
+- **Try Google sign-in on a real device.** Google blocks sign-in inside embedded web views.
+- **These notes are older than the app's own sign-in.** The app now offers email, Apple and Google, not only pairing.
+  Rewrite those parts before pasting.
 
 ## Prepare the demo account (before submission)
 

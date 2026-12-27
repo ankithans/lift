@@ -9,7 +9,6 @@ mobile/node_modules/
 dist/
 .output/
 .wrangler/
-research/
 convex/data/
 *.md
 mobile/dist.gen/
