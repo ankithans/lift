@@ -179,10 +179,3 @@ export const approve = mutation({
     return await approveAs(ctx, code, userId);
   },
 });
-
-/** For an operator (CLI) to approve a pairing as a given user, e.g. a simulator with no browser sign-in. */
-export const approveForUser = internalMutation({
-  args: { code: v.string(), userId: v.id('users') },
-  returns: v.object({ deviceName: v.string() }),
-  handler: async (ctx, { code, userId }) => approveAs(ctx, code, userId),
-});

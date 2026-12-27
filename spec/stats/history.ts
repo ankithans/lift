@@ -5,7 +5,7 @@ import { api, internal } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import * as training from '../../convex/core/workouts';
 import { runMutationCommand, type MutationCommand } from '../../convex/lib/commands';
-import { HOUR, type Fixture } from '../../convex/workouts.fixture';
+import { HOUR, type Fixture, type SetValues } from '../../convex/workouts.fixture';
 
 const MINUTE = 60_000;
 
@@ -114,13 +114,38 @@ async function undo(f: Fixture, at: number) {
 
 const valuesOf = (s: Slots[number]) => s.sets.map((x) => ({ kind: x.kind, ...x.value }));
 
-async function importOne(f: Fixture, startedAt: number, wanted: Slots) {
-  const exercises = wanted.map((s) => ({ slug: SLUGS[s.exercise % 3], sets: valuesOf(s) }));
-  const session = { externalId: `at-${startedAt}`, title: 'Imported', startedAt, finishedAt: startedAt + HOUR };
-  await f.t.mutation(internal.importer.importHistory, {
-    email: 'me@example.com',
-    source: 'test',
-    sessions: [{ ...session, exercises }],
+type Imported = { startedAt: number; exercises: { slug: string; sets: SetValues[] }[] };
+export async function importSession(f: Fixture, { startedAt, exercises }: Imported) {
+  await f.t.run(async (ctx) => {
+    const userId = f.me;
+    const common = { userId, title: 'Imported', startedAt, source: 'import' as const };
+    const workoutId = await ctx.db.insert('workouts', { ...common, status: 'active' });
+    const span = HOUR / (exercises.flatMap((e) => e.sets).length + 1);
+    let doneAt = startedAt;
+    for (const [order, { slug, sets }] of exercises.entries()) {
+      const exercise = await ctx.db
+        .query('exercises')
+        .withIndex('by_slug', (q) => q.eq('slug', slug))
+        .unique();
+      const exerciseId = exercise!._id;
+      const row = { userId, workoutId, exerciseId };
+      const workoutExerciseId = await ctx.db.insert('workoutExercises', { ...row, order, restSec: 90 });
+      for (const [i, { kind = 'working', ...value }] of sets.entries())
+        await ctx.db.insert('sets', {
+          ...row,
+          ...value,
+          workoutExerciseId,
+          order: i,
+          kind,
+          done: true,
+          doneAt: Math.round((doneAt += span)),
+        });
+    }
+    const finishedAt = startedAt + HOUR;
+    const workout = (await ctx.db.get(workoutId))!;
+    const stats = await training.computeStats(ctx, { ...workout, finishedAt });
+    await ctx.db.patch(workoutId, { status: 'completed', finishedAt, stats });
+    await training.recountAtNextFinish(ctx, userId);
   });
 }
 
@@ -143,7 +168,10 @@ export async function play(f: Fixture, { step: e, agent }: Move): Promise<unknow
     case 'undo':
       return await undo(f, e.at);
     case 'import':
-      return await importOne(f, now - e.hoursAgo * HOUR, e.slots);
+      return await importSession(f, {
+        startedAt: now - e.hoursAgo * HOUR,
+        exercises: e.slots.map((s) => ({ slug: SLUGS[s.exercise % 3], sets: valuesOf(s) })),
+      });
     case 'rebuild':
       return await f.t.mutation(internal.importer.rebuildStats, { email: 'me@example.com' });
     case 'log': {

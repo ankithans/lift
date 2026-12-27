@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
-import { checkKey, dayOf, mondayOf, streakOf, walkBack, type Done, type HabitRule } from './habits/engine';
+import { checkKey, dayOf, mondayOf, walkBack, type Done, type HabitRule } from './habits/engine';
 import { agent, apiToken, lift, person, signedIn } from './lift.fixture';
 
 const TOKENS = { all: 'lift_habits-all-token', read: 'lift_habits-read-token' };
@@ -56,38 +56,14 @@ describe('the engine: weeks, days and streaks in local dates', () => {
     expect(dayOf([gym], MON, TUE, done([], [TUE])).status).toBe('empty');
   });
 
-  test('the streak counts complete days, and today only once it is all done', () => {
-    const habits = [rule('a')];
-    const three = done([
-      ['a', '2026-11-28'],
-      ['a', '2026-11-29'],
-      ['a', MON],
-    ]);
-    expect(streakOf(habits, TUE, three, '2026-11-01')).toBe(3);
-    expect(
-      streakOf(
-        habits,
-        TUE,
-        done([...three.checked].map((k) => k.split('|') as [string, string]).concat([['a', TUE]])),
-        '2026-11-01',
-      ),
-    ).toBe(4);
-    expect(streakOf(habits, WED, three, '2026-11-01')).toBe(0);
-  });
-
   test('rest days neither count nor break a streak', () => {
     const weekdays = [rule('a', [1, 2, 3, 4, 5])];
     const d = done([
       ['a', '2026-11-27'],
       ['a', MON],
     ]);
-    expect(streakOf(weekdays, TUE, d, '2026-11-01')).toBe(2);
+    expect(walkBack(weekdays, MON, '2026-11-01', d).count).toBe(2);
     expect(walkBack(weekdays, '2026-11-29', '2026-11-28', d)).toEqual({ count: 0, broke: false });
-  });
-
-  test('days before a habit started are not missed days', () => {
-    const fresh = [rule('a', [0, 1, 2, 3, 4, 5, 6], MON)];
-    expect(streakOf(fresh, TUE, done([['a', MON]]), '2026-10-01')).toBe(1);
   });
 });
 

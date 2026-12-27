@@ -5,7 +5,7 @@ import type { Id } from '../../convex/_generated/dataModel';
 import * as training from '../../convex/core/workouts';
 import { runMutationCommand } from '../../convex/lib/commands';
 import { DAY, HOUR, workoutFixture, type Fixture, type SetValues } from '../../convex/workouts.fixture';
-import { everything, history, play, type Move } from './history';
+import { everything, history, importSession, play, type Move } from './history';
 import * as main from './main';
 
 const T0 = Date.parse('2026-06-01T08:00:00Z');
@@ -64,19 +64,7 @@ const pressed = (f: Fixture, startedAt: number, ...kg: number[]) =>
   log(f, startedAt, [{ exerciseId: f.press, sets: kg.map((weightKg) => ({ weightKg, reps: 5 })) }]);
 const agent = { actor: 'agent', actorName: 'Claude' } as const;
 const importOne = (f: Fixture, slug: string, set: SetValues) =>
-  f.t.mutation(internal.importer.importHistory, {
-    email: 'me@example.com',
-    source: 'test',
-    sessions: [
-      {
-        externalId: '1',
-        title: 'Old',
-        startedAt: T0 - 9 * DAY,
-        finishedAt: T0 - 9 * DAY + HOUR,
-        exercises: [{ slug, sets: [set] }],
-      },
-    ],
-  });
+  importSession(f, { startedAt: T0 - 9 * DAY, exercises: [{ slug, sets: [set] }] });
 const undoLatest = async (f: Fixture) => {
   const change = (await f.user.query(api.activity.feed, {})).items.find((i) => i.undo === 'ready')!;
   return await f.user.mutation(api.activity.undo, { id: change._id });

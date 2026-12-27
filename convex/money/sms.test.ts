@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { isBankAlert, SMS_BODY_BANKS, SMS_SENDERS } from '../../mobile/data/money-sms';
-import { BODY_BANKS, isBankMessage, parseSms, receivedDate, SENDER_HEADERS, senderBank } from './sms';
+import { BODY_BANKS, parseSms, receivedDate, SENDER_HEADERS, senderBank } from './sms';
 
 const ON = '2026-11-28';
 
@@ -293,14 +293,13 @@ describe('bank SMS parsers', () => {
     ];
     for (const [sender, body] of not) {
       expect(parseSms(sender, body, ON).kind, body).toBe('skip');
-      expect(isBankMessage(sender, body), body).toBe(false);
+      expect(isBankAlert(sender, body), body).toBe(false);
     }
   });
 
   test('a message from a person or a shop is never a bank alert, even with an amount in it', () => {
     expect(senderBank('+919876543210')).toBeNull();
     expect(senderBank('VM-SWIGGY')).toBeNull();
-    expect(isBankMessage('+919876543210', 'Sent you Rs 500 for dinner')).toBe(false);
     expect(parseSms('VM-SWIGGY', 'Your order of Rs 250 is paid. Enjoy!', ON)).toEqual({
       kind: 'skip',
       reason: 'sender',
@@ -341,7 +340,6 @@ describe('the phone filters exactly as Lift reads', () => {
   });
 
   test('every fixture passes the phone’s filter, and every non-transaction is kept on the phone', () => {
-    for (const f of FIXTURES) expect(isBankAlert(f.sender, f.body), f.name).toBe(isBankMessage(f.sender, f.body));
     for (const f of FIXTURES) expect(isBankAlert(f.sender, f.body), f.name).toBe(true);
     expect(isBankAlert('+919876543210', 'Sent you Rs 500 for dinner')).toBe(false);
     expect(isBankAlert('VM-HDFCBK', '482913 is OTP for txn of INR 1,299.00 at AMAZON. Do not share.')).toBe(false);

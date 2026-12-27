@@ -237,8 +237,6 @@ async function apply(token: string, userId: Id<'users'>, plan: Plan, writes: Wri
   }
   return false;
 }
-
-// ---------------------------------------------------------------------------
 // Bookkeeping (mutations / queries the action calls)
 
 export const plan = internalQuery({

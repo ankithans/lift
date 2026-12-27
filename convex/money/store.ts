@@ -54,7 +54,7 @@ export const INSTITUTION_NAMES: Record<Doc<'moneyAccounts'>['institution'], stri
 export async function accountFor(
   ctx: MutationCtx,
   userId: Id<'users'>,
-  a: { institution: Doc<'moneyAccounts'>['institution']; kind: Doc<'moneyAccounts'>['kind']; last4: string },
+  a: Pick<Doc<'moneyAccounts'>, 'institution' | 'kind' | 'last4'>,
 ) {
   const last4 = /^\d{4}$/.test(a.last4) ? a.last4 : '';
   const found = await ctx.db
@@ -63,16 +63,16 @@ export async function accountFor(
       q.eq('userId', userId).eq('institution', a.institution).eq('last4', last4),
     )
     .first();
-  if (found) return found._id;
-  const kindWord = a.kind === 'card' ? ' card' : '';
-  return await ctx.db.insert('moneyAccounts', {
-    userId,
-    name: `${INSTITUTION_NAMES[a.institution]}${kindWord}`,
-    institution: a.institution,
-    kind: a.kind,
-    last4,
-    createdAt: Date.now(),
-  });
+  return found?._id ?? (await addAccount(ctx, userId, { ...a, last4 }));
+}
+
+export async function addAccount(
+  ctx: MutationCtx,
+  userId: Id<'users'>,
+  { institution, kind, last4 }: Pick<Doc<'moneyAccounts'>, 'institution' | 'kind' | 'last4'>,
+) {
+  const name = `${INSTITUTION_NAMES[institution]}${kind === 'card' ? ' card' : ''}`;
+  return await ctx.db.insert('moneyAccounts', { userId, name, institution, kind, last4, createdAt: Date.now() });
 }
 
 export const catMap = (cats: Category[]) => new Map(cats.map((c) => [c.key, c]));

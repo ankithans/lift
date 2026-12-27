@@ -1,10 +1,10 @@
 import { MINUTE, RateLimiter } from '@convex-dev/rate-limiter';
-import { ConvexError, v, type Infer } from 'convex/values';
+import { ConvexError, v } from 'convex/values';
 import { components } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
 import { requireUser } from './lib/auth';
-import { betaPlatform, betaStatus } from './schema';
+import schema, { betaPlatform, betaStatus } from './schema';
 
 const LIST_LIMIT = 2000;
 
@@ -69,34 +69,8 @@ async function requireAdmin(ctx: QueryCtx | MutationCtx): Promise<Id<'users'>> {
   return id;
 }
 
-const signup = v.object({
-  _id: v.id('betaSignups'),
-  _creationTime: v.number(),
-  name: v.string(),
-  email: v.string(),
-  platform: betaPlatform,
-  usesAi: v.boolean(),
-  whoop: v.boolean(),
-  ref: v.optional(v.string()),
-  status: betaStatus,
-  invitedAt: v.optional(v.number()),
-  updatedAt: v.optional(v.number()),
-});
-export type BetaSignup = Infer<typeof signup>;
-
-const view = (d: Doc<'betaSignups'>): BetaSignup => ({
-  _id: d._id,
-  _creationTime: d._creationTime,
-  name: d.name,
-  email: d.email,
-  platform: d.platform,
-  usesAi: d.usesAi,
-  whoop: d.whoop,
-  ref: d.ref,
-  status: d.status,
-  invitedAt: d.invitedAt,
-  updatedAt: d.updatedAt,
-});
+const signup = schema.doc('betaSignups');
+export type BetaSignup = Doc<'betaSignups'>;
 
 export const admin = query({
   args: {},
@@ -118,7 +92,7 @@ export const admin = query({
     return {
       admin: true as const,
       links: { ios: process.env.BETA_TESTFLIGHT_URL || null, android: process.env.BETA_PLAY_URL || null },
-      signups: rows.slice(0, LIST_LIMIT).map(view),
+      signups: rows.slice(0, LIST_LIMIT),
       truncated: rows.length > LIST_LIMIT,
     };
   },

@@ -8,17 +8,13 @@ import { expect, test } from 'vitest';
 import { toolListing } from '../agent';
 import { writes } from '../lib/access';
 import { toolScope } from '../lib/scopes';
-import { DIRECTORY_TOOLS, TOOL_HINTS } from './annotations';
+import { DIRECTORY_TOOLS, TOOL_HINTS, titleOf } from './annotations';
 import { TOOLS } from './registry';
 
 const DOC = join(dirname(fileURLToPath(import.meta.url)), '../../docs/launch/connectors/tools.md');
 
-test('every tool has a title and hints, and only tools that exist do', () => {
+test('every tool has a title, and only tools that exist have hints', () => {
   const names = TOOLS.map((t) => t.name);
-  expect(
-    names.filter((n) => !TOOL_HINTS[n]),
-    'add these to TOOL_HINTS in convex/tools/annotations.ts',
-  ).toEqual([]);
   expect(
     Object.keys(TOOL_HINTS).filter((n) => !names.includes(n)),
     'remove these from TOOL_HINTS',
@@ -26,7 +22,7 @@ test('every tool has a title and hints, and only tools that exist do', () => {
   for (const t of TOOLS) {
     expect(t.name.length, t.name).toBeLessThanOrEqual(64);
     expect(t.name).toMatch(/^[a-z][a-z0-9_]*$/);
-    const title = TOOL_HINTS[t.name].title;
+    const title = titleOf(t.name);
     expect(title.length, t.name).toBeGreaterThan(3);
     expect(title.length, t.name).toBeLessThanOrEqual(60);
   }

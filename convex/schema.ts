@@ -1,3 +1,4 @@
+import { actor } from './lib/actor';
 import { authTables } from '@convex-dev/auth/server';
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
@@ -62,7 +63,7 @@ export const betaStatus = v.union(v.literal('waiting'), v.literal('invited'), v.
 
 export const profileSex = v.union(v.literal('male'), v.literal('female'), v.literal('other'));
 
-export const actor = v.union(v.literal('user'), v.literal('agent'), v.literal('import'), v.literal('system'));
+export { actor };
 
 export default defineSchema({
   ...authTables,

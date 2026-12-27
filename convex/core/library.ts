@@ -14,6 +14,7 @@ import {
   round1,
   type Ctx,
   type ListedExercise,
+  lastSet,
   exerciseSummaryV,
 } from '../lib/util';
 import { statsFor } from './workouts';
@@ -134,14 +135,7 @@ export const getExercise = defineQuery(access('training', 'read'), {
       v.object({
         totalSets: v.number(),
         lastDoneAt: v.union(v.null(), v.number()),
-        lastSets: v.array(
-          v.object({
-            reps: v.optional(v.number()),
-            durationSec: v.optional(v.number()),
-            weightKg: v.optional(v.number()),
-            rir: v.optional(v.number()),
-          }),
-        ),
+        lastSets: v.array(lastSet),
         bestE1rmKg: v.union(v.null(), v.number()),
         bestWeightKg: v.union(v.null(), v.number()),
         bestReps: v.union(v.null(), v.number()),

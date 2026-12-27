@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { afterTick } from './habits';
-import { checkKey, dayOf, streakOf, type HabitRule } from '../convex/habits/engine';
+import { checkKey, dayOf, walkBack, type HabitRule } from '../convex/habits/engine';
 
 const DAY = '2026-01-07';
 const rules = (n: number): HabitRule[] =>
@@ -22,7 +22,8 @@ test('one tick moves the count, the status and the streak as the engine does', (
           const checked = new Set([...yesterday, ...habits.slice(0, n).map((h) => checkKey(h.id, DAY))]);
           const facts = { checked, workoutDays: new Set<string>() };
           const { status, ...day } = dayOf(habits, DAY, DAY, facts);
-          return { status, due: day.due, done: day.done, streak: streakOf(habits, DAY, facts, '2026-01-01') };
+          const before = walkBack(habits, '2026-01-06', '2026-01-01', facts).count;
+          return { status, due: day.due, done: day.done, streak: before + (status === 'done' ? 1 : 0) };
         };
         const after = at(to);
         expect(afterTick(at(done), ticked)).toEqual({

@@ -84,10 +84,6 @@ export function screen(body: string): 'otp' | 'not-money' | 'money' {
   return 'money';
 }
 
-export function isBankMessage(sender: string, body: string): boolean {
-  return (senderBank(sender) !== null || bankInBody(body) !== null) && screen(body) === 'money';
-}
-
 const collapse = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 const AMT = String.raw`(?:rs\.?|inr|₹)?\s?([\d,]+(?:\.\d{1,2})?)`;
