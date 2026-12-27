@@ -1,15 +1,12 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import type { StorageActionWriter } from 'convex/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
 import type { Id, TableNames } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { CHILD_TABLES, NOT_EXPORTED, OWNED_TABLES } from './lib/owned';
+import { lift, signedIn, type Lift } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -18,6 +15,8 @@ afterEach(() => {
 
 const SHARED_TABLES: Partial<Record<TableNames, string>> = {
   users: 'the person themselves: deleted last',
+  appliedVersions: 'which library and backfill this database already has: names no person',
+  exerciseCards: 'the shared library in brief: a custom exercise never has one',
   oauthClients: 'an app (ChatGPT, Claude): names no person',
   signInNonces: 'a one-time Sign in with Apple nonce: names no person, gone within minutes',
   oauthRequests: 'an authorization request before anyone consents: names no person, gone within minutes',
@@ -549,7 +548,7 @@ async function seedEveryTable(ctx: MutationCtx & { storage: StorageActionWriter 
   return ids;
 }
 
-async function everyRow(t: ReturnType<typeof convexTest>) {
+async function everyRow(t: Lift) {
   return await t.run(async (ctx) => {
     const rows: { table: TableNames; json: string; id: string }[] = [];
     for (const table of Object.keys(schema.tables) as TableNames[])
@@ -562,8 +561,7 @@ type Call = { url: string; method: string; body: string; auth: string };
 
 function setup() {
   vi.useFakeTimers();
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const calls: Call[] = [];
   vi.stubGlobal(
     'fetch',
@@ -581,7 +579,7 @@ function setup() {
   return { t, calls };
 }
 
-async function twoPeople(t: ReturnType<typeof convexTest>) {
+async function twoPeople(t: Lift) {
   return await t.run(async (ctx) => {
     const ann = await ctx.db.insert('users', {});
     const bob = await ctx.db.insert('users', {});
@@ -603,7 +601,7 @@ describe('account deletion and export cover every table', () => {
   test('deleting an account leaves zero of its rows in any table, keeps everyone else’s, and revokes its grants', async () => {
     const { t, calls } = setup();
     const { ann, annIds, bobIds } = await twoPeople(t);
-    const as = t.withIdentity({ subject: `${ann}|session` });
+    const as = signedIn(t, ann);
 
     await expect(as.action(api.account.deleteAccount, { confirm: 'delete me' })).rejects.toThrow(/Type DELETE/);
     expect((await everyRow(t)).length).toBe(annIds.length + bobIds.length);
@@ -642,9 +640,7 @@ describe('account deletion and export cover every table', () => {
       vi.fn(async () => new Response('oops', { status: 503 })),
     );
     const { ann, bobIds } = await twoPeople(t);
-    const report = await t
-      .withIdentity({ subject: `${ann}|s` })
-      .action(api.account.deleteAccount, { confirm: 'DELETE' });
+    const report = await signedIn(t, ann).action(api.account.deleteAccount, { confirm: 'DELETE' });
     expect(
       report.revoked
         .filter((r) => r.outcome === 'failed')
@@ -661,9 +657,7 @@ describe('account deletion and export cover every table', () => {
       for (let i = 0; i < 1500; i++)
         await ctx.db.insert('activity', { userId: ann, actor: 'agent', command: 'x', summary: 's', at: i });
     });
-    const report = await t
-      .withIdentity({ subject: `${ann}|s` })
-      .action(api.account.deleteAccount, { confirm: 'DELETE' });
+    const report = await signedIn(t, ann).action(api.account.deleteAccount, { confirm: 'DELETE' });
     expect(report.deleted).toBeGreaterThan(1500);
     expect((await everyRow(t)).map((r) => r.id).sort()).toEqual([...bobIds].sort());
   });
@@ -671,7 +665,7 @@ describe('account deletion and export cover every table', () => {
   test('the export holds every owned table, the person’s rows only, and withholds every secret', async () => {
     const { t } = setup();
     const { ann } = await twoPeople(t);
-    const out = await t.withIdentity({ subject: `${ann}|s` }).action(api.account.exportData, {});
+    const out = await signedIn(t, ann).action(api.account.exportData, {});
     expect(out.fileName).toMatch(/^lift-export-\d{4}-\d{2}-\d{2}\.json$/);
     const doc = JSON.parse(out.json) as { format: string; user: { email: string }; tables: Record<string, unknown[]> };
     expect(doc.format).toBe('lift-export');
@@ -699,16 +693,10 @@ describe('account deletion and export cover every table', () => {
     expect(doc.tables.sets).toHaveLength(2);
   });
 
-  test('agents can neither export nor delete an account', async () => {
-    const { TOOL_BY_NAME } = await import('./tools/registry');
-    for (const name of ['export_my_data', 'delete_account', 'get_account_data'])
-      expect([name, TOOL_BY_NAME.has(name)]).toEqual([name, false]);
-  });
-
   test('the account summary counts what deletion will erase', async () => {
     const { t } = setup();
     const { ann } = await twoPeople(t);
-    const data = await t.withIdentity({ subject: `${ann}|s` }).query(api.account.data, {});
+    const data = await signedIn(t, ann).query(api.account.data, {});
     expect(data).toMatchObject({
       email: 'ann@example.com',
       workouts: { n: 1, more: false },

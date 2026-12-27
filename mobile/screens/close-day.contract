@@ -21,7 +21,7 @@ component PlanCloseScreen
   resource day = planDay(date, today, rev) when date != "" as shape PlanDay else empty()
   resource tomorrow = planDay(day.tomorrow, today, rev) when current(day) as shape PlanDay else empty()
   resource jd = notesDay(date, rev) when date != "" as shape NotesDay else empty(has=false, notes=[], energy=0, win="", change="")
-  resource money = moneyOverview(date.slice(0, 7), today, rev) when date != "" and today != "" and date == today as shape MoneyOverview else empty(has=false, segments=[], hasBudgets=false, safeTodayPaise=-1, overCount=0)
+  resource money = moneyOverview(date.slice(0, 7), today, rev) when date != "" and today != "" and date == today as shape MoneyOverview else empty(has=false, hasBudgets=false)
   mutation closed as shape Reply then afterClose
   derive loaded = current(day) and day.date == date and current(tomorrow) and tomorrow.date == day.tomorrow and current(jd) and jd.date == date
   derive blocks = day.blocks.filter(b => b.status != "skipped" and b.kind != "ritual")

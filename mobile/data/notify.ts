@@ -2,7 +2,7 @@ import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources, Storage } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
 import { addDays, api, download, hm, isBake, localDay, localTime, read, restText, ymd } from './core.ts';
-import { sources as workout } from './workout.ts';
+import { activeWorkout } from './workout.ts';
 
 type View = Result<'workoutActive'>;
 type Ex = View['blocks'][number]['items'][number];
@@ -200,6 +200,26 @@ export function liveOf(v: View, pic: (url: string) => string = (url) => pics.get
   };
 }
 
+const BLANK = {
+  title: '',
+  text: null,
+  chip: null,
+  at: null,
+  done: null,
+  name: '',
+  big: '',
+  line: '',
+  last: '',
+  next: '',
+  count: '',
+  short: '',
+  restEnds: 0,
+  restLabel: '',
+  startedAt: 0,
+  bar: [],
+  pic: '',
+};
+
 const NO_WORKOUT: Live = {
   has: false,
   id: '',
@@ -207,46 +227,8 @@ const NO_WORKOUT: Live = {
   startedAt: 0,
   restEndsAt: 0,
   digest: '',
-  set: {
-    phase: 'set',
-    title: '',
-    text: null,
-    chip: null,
-    at: null,
-    done: null,
-    name: '',
-    big: '',
-    line: '',
-    last: '',
-    next: '',
-    count: '',
-    short: '',
-    restEnds: 0,
-    restLabel: '',
-    startedAt: 0,
-    bar: [],
-    pic: '',
-  },
-  rest: {
-    phase: 'rest',
-    title: '',
-    text: null,
-    chip: null,
-    at: null,
-    done: null,
-    name: '',
-    big: '',
-    line: '',
-    last: '',
-    next: '',
-    count: '',
-    short: '',
-    restEnds: 0,
-    restLabel: '',
-    startedAt: 0,
-    bar: [],
-    pic: '',
-  },
+  set: { phase: 'set', ...BLANK },
+  rest: { phase: 'rest', ...BLANK },
   restBody: '',
   openAt: 0,
   openBody: '',
@@ -357,8 +339,8 @@ function planOf(
 }
 
 export const sources: Pick<Sources, 'notifyWorkout' | 'notifyEnded' | 'notifyPlan'> = {
-  notifyWorkout: (args, store, storage, native) => {
-    const v = workout.workoutActive(args, store, storage, native);
+  notifyWorkout: (args, _store, storage) => {
+    const v = activeWorkout(args, storage);
     const shape = (w: View): Live | Promise<Live> => {
       if (!w.has) return NO_WORKOUT;
       const thumb = currentOf(w)?.x.thumb;

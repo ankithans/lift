@@ -13,9 +13,11 @@ import {
   act,
   api,
   cx,
+  dial,
   explain,
   holdSession,
   isBake,
+  LiftError,
   mutate,
   ok,
   openSession,
@@ -29,7 +31,9 @@ import {
 } from './core.ts';
 import { eraseAnswers, forgetAnswers, loadAnswers, saveAnswers } from './answers.ts';
 import { forgetMusic } from './music.ts';
-import { currentExercise, forgetOutbox } from './workout.ts';
+import { forgetPlan } from './plan.ts';
+import { GIVE_UP_MS } from './start.ts';
+import { currentExercise, forgetOutbox, isAgreed, sendSetsAs, setsToForget, UNREADABLE } from './workout.ts';
 import { closeWidgets, forgetWidgets, openWidgets } from './widgets.ts';
 
 export const SESSION = 'lift.session';
@@ -42,7 +46,11 @@ type Tokens = { token: string; refreshToken: string } | null | undefined;
 const web = () => typeof exactHost === 'function' && exactHost() === 'web';
 let webRefresh: string | null = null;
 let generation = 0;
+let signIns = 0;
+let turn = 0;
 let heldFor = -1;
+const NOBODY = null;
+let person: string | typeof NOBODY | undefined;
 const stored = (store: Store) => (web() ? webRefresh : safeGet(store, SESSION));
 function keep(store: Store, refreshToken: string | null) {
   if (!refreshToken) {
@@ -63,12 +71,40 @@ function safeGet(store: Store, name: string) {
 
 const sessionOf = (store: Store) => (web() ? '' : (stored(store)?.split('|')[1] ?? ''));
 
+/** Protocol: Convex Auth's `sub` is `<user>|<session>`. */
+function userOf(token: string): string | null {
+  try {
+    const claims: unknown = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (typeof claims === 'object' && claims && 'sub' in claims && typeof claims.sub === 'string')
+      return claims.sub.split('|')[0];
+  } catch {
+    console.log('account: the session does not say whose it is, so waiting sets are not sent');
+  }
+  return null;
+}
+
 /** Use a session's tokens: the JWT for the socket, the refresh token kept for next time. */
 export const signedInGeneration = () => generation;
+export function thisSignIn(): () => boolean {
+  const asked = turn;
+  return () => asked === turn;
+}
 export function begin(store: Store, tokens: Tokens): boolean {
+  if (tokens) {
+    signIns++;
+    turn++;
+    forgetShown();
+    if (safeGet(store, SMS_OWNER) !== userOf(tokens.token)) store.forget(SMS_OWNER);
+  }
+  return use(store, tokens);
+}
+function use(store: Store, tokens: Tokens): boolean {
   if (!tokens) return false;
   keep(store, tokens.refreshToken);
   cx.setAuth(tokens.token);
+  const user = userOf(tokens.token);
+  person = user ?? undefined;
+  sendSetsAs(user);
   openSession();
   openWidgets();
   return true;
@@ -77,7 +113,6 @@ export function begin(store: Store, tokens: Tokens): boolean {
 type SessionReply = Result<'accountResume'>;
 
 async function clearAnswers(storage: Storage): Promise<boolean> {
-  forgetAnswers();
   if (web()) return true;
   try {
     await eraseAnswers(storage);
@@ -89,30 +124,93 @@ async function clearAnswers(storage: Storage): Promise<boolean> {
   }
 }
 
-async function endHere(store: Store, storage: Storage): Promise<SignOutReply> {
+function forgetShown() {
+  forgetAnswers();
+  forgetMusic();
+  forgetPlan();
+}
+
+function forgetPerson(storage: Storage): Promise<boolean> {
+  turn++;
   cx.setAuth(undefined);
+  sendSetsAs(null);
   openSession();
+  closeWidgets();
+  forgetShown();
+  return clearAnswers(storage);
+}
+
+const leaveAsIs = (store: Store) => (stored(store) === null ? session(false) : session(true, STILL_OPENING));
+
+async function sessionOver(store: Store, storage: Storage, error = ''): Promise<SessionReply> {
+  const askedIn = signIns;
+  await forgetPerson(storage);
+  return askedIn === signIns ? session(false, error) : leaveAsIs(store);
+}
+
+function settledSince(askedIn: number, asked: number): SignOutReply | null {
+  const signedInSince = askedIn !== signIns;
+  if (signedInSince) return { ...ok, ended: false, sets: 0 };
+  const alreadyOver = asked !== generation && person === NOBODY;
+  return alreadyOver ? { ...ok, ended: true, sets: 0 } : null;
+}
+
+const NOT_COUNTED =
+  'This phone couldn’t check for sets to send to Lift, so nothing was signed out and nothing was deleted. Try again.';
+const NOT_ASKED =
+  'Lift isn’t answering, so nothing was signed out and nothing was deleted. Check your connection and try again.';
+const UNCONFIRMED = 'Lift didn’t answer in time. It may still sign this phone out, but nothing was deleted. Try again.';
+type Attempt = { gaveUp: boolean; ending: boolean; ifSilent: string };
+const stillHere = ({ ifSilent }: Attempt): SignOutReply => ({ ...refusal(ifSilent), ended: false, sets: 0 });
+
+function unlessSilent(signOut: (attempt: Attempt) => Promise<SignOutReply>): Promise<SignOutReply> {
+  const attempt = { gaveUp: false, ending: false, ifSilent: NOT_COUNTED };
+  const silence = new Promise<SignOutReply>((answer) => {
+    setTimeout(() => {
+      if (attempt.ending) return;
+      attempt.gaveUp = true;
+      answer(stillHere(attempt));
+    }, GIVE_UP_MS);
+  });
+  return Promise.race([signOut(attempt), silence]);
+}
+
+async function endHere(store: Store, storage: Storage, agreed: number): Promise<SignOutReply> {
+  const erased = forgetPerson(storage);
   keep(store, null);
   store.forget(PAIR);
-  forgetMusic();
   const cleared = forgetWidgets(storage);
-  const erased = clearAnswers(storage);
-  await forgetOutbox(storage);
+  const leaving = person;
+  person = NOBODY;
+  const setsErased = leaving === NOBODY || (await forgetOutbox(storage, leaving ?? null, agreed));
   try {
     await cleared;
   } catch (e) {
     if (isBake(e)) throw e;
     console.log(`account: the widgets' snapshot was not cleared: ${String(e)}`);
-    return { ...refusal(WIDGETS_KEPT), ended: true };
+    return { ...refusal(WIDGETS_KEPT), ended: true, sets: 0 };
   }
-  if (!(await erased)) return { ...refusal(ANSWERS_KEPT), ended: true };
-  return { ...ok, ended: true };
+  if (!(await erased)) return { ...refusal(ANSWERS_KEPT), ended: true, sets: 0 };
+  if (!setsErased) return { ...refusal(SETS_KEPT), ended: true, sets: 0 };
+  return { ...ok, ended: true, sets: 0 };
 }
 type SignOutReply = Result<'accountSignOut'>;
+const setsLeft = async (storage: Storage) => (person === NOBODY ? 0 : await setsToForget(storage, person ?? null));
+function setsLeftNote(sets: number): string {
+  if (sets === UNREADABLE)
+    return 'This phone can’t tell if it still has sets to send to Lift. Signing out may delete them.';
+  if (sets === 0) return '';
+  return sets === 1
+    ? '1 set hasn’t been sent to Lift. Signing out deletes it from this phone.'
+    : `${sets} sets haven’t been sent to Lift. Signing out deletes them from this phone.`;
+}
+const STILL_OPENING = 'Lift is still opening your account. Give it a moment.';
 export const WIDGETS_KEPT =
   'Signed out, but this phone’s widgets still show your day: Lift clears them as soon as it can write to this phone.';
 export const ANSWERS_KEPT =
   'Signed out, but this phone couldn’t erase its copy of your day: Lift erases it as soon as it can write to this phone.';
+export const SETS_KEPT =
+  'Signed out, but this phone couldn’t erase the sets it hadn’t sent yet. If you sign in here again, they may be sent.';
 const session = (signedIn: boolean, error = ''): SessionReply => ({ signedIn, error });
 
 export const sources: Pick<
@@ -127,12 +225,14 @@ export const sources: Pick<
   | 'accountPairStatus'
   | 'accountPairFinish'
   | 'accountSignOut'
+  | 'accountSetsLeft'
+  | 'accountGone'
   | 'account'
   | 'activeBrief'
   | 'accountMarks'
 > = {
   // The socket: one, at the root. Its `rev` rises whenever a query's answer may have changed.
-  live: () => cx.live(),
+  live: () => dial(),
 
   accountSetZone: async ([zone]) => replyOf(mutate(api.profile.update, { timezone: zone })),
 
@@ -171,23 +271,20 @@ export const sources: Pick<
   // refresh token rotates, so the new one replaces the old before anything else can use it.
   accountResume: async (_args, store, storage) => {
     const refreshToken = stored(store);
-    if (!refreshToken) return session(false);
+    if (!refreshToken) return await sessionOver(store, storage);
     const asked = generation;
+    const askedIn = signIns;
+    const overtaken = () => asked !== generation || askedIn !== signIns;
     renewingSession(true);
     try {
       const { tokens } = await act(api.auth.signIn, { refreshToken });
-      if (asked !== generation) return session(false);
-      if (begin(store, tokens)) return session(true);
+      if (overtaken()) return leaveAsIs(store);
+      if (use(store, tokens)) return session(true);
       keep(store, null); // the session ended: signed out on the web, or expired
-      cx.setAuth(undefined);
-      openSession();
-      closeWidgets();
-      forgetMusic();
-      await clearAnswers(storage);
-      return session(false, 'You were signed out. Sign in again.');
+      return await sessionOver(store, storage, 'You were signed out. Sign in again.');
     } catch (e) {
       if (isBake(e)) throw e;
-      if (asked !== generation) return session(false);
+      if (overtaken()) return leaveAsIs(store);
       // Offline or a hiccup: still signed in, try again later.
       return session(true, explain(e).message);
     } finally {
@@ -206,7 +303,6 @@ export const sources: Pick<
     }
   },
 
-  // Live: `approved` the moment the person approves on the web.
   accountPairStatus: ([rev], store) => {
     const secret = safeGet(store, PAIR);
     if (!secret) return { status: 'expired' };
@@ -237,26 +333,48 @@ export const sources: Pick<
 
   // End the session on Lift too, so a lost phone holds nothing that works; offline, `localOnly` ends it
   // here alone. `ended`: this phone's session is over; ok only once the widgets' snapshot is cleared on disk.
-  accountSignOut: async ([localOnly], store, storage): Promise<SignOutReply> => {
-    if (!localOnly) {
-      try {
-        await act(api.auth.signOut, {});
-      } catch (e) {
-        if (isBake(e)) throw e;
-        return {
-          ...refusal(`${explain(e).message} Until Lift hears from this phone, its session stays open.`),
-          ended: false,
-        };
+  accountSignOut: ([localOnly, agreed], store, storage): Promise<SignOutReply> =>
+    unlessSilent(async (attempt) => {
+      const askedIn = signIns;
+      const asked = generation;
+      const sets = await setsLeft(storage);
+      const settledWhileCounting = settledSince(askedIn, asked);
+      if (settledWhileCounting) return settledWhileCounting;
+      if (!isAgreed(sets, agreed)) return { ...refusal(setsLeftNote(sets)), ended: false, sets };
+      if (!localOnly) {
+        attempt.ifSilent = NOT_ASKED;
+        let failed = '';
+        try {
+          await act(api.auth.signOut, {}, () => {
+            if (attempt.gaveUp || settledSince(askedIn, asked)) throw new LiftError('offline', NOT_ASKED);
+            attempt.ifSilent = UNCONFIRMED;
+          });
+        } catch (e) {
+          if (isBake(e)) throw e;
+          failed = `${explain(e).message} Until Lift hears from this phone, its session stays open.`;
+        }
+        const settled = settledSince(askedIn, asked);
+        if (settled) return settled;
+        if (failed && asked === generation) return { ...refusal(failed), ended: false, sets: 0 };
       }
-    }
-    return await endHere(store, storage);
+      if (attempt.gaveUp) return stillHere(attempt);
+      attempt.ending = true;
+      return await endHere(store, storage, agreed);
+    }),
+
+  accountSetsLeft: async (_args, _store, storage) => {
+    const sets = await setsLeft(storage);
+    return { sets, note: setsLeftNote(sets) };
   },
+
+  accountGone: (_args, store, storage) => endHere(store, storage, Infinity),
 
   // `hour` (the view's clock in hours) re-reads the zone's offset as it changes (DST, travel).
   account: ([rev, hour]) => {
     const at = hour * 3600000;
     return read(rev, api.profile.me, {}, (me) => {
       setZone(me?.profile?.timezone ?? currentZone(), at);
+      if (person === undefined) person = me?.userId;
       const name = me?.profile?.displayName || me?.name || '';
       return {
         signedIn: me !== null,
@@ -269,10 +387,8 @@ export const sources: Pick<
         profileZone: me?.profile?.timezone ?? '',
         offset: offsetAt(currentZone(), at),
         unit: me?.profile?.unit ?? 'kg',
-        restSec: me?.profile?.defaultRestSec ?? 120,
         weekStartsOn: me?.profile?.weekStartsOn ?? 1,
         onboarded: !!(me?.profile?.activeProgramId || me?.profile?.onboardedAt),
-        activeId: me?.activeWorkout?._id ?? '',
       };
     });
   },

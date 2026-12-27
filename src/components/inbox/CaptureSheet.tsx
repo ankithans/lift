@@ -1,5 +1,4 @@
 import { useMutation } from 'convex/react'
-import { ConvexError } from 'convex/values'
 import { Bookmark, CheckSquare, Clock, Link2, NotebookPen, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
@@ -7,6 +6,7 @@ import { Sheet } from '#/components/Sheet'
 import { tap } from '#/lib/haptics'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
+import { errorText } from '#/lib/errors'
 
 type Kind = 'auto' | 'note' | 'task' | 'reminder' | 'link'
 type DuePreset = 'none' | 'tonight' | 'tomorrow'
@@ -32,13 +32,6 @@ function dueEpoch(preset: DuePreset): number | undefined {
   d.setDate(d.getDate() + 1)
   d.setHours(9, 0, 0, 0)
   return d.getTime()
-}
-
-export function captureErrorText(e: unknown): string {
-  if (e instanceof ConvexError && typeof e.data === 'string') return e.data
-  if (e instanceof Error && e.message.includes('ConvexError: '))
-    return e.message.split('ConvexError: ')[1]?.split('\n')[0] ?? 'Could not capture.'
-  return 'Could not capture. Try again.'
 }
 
 export function CaptureSheet({
@@ -102,7 +95,7 @@ function CaptureForm({
         ms: 4500,
       })
     } catch (e) {
-      setError(captureErrorText(e))
+      setError(errorText(e, 'Could not capture. Try again.'))
     } finally {
       setBusy(false)
     }

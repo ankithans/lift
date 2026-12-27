@@ -28,8 +28,6 @@ import {
   ymd,
 } from './core.ts';
 
-// --- Formatting, as the web's src/lib/format.ts ----------------------------------------------
-
 const LB_PER_KG = 2.20462262185;
 export type Unit = 'kg' | 'lb';
 export const unitOf = (u: string): Unit => (u === 'lb' ? 'lb' : 'kg');
@@ -74,7 +72,6 @@ export function fmtSet(set: SetValues, tracking: string, unit: Unit, sep = ' × 
 export const showsUnit = (set: SetValues, tracking: string) =>
   tracking !== 'duration' && tracking !== 'reps' && !!set.weightKg && !(set.durationSec && !set.reps);
 
-/** "Today", "Yesterday", "Monday", "5 Oct" or "5 Oct 2025", against the view's `today`. */
 export function relativeDay(ms: number, today: string) {
   const key = dayKeyOf(ms);
   if (key === today) return 'Today';
@@ -91,8 +88,6 @@ export const clockOf = (ms: number) => {
   const { minutes } = localDay(ms);
   return `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
 };
-
-// --- The line chart (the web's LineChart): real points, a light grid, tap to inspect ---------
 
 export type ChartPoint = { x: number; y: number };
 export type HistoryChart = {
@@ -191,8 +186,6 @@ export function buildChart(points: ChartPoint[], value: (y: number) => string, w
   };
 }
 
-// --- The workouts, as Convex answers them ----------------------------------------------------
-
 type WorkoutT = FunctionReturnType<typeof api.workouts.get>;
 type WorkoutExT = WorkoutT['exercises'][number];
 type PageT = FunctionReturnType<typeof api.workouts.list>;
@@ -275,7 +268,6 @@ const pageArgs = (index: number, cursor: string | null) => ({
   paginationOpts: { numItems: index === 0 ? 20 : 30, cursor },
 });
 
-/** The first `wanted` pages, or fewer when the sessions end sooner. */
 function pagesOf(rev: number, wanted: number): PageT[] | Promise<PageT[]> {
   const got: PageT[] = [];
   let cursor: string | null = null;
@@ -488,7 +480,6 @@ export const sources: Pick<
   | 'historyRetime'
   | 'historyDelete'
 > = {
-  // The newest finished workouts, `pages` pages of them (the request's `with`), in month groups.
   historyList: ([unitName, rev, pages]) => {
     const unit = unitOf(unitName);
     const got = pagesOf(rev, Math.max(1, pages));

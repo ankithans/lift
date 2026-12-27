@@ -2,16 +2,11 @@
 
 Adding, editing, skipping and removing a task or a planner block took too many taps through forms
 that were too big. This is what other apps do about it, what was wrong in Lift, and what changed.
-Screenshots are in `docs/ux/shots/` (`before-*`, `after-*`; `native-*` is the app in `mobile/`,
-`web-*` is `src/`).
 
 ## What the good ones do
 
 Mobbin's tools were not available where this was written, so the patterns come from the apps'
-own help pages and platform guidelines (links at the end), and from Lift's earlier Mobbin rounds:
-`research/mobbin-r2/` has Structured (Sep 2026), Todoist (Mar 2026) and Things 3 screens, and its
-`components.md` sets the sheet anatomy this work keeps (content-sized sheets, one primary action,
-"focused field and Save remain visible" over the keyboard, a toast with Undo after completion).
+own help pages and platform guidelines (links at the end).
 
 | App                     | Adding                                                                                                                                                                                                    | Changing and removing                                                                                               | What Lift takes                                                                        |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -37,10 +32,10 @@ Measured on a 390×844 phone, signed in as a test person with a week set up.
 
 | #   | Flow                                    | Before                                                                                                                                                                                    | Problem                                                                                                               |
 | --- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| 1   | Add from the + (app and web)            | "Quick capture": a three-line box, five kind chips, three due chips, "+ Link", a full-width button (`before-native-capture.png`, `before-web-capture.png`).                                | Thirteen controls for the one-field case. It cannot make a block: that is a second button to a second, longer form.   |
+| 1   | Add from the + (app and web)            | "Quick capture": a three-line box, five kind chips, three due chips, "+ Link", a full-width button.                                | Thirteen controls for the one-field case. It cannot make a block: that is a second button to a second, longer form.   |
 | 2   | Due date on a task                      | "None", "Tonight 18:00", "Tomorrow 09:00".                                                                                                                                                | No Friday, no 3 pm.                                                                                                   |
-| 3   | Add a block                             | A full-height form: Title, Area, Time (two steppers and eight lengths), What exactly, Steps, Reminder, two switches (`before-native-add-block.png`, `before-web-add-block.png`).         | Nine sections to say "Deep focus at 10". Save is under the keyboard on the web.                                       |
-| 4   | Edit a block                            | The same form under three 68-point tiles; the title is the fourth thing down, in a bordered box (`before-native-edit-block.png`, `before-web-edit-block-full.png`).                        | The web sheet is about 1,240 points tall on a 844-point screen. The thing edited most (the title) is not at the top.  |
+| 3   | Add a block                             | A full-height form: Title, Area, Time (two steppers and eight lengths), What exactly, Steps, Reminder, two switches.         | Nine sections to say "Deep focus at 10". Save is under the keyboard on the web.                                       |
+| 4   | Edit a block                            | The same form under three 68-point tiles; the title is the fourth thing down, in a bordered box.                        | The web sheet is about 1,240 points tall on a 844-point screen. The thing edited most (the title) is not at the top.  |
 | 5   | Mark done, skip                         | Open the block, tap a tile. Done is also on Today's "now" card, for the current block only.                                                                                               | Two taps and a screen change for the most frequent action on any other row.                                           |
 | 6   | Delete a block                          | At the very bottom of the form, below the fold, and only for a block added to one day.                                                                                                    | Hard to find; a block from the usual week could only be skipped.                                                      |
 | 7   | Sizes                                   | Tiles 68, title box 52, time box 46, steppers 44, chips 40, 36 and 32, button 54, labels 22 above each.                                                                                   | Seven control heights in one sheet; it reads as a settings page.                                                      |

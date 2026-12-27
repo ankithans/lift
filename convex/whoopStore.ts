@@ -7,6 +7,7 @@ import { internalMutation, type MutationCtx } from './_generated/server';
 import { requestCalendarSync } from './calendar/trigger';
 import { record, job, kind } from './whoop/model';
 import { backgroundSyncOff } from './lib/background';
+import { sameFields } from './lib/same';
 import { fail } from './lib/util';
 import { openTokens, sealTokens } from './lib/vault';
 
@@ -16,20 +17,6 @@ const limits = new RateLimiter(components.rateLimiter, {
 });
 const connId = { connectionId: v.id('whoopConnections') };
 
-function sameRecord(stored: Record<string, unknown>, next: Record<string, unknown>) {
-  const canon = (x: unknown): unknown =>
-    Array.isArray(x)
-      ? x.map(canon)
-      : x && typeof x === 'object'
-        ? Object.fromEntries(
-            Object.entries(x as Record<string, unknown>)
-              .filter(([k, val]) => val !== undefined && k !== '_id' && k !== '_creationTime')
-              .sort(([a], [b]) => (a < b ? -1 : 1))
-              .map(([k, val]) => [k, canon(val)]),
-          )
-        : x;
-  return JSON.stringify(canon(stored)) === JSON.stringify(canon(next));
-}
 const leased = { ...connId, lease: v.string() };
 
 export const saveState = internalMutation({
@@ -216,7 +203,7 @@ export const finishPage = internalMutation({
       }
       if (!old || data.updatedAt >= old.updatedAt) {
         const value = { ...data, startAt, userId: c.userId };
-        if (old && sameRecord(old, value)) continue;
+        if (old && sameFields(old, value)) continue;
         if (old) await ctx.db.replace(old._id, value);
         else await ctx.db.insert('whoopRecords', value);
         if (data.kind === 'recovery') recovered = true;
@@ -389,19 +376,6 @@ export const readConnection = internalMutation({
   },
 });
 
-/** Explicitly used for end-to-end token-rotation verification; never callable by clients. */
-export const expireForRefresh = internalMutation({
-  args: connId,
-  returns: v.boolean(),
-  handler: async (ctx, { connectionId }) => {
-    const c = await ctx.db.get(connectionId);
-    if (!c || c.status !== 'connected' || (c.leaseUntil ?? 0) > Date.now()) return false;
-    await ctx.db.patch(c._id, { expiresAt: 0, lastAttemptAt: 0 });
-    await ctx.runMutation(internal.whoopStore.enqueue, { userId: c.userId });
-    return true;
-  },
-});
-
 export const webhook = internalMutation({
   args: { whoopUserId: v.number(), traceId: v.string(), kind, externalId: v.string(), deleted: v.boolean() },
   returns: v.null(),
@@ -433,54 +407,6 @@ export const webhook = internalMutation({
         leaseUntil: undefined,
       });
       await ctx.scheduler.runAfter(0, internal.whoopSync.page, { connectionId: c._id });
-    }
-    return null;
-  },
-});
-
-/** Operator diagnostics: counts and sync/refresh metadata only, never token material. */
-export const diagnostics = internalMutation({
-  args: { email: v.string() },
-  returns: v.union(
-    v.null(),
-    v.object({
-      connectionId: v.id('whoopConnections'),
-      status: v.string(),
-      error: v.optional(v.string()),
-      lastSyncedAt: v.optional(v.number()),
-      backfilledAt: v.optional(v.number()),
-      refreshCount: v.number(),
-      refreshedAt: v.optional(v.number()),
-      counts: v.record(v.string(), v.number()),
-    }),
-  ),
-  handler: async (ctx, { email }) => {
-    const users = await ctx.db
-      .query('users')
-      .withIndex('email', (q) => q.eq('email', email))
-      .take(10);
-    for (const u of users) {
-      const c = await ctx.db
-        .query('whoopConnections')
-        .withIndex('by_userId', (q) => q.eq('userId', u._id))
-        .unique();
-      if (!c) continue;
-      const counts: Record<string, number> = { cycle: 0, recovery: 0, sleep: 0, workout: 0 };
-      for (const r of await ctx.db
-        .query('whoopRecords')
-        .withIndex('by_userId_and_startAt', (q) => q.eq('userId', u._id))
-        .take(5000))
-        counts[r.kind]++;
-      return {
-        connectionId: c._id,
-        status: c.status,
-        error: c.error,
-        lastSyncedAt: c.lastSyncedAt,
-        backfilledAt: c.backfilledAt,
-        refreshCount: c.refreshCount ?? 0,
-        refreshedAt: c.refreshedAt,
-        counts,
-      };
     }
     return null;
   },

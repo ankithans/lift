@@ -1,5 +1,5 @@
 import { ConvexError, v } from 'convex/values';
-import type { Id } from '../_generated/dataModel';
+import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import { restOf } from '../lib/rest';
 import { access } from '../lib/access';
@@ -180,21 +180,7 @@ export const updateProfile = defineMutation(access('account', 'write'), {
       fail(
         `${JSON.stringify(raw.timezone.slice(0, 60))} is not a time zone Lift knows. Use an IANA name such as Asia/Kolkata, Europe/London or America/New_York.`,
       );
-    const patch: Partial<{
-      displayName: string;
-      unit: 'kg' | 'lb';
-      weekStartsOn: number;
-      defaultRestSec: number;
-      timezone: string;
-      bodyweightKg: number;
-      clockFace: string;
-      screenFace: string;
-      goal: string | undefined;
-      goalDescription: string | undefined;
-      birthDate: string | undefined;
-      heightCm: number | undefined;
-      sex: 'male' | 'female' | 'other' | undefined;
-    }> = {};
+    const patch: Partial<Doc<'profiles'>> = {};
     if (raw.displayName !== undefined) patch.displayName = raw.displayName;
     if (raw.unit !== undefined) patch.unit = raw.unit;
     if (raw.weekStartsOn !== undefined) patch.weekStartsOn = raw.weekStartsOn;

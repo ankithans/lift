@@ -68,7 +68,6 @@ function itemOf(item: RawItem, today: string): Result<'inboxList'>[number] {
     icon: KIND_ICONS[item.kind],
     title: item.title,
     summary: item.summary ?? '',
-    source: item.source,
     status: item.status,
     when: dayText(item.occurredAt, today),
     due: dueText(item.dueAt, today),
@@ -91,7 +90,6 @@ export const sources: Pick<
       kept: s.kept,
       dueToday: s.dueToday,
       preview: s.newest.map((n) => n.title).join(' · '),
-      has: s.waiting > 0 || s.kept > 0,
     })),
 
   inboxList: ([view, today, rev]) =>

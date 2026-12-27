@@ -18,11 +18,13 @@ import {
   fmtVolume,
   fmtWeight,
   fromDisplayWeight,
+  rangeLabel,
   toDisplayWeight,
 } from '#/lib/format'
 import { useMe, useUnit } from '#/lib/me'
 import { dateKey, fromDateKey, weekBoundaries } from '#/lib/time'
 import { useNow } from '#/lib/useNow'
+import { useKeptQuery } from '#/lib/kept'
 
 type Search = { view?: 'weight' | 'photos' }
 
@@ -32,14 +34,6 @@ export const Route = createFileRoute('/_app/progress')({
     s.view === 'weight' ? { view: 'weight' } : s.view === 'photos' ? { view: 'photos' } : {},
   component: Progress,
 })
-
-function rangeLabel(start: number, end: number) {
-  const a = new Date(start)
-  const b = new Date(end - 1)
-  return a.getMonth() === b.getMonth()
-    ? `${a.getDate()}–${b.getDate()} ${fmtDate(start, { month: 'short' })}`
-    : `${fmtDate(start, { day: 'numeric', month: 'short' })} – ${fmtDate(b.getTime(), { day: 'numeric', month: 'short' })}`
-}
 
 function Progress() {
   const { view } = Route.useSearch()
@@ -81,8 +75,6 @@ function Progress() {
   )
 }
 
-// ---------------------------------------------------------------------------
-
 function Training() {
   const me = useMe()
   const unit = useUnit()
@@ -91,9 +83,9 @@ function Training() {
   const [offset, setOffset] = useState(0)
   const [sheet, setSheet] = useState<null | 'method' | 'records' | 'consistency' | 'muscles'>(null)
   const b = useMemo(() => weekBoundaries(now, weekStartsOn, offset), [now, weekStartsOn, offset])
-  const data = useQuery(api.progress.muscles, { from: b[0], to: b[7] })
-  const prs = useQuery(api.progress.prs, { limit: 50 })
-  const summary = useQuery(api.progress.summary, { weekEnd: weekBoundaries(now, weekStartsOn)[7], weeks: 12 })
+  const data = useKeptQuery(api.progress.muscles, { from: b[0], to: b[7] })
+  const prs = useKeptQuery(api.progress.prs, { limit: 50 })
+  const summary = useKeptQuery(api.progress.summary, { weekEnd: weekBoundaries(now, weekStartsOn)[7], weeks: 12 })
 
   if (summary && summary.totalWorkouts === 0) {
     return (
@@ -349,8 +341,6 @@ function Consistency({
     </div>
   )
 }
-
-// ---------------------------------------------------------------------------
 
 function BodyWeight() {
   const unit = useUnit()

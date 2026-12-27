@@ -65,8 +65,6 @@ await t.mutation(makeFunctionReference<'mutation'>('seed:syncLibrary') as never,
 const ref = (kind: Kind, path: string) =>
   makeFunctionReference(path.replace(/\.js:/, ':')) as FunctionReference<typeof kind, 'public' | 'internal'>;
 
-// --- Sessions: Convex Auth's, played --------------------------------------------------------------
-
 const people = new Map<string, string>(); // a test person's name → their user id
 let sessions = 0;
 const revoked = new Set<string>();
@@ -166,8 +164,6 @@ async function call(kind: Kind, path: string, args: Json, identity: string | nul
   }
 }
 
-// --- The sync protocol (as @exact/convex/test/server.ts) ------------------------------------------
-
 const wireTs = (n: number) => {
   const b = new Uint8Array(8);
   new DataView(b.buffer).setBigUint64(0, BigInt(n), true);
@@ -181,6 +177,7 @@ let shift = 0;
 Date.now = () => realNow() + shift;
 let held: Promise<void> | null = null;
 let release = () => {};
+let away = false;
 
 async function transition(
   s: Session,
@@ -242,7 +239,6 @@ async function message(s: Session, m: Record<string, any>) {
       m.type === 'Mutation' ? (answered.get(s.client) ?? answered.set(s.client, new Map()).get(s.client)!) : undefined;
     const first = seen?.get(m.requestId);
     if (first !== undefined) return s.send(JSON.parse(first));
-    if (m.type === 'Mutation' && held) await held;
     const outcome = await call(m.type === 'Mutation' ? 'mutation' : 'action', m.udfPath, m.args[0] ?? {}, s.identity);
     const ts = outcome.ok ? wireTs(++clock) : undefined;
     const response = outcome.ok
@@ -281,8 +277,6 @@ async function message(s: Session, m: Record<string, any>) {
     await transition(s, { identity: m.baseVersion + 1, ts: wireTs(clock) });
   }
 }
-
-// --- The test steps' routes --------------------------------------------------------------------
 
 async function testRoute(request: Request, pathname: string): Promise<Response | undefined> {
   if (!pathname.startsWith('/test/') || request.method !== 'POST') return undefined;
@@ -332,8 +326,12 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
           resolve();
         };
       });
+    } else if (pathname === '/test/away') {
+      away = body.away !== false;
     } else if (pathname === '/test/release') {
+      const was = held;
       release();
+      await was;
     } else if (pathname === '/test/whoop') {
       await seedWhoop(await person(name), Number(body.days ?? 30), Number(body.seed ?? 7));
     } else if (pathname === '/test/habits') {
@@ -571,6 +569,7 @@ Bun.serve<Session, never>({
       idle: undefined,
       chain: Promise.resolve(),
     };
+    if (pathname.endsWith('/sync') && away) return withCors(new Response(null, { status: 503 }));
     if (pathname.endsWith('/sync') && bun.upgrade(request, { data: fresh })) return undefined;
     if (request.method === 'OPTIONS') return withCors(new Response(null, { status: 204 }));
     const kind = /^\/api\/(query|mutation|action)$/.exec(pathname)?.[1] as Kind | undefined;
@@ -604,7 +603,12 @@ Bun.serve<Session, never>({
     },
     message(ws, text) {
       const s = ws.data;
-      s.chain = s.chain.then(() => message(s, JSON.parse(String(text)))).catch((e) => console.error('stand-in:', e));
+      const m = JSON.parse(String(text));
+      const take = () => {
+        s.chain = s.chain.then(() => message(s, m)).catch((e) => console.error('stand-in:', e));
+      };
+      if (held && (m.type === 'Mutation' || m.type === 'Action')) void held.then(take);
+      else take();
     },
   },
 });

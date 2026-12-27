@@ -85,8 +85,7 @@ export const whoopTables = {
     seen: v.optional(v.array(v.string())),
   })
     .index('by_userId', ['userId'])
-    .index('by_whoopUserId', ['whoopUserId'])
-    .index('by_status', ['status']),
+    .index('by_whoopUserId', ['whoopUserId']),
   whoopStates: defineTable({
     userId: v.id('users'),
     stateHash: v.string(),

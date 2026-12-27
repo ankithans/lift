@@ -10,7 +10,18 @@ import { getFunctionName } from 'convex/server';
 import { convexToJson, jsonToConvex } from 'convex/values';
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server';
 import type { Result } from '../app.contract.d.ts';
-import { answerKey, answersFor, dropAnswer, keepAnswer, keptAnswer } from './answers.ts';
+import {
+  answerKey,
+  answersFor,
+  dropAnswer,
+  forgetSeen,
+  keepAnswer,
+  keepSeen,
+  keptAnswer,
+  lastSeen,
+  seenKey,
+  seenPairKey,
+} from './answers.ts';
 import { api } from './api.gen.ts';
 import { hoursMinutes } from './widget-timeline.ts';
 
@@ -123,6 +134,24 @@ function fromPhone<Q extends Query, T>(
   }
 }
 
+/** Vendor: Exact's client drops a query no screen has asked for in two `rev`s, with its answer still on the way. */
+const asking = new Set<() => unknown>();
+let askedAt = 0;
+function keepAsking(rev: number) {
+  if (rev <= askedAt) return;
+  askedAt = rev;
+  void Promise.allSettled([...asking].map((ask) => ask()));
+}
+async function untilAnswered<Q extends Query>(ref: Q, args: FunctionArgs<Q>): Promise<FunctionReturnType<Q>> {
+  const ask = async () => await cx.query(0, ref, args);
+  asking.add(ask);
+  try {
+    return await ask();
+  } finally {
+    asking.delete(ask);
+  }
+}
+
 /**
  * A live query's answer at `rev`, mapped to the resource's shape in the same turn. Until Lift answers, what
  * this phone last heard stands in for it. A failure fails the resource, which keeps showing its last answer.
@@ -135,6 +164,11 @@ export function read<Q extends Query, T>(
 ): T | Promise<T> {
   const key = answerKey(getFunctionName(ref), args);
   const phone = () => fromPhone(ref, key, shape);
+  const seen = seenKey(getFunctionName(ref), args);
+  const lastShown = () => {
+    const last = lastSeen(seen);
+    return last && isAnswerOf(ref, last.value) ? { answer: shape(last.value) } : null;
+  };
   if (held) {
     const kept = phone();
     return kept ? kept.answer : onceOpen(rev, () => read(rev, ref, args, shape));
@@ -149,25 +183,88 @@ export function read<Q extends Query, T>(
     const asked = answersFor();
     const answer = cx.query(rev, ref, args, (value) => {
       keepAnswer(key, value, asked);
+      keepSeen(seen, value, asked);
       return shape(value);
     });
+    keepAsking(rev);
     if (!(answer instanceof Promise)) return answer;
-    const kept = phone();
+    const kept = phone() ?? lastShown();
     if (!kept) return answer.catch(failed);
-    answer.catch((e) => console.log(`${key} still shows this phone's copy: ${String(e)}`));
+    answer.catch((e) => console.log(`${key || seen} still shows this phone's copy: ${String(e)}`));
     return kept.answer;
   } catch (e) {
     return failed(e);
   }
 }
 
-/** A mutation's result, or a LiftError. */
-export async function mutate<M extends Mutation>(ref: M, args: FunctionArgs<M>): Promise<FunctionReturnType<M>> {
-  await admitted(getFunctionName(ref));
+async function pairOnceAnswered<T>(answers: unknown[], again: () => T | Promise<T>): Promise<T> {
+  await Promise.all(answers);
+  return await again();
+}
+
+type Asked<Q extends Query> = { ref: Q; args: FunctionArgs<Q> };
+
+// Protocol: a Transition brings every query to one timestamp, so two answers already here are never from two moments.
+export function readPair<A extends Query, B extends Query, T>(
+  rev: number,
+  a: Asked<A>,
+  b: Asked<B>,
+  shape: (a: FunctionReturnType<A>, b: FunctionReturnType<B>) => T,
+): T | Promise<T> {
+  const first = read(rev, a.ref, a.args, (value) => ({ value }));
+  const second = read(rev, b.ref, b.args, (value) => ({ value }));
+  const seen = seenPairKey(getFunctionName(a.ref), a.args, b.args);
+  if (first instanceof Promise || second instanceof Promise) {
+    const answer = pairOnceAnswered([first, second], () => readPair(rev, a, b, shape));
+    const last = lastSeen(seen)?.value as [FunctionReturnType<A>, FunctionReturnType<B>] | undefined;
+    if (!last || held) return answer;
+    answer.catch((e) => console.log(`${seen} still shows this phone's copy: ${String(e)}`));
+    return shape(...last);
+  }
+  keepSeen(seen, [first.value, second.value], answersFor());
+  return shape(first.value, second.value);
+}
+
+let dials = 0;
+let heardOn = -1;
+let asks = 0;
+export function dial() {
+  dials++;
+  return cx.live();
+}
+export const heardFromLift = () => heardOn === dials;
+
+/** Until a new connection answers, the client gives the last one's answers: a query never asked before goes first. */
+export async function askLift<Q extends Query>(ref: Q, args: FunctionArgs<Q>): Promise<FunctionReturnType<Q>> {
+  refuseWhileOpening();
+  const on = dials;
   try {
+    if (!heardFromLift())
+      await untilAnswered(api.workouts.list, { paginationOpts: { numItems: 1, cursor: null, id: ++asks } });
+    const answer = await untilAnswered(ref, args);
+    heardOn = on;
+    return answer;
+  } catch (e) {
+    throw isBake(e) ? e : explain(e);
+  }
+}
+
+/** A mutation's result, or a LiftError. `allowed` may throw one, in the same turn as the send. */
+export async function mutate<M extends Mutation>(
+  ref: M,
+  args: FunctionArgs<M>,
+  allowed = () => {},
+): Promise<FunctionReturnType<M>> {
+  const name = getFunctionName(ref);
+  await admitted(name);
+  try {
+    allowed();
+    forgetSeen(name);
     return await cx.mutation(ref, args);
   } catch (e) {
     throw isBake(e) ? e : explain(e);
+  } finally {
+    forgetSeen(name);
   }
 }
 
@@ -177,12 +274,21 @@ export async function download(url: string, path: string, ms: number): Promise<v
   if (!r.ok) throw new LiftError('server', `${url} answered ${r.status}`);
 }
 
-export async function act<A extends Action>(ref: A, args: FunctionArgs<A>): Promise<FunctionReturnType<A>> {
-  await admitted(getFunctionName(ref));
+export async function act<A extends Action>(
+  ref: A,
+  args: FunctionArgs<A>,
+  allowed = () => {},
+): Promise<FunctionReturnType<A>> {
+  const name = getFunctionName(ref);
+  await admitted(name);
   try {
+    allowed();
+    forgetSeen(name);
     return await cx.action(ref, args);
   } catch (e) {
     throw isBake(e) ? e : explain(e);
+  } finally {
+    forgetSeen(name);
   }
 }
 
@@ -212,7 +318,6 @@ export async function replyOf(pending: Promise<unknown>): Promise<Reply> {
   }
 }
 
-/** A mutation as a shaped reply. */
 export const write = <M extends Mutation>(ref: M, args: FunctionArgs<M>) => replyOf(mutate(ref, args));
 
 // --- Time, in the person's own time zone (their Lift profile's, as the web app uses) ----------
@@ -265,12 +370,10 @@ export const MONTHS_LONG = [
   'December',
 ];
 
-/** A YYYY-MM-DD key's parts and weekday (0 = Sunday). */
 export function ymd(date: string) {
   const [y, m, d] = date.split('-').map(Number);
   return { y, m, d, weekday: new Date(Date.UTC(y, m - 1, d)).getUTCDay() };
 }
-/** The local calendar day of `ms`, in the person's zone. */
 export function localDay(ms: number) {
   const t = new Date(ms + offsetAt(zone, ms) * 60000);
   return {
@@ -326,13 +429,10 @@ export const shortDay = (date: string) => {
   const { d, weekday } = ymd(date);
   return `${WEEKDAYS[weekday]} ${d}`;
 };
-/** "Wed 25 Nov" for an instant. */
 export function whenLabel(ms: number) {
   const { m, d, weekday } = localDay(ms);
   return `${WEEKDAYS[weekday]} ${d} ${MONTHS[m - 1]}`;
 }
-
-// --- Formatting (the web's src/lib/format.ts, src/components/plan/colors.ts) -------------------
 
 export const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 export { hoursMinutes };
@@ -346,7 +446,6 @@ export const clock = (min: number) => {
   const { h, m } = hoursMinutes(min);
   return `${h % 24}:${pad2(m)}`;
 };
-/** A duration in minutes as "1h 30m". */
 export const duration = (min: number) => {
   const { h, m } = hoursMinutes(min);
   return !h ? `${m}m` : m ? `${h}h ${m}m` : `${h}h`;
@@ -360,12 +459,6 @@ export const thousands = (n: number) =>
   Math.round(n)
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-/** A weight in kg as typed ("27.5"), or "" for none. */
-export const kg = (n: number | null | undefined) =>
-  n === null || n === undefined ? '' : `${Math.round(n * 100) / 100}`;
-export const minutesText = (sec: number) =>
-  sec >= 3600 ? `${Math.floor(sec / 3600)} h ${Math.round((sec % 3600) / 60)} min` : `${Math.round(sec / 60)} min`;
-/** A planner area's colour token in app.forma (area.c1 … area.c11), by Google Calendar colour id. */
 export const areaTint = (colorId: string | null | undefined) =>
   `area.c${colorId && /^(?:[1-9]|1[01])$/.test(colorId) ? colorId : '8'}`;
 

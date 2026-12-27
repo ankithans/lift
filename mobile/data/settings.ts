@@ -89,7 +89,6 @@ function activityDays(items: ActivityItem[], today: string): ActivityDay[] {
       id: it._id,
       sentence: it.sentence,
       time: clock(localDay(it.at).minutes),
-      by: it.by,
       agent: it.agent,
       read: it.kind === 'read',
       undo: it.undo ?? '',
@@ -211,14 +210,12 @@ export const sources: Pick<
     });
   },
 
-  // Every token this person has made on the web. This device holds a session, not a token.
   settingsTokens: ([rev]) =>
     read(rev, api.tokens.list, {}, (tokens) =>
       tokens.map((t) => ({
         id: t._id,
         name: t.name,
         prefix: t.prefix,
-        createdAt: Math.round(t.createdAt),
         lastUsedAt: t.lastUsedAt ? Math.round(t.lastUsedAt) : 0,
       })),
     ),

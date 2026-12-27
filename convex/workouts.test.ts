@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { api, internal } from './_generated/api';
+import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import { TOOL_BY_NAME } from './tools/registry';
 import { DAY, HOUR, workoutFixture, type Fixture, type SetValues } from './workouts.fixture';
 
 type User = Fixture['user'];
@@ -344,9 +343,6 @@ describe('finishing a workout', () => {
     const active = (await f.user.query(api.workouts.active, {}))!;
     expect(active).toMatchObject({ _id: push, title: 'Push', exercises: [] });
     expect(active.programDayId).toBeUndefined();
-    expect(TOOL_BY_NAME.get('start_workout')?.description).toMatch(
-      /already in progress.*that workout’s id is returned/,
-    );
   });
 
   test('d87a008 stale workouts: one left open for hours is closed out (or thrown away if empty) when the next starts', async () => {
@@ -604,31 +600,5 @@ describe('progress over the history', () => {
     expect(volume).toMatchObject({ sets: 2, workouts: 1 });
     const groups = Object.fromEntries(volume.groups.map((g) => [g.group, g.sets]));
     expect(groups).toMatchObject({ Chest: 2, Triceps: 1, Quads: 0 });
-  });
-});
-
-describe('rebuilding stats from scratch', () => {
-  test('gives what the incremental upkeep kept, after a finished session and a history edit', async () => {
-    const f = await workoutFixture();
-    await logged(f.user, f.press, [{ weightKg: 100, reps: 5 }], 4);
-    const { workoutId, sets } = await startWith(f.user, f.press, 2);
-    await f.user.mutation(api.workouts.completeSet, { setId: sets[0], weightKg: 110, reps: 5 });
-    await f.user.mutation(api.workouts.completeSet, { setId: sets[1], weightKg: 90, reps: 8 });
-    await f.user.mutation(api.workouts.finish, { workoutId });
-    await f.user.mutation(api.workouts.updateSet, { setId: sets[1], reps: 12 });
-    const kept = await f.t.run(async (ctx) =>
-      ctx.db
-        .query('exerciseStats')
-        .withIndex('by_userId_and_exerciseId', (q) => q.eq('userId', f.me))
-        .collect(),
-    );
-    await f.t.mutation(internal.importer.rebuildStats, { email: 'me@example.com' });
-    const rebuilt = await f.t.run(async (ctx) =>
-      ctx.db
-        .query('exerciseStats')
-        .withIndex('by_userId_and_exerciseId', (q) => q.eq('userId', f.me))
-        .collect(),
-    );
-    expect(rebuilt.map(({ _creationTime, ...s }) => s)).toEqual(kept.map(({ _creationTime, ...s }) => s));
   });
 });

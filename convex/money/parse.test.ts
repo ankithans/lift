@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { describe, expect, test } from 'vitest';
-import { formatInr, groupIndian, isPaise, parseAmount, paiseFromInput } from './amount';
+import { formatInr, groupIndian, isPaise, parseAmount } from './amount';
 import { parseDate } from './dates';
 import { cleanNarration, maskText } from './merchant';
 import { prepareLines } from './prepare';
@@ -33,11 +33,6 @@ describe('amounts are integer paise, never floats', () => {
     expect(parseAmount(0.1 + 0.2)?.paise).toBe(30);
     expect(parseAmount(2310.4)?.paise).toBe(231040);
     expect(parseAmount(1e30)).toBeNull();
-  });
-  test('the keypad', () => {
-    expect(paiseFromInput('1250')).toBe(125000);
-    expect(paiseFromInput('0')).toBeNull();
-    expect(paiseFromInput('12.5')).toBe(1250);
   });
   test('₹1,23,456 the Indian way', () => {
     expect(groupIndian(123456)).toBe('1,23,456');

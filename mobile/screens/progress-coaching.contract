@@ -1,11 +1,10 @@
 use Account, Reply from "../shapes.contract"
-use PrimaryButton, SecondaryButton, TextButton, Empty, ErrorLine, Tag from "../parts.contract"
+use PrimaryButton, SecondaryButton, TextButton, ErrorLine, Tag from "../parts.contract"
 use HistorySheet from "./history.contract"
 
 shape ProgressTargetRow
   kind: string
   label: string
-  unit: string
   target: string
   rawTarget: string
   targetDate: string
@@ -17,7 +16,6 @@ shape ProgressMetricEntry
   id: string
   date: string
   value: string
-  when: string
 
 shape ProgressPhotoItem
   id: string
@@ -30,7 +28,6 @@ shape ProgressPhotoItem
 shape PhotosUploadReply
   ok: bool
   error: string
-  photoId: string
 
 component ProgressTargetsCard
   props

@@ -34,8 +34,9 @@ export function toggleFullscreen() {
 type Lock = { release: () => Promise<void> }
 type WakeNavigator = Navigator & { wakeLock?: { request: (t: 'screen') => Promise<Lock> } }
 
-export function useWakeLock() {
+export function useWakeLock(enabled = true) {
   useEffect(() => {
+    if (!enabled) return
     let lock: Lock | null = null
     let disposed = false
     const nav = navigator as WakeNavigator
@@ -59,7 +60,7 @@ export function useWakeLock() {
       document.removeEventListener('visibilitychange', grab)
       lock?.release().catch(warn('wake lock release'))
     }
-  }, [])
+  }, [enabled])
 }
 
 export function usePointerActive(ms: number) {

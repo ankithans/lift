@@ -26,7 +26,7 @@ import {
   type QuickFix,
   type QuickKind,
 } from '../../../shared/quickadd'
-import { captureErrorText } from '#/components/inbox/CaptureSheet'
+import { errorText } from '#/lib/errors'
 import { Sheet } from '#/components/Sheet'
 import { tap } from '#/lib/haptics'
 import { dateKey } from '#/lib/time'
@@ -60,7 +60,7 @@ export function QuickAddSheet({
   onMore: (text: string) => void
 }) {
   return (
-    <Sheet open={open} onClose={onClose} label="New" aboveKeyboard>
+    <Sheet open={open} onClose={onClose} label="New">
       <QuickAddForm key={open ? 'open' : 'closed'} onClose={onClose} onMore={onMore} />
     </Sheet>
   )
@@ -111,7 +111,7 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
       } else await addArea({ id: mode._id, name: mode.name, colorId: mode.colorId, archived: false })
       setPicker(null)
     } catch (e) {
-      setError(captureErrorText(e))
+      setError(errorText(e, 'Could not capture. Try again.'))
     } finally {
       setBusy(false)
     }
@@ -179,7 +179,7 @@ function QuickAddForm({ onClose, onMore }: { onClose: () => void; onMore: (text:
         })
       }
     } catch (e) {
-      setError(captureErrorText(e))
+      setError(errorText(e, 'Could not capture. Try again.'))
     } finally {
       setBusy(false)
     }

@@ -2,7 +2,7 @@
 // display screen, connections (Google Calendar, WHOOP, music, AI access), appearance and the
 // account. Each sub-page is its own route under Today: /settings/ai, /settings/whoop,
 // /settings/calendar, /settings/clock.
-use Account, ActiveBrief, Reply from "../shapes.contract"
+use Account, Reply, SetsLeft from "../shapes.contract"
 use dur, PageTitle, TopBar, PrimaryButton, SecondaryButton, Empty, Loading, ErrorLine from "../parts.contract"
 use MusicConnections from "./music.contract"
 use SettingsSearch, SettingsShortcut, settingsMatch from "./settings-find.contract"
@@ -37,7 +37,6 @@ shape SettingsToken
   id: string
   name: string
   prefix: string
-  createdAt: number
   lastUsedAt: number
 
 shape SettingsWhoop
@@ -119,7 +118,6 @@ fn settingsCalendarLabel(c: SettingsCalendar): string = settingsServiceStatus(c.
 component SettingsScreens
   props
     route: string
-    entry: number
     me: Account
     now: number
     rev: number
@@ -127,10 +125,12 @@ component SettingsScreens
     open: action
     back: action
     setAppearance: action
-    // Sign out (the root's): `signOut(false)` ends the session on Lift too; `signOut(true)` on this
-    // phone alone, when Lift can't be reached. `signOutError` is why the last one did not happen.
+    // Sign out (the root's): `signOut(false, sets)` ends the session on Lift too; `signOut(true, sets)` on this phone
+    // alone. `sets` is what the person was told it deletes; `signOutSets` is how many it would, when that is more.
     signOut: action
+    signOutBusy: bool
     signOutError: string
+    signOutSets: number
     deleteAccount: action
     deleteError: string
     deleting: bool
@@ -150,7 +150,7 @@ component SettingsScreens
       else if route == "settingsScreen"
         SettingsScreenRemote(me=me, now=now, rev=rev, eyebrow="Settings", back=back)
       else if route == "settingsClock"
-        SettingsClock(me=me, rev=rev, back=back)
+        SettingsClock(rev=rev, back=back)
       else if route == "settingsBasics"
         if profile.loaded
           SettingsBasicsScreen(initBirthDate=profile.birthDate, initAge=profile.age, initHeightCm=profile.heightCm,
@@ -163,10 +163,8 @@ component SettingsScreens
             Loading()
       else
         SettingsHome(me=me, now=now, rev=rev, appearance=appearance, open=open, back=back,
-          setAppearance=setAppearance, signOut=signOut, signOutError=signOutError, deleteAccount=deleteAccount, deleteError=deleteError,
+          setAppearance=setAppearance, signOut=signOut, signOutBusy=signOutBusy, signOutError=signOutError, signOutSets=signOutSets, deleteAccount=deleteAccount, deleteError=deleteError,
           deleting=deleting, notify=notify, setNotify=setNotify)
-
-// --- Settings ---------------------------------------------------------------------------------
 
 component SettingsHome
   props
@@ -178,7 +176,9 @@ component SettingsHome
     back: action
     setAppearance: action
     signOut: action
+    signOutBusy: bool
     signOutError: string
+    signOutSets: number
     deleteAccount: action
     deleteError: string
     deleting: bool
@@ -215,6 +215,11 @@ component SettingsHome
   state nameDraft = ""
   // Sign out was confirmed in this sheet: its outcome (the root's) is this sheet's to show.
   state signingOut = false
+  state signOutAsked = 0
+  resource setsLeft = accountSetsLeft(signOutAsked) with `${rev} ${signOutSets}` when signOutAsked > 0 as shape SetsLeft else empty(sets=0, note="")
+  derive setsTold = signingOut and signOutSets != 0
+  derive setsShown = setsTold ? signOutSets : (current(setsLeft) ? setsLeft.sets : 0)
+  derive setsNote = setsTold ? signOutError : (current(setsLeft) ? setsLeft.note : "")
   state exportNote = ""
   state confirmText = ""
   state deleteAsked = false
@@ -296,17 +301,18 @@ component SettingsHome
   action closeName
     close("settings-name")
   action askSignOut
-    signingOut = false
+    signingOut = signOutBusy
+    signOutAsked = signOutAsked + 1
     showModal("settings-signout")
   action closeSignOut
     close("settings-signout")
   // The sheet stays open until the root signs out (and Settings goes with it), or says why not.
   action confirmSignOut
+    signOut(false, setsShown)
     signingOut = true
-    signOut(false)
   action signOutHere
+    signOut(true, setsShown)
     signingOut = true
-    signOut(true)
   action askExport
     exportNote = ""
     showModal("settings-export")
@@ -391,7 +397,7 @@ component SettingsHome
                     sub="Sleep, strain and recovery", press=go("/settings/whoop"), tid="settings-whoop", last=true)
             if showMusic
               column padding-top=(showCalendar or showWhoop ? 8 : 0)
-                MusicConnections(me=me, rev=rev)
+                MusicConnections(rev=rev)
             if showAI
               column padding-top=(showCalendar or showWhoop or showMusic ? 8 : 0)
                 SettingsGroup()
@@ -414,7 +420,6 @@ component SettingsHome
             if showProfile
               SettingsLabel(label="Profile")
               SettingsGroup()
-                // Who is signed in; tap to change the name Lift calls you.
                 button appearance="none" press=editName testId="settings-profile" aria-label=`${profile.name}, ${profile.email}. Edit name`
                   padding=16 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line" display="flex" flex-direction="row" align-items="center" gap=14 text-align="start"
                   if profile.image != ""
@@ -562,7 +567,6 @@ component SettingsHome
               SettingsButton(label=(busyDeleting ? "Deleting…" : "Delete forever"), tone="danger", press=confirmDelete,
                 disabled=(not armed or busyDeleting), tid="settings-delete-confirm")
 
-      // The name Lift calls you.
       SettingsSheet(sid="settings-name", label="Your name", close=closeName)
         column padding="20px 20px 16px 20px" gap=14
           text "Your name" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
@@ -581,17 +585,17 @@ component SettingsHome
         column padding="24px 20px 16px 20px" gap=8
           text "Sign out of Lift on this device?" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
           text "Your data stays in your account. You can sign in again any time." font="-exact-subheadline" line-height=1.45 color="muted"
-          if signingOut and signOutError != ""
+          if setsNote != ""
+            text setsNote font="-exact-subheadline" line-height=1.45 color="warning" testId="settings-signout-sets"
+          if signingOut and signOutError != "" and not setsTold
             text signOutError font-size="0.875rem" line-height=1.45 color="danger" role="alert" testId="settings-signout-error"
           row gap=8 padding-top=12
             SettingsButton(label="Cancel", tone="", press=closeSignOut, disabled=false, tid="settings-signout-cancel")
-            SettingsButton(label=(signingOut and signOutError == "" ? "Signing out…" : (signingOut ? "Try again" : "Sign out")), tone="danger", press=confirmSignOut,
-              disabled=(signingOut and signOutError == ""), tid="settings-signout-confirm")
-          if signingOut and signOutError != ""
+            SettingsButton(label=(signOutBusy ? "Signing out…" : (signingOut and signOutError != "" and not setsTold ? "Try again" : "Sign out")), tone="danger", press=confirmSignOut,
+              disabled=signOutBusy, tid="settings-signout-confirm")
+          if signingOut and signOutError != "" and not setsTold
             button appearance="none" press=signOutHere testId="settings-signout-local" min-height=48
               text "Sign out on this phone only" font="-exact-subheadline" font-weight=600 color="danger"
-
-// --- AI access ----------------------------------------------------------------------------------
 
 component SettingsAi
   props
@@ -722,8 +726,6 @@ component SettingsSnippet
       text code font-family="ui-monospace, Menlo, monospace" font="-exact-caption1" line-height=1.5 color="ink" white-space="pre-wrap" overflow-wrap="anywhere"
         padding=12 border-radius=14 background-color="surface" user-select="text"
 
-// --- WHOOP ---------------------------------------------------------------------------------------
-
 component SettingsWhoopScreen
   props
     me: Account
@@ -825,8 +827,6 @@ component SettingsWhoopScreen
           row gap=8 padding-top=12
             SettingsButton(label="Cancel", tone="", press=closeUnlink, disabled=false, tid="whoop-off-cancel")
             SettingsButton(label=(pending(unlinked) ? "Removing…" : "Disconnect"), tone="danger", press=unlink, disabled=pending(unlinked), tid="whoop-off-confirm")
-
-// --- Google Calendar -----------------------------------------------------------------------------
 
 component SettingsCalendarScreen
   props
@@ -931,8 +931,6 @@ component SettingsCalendarScreen
           row gap=8 padding-top=12
             SettingsButton(label="Cancel", tone="", press=closeUnlink, disabled=false, tid="calendar-off-cancel")
             SettingsButton(label=(pending(unlinked) ? "Removing…" : "Remove events and disconnect"), tone="danger", press=unlink, disabled=pending(unlinked), tid="calendar-off-confirm")
-
-// --- Display screen ------------------------------------------------------------------------------
 
 // The display screen (the web's ScreenLinkRow and its sheet): a no-sign-in link for a monitor, TV
 // or tablet, and a remote for every screen that has it open.
@@ -1084,7 +1082,6 @@ component SettingsScreenRemote
               if makeError != "" and not pending(made)
                 text makeError font-size="0.875rem" color="danger" role="alert"
           else
-            // Live state.
             row gap=8 align-items="center" padding="0 20px" testId="screen-state"
               column width=8 height=8 border-radius=4 background-color=(live ? "accent" : "faint")
               text (live ? `Screen is live · showing ${showing}${link.seenFullscreen ? " · full screen" : ""}` : (link.seenAt > 0 ? `Screen last seen ${formatDay(link.seenAt, now, me.offset, "day-time")}` : "No screen has opened the link yet"))
@@ -1265,11 +1262,8 @@ component SettingsTone
       image settingsToneIcon(tone) color=settingsToneColor(tone) font-size="1.125rem"
       text settingsToneLabel(tone) flex=1 min-width=0 font-size="0.875rem" font-weight=600 color="ink"
 
-// --- Clock style ---------------------------------------------------------------------------------
-
 component SettingsClock
   props
-    me: Account
     rev: number
     back: action
   state target = "today"
@@ -1324,8 +1318,6 @@ component SettingsClock
             text (target == "today" ? "The face on Today’s clock, on every device." : "Choose a face for your wall screen. Open Display screen in Settings to set it up.")
               font-size="0.8125rem" color="subtle" padding="12px 20px"
 
-// --- Parts --------------------------------------------------------------------------------------
-
 component SettingsLabel
   props
     label: string
@@ -1349,14 +1341,12 @@ component SettingsExportStatus
     else if note != ""
       text note font-size="0.875rem" line-height=1.45 color="muted" role="status" testId=`${tid}-note`
 
-// A grouped panel of rows, as the web's settings list on a surface card.
 component SettingsGroup
   slot
   view
     column margin="0 16px" border-radius=20 background-color="surface" overflow="hidden"
       children
 
-// A row that goes somewhere: a label (and a line under it), its value, a chevron.
 component SettingsRow
   props
     label: string
@@ -1378,7 +1368,6 @@ component SettingsRow
           text sub font="-exact-footnote" line-height=1.35 color="muted" overflow-wrap="break-word" hyphens="none"
       image "symbol:icon.chevron-right" color="muted" font-size="1rem"
 
-// A row holding a control at its end (a segmented choice).
 component SettingsField
   props
     label: string
@@ -1414,7 +1403,6 @@ component SettingsSwitch
         justify-content=(on ? "flex-end" : "flex-start")
         column width=24 height=24 border-radius=12 background-color=(on ? "accent.ink" : "muted")
 
-// One segment of Lift's segmented control: ink-filled when chosen.
 component SettingsSeg
   props
     label: string
@@ -1427,7 +1415,6 @@ component SettingsSeg
       background-color=(on ? "ink" : "transparent")
       text label font-size="0.875rem" font-weight=600 color=(on ? "canvas" : "muted") font-variant-numeric="tabular-nums" white-space="nowrap"
 
-// An appearance choice: a symbol over its name.
 component SettingsLook
   props
     label: string
@@ -1441,7 +1428,6 @@ component SettingsLook
       image icon color=(on ? "canvas" : "muted") font-size="1.375rem"
       text label font-size="0.875rem" font-weight=600 color=(on ? "canvas" : "muted")
 
-// A sheet's button: raised, mint (accent) or red (danger).
 component SettingsButton
   props
     label: string
@@ -1454,7 +1440,6 @@ component SettingsButton
       background-color=(tone == "accent" ? "accent.fill" : (tone == "danger" ? "danger.dim" : "raised")) opacity=(disabled ? 0.5 : 1)
       text label font="-exact-callout" font-weight=650 color=(tone == "accent" ? "accent.ink" : (tone == "danger" ? "danger" : "ink")) text-align="center"
 
-// A sheet from the bottom over a dim, in Lift's surface (a tap above it closes it).
 component SettingsSheet
   props
     sid: string

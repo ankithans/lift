@@ -63,8 +63,6 @@ function said(e: unknown): { error: string; noDevice: boolean } {
   return { error: 'Could not reach your music. Check your connection and try again.', noDevice: false };
 }
 
-// --- Spotify Connect: which device plays (providers.ts `preferredDevice`) --------------------
-
 let lastDevice = '';
 let lastDeviceName = '';
 
@@ -90,8 +88,6 @@ const devicesOf = async (): Promise<Device[]> =>
     restricted: d.restricted,
   }));
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// --- Library pages, kept so Load more asks only for the next one ------------------------------
 
 const pages = new Map<string, RawPage>();
 const generation = { spotify: 0, youtube: 0 };
@@ -135,14 +131,13 @@ export const sources: Pick<
   | 'musicConnect'
   | 'musicDisconnect'
 > = {
-  // Which services are linked, whether each needs reconnecting, and Spotify Premium. Live.
   musicLinks: ([rev]) =>
     read(rev, api.music.connections, {}, (list) => {
       const link = (provider: Provider) => {
         const c = list.find((x) => x.provider === provider);
         if (c?.status === 'connected') connected.add(provider);
         else if (connected.has(provider)) forgetProvider(provider);
-        return { provider, status: c ? c.status : 'none', premium: c?.premium !== false };
+        return { status: c ? c.status : 'none', premium: c?.premium !== false };
       };
       return { loaded: true, spotify: link('spotify'), youtube: link('youtube') };
     }),
@@ -216,7 +211,6 @@ export const sources: Pick<
         deviceId: p.deviceId ?? '',
         progressMs: p.progressMs,
         durationMs: p.durationMs,
-        restricted: p.restricted,
         error: '',
         noDevice: false,
       };
@@ -232,7 +226,6 @@ export const sources: Pick<
         deviceId: '',
         progressMs: 0,
         durationMs: 0,
-        restricted: false,
         ...why,
       };
     }
@@ -258,8 +251,7 @@ export const sources: Pick<
   musicAct: async ([commandName, uris, contextUri, platform, chosen, playingOn]): Promise<Act> => {
     const check = guard('spotify');
     const command = COMMANDS.find((c) => c === commandName);
-    if (!command)
-      return { ok: false, error: 'Lift can’t do that with Spotify.', noDevice: false, deviceId: '', device: '' };
+    if (!command) return { ok: false, error: 'Lift can’t do that with Spotify.', noDevice: false, deviceId: '' };
     try {
       let id = playingOn;
       let name = playingOn === lastDevice ? lastDeviceName : '';
@@ -269,8 +261,7 @@ export const sources: Pick<
         const pick = chosen
           ? devices.find((d) => d.id === chosen && !d.restricted)
           : preferred(devices, platform, playingOn || lastDevice);
-        if (!pick)
-          return { ok: false, error: chosen ? CHOSEN_OFFLINE : NO_DEVICE, noDevice: true, deviceId: '', device: '' };
+        if (!pick) return { ok: false, error: chosen ? CHOSEN_OFFLINE : NO_DEVICE, noDevice: true, deviceId: '' };
         name = pick.name;
         if (pick.id !== playingOn) {
           await act(api.spotify.control, { command: 'transfer', deviceId: pick.id });
@@ -282,7 +273,7 @@ export const sources: Pick<
         check();
         id = p.deviceId ?? '';
         name = p.device ?? '';
-        if (!id || p.restricted) return { ok: false, error: NO_DEVICE, noDevice: true, deviceId: '', device: '' };
+        if (!id || p.restricted) return { ok: false, error: NO_DEVICE, noDevice: true, deviceId: '' };
       }
       check();
       await act(api.spotify.control, {
@@ -294,13 +285,12 @@ export const sources: Pick<
       check();
       lastDevice = id;
       lastDeviceName = name;
-      return { ok: true, error: '', noDevice: false, deviceId: id, device: name };
+      return { ok: true, error: '', noDevice: false, deviceId: id };
     } catch (e) {
-      return { ok: false, ...said(e), deviceId: '', device: '' };
+      return { ok: false, ...said(e), deviceId: '' };
     }
   },
 
-  // Move playback to a device the person picked in the sheet.
   musicChoose: async ([deviceId, name]): Promise<Act> => {
     const check = guard('spotify');
     try {
@@ -308,9 +298,9 @@ export const sources: Pick<
       check();
       lastDevice = deviceId;
       lastDeviceName = name;
-      return { ok: true, error: '', noDevice: false, deviceId, device: name };
+      return { ok: true, error: '', noDevice: false, deviceId };
     } catch (e) {
-      return { ok: false, ...said(e), deviceId: '', device: '' };
+      return { ok: false, ...said(e), deviceId: '' };
     }
   },
 

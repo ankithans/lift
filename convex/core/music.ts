@@ -14,8 +14,10 @@ const SPOTIFY_WORDS = {
 } as const;
 import { oauthState } from '../lib/crypto';
 import { config, problem, SPOTIFY_SCOPES, YOUTUBE_SCOPE } from '../music/api';
-import { provider, type Provider, libraryPage, musicItem } from '../music/model';
+import { collection, provider, type Provider, libraryPage, musicItem } from '../music/model';
 import {
+  device,
+  playbackState,
   sdkTokenResult,
   spotifyControl,
   spotifyControlArgs,
@@ -28,7 +30,6 @@ import {
 import { youtubeLibrary } from '../music/youtube';
 import { disconnectMusic, musicConnectionsOf } from '../musicStore';
 
-/** Provider error codes, spelled out for an agent. */
 const MESSAGES: Record<string, string> = {
   SIGN_IN: 'Not signed in.',
   RECONNECT: "That music service isn't connected (or its access expired). Use connect_music to link it.",
@@ -57,7 +58,6 @@ async function explained<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Start a Spotify / YouTube OAuth flow for `userId`; returns the URL the user opens. */
 async function musicConnectUrl(
   ctx: ActionCtx,
   userId: Id<'users'>,
@@ -145,13 +145,7 @@ export const browseMusic = defineAction(access('music', 'read'), {
     "Browse the user's music library, 50 items per page. Spotify collections: liked, top, recent, playlists, playlist. YouTube collections: liked, playlists, playlist. `playlist` needs `playlistId` (the id of an item from `playlists`). Pass `next` from the previous page as `cursor`. Spotify items carry a `uri` usable with control_spotify.",
   args: {
     provider,
-    collection: v.union(
-      v.literal('liked'),
-      v.literal('top'),
-      v.literal('recent'),
-      v.literal('playlists'),
-      v.literal('playlist'),
-    ),
+    collection,
     playlistId: v.optional(v.string()),
     cursor: v.optional(v.string()),
   },
@@ -172,15 +166,7 @@ export const getSpotifyPlayback = defineAction(access('music', 'read'), {
   description: "What Spotify is playing now: track, device, progress, and whether it's playing.",
   args: {},
   readOnly: true,
-  returns: v.object({
-    item: v.optional(musicItem),
-    device: v.optional(v.string()),
-    deviceId: v.optional(v.string()),
-    playing: v.boolean(),
-    progressMs: v.number(),
-    durationMs: v.number(),
-    restricted: v.boolean(),
-  }),
+  returns: playbackState,
   run: async (ctx, { userId }) => explained(() => spotifyPlayback(ctx, userId)),
 });
 
@@ -189,9 +175,7 @@ export const listSpotifyDevices = defineAction(access('music', 'read'), {
   description: "The user's available Spotify devices (phone, computer, speakers) with ids for control_spotify.",
   args: {},
   readOnly: true,
-  returns: v.array(
-    v.object({ id: v.string(), type: v.string(), name: v.string(), active: v.boolean(), restricted: v.boolean() }),
-  ),
+  returns: v.array(device),
   run: async (ctx, { userId }) => explained(() => spotifyDevices(ctx, userId)),
 });
 

@@ -18,7 +18,6 @@ import { useTitle } from '#/lib/useTitle'
 
 export const Route = createFileRoute('/_app/day/$dayId')({ component: DayPreview })
 
-/** The next date (today or later) that falls on `weekday`. */
 function nextDate(weekday: number) {
   const d = new Date(startOfDay(Date.now()))
   d.setDate(d.getDate() + ((weekday - d.getDay() + 7) % 7))

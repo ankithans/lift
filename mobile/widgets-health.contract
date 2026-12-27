@@ -19,7 +19,6 @@ component ReadinessWidget
     value: string
     word: string
     advice: string
-    delta: string
     hrv: string
     rhr: string
     sleep: string
@@ -30,7 +29,6 @@ component ReadinessWidget
     aimTo: number
     aim: string
     days: BandDay[]
-    ring: bool
     caption: string
     link: string
     inline: string

@@ -1,3 +1,4 @@
+import { addDays } from '../calendar/render';
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
@@ -124,7 +125,7 @@ export const getMoneyOverview = defineQuery(MONEY, {
     const kindOf = kindOfCats(cats);
     const rows = await monthRows(ctx, userId, month);
     const totals = totalsOf(rows, kindOf);
-    const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
+    const yesterday = addDays(today, -1);
     const todayPaise = totals.byDay.get(today)?.out ?? 0;
     const yesterdayRows =
       monthOf(yesterday) === month ? rows.filter((t) => t.date === yesterday) : await dayRows(ctx, userId, yesterday);
@@ -491,17 +492,14 @@ async function sideOf(ctx: QueryCtx, t: Doc<'moneyTransactions'>) {
   };
 }
 
-const shiftDate = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
-
 async function findPeer(ctx: QueryCtx, userId: Id<'users'>, t: Doc<'moneyTransactions'>) {
   const near = await ctx.db
     .query('moneyTransactions')
     .withIndex('by_userId_and_date', (q) =>
       q
         .eq('userId', userId)
-        .gte('date', shiftDate(t.date, -TRANSFER_WINDOW_DAYS))
-        .lte('date', shiftDate(t.date, TRANSFER_WINDOW_DAYS)),
+        .gte('date', addDays(t.date, -TRANSFER_WINDOW_DAYS))
+        .lte('date', addDays(t.date, TRANSFER_WINDOW_DAYS)),
     )
     .take(1000);
   const side = (d: Doc<'moneyTransactions'>) => ({

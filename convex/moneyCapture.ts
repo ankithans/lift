@@ -1,15 +1,15 @@
 import { HOUR, MINUTE, RateLimiter } from '@convex-dev/rate-limiter';
-import { v } from 'convex/values';
+import { v, type Infer } from 'convex/values';
 import { components } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, internalQuery, type MutationCtx } from './_generated/server';
 import { timezoneOf } from './core/planner';
 import { cleanNarration, maskText } from './money/merchant';
 import { findTwin, strengthOf, type Probe } from './money/match';
-import { alertVia, direction } from './money/model';
+import { alertVia, bank, channel, direction } from './money/model';
 import { categorize } from './money/prepare';
 import { fail, type Ctx } from './lib/util';
-import { ensureCategories, exactTransaction, INSTITUTION_NAMES, rulesOf } from './money/store';
+import { addAccount, ensureCategories, exactTransaction, rulesOf } from './money/store';
 import type { Rule } from './money/prepare';
 
 const limits = new RateLimiter(components.rateLimiter, {
@@ -18,18 +18,6 @@ const limits = new RateLimiter(components.rateLimiter, {
 });
 
 export const REPEAT_WINDOW_MS = 6 * 60 * 60 * 1000;
-
-const bank = v.union(
-  v.literal('hdfc'),
-  v.literal('icici'),
-  v.literal('sbi'),
-  v.literal('axis'),
-  v.literal('kotak'),
-  v.literal('paytm'),
-  v.literal('phonepe'),
-  v.literal('gpay'),
-  v.literal('other'),
-);
 
 export const alertV = v.object({
   institution: bank,
@@ -42,25 +30,12 @@ export const alertV = v.object({
   vpa: v.optional(v.string()),
   ref: v.optional(v.string()),
   balancePaise: v.optional(v.number()),
-  channel: v.union(
-    v.literal('upi'),
-    v.literal('card'),
-    v.literal('neft'),
-    v.literal('imps'),
-    v.literal('rtgs'),
-    v.literal('atm'),
-    v.literal('nach'),
-    v.literal('cheque'),
-    v.literal('interest'),
-    v.literal('charge'),
-    v.literal('cash'),
-    v.literal('other'),
-  ),
+  channel,
   parser: v.string(),
   confident: v.boolean(),
 });
 
-const countsV = v.object({
+export const countsV = v.object({
   added: v.number(),
   review: v.number(),
   duplicate: v.number(),
@@ -68,7 +43,7 @@ const countsV = v.object({
   ignored: v.number(),
 });
 
-export type Counts = { added: number; review: number; duplicate: number; unread: number; ignored: number };
+export type Counts = Infer<typeof countsV>;
 
 export const captureOf = (ctx: Ctx, userId: Id<'users'>) =>
   ctx.db
@@ -143,15 +118,7 @@ async function accountOf(
     mine.find((x) => x.institution === a.institution && sameKind(x) && hint !== '' && x.last4.endsWith(hint)) ??
     (hint === '' ? mine.find((x) => x.institution === a.institution && sameKind(x) && x.last4 === '') : undefined);
   if (found) return found._id;
-  const kindWord = a.kind === 'card' ? ' card' : '';
-  return await ctx.db.insert('moneyAccounts', {
-    userId,
-    name: `${INSTITUTION_NAMES[a.institution]}${kindWord}`,
-    institution: a.institution,
-    kind: a.kind,
-    last4: hint.length === 4 ? hint : '',
-    createdAt: Date.now(),
-  });
+  return await addAccount(ctx, userId, { ...a, last4: hint.length === 4 ? hint : '' });
 }
 
 async function openReview(ctx: MutationCtx, userId: Id<'users'>) {

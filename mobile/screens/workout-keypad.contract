@@ -8,7 +8,6 @@ component WorkoutKeypad
     x: WorkoutEx
     s: WorkoutSet
     echo: WorkoutEcho[]
-    unit: string
     field: string
     draft: string
     fresh: bool

@@ -10,7 +10,6 @@ component WorkoutAction
     icon: string
     label: string
     detail: string
-    value: string
     checked: bool
     danger: bool
     tid: string
@@ -26,12 +25,9 @@ component WorkoutAction
         text label font="-exact-body" font-weight=500 color=(danger ? "danger" : "ink")
         if detail != ""
           text detail font-size="0.875rem" color="muted" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-      if value != ""
-        text value font="-exact-subheadline" color="muted" font-variant-numeric="tabular-nums"
       if checked
         image "symbol:icon.check" color="accent" font-size="1.25rem" aria-label="current"
 
-// The sheets: what the bottom panel holds for each.
 component WorkoutSheet
   props
     kind: string
@@ -104,20 +100,20 @@ component WorkoutSheet
           column padding-top=8
             if kind == "exercise"
               for e in x key=e.id
-                WorkoutAction(icon="symbol:icon.info", label="Form & history", detail="", value="", checked=false, danger=false, tid="menu-info", press=to("info"))
-                WorkoutAction(icon="symbol:icon.repeat", label="Replace exercise", detail="Keeps your logged sets", value="", checked=false, danger=false, tid="menu-swap", press=to("swap"))
+                WorkoutAction(icon="symbol:icon.info", label="Form & history", detail="", checked=false, danger=false, tid="menu-info", press=to("info"))
+                WorkoutAction(icon="symbol:icon.repeat", label="Replace exercise", detail="Keeps your logged sets", checked=false, danger=false, tid="menu-swap", press=to("swap"))
                 if e.grouped
-                  WorkoutAction(icon="symbol:icon.link-2-off", label="Unpair superset", detail="", value="", checked=false, danger=false, tid="menu-unpair", press=unpair)
+                  WorkoutAction(icon="symbol:icon.link-2-off", label="Unpair superset", detail="", checked=false, danger=false, tid="menu-unpair", press=unpair)
                 else if e.nextName != ""
-                  WorkoutAction(icon="symbol:icon.link-2", label="Superset with next", detail=e.nextName, value="", checked=false, danger=false, tid="menu-pair", press=pair)
-                WorkoutAction(icon="symbol:icon.timer", label="Rest timer", detail=e.restText, value="", checked=false, danger=false, tid="menu-rest", press=to("rest"))
-                WorkoutAction(icon="symbol:icon.notebook-pen", label=(e.notes == "" ? "Add note" : "Edit note"), detail=e.notes, value="", checked=false, danger=false, tid="menu-note", press=to("notes"))
+                  WorkoutAction(icon="symbol:icon.link-2", label="Superset with next", detail=e.nextName, checked=false, danger=false, tid="menu-pair", press=pair)
+                WorkoutAction(icon="symbol:icon.timer", label="Rest timer", detail=e.restText, checked=false, danger=false, tid="menu-rest", press=to("rest"))
+                WorkoutAction(icon="symbol:icon.notebook-pen", label=(e.notes == "" ? "Add note" : "Edit note"), detail=e.notes, checked=false, danger=false, tid="menu-note", press=to("notes"))
                 if e.position > 0
-                  WorkoutAction(icon="symbol:icon.arrow-up", label="Move up", detail="", value="", checked=false, danger=false, tid="menu-up", press=move(e.position - 1))
+                  WorkoutAction(icon="symbol:icon.arrow-up", label="Move up", detail="", checked=false, danger=false, tid="menu-up", press=move(e.position - 1))
                 if not e.isLast
-                  WorkoutAction(icon="symbol:icon.arrow-down", label="Move down", detail="", value="", checked=false, danger=false, tid="menu-down", press=move(e.position + 1))
+                  WorkoutAction(icon="symbol:icon.arrow-down", label="Move down", detail="", checked=false, danger=false, tid="menu-down", press=move(e.position + 1))
                 column height=1 background-color="line" margin="6px 0"
-                WorkoutAction(icon="symbol:icon.trash-2", label="Remove exercise", detail="", value="", checked=false, danger=true, tid="menu-remove", press=to("removeExercise"))
+                WorkoutAction(icon="symbol:icon.trash-2", label="Remove exercise", detail="", checked=false, danger=true, tid="menu-remove", press=to("removeExercise"))
             if kind == "removeExercise" or kind == "removeSet"
               column gap=16 padding-bottom=8
                 text (kind == "removeSet" ? `This will delete one logged set of ${name}.` : (logged > 0 ? `This will remove ${name} and ${plural(logged, "logged set", "logged sets")} from this workout.` : `This will remove ${name} from this workout.`)) font="-exact-subheadline" color="muted" line-height=1.45
@@ -144,17 +140,17 @@ component WorkoutSheet
                           text t.e1rm font-size="0.875rem" color="muted" font-variant-numeric="tabular-nums"
                       if e.bestSet != ""
                         text `Previous best ${e.bestSet}${t.prLoaded and e.bestE1rm != "" ? ` ${e.bestE1rm}` : ""}` font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
-                  WorkoutAction(icon="symbol:icon.dumbbell", label="Working set", detail="", value="", checked=(wKind(echo, t) == "working"), danger=false, tid="kind-working", press=setKind("working"))
-                  WorkoutAction(icon="symbol:icon.flame", label="Warm-up", detail="", value="", checked=(wKind(echo, t) == "warmup"), danger=false, tid="kind-warmup", press=setKind("warmup"))
-                  WorkoutAction(icon="symbol:icon.trending-down", label="Drop set", detail="", value="", checked=(wKind(echo, t) == "drop"), danger=false, tid="kind-drop", press=setKind("drop"))
-                  WorkoutAction(icon="symbol:icon.zap", label="To failure", detail="", value="", checked=(wKind(echo, t) == "failure"), danger=false, tid="kind-failure", press=setKind("failure"))
+                  WorkoutAction(icon="symbol:icon.dumbbell", label="Working set", detail="", checked=(wKind(echo, t) == "working"), danger=false, tid="kind-working", press=setKind("working"))
+                  WorkoutAction(icon="symbol:icon.flame", label="Warm-up", detail="", checked=(wKind(echo, t) == "warmup"), danger=false, tid="kind-warmup", press=setKind("warmup"))
+                  WorkoutAction(icon="symbol:icon.trending-down", label="Drop set", detail="", checked=(wKind(echo, t) == "drop"), danger=false, tid="kind-drop", press=setKind("drop"))
+                  WorkoutAction(icon="symbol:icon.zap", label="To failure", detail="", checked=(wKind(echo, t) == "failure"), danger=false, tid="kind-failure", press=setKind("failure"))
                   if wDone(echo, t)
-                    WorkoutAction(icon="symbol:icon.x", label="Mark not done", detail="", value="", checked=false, danger=false, tid="set-unlog", press=unlog)
+                    WorkoutAction(icon="symbol:icon.x", label="Mark not done", detail="", checked=false, danger=false, tid="set-unlog", press=unlog)
                   column height=1 background-color="line" margin="6px 0"
                   if wDone(echo, t)
-                    WorkoutAction(icon="symbol:icon.trash-2", label="Delete set", detail="", value="", checked=false, danger=true, tid="set-delete", press=to("removeSet"))
+                    WorkoutAction(icon="symbol:icon.trash-2", label="Delete set", detail="", checked=false, danger=true, tid="set-delete", press=to("removeSet"))
                   else
-                    WorkoutAction(icon="symbol:icon.trash-2", label="Delete set", detail="", value="", checked=false, danger=true, tid="set-delete", press=removeSet)
+                    WorkoutAction(icon="symbol:icon.trash-2", label="Delete set", detail="", checked=false, danger=true, tid="set-delete", press=removeSet)
             if kind == "rest"
               for e in x key=e.id
                 text `After each set of ${e.name}.` font-size="0.875rem" color="muted"
@@ -228,8 +224,6 @@ component WorkoutSheet
                     display="flex" align-items="center" justify-content="center"
                     text "Discard" font="-exact-callout" font-weight=650 color="danger"
 
-// The exercise's sheet (the web's ExerciseInfo): Form (video, technique, muscles) and History
-// (the best set, a chart of the heaviest set per session, the sessions).
 component WorkoutInfoBody
   props
     info: WorkoutInfo

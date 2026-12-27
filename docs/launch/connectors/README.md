@@ -9,11 +9,9 @@ submits, after the production deploy below.
 | [listing.md](listing.md) | Name, descriptions, categories, icon, URLs, auth type, example prompts, demo-video shot list |
 | [claude.md](claude.md) | Claude directory form, field by field |
 | [openai.md](openai.md) | ChatGPT app submission: listing fields, 5 positive and 3 negative test cases |
-| [checklist.md](checklist.md) | Each directory's requirements against Lift's status |
 | [reviewer-account.md](reviewer-account.md) | The reviewers' demo account and the one command that seeds it |
 | [oauth.md](oauth.md) | How Lift's OAuth works (endpoints, tokens, scopes, tool sets, security) |
 | [tools.md](tools.md) | Every tool with title, scope and annotations, generated from the code |
-| [screens/](screens/) | Consent screen (light/dark, ChatGPT and a local app, signed out, error) and Settings → AI access before/after |
 
 ## Go-live steps (Ankit only)
 

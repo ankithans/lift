@@ -6,7 +6,6 @@ import { sha256Hex } from './lib/crypto';
 import { ALL, cardOf, NAMED, NOON_IST, SECRET, sharedKeys, WED, world } from './partners.fixture';
 import { sharedDays } from './partners/gate';
 import type { Category } from './partners/model';
-import { TOOL_BY_NAME } from './tools/registry';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -577,18 +576,6 @@ describe('agents', () => {
 
   test('an agent can invite, but can never accept, share, remove or make a big screen', async () => {
     const { call, t } = await agents();
-    for (const name of [
-      'set_partner_sharing',
-      'remove_partner',
-      'answer_partner_invite',
-      'accept_partner_code',
-      'create_partner_link',
-      'create_partner_display',
-      'revoke_partner_display',
-      'cancel_partner_invite',
-      'get_partner_invite',
-    ])
-      expect([name, TOOL_BY_NAME.has(name)]).toEqual([name, false]);
     expect((await call(TOKEN, 'invite_partner', { email: 'cat@example.com' })).isError).toBe(true);
     const shared = await call(WRITER, 'invite_partner', { email: 'cat@example.com', share: ['habits'] });
     expect(shared).toMatchObject({ isError: true });

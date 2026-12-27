@@ -1,7 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useAuthActions } from '@convex-dev/auth/react'
 import { useAction, useQuery } from 'convex/react'
-import { ConvexError } from 'convex/values'
 import { ChevronRight, Download, Loader2, ShieldAlert } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
@@ -9,6 +8,7 @@ import { Sheet } from '#/components/Sheet'
 import { toast } from '#/lib/toast'
 import { clearWhoopCache } from '#/components/whoop/useWhoop'
 import { accountClosing, GOODBYE_KEY, PROVIDER_NAMES } from './goodbye'
+import { errorText } from '#/lib/errors'
 
 const CONFIRM = 'DELETE'
 
@@ -123,11 +123,7 @@ function DeleteSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
     } catch (e) {
       accountClosing.now = false
       setBusy(false)
-      setError(
-        e instanceof ConvexError && typeof e.data === 'string'
-          ? e.data
-          : 'Lift couldn’t finish deleting your account. Nothing more was removed; try again.',
-      )
+      setError(errorText(e, 'Lift couldn’t finish deleting your account. Nothing more was removed; try again.'))
     }
   }
 

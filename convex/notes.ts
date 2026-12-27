@@ -2,6 +2,7 @@ import * as c from './core/notes';
 import { userMutation, userQuery } from './lib/commands';
 
 export const list = userQuery(c.listNotes);
+export const listPart = userQuery(c.listNotesPart);
 export const search = userQuery(c.searchNotesCommand);
 export const get = userQuery(c.getNote);
 export const forDay = userQuery(c.notesForDay);

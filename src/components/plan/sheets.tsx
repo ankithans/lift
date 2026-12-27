@@ -1,7 +1,6 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { ConvexError } from 'convex/values'
 import {
   ArrowLeftRight,
   CalendarRange,
@@ -24,6 +23,7 @@ import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { Sheet } from '#/components/Sheet'
 import { tap } from '#/lib/haptics'
+import { useUpdateBlock } from '#/lib/ticks'
 import { toast } from '#/lib/toast'
 import { useMe } from '#/lib/me'
 import { AgentChip } from '#/components/activity/AgentChip'
@@ -40,6 +40,7 @@ import {
   WeekdayPicker,
   type Area,
 } from './fields'
+import { errorText } from '#/lib/errors'
 
 export type DayData = NonNullable<FunctionReturnType<typeof api.planner.day>>
 export type DayBlock = DayData['blocks'][number]
@@ -68,18 +69,10 @@ export function useUndoable() {
         snapshot ? { action: { label: 'Undo', run: () => void restore({ date, snapshot }) }, ms: 7000 } : {},
       )
     } catch (e) {
-      toast(
-        e instanceof Error && e.message.includes('Uncaught ConvexError')
-          ? (e.message.split('ConvexError: ')[1]?.split('\n')[0] ?? 'Could not save.')
-          : 'Could not save. Check your connection.',
-        { tone: 'error' },
-      )
+      toast(errorText(e, 'Could not save. Check your connection.'), { tone: 'error' })
     }
   }
 }
-
-// ---------------------------------------------------------------------------
-// A block on one date
 
 export function BlockSheet({
   open,
@@ -99,7 +92,7 @@ export function BlockSheet({
   areas: Area[]
   day: DayData | undefined
 }) {
-  const update = useMutation(api.planner.updateBlock)
+  const update = useUpdateBlock()
   const add = useMutation(api.planner.addBlock)
   const remove = useMutation(api.planner.removeBlock)
   const swap = useMutation(api.planner.swapBlocks)
@@ -218,7 +211,6 @@ export function BlockSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      aboveKeyboard
       focusField={creating}
       title={
         <span className="flex items-center gap-2">
@@ -495,9 +487,6 @@ function ActionPill({
   )
 }
 
-// ---------------------------------------------------------------------------
-// Bend the day
-
 export function AdjustSheet({
   open,
   onClose,
@@ -685,9 +674,6 @@ function ModeRow({
   )
 }
 
-// ---------------------------------------------------------------------------
-// Nightly shutdown
-
 export function CloseoutSheet({
   open,
   onClose,
@@ -752,10 +738,7 @@ export function CloseoutSheet({
       toast('Day closed. Tomorrow is set. 🌙')
       onClose()
     } catch (error) {
-      const message =
-        error instanceof ConvexError && typeof error.data === 'string'
-          ? error.data
-          : 'Could not close the day. Try again.'
+      const message = errorText(error, 'Could not close the day. Try again.')
       toast(message, { tone: 'error' })
     } finally {
       setSaving(false)
@@ -887,9 +870,6 @@ export function CloseoutSheet({
     </Sheet>
   )
 }
-
-// ---------------------------------------------------------------------------
-// The usual week
 
 export function RhythmBlockSheet({
   open,

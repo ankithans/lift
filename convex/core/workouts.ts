@@ -19,13 +19,11 @@ import {
   round1,
   setScore,
   type Ctx,
+  lastSet,
   exerciseSummaryV,
 } from '../lib/util';
 import { getProfile } from './profile';
 import schema from '../schema';
-
-// ---------------------------------------------------------------------------
-// Reading
 
 async function exercisesOf(ctx: Ctx, workoutId: Id<'workouts'>) {
   return await ctx.db
@@ -81,39 +79,31 @@ export async function findActive(ctx: Ctx, userId: Id<'users'>) {
     .first();
 }
 
+const workoutDetail = schema.doc('workouts').extend({
+  programDayTitle: v.union(v.null(), v.string()),
+  exercises: v.array(
+    schema.doc('workoutExercises').extend({
+      exercise: exerciseSummaryV,
+      sets: v.array(schema.doc('sets')),
+      previous: v.array(lastSet),
+      best: v.union(
+        v.null(),
+        v.object({
+          e1rmKg: v.union(v.null(), v.number()),
+          weightKg: v.union(v.null(), v.number()),
+          reps: v.union(v.null(), v.number()),
+        }),
+      ),
+    }),
+  ),
+});
+
 export const getActiveWorkout = defineQuery(access('training', 'read'), {
   name: 'get_active_workout',
   description:
     "The workout in progress (if any) with every exercise, its sets (weight kg, reps, rir, done) and the previous session's sets for reference.",
   args: {},
-  returns: v.union(
-    v.null(),
-    schema.doc('workouts').extend({
-      programDayTitle: v.union(v.null(), v.string()),
-      exercises: v.array(
-        schema.doc('workoutExercises').extend({
-          exercise: exerciseSummaryV,
-          sets: v.array(schema.doc('sets')),
-          previous: v.array(
-            v.object({
-              reps: v.optional(v.number()),
-              durationSec: v.optional(v.number()),
-              weightKg: v.optional(v.number()),
-              rir: v.optional(v.number()),
-            }),
-          ),
-          best: v.union(
-            v.null(),
-            v.object({
-              e1rmKg: v.union(v.null(), v.number()),
-              weightKg: v.union(v.null(), v.number()),
-              reps: v.union(v.null(), v.number()),
-            }),
-          ),
-        }),
-      ),
-    }),
-  ),
+  returns: v.union(v.null(), workoutDetail),
   run: async (ctx, { userId }) => {
     const w = await findActive(ctx, userId);
     return w ? await loadWorkout(ctx, w) : null;
@@ -124,31 +114,7 @@ export const getWorkout = defineQuery(access('training', 'read'), {
   name: 'get_workout',
   description: 'Full detail of one workout (active or completed) including all sets.',
   args: { workoutId: v.id('workouts') },
-  returns: schema.doc('workouts').extend({
-    programDayTitle: v.union(v.null(), v.string()),
-    exercises: v.array(
-      schema.doc('workoutExercises').extend({
-        exercise: exerciseSummaryV,
-        sets: v.array(schema.doc('sets')),
-        previous: v.array(
-          v.object({
-            reps: v.optional(v.number()),
-            durationSec: v.optional(v.number()),
-            weightKg: v.optional(v.number()),
-            rir: v.optional(v.number()),
-          }),
-        ),
-        best: v.union(
-          v.null(),
-          v.object({
-            e1rmKg: v.union(v.null(), v.number()),
-            weightKg: v.union(v.null(), v.number()),
-            reps: v.union(v.null(), v.number()),
-          }),
-        ),
-      }),
-    ),
-  }),
+  returns: workoutDetail,
   run: async (ctx, { userId }, { workoutId }) => loadWorkout(ctx, await own(ctx, userId, 'workouts', workoutId)),
 });
 
@@ -190,9 +156,6 @@ export const listWorkouts = defineQuery(access('training', 'read'), {
     return { ...page, page: enriched };
   },
 });
-
-// ---------------------------------------------------------------------------
-// Starting
 
 async function insertExercise(
   ctx: MutationCtx,
@@ -247,10 +210,7 @@ export const startWorkout = defineMutation(access('training', 'write'), {
     if (existing) {
       // A workout left open for hours was forgotten: close it out instead of resuming it.
       if (Date.now() - existing.startedAt < 6 * 3600 * 1000) return existing._id;
-      const sets = await ctx.db
-        .query('sets')
-        .withIndex('by_workoutId', (q) => q.eq('workoutId', existing._id))
-        .take(400);
+      const sets = await workoutSets(ctx, existing._id);
       const lastDone = Math.max(0, ...sets.filter((s) => s.done).map((s) => s.doneAt ?? 0));
       if (lastDone > 0) await finalizeWorkout(ctx, existing, lastDone + 60_000);
       else {
@@ -295,9 +255,6 @@ export const startWorkout = defineMutation(access('training', 'write'), {
   summarize: async (_a, id, look) => `started ${quoted(await workoutTitle(look, id))}`,
 });
 
-// ---------------------------------------------------------------------------
-// Sets
-
 const nullableNumber = v.optional(v.union(v.number(), v.null()));
 
 function cleanValues(args: {
@@ -313,23 +270,23 @@ function cleanValues(args: {
   if (args.reps != null && (args.reps < 0 || args.reps > 500)) fail('That rep count looks wrong (max 500).');
   if (args.durationSec != null && (args.durationSec < 0 || args.durationSec > 6 * 3600))
     fail('That duration looks wrong (max 6 hours).');
-  const num = (x: number | null | undefined, max: number) =>
-    x === null ? undefined : Math.max(0, Math.min(max, round1(x as number)));
   // Weight keeps gram precision so lb entries (135 lb = 61.235 kg) round-trip exactly.
   if (args.weightKg !== undefined)
-    out.weightKg =
-      args.weightKg === null ? undefined : Math.max(0, Math.min(2000, Math.round(args.weightKg * 1000) / 1000));
-  if (args.reps !== undefined) out.reps = args.reps === null ? undefined : Math.round(num(args.reps, 1000)!);
-  if (args.rir !== undefined) out.rir = args.rir === null ? undefined : Math.round(num(args.rir, 10)!);
-  if (args.durationSec !== undefined) out.durationSec = num(args.durationSec, 86400);
+    out.weightKg = args.weightKg === null ? undefined : Math.round(args.weightKg * 1000) / 1000;
+  if (args.reps !== undefined) out.reps = args.reps === null ? undefined : Math.round(args.reps);
+  if (args.rir !== undefined) out.rir = args.rir === null ? undefined : Math.round(Math.max(0, Math.min(10, args.rir)));
+  if (args.durationSec !== undefined)
+    out.durationSec = args.durationSec === null ? undefined : round1(args.durationSec);
   return out;
 }
+
+const MAX_WORKOUT_SETS = 400;
 
 async function workoutSets(ctx: Ctx, workoutId: Id<'workouts'>) {
   return await ctx.db
     .query('sets')
     .withIndex('by_workoutId', (q) => q.eq('workoutId', workoutId))
-    .take(400);
+    .take(MAX_WORKOUT_SETS);
 }
 
 const doneBefore = (a: Doc<'sets'>, b: Doc<'sets'>) =>
@@ -366,7 +323,12 @@ async function flagPrs(ctx: MutationCtx, workout: Doc<'workouts'>, exerciseId: I
   return winner;
 }
 
-async function afterHistoryEdit(ctx: MutationCtx, workout: Doc<'workouts'>, exerciseIds: Id<'exercises'>[]) {
+async function afterHistoryEdit(
+  ctx: MutationCtx,
+  workout: Doc<'workouts'>,
+  exerciseIds: Id<'exercises'>[],
+  changed: Doc<'sets'>[] = [],
+) {
   if (workout.status === 'active') {
     // Live edits: keep provisional PR badges honest for the touched exercises.
     const all = await workoutSets(ctx, workout._id);
@@ -374,6 +336,7 @@ async function afterHistoryEdit(ctx: MutationCtx, workout: Doc<'workouts'>, exer
     return;
   }
   if (workout.status !== 'completed') return;
+  if (changed.some((s) => !exerciseIds.includes(s.exerciseId))) await recountAtNextFinish(ctx, workout.userId);
   for (const id of new Set(exerciseIds)) {
     await rebuildPrs(ctx, workout.userId, id);
     await recomputeExerciseStats(ctx, workout.userId, id);
@@ -455,10 +418,7 @@ export const updateSet = defineMutation(access('training', 'write'), {
       typeof a.reps === 'number' ? `${a.reps} reps` : null,
       typeof a.rir === 'number' ? `RIR ${a.rir}` : null,
     ].filter((p) => p !== null);
-    return `changed set ${set ?? ''} of ${exercise}${to.length ? ` to ${to.join(', ')}` : ''}`.replace(
-      'set  of',
-      'a set of',
-    );
+    return `changed ${set} of ${exercise}${to.length ? ` to ${to.join(', ')}` : ''}`;
   },
 });
 
@@ -505,7 +465,7 @@ export const completeSet = defineMutation(access('training', 'write'), {
   },
   summarize: async (a, r, look) => {
     const { exercise, set } = await setLabel(look, a.setId);
-    return `ticked off set ${set ?? ''} of ${exercise}${r.isPr ? ', a new record' : ''}`.replace('set  of', 'a set of');
+    return `ticked off ${set} of ${exercise}${r.isPr ? ', a new record' : ''}`;
   },
 });
 
@@ -534,7 +494,7 @@ export const uncompleteSet = defineMutation(access('training', 'write'), {
   },
   summarize: async (a, _r, look) => {
     const { exercise, set } = await setLabel(look, a.setId);
-    return `unticked set ${set ?? ''} of ${exercise}`.replace('set  of', 'a set of');
+    return `unticked ${set} of ${exercise}`;
   },
 });
 
@@ -575,12 +535,9 @@ export const removeSet = defineMutation(access('training', 'write'), {
   },
   summarize: async (a, _r, look) => {
     const { exercise, set } = await setLabel(look, a.setId);
-    return `removed set ${set ?? ''} of ${exercise}`.replace('set  of', 'a set of');
+    return `removed ${set} of ${exercise}`;
   },
 });
-
-// ---------------------------------------------------------------------------
-// Exercises within a workout
 
 export const addWorkoutExercise = defineMutation(access('training', 'write'), {
   name: 'add_workout_exercise',
@@ -629,11 +586,12 @@ export const removeWorkoutExercise = defineMutation(access('training', 'write'),
   returns: v.null(),
   run: async (ctx, { userId }, { workoutExerciseId }) => {
     const we = await own(ctx, userId, 'workoutExercises', workoutExerciseId);
-    for (const s of await setsOf(ctx, we._id)) await ctx.db.delete(s._id);
+    const sets = await setsOf(ctx, we._id);
+    for (const s of sets) await ctx.db.delete(s._id);
     await ctx.db.delete(we._id);
     await normalizeGroups(ctx, we.workoutId);
     const workout = (await ctx.db.get(we.workoutId))!;
-    await afterHistoryEdit(ctx, workout, [we.exerciseId]);
+    await afterHistoryEdit(ctx, workout, [we.exerciseId], sets);
     return null;
   },
   summarize: async (a, _r, look) => {
@@ -657,7 +615,8 @@ export const swapWorkoutExercise = defineMutation(access('training', 'write'), {
       repHigh: exercise.defaults.repHigh || undefined,
       restSec: exercise.defaults.restSec || we.restSec,
     });
-    for (const s of await setsOf(ctx, we._id)) {
+    const sets = await setsOf(ctx, we._id);
+    for (const s of sets) {
       await ctx.db.patch(s._id, {
         exerciseId: exercise._id,
         isPr: false,
@@ -665,7 +624,7 @@ export const swapWorkoutExercise = defineMutation(access('training', 'write'), {
       });
     }
     const workout = (await ctx.db.get(we.workoutId))!;
-    await afterHistoryEdit(ctx, workout, [we.exerciseId, exercise._id]);
+    await afterHistoryEdit(ctx, workout, [we.exerciseId, exercise._id], sets);
     return null;
   },
   summarize: async (a, _r, look) =>
@@ -719,9 +678,6 @@ export const updateWorkoutExercise = defineMutation(access('training', 'write'),
   summarize: async (a, _r, look) => `changed ${await workoutExerciseName(look, a.workoutExerciseId)} in the workout`,
 });
 
-// ---------------------------------------------------------------------------
-// Rest timer
-
 export const setRest = defineMutation(access('training', 'write'), {
   name: 'set_rest_timer',
   description:
@@ -751,14 +707,8 @@ export const setRest = defineMutation(access('training', 'write'), {
   summarize: (a) => (a.skip ? 'skipped the rest timer' : `added ${Math.round(a.addSec ?? 0)} s to the rest timer`),
 });
 
-// ---------------------------------------------------------------------------
-// Finishing
-
 export async function computeStats(ctx: Ctx, workout: Doc<'workouts'>) {
-  const sets = await ctx.db
-    .query('sets')
-    .withIndex('by_workoutId', (q) => q.eq('workoutId', workout._id))
-    .take(400);
+  const sets = await workoutSets(ctx, workout._id);
   const done = sets.filter((s) => s.done && s.kind !== 'warmup');
   const end = workout.finishedAt ?? Date.now();
   return {
@@ -770,7 +720,101 @@ export async function computeStats(ctx: Ctx, workout: Doc<'workouts'>) {
   };
 }
 
-/** Rebuild the cached per-exercise stats (previous sets + bests) from history. */
+const COUNTED_BY = 1;
+const MAX_COUNTED_SETS = 3000;
+
+export async function recountAtNextFinish(ctx: MutationCtx, userId: Id<'users'>) {
+  const rows = ctx.db.query('exerciseStats').withIndex('by_userId_and_exerciseId', (q) => q.eq('userId', userId));
+  for await (const row of rows) if (row.countedBy !== undefined) await ctx.db.patch(row._id, { countedBy: undefined });
+}
+
+const newestSetsFirst = (ctx: Ctx, userId: Id<'users'>, exerciseId: Id<'exercises'>) =>
+  ctx.db
+    .query('sets')
+    .withIndex('by_userId_and_exerciseId_and_doneAt', (q) =>
+      q.eq('userId', userId).eq('exerciseId', exerciseId).gt('doneAt', 0),
+    )
+    .order('desc');
+
+const lastFields = (last: Doc<'workouts'>, exerciseId: Id<'exercises'>, sets: Doc<'sets'>[]) => ({
+  lastWorkoutId: last._id,
+  lastDoneAt: last.finishedAt ?? last.startedAt,
+  lastSets: sets
+    .filter((s) => s.exerciseId === exerciseId && s.done && s.kind !== 'warmup')
+    .sort((a, b) => a.order - b.order)
+    .map((s) => ({ weightKg: s.weightKg, reps: s.reps, durationSec: s.durationSec, rir: s.rir })),
+});
+
+function bestFields(best: Doc<'sets'>) {
+  const kg = e1rm(best.weightKg, best.reps);
+  return {
+    bestE1rmKg: kg >= 1 ? round1(kg) : undefined,
+    bestScore: setScore(best),
+    bestWeightKg: best.weightKg || undefined,
+    bestReps: best.reps || undefined,
+    bestSetAt: best.doneAt,
+  };
+}
+
+async function addToExerciseStats(
+  ctx: MutationCtx,
+  workout: Doc<'workouts'>,
+  exerciseId: Id<'exercises'>,
+  done: Doc<'sets'>[],
+) {
+  const { userId } = workout;
+  const row = await statsFor(ctx, userId, exerciseId);
+  const mine = done.filter((s) => s.exerciseId === exerciseId);
+  if (row?.countedBy !== COUNTED_BY || row.totalSets + mine.length > MAX_COUNTED_SETS)
+    return await recomputeExerciseStats(ctx, userId, exerciseId);
+  const newest = await newestSetsFirst(ctx, userId, exerciseId).take(mine.length);
+  if (newest.length < mine.length || newest.some((s) => s.workoutId !== workout._id))
+    return await recomputeExerciseStats(ctx, userId, exerciseId);
+  const counted = newest.filter((s) => s.kind !== 'warmup');
+  if (counted.length > 0) {
+    const best = counted.reduce((top, s) => (setScore(s) > setScore(top) ? s : top));
+    const beats = setScore(best) > 0 && setScore(best) >= (row.bestScore ?? 0);
+    await ctx.db.patch(row._id, {
+      ...lastFields(workout, exerciseId, mine),
+      ...(beats ? bestFields(best) : {}),
+      totalSets: row.totalSets + counted.length,
+    });
+  }
+  await requestCalendarSync(ctx, userId);
+}
+
+async function lastWorkoutWith(ctx: Ctx, userId: Id<'users'>, exerciseId: Id<'exercises'>) {
+  for await (const s of newestSetsFirst(ctx, userId, exerciseId)) {
+    if (!s.done || s.kind === 'warmup') continue;
+    const w = await ctx.db.get(s.workoutId);
+    if (w?.status === 'completed') return w;
+  }
+  return null;
+}
+
+async function takeFromExerciseStats(
+  ctx: MutationCtx,
+  userId: Id<'users'>,
+  exerciseId: Id<'exercises'>,
+  deleted: Doc<'sets'>[],
+) {
+  const row = await statsFor(ctx, userId, exerciseId);
+  const gone = deleted.filter((s) => s.exerciseId === exerciseId && s.kind !== 'warmup' && (s.doneAt ?? 0) > 0);
+  const restIsKnown =
+    row?.countedBy === COUNTED_BY &&
+    row.totalSets <= MAX_COUNTED_SETS &&
+    gone.every((s) => setScore(s) < (row.bestScore ?? 0));
+  const last = restIsKnown ? await lastWorkoutWith(ctx, userId, exerciseId) : null;
+  if (!row || !last) return await recomputeExerciseStats(ctx, userId, exerciseId);
+  const lastSets = await workoutSets(ctx, last._id);
+  if (lastSets.length === MAX_WORKOUT_SETS) return await recomputeExerciseStats(ctx, userId, exerciseId);
+  await ctx.db.patch(row._id, {
+    ...lastFields(last, exerciseId, lastSets),
+    totalSets: row.totalSets - gone.length,
+  });
+  await requestCalendarSync(ctx, userId);
+}
+
 export async function recomputeExerciseStats(ctx: MutationCtx, userId: Id<'users'>, exerciseId: Id<'exercises'>) {
   const statusCache = new Map<Id<'workouts'>, Doc<'workouts'> | null>();
   const workoutOf = async (id: Id<'workouts'>) => {
@@ -794,14 +838,16 @@ export async function recomputeExerciseStats(ctx: MutationCtx, userId: Id<'users
     const score = setScore(s);
     if (score > best.score)
       best = { score, e1rm: e1rm(s.weightKg, s.reps), weightKg: s.weightKg ?? 0, reps: s.reps ?? 0, at: s.doneAt ?? 0 };
-    if (totalSets > 3000) break;
+    if (totalSets > MAX_COUNTED_SETS) break;
   }
   let lastSets: Doc<'exerciseStats'>['lastSets'] = [];
+  let lastWasCutShort = false;
   if (last) {
     const rows = await ctx.db
       .query('sets')
       .withIndex('by_workoutId', (q) => q.eq('workoutId', last!._id))
-      .take(400);
+      .take(MAX_WORKOUT_SETS);
+    lastWasCutShort = rows.length === MAX_WORKOUT_SETS;
     lastSets = rows
       .filter((s) => s.exerciseId === exerciseId && s.done && s.kind !== 'warmup')
       .sort((a, b) => a.order - b.order)
@@ -820,24 +866,20 @@ export async function recomputeExerciseStats(ctx: MutationCtx, userId: Id<'users
     bestReps: best.reps || undefined,
     bestSetAt: best.at || undefined,
     totalSets,
+    countedBy: lastWasCutShort ? undefined : COUNTED_BY,
   };
   if (existing) await ctx.db.replace(existing._id, doc);
   else await ctx.db.insert('exerciseStats', doc);
   await requestCalendarSync(ctx, userId);
 }
 
-/** Flag the best set per exercise as a PR when it beats every earlier completed workout. */
 async function markPrs(ctx: MutationCtx, workout: Doc<'workouts'>) {
   const all = await workoutSets(ctx, workout._id);
   for (const id of new Set(all.map((s) => s.exerciseId))) await flagPrs(ctx, workout, id, all);
 }
 
 export async function finalizeWorkout(ctx: MutationCtx, workout: Doc<'workouts'>, finishedAt: number, notes?: string) {
-  // Drop sets that were never performed.
-  const all = await ctx.db
-    .query('sets')
-    .withIndex('by_workoutId', (q) => q.eq('workoutId', workout._id))
-    .take(400);
+  const all = await workoutSets(ctx, workout._id);
   for (const s of all) if (!s.done) await ctx.db.delete(s._id);
   for (const we of await exercisesOf(ctx, workout._id)) {
     const remaining = await setsOf(ctx, we._id);
@@ -854,10 +896,13 @@ export async function finalizeWorkout(ctx: MutationCtx, workout: Doc<'workouts'>
     stats: await computeStats(ctx, patched),
   });
   const done = all.filter((s) => s.done);
+  if (all.length === MAX_WORKOUT_SETS) await recountAtNextFinish(ctx, workout.userId);
   const rebuild = await startedNoEarlierThanAnother(ctx, workout);
   for (const id of new Set(done.map((s) => s.exerciseId))) {
-    if (rebuild) await rebuildPrs(ctx, workout.userId, id);
-    await recomputeExerciseStats(ctx, workout.userId, id);
+    if (rebuild) {
+      await rebuildPrs(ctx, workout.userId, id);
+      await recomputeExerciseStats(ctx, workout.userId, id);
+    } else await addToExerciseStats(ctx, patched, id, done);
   }
 }
 
@@ -897,21 +942,21 @@ export const discardWorkout = defineMutation(access('training', 'write'), {
   returns: v.null(),
   run: async (ctx, { userId }, { workoutId }) => {
     const workout = await own(ctx, userId, 'workouts', workoutId);
-    const sets = await ctx.db
-      .query('sets')
-      .withIndex('by_workoutId', (q) => q.eq('workoutId', workout._id))
-      .take(400);
+    const sets = await workoutSets(ctx, workout._id);
     const done = sets.filter((s) => s.done);
     const rebuild = workout.status === 'completed' && (await startedNoEarlierThanAnother(ctx, workout));
     for (const s of sets) await ctx.db.delete(s._id);
     for (const we of await exercisesOf(ctx, workout._id)) await ctx.db.delete(we._id);
     await dropRest(ctx, workout._id);
     await ctx.db.delete(workout._id);
-    if (workout.status === 'completed')
-      for (const id of new Set(done.map((s) => s.exerciseId))) {
-        if (rebuild) await rebuildPrs(ctx, userId, id);
+    if (workout.status !== 'completed') return null;
+    if (sets.length === MAX_WORKOUT_SETS) await recountAtNextFinish(ctx, userId);
+    for (const id of new Set(done.map((s) => s.exerciseId))) {
+      if (rebuild) {
+        await rebuildPrs(ctx, userId, id);
         await recomputeExerciseStats(ctx, userId, id);
-      }
+      } else await takeFromExerciseStats(ctx, userId, id, done);
+    }
     return null;
   },
   summarize: async (a, _r, look) => `deleted the workout ${quoted(await workoutTitle(look, a.workoutId))}`,
@@ -921,7 +966,9 @@ async function moveDoneSetsWith(ctx: MutationCtx, before: Doc<'workouts'>, after
   const shift = after.startedAt - before.startedAt;
   const latest = Math.max(after.startedAt, after.finishedAt ?? Number.POSITIVE_INFINITY);
   const exerciseIds = new Set<Id<'exercises'>>();
-  for (const s of await workoutSets(ctx, after._id)) {
+  const sets = await workoutSets(ctx, after._id);
+  if (sets.length === MAX_WORKOUT_SETS) await recountAtNextFinish(ctx, after.userId);
+  for (const s of sets) {
     if (!s.done || s.doneAt === undefined) continue;
     exerciseIds.add(s.exerciseId);
     const doneAt = Math.max(1, Math.min(latest, Math.max(after.startedAt, s.doneAt + shift)));
@@ -961,9 +1008,6 @@ export const updateWorkout = defineMutation(access('training', 'write'), {
   summarize: async (a, _r, look) => `edited the workout ${quoted(await workoutTitle(look, a.workoutId))}`,
 });
 
-// ---------------------------------------------------------------------------
-// One-shot logging (agents, imports)
-
 export const workoutInput = v.object({
   title: v.string(),
   startedAt: v.number(),
@@ -995,7 +1039,6 @@ export async function insertCompletedWorkout(
   userId: Id<'users'>,
   input: typeof workoutInput.type,
   source: Doc<'workouts'>['source'],
-  opts: { recompute: boolean } = { recompute: true },
 ) {
   if (input.programDayId) await own(ctx, userId, 'programDays', input.programDayId);
   const finishedAt = input.finishedAt ?? input.startedAt + 60 * 60 * 1000;
@@ -1044,15 +1087,7 @@ export async function insertCompletedWorkout(
     }
   }
   const workout = (await ctx.db.get(workoutId))!;
-  if (opts.recompute) {
-    await finalizeWorkout(ctx, workout, finishedAt, input.notes);
-  } else {
-    await ctx.db.patch(workoutId, {
-      status: 'completed',
-      finishedAt,
-      stats: await computeStats(ctx, { ...workout, finishedAt }),
-    });
-  }
+  await finalizeWorkout(ctx, workout, finishedAt, input.notes);
   return workoutId;
 }
 

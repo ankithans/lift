@@ -14,7 +14,6 @@ export const itemStatus = v.union(...ITEM_STATUSES.map((s) => v.literal(s)));
 export type ItemStatus = Infer<typeof itemStatus>;
 
 export const importance = v.union(v.literal('low'), v.literal('normal'), v.literal('high'));
-export type Importance = Infer<typeof importance>;
 
 export const itemLink = v.union(
   v.object({ kind: v.literal('block'), date: v.string(), key: v.string() }),

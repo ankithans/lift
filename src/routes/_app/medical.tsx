@@ -267,7 +267,6 @@ function MedicalPage() {
           if (!saving) setOpen(false)
         }}
         title="Add health record"
-        aboveKeyboard
       >
         <form
           className="space-y-3 pb-2"

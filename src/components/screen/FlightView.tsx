@@ -91,7 +91,7 @@ export function FlightView({ data, t, dial = 'raised' }: { data: ViewData; t: Zo
   const sky = destination(t, plan)
   const canvas = useCourse(sky, plan.remainingSec, dial !== 'flat')
   return (
-    <div className="flight" data-phase={plan.phase} data-sky={sky.id}>
+    <div className="flight">
       <canvas aria-hidden="true" ref={canvas} />
       <Orbit dial={dial} data={data} t={t} plan={plan} />
       <div className="flight-hud">

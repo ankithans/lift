@@ -1,16 +1,8 @@
 import { defineTable } from 'convex/server';
 import { v, type Infer } from 'convex/values';
+import { PARTNER_CATEGORIES } from '../../shared/partners';
 
-export const partnerCategory = v.union(
-  v.literal('plan'),
-  v.literal('recovery'),
-  v.literal('sleep'),
-  v.literal('workouts'),
-  v.literal('habits'),
-  v.literal('strain'),
-  v.literal('tasks'),
-  v.literal('nutrition'),
-);
+export const partnerCategory = v.union(...PARTNER_CATEGORIES.map((c) => v.literal(c)));
 export type Category = Infer<typeof partnerCategory>;
 
 export const inviteStatus = v.union(v.literal('pending'), v.literal('declined'));

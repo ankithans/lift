@@ -127,20 +127,16 @@ function breakdownOf(raw: RawBreakdown): Result<'moneyBreakdown'> {
       tint: c.tint,
       amount: inr(c.paise),
       paise: c.paise,
-      prevAmount: inr(c.prevPaise),
       delta: d.text,
       deltaTone: d.tone,
       frac: c.paise / maxCat,
-      prevFrac: c.prevPaise / maxCat,
       count: c.count,
       budgetText,
-      budgetFrac: c.budgetPaise > 0 ? Math.min(1, c.paise / c.budgetPaise) : 0,
       budgetOver,
     };
   });
   return {
     has: raw.hasData,
-    month: raw.month,
     label: monthLabel(raw.month),
     spent: inr(raw.spentPaise),
     income: inr(raw.incomePaise),
@@ -173,14 +169,10 @@ const emptyBudgetLine: Result<'moneyBudgets'>['overall'] = {
   key: '',
   name: '',
   tint: 'accent',
-  monthly: '',
-  monthlyPaise: 0,
   monthlyInput: '',
-  carry: '',
   carryNote: '',
   available: '',
   spent: '',
-  left: '',
   leftLabel: '',
   frac: 0,
   rollover: false,
@@ -201,14 +193,10 @@ function budgetLineOf(l: RawBudgetLine): Result<'moneyBudgets'>['overall'] {
     key: l.key,
     name: l.name,
     tint: l.tint,
-    monthly: inr(l.monthlyPaise),
-    monthlyPaise: l.monthlyPaise,
     monthlyInput: inputOfPaise(l.monthlyPaise),
-    carry: inr(Math.abs(l.carryPaise), l.carryPaise >= 0 ? '+' : '−'),
     carryNote,
     available: inr(Math.max(0, l.availablePaise)),
     spent: inr(l.spentPaise),
-    left: inr(Math.abs(l.leftPaise)),
     leftLabel: over ? `${inr(-l.leftPaise)} over` : `${inr(l.leftPaise)} left`,
     frac: l.availablePaise > 0 ? l.spentPaise / l.availablePaise : l.spentPaise > 0 ? 1 : 0,
     rollover: l.rollover,
@@ -230,7 +218,6 @@ function budgetsOf(raw: RawBudgets): Result<'moneyBudgets'> {
       }
     : { has: false, today: '', perDay: '', over: '', daysLeft: 0, isOver: false };
   return {
-    month: raw.month,
     label: monthLabel(raw.month),
     hasAny: raw.overall !== null || raw.lines.length > 0,
     hasOverall: raw.overall !== null,
@@ -241,7 +228,6 @@ function budgetsOf(raw: RawBudgets): Result<'moneyBudgets'> {
     totalAvailable: inr(Math.max(0, raw.totalAvailablePaise)),
     totalSpent: inr(raw.totalSpentPaise),
     totalLeft: totalLeftPaise >= 0 ? inr(totalLeftPaise) : inr(-totalLeftPaise, '−'),
-    spent: inr(raw.spentPaise),
   };
 }
 
@@ -251,11 +237,9 @@ const noCategoryDetail: Result<'moneyCategory'> = {
   name: '',
   tint: 'accent',
   spent: '₹0',
-  prevSpent: '₹0',
   delta: '',
   deltaTone: 'muted',
   share: '',
-  count: 0,
   hasBudget: false,
   budget: emptyBudgetLine,
   merchants: [],
@@ -271,11 +255,9 @@ function categoryOf(raw: RawCategory): Result<'moneyCategory'> {
     name: raw.name,
     tint: raw.tint,
     spent: inr(raw.paise),
-    prevSpent: inr(raw.prevPaise),
     delta: d.text,
     deltaTone: d.tone,
     share: raw.shareOfSpend > 0 ? `${Math.round(raw.shareOfSpend * 100)}% of spend` : '',
-    count: raw.count,
     hasBudget: raw.budget !== null,
     budget: raw.budget ? budgetLineOf(raw.budget) : emptyBudgetLine,
     merchants: raw.merchants.map((m) => ({ name: m.name, amount: inr(m.paise), count: m.count })),
@@ -291,8 +273,6 @@ const noPeer: Result<'moneyTransferMatch'> = {
   found: false,
   id: '',
   date: '',
-  amount: '',
-  credit: false,
   merchant: '',
   account: '',
 };
@@ -305,8 +285,6 @@ function peerOf(raw: RawPeer, today: string): Result<'moneyTransferMatch'> {
     found: true,
     id: raw.id,
     date: dayLabelOf(raw.date, today),
-    amount: inr(raw.amountPaise, raw.direction === 'credit' ? '+' : '−'),
-    credit: raw.direction === 'credit',
     merchant: raw.merchant,
     account,
   };
@@ -319,7 +297,6 @@ function checkSplit(totalPaise: number, rows: SplitDraft[]): Result<'moneySplitC
     return {
       ok: false,
       remaining: inr(totalPaise),
-      remainingPaise: totalPaise,
       over: false,
       error: 'Add at least two parts.',
     };
@@ -336,7 +313,6 @@ function checkSplit(totalPaise: number, rows: SplitDraft[]): Result<'moneySplitC
   return {
     ok,
     remaining: inr(Math.abs(rem)),
-    remainingPaise: rem,
     over: rem < 0,
     error: bad
       ? 'Enter an amount for each part.'

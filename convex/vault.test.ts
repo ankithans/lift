@@ -1,13 +1,10 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
 import { internal } from './_generated/api';
 import type { Id, TableNames } from './_generated/dataModel';
 import { open, openTokens, SEALED } from './lib/vault';
+import { lift } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
@@ -23,8 +20,7 @@ const SECRETS = [
 ];
 
 function setup() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   return t;
 }
 

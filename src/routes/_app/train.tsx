@@ -1,5 +1,5 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
+import { useMutation, usePaginatedQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { ArrowUpRight, BookOpen, Check, ChevronLeft, ChevronRight, GripVertical, Lock, Play, Plus } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
@@ -11,13 +11,14 @@ import { AgentChip } from '#/components/activity/AgentChip'
 import { Sheet } from '#/components/Sheet'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { announce } from '#/lib/announce'
-import { fmtDate, fmtDuration, WEEKDAYS, WEEKDAYS_LONG } from '#/lib/format'
+import { fmtDate, fmtDuration, rangeLabel, WEEKDAYS, WEEKDAYS_LONG } from '#/lib/format'
 import { usePendingWorkout } from '#/lib/hooks/workoutSync'
 import { tap } from '#/lib/haptics'
 import { useMe } from '#/lib/me'
 import { startOfDay, weekBoundaries } from '#/lib/time'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
+import { useKeptQuery } from '#/lib/kept'
 import { useWhoop, dayKey, type WhoopView } from '#/components/whoop/useWhoop'
 import { WhoopToday, WhoopWeekSummary, WhoopMetricLine, WhoopDayButton } from '#/components/whoop/WhoopCalendar'
 import { WhoopConnectRow } from '#/components/whoop/WhoopConnection'
@@ -39,14 +40,6 @@ let lastDragEnd = 0
 
 const dayName = (d: Day | undefined) => (d?.planned?.kind === 'workout' ? d.planned.title : 'Rest')
 
-function rangeLabel(start: number, end: number) {
-  const a = new Date(start)
-  const b = new Date(end - 1)
-  return a.getMonth() === b.getMonth()
-    ? `${a.getDate()}–${b.getDate()} ${fmtDate(start, { month: 'short' })}`
-    : `${fmtDate(start, { day: 'numeric', month: 'short' })} – ${fmtDate(b.getTime(), { day: 'numeric', month: 'short' })}`
-}
-
 // Days before the account existed aren't missed.
 function weekDays(w: Week | undefined, joined: number): Day[] | undefined {
   return w?.days.map((d): Day => (d.start < joined && d.status !== 'done' ? { ...d, status: 'before' } : d))
@@ -59,10 +52,10 @@ function Train() {
   const today = startOfDay(now)
   const [offset, setOffset] = useState(0)
   const boundaries = useMemo(() => weekBoundaries(today, weekStartsOn, offset), [today, weekStartsOn, offset])
-  const week = useQuery(api.programs.week, { boundaries, now: today })
+  const week = useKeptQuery(api.programs.week, { boundaries, now: today })
   const whoop = useWhoop(boundaries[0], boundaries[7])
   const thisWeekBounds = useMemo(() => weekBoundaries(today, weekStartsOn, 0), [today, weekStartsOn])
-  const thisWeek = useQuery(api.programs.week, offset === 0 ? 'skip' : { boundaries: thisWeekBounds, now: today })
+  const thisWeek = useKeptQuery(api.programs.week, offset === 0 ? 'skip' : { boundaries: thisWeekBounds, now: today })
 
   const joined = startOfDay(me.profile?._creationTime ?? 0)
   const days = useMemo(() => weekDays(week, joined), [week, joined])
@@ -155,8 +148,8 @@ function TodayHero({ day, days, whoop }: { day?: Day; days: Day[]; whoop: WhoopV
   const planned = day?.planned?.kind === 'workout' ? day.planned : null
   const next = day && !planned ? days.find((d) => d.start > day.start && d.planned?.kind === 'workout') : null
   const preview = active || done ? null : (planned ?? next?.planned)
-  const plan = useQuery(api.programs.day, preview ? { dayId: preview._id } : 'skip')
-  const live = usePendingWorkout(userId, useQuery(api.workouts.active, active ? {} : 'skip'))
+  const plan = useKeptQuery(api.programs.day, preview ? { dayId: preview._id } : 'skip')
+  const live = usePendingWorkout(userId, useKeptQuery(api.workouts.active, active ? {} : 'skip'))
   const title = active?.title ?? done?.title ?? planned?.title ?? (day ? 'Rest day' : 'Set up your week')
   let support: string
   let action: ReactNode
@@ -760,7 +753,6 @@ function DayRow({
   )
 }
 
-/** One quiet row: the most recent saved session. */
 function LastSession() {
   const { results } = usePaginatedQuery(api.workouts.list, {}, { initialNumItems: 1 })
   const w = results[0]

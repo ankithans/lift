@@ -11,7 +11,8 @@ import {
 } from '../../../shared/partners'
 import { Sheet } from '#/components/Sheet'
 import { toast } from '#/lib/toast'
-import { errorText, labelsOf, type Partner } from './parts'
+import { labelsOf, type Partner } from './parts'
+import { errorText } from '#/lib/errors'
 
 export function Switch({ on }: { on: boolean }) {
   return (

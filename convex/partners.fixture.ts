@@ -1,38 +1,29 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import type { StorageActionWriter } from 'convex/server';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { PARTNER_CATEGORIES } from '../shared/partners';
 import { seal } from './lib/vault';
 import type { Category } from './partners/model';
+import { lift, person as newPerson, signedIn, type Lift } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 export const WED = '2026-12-09';
 export const NOON_IST = Date.parse(`${WED}T08:30:00Z`);
 export const ALL: Category[] = [...PARTNER_CATEGORIES];
 export const SECRET = 'SECRET';
 export const NAMED = 'NAMED';
 
-export type T = ReturnType<typeof convexTest>;
+export type T = Lift;
 export type Seed = MutationCtx & { storage: StorageActionWriter };
 
 export async function person(t: T, tag: string, timezone = 'Asia/Kolkata') {
   const name = tag.charAt(0).toUpperCase() + tag.slice(1);
   return await t.run(async (ctx) => {
-    const userId = await ctx.db.insert('users', { email: `${tag}@example.com`, emailVerificationTime: 1, name });
-    await ctx.db.insert('profiles', {
-      userId,
-      displayName: name,
-      unit: 'kg',
-      weekStartsOn: 1,
-      timezone,
-      defaultRestSec: 90,
-      onboardedAt: 1,
-    });
+    const userId = await newPerson(
+      ctx,
+      { displayName: name, timezone, defaultRestSec: 90 },
+      { email: `${tag}@example.com`, emailVerificationTime: 1, name },
+    );
     return userId;
   });
 }
@@ -225,8 +216,7 @@ export async function fillPrivate(ctx: Seed, userId: Id<'users'>, tag: string) {
 }
 
 export async function world() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const ann = await person(t, 'ann');
   const bob = await person(t, 'bob', 'America/New_York');
   const cat = await person(t, 'cat');
@@ -237,7 +227,7 @@ export async function world() {
     await fillPrivate(ctx, bob, 'bob');
     return await fillPrivate(ctx, ann, 'ann');
   });
-  const as = (userId: Id<'users'>) => t.withIdentity({ subject: `${userId}|session` });
+  const as = (userId: Id<'users'>) => signedIn(t, userId);
   const befriend = async (a: Id<'users'>, aShares: Category[], b: Id<'users'>, bShares: Category[]) => {
     const email = (await t.run((ctx) => ctx.db.get(b)))?.email ?? '';
     await as(a).mutation(api.partners.invite, { email, share: aShares });

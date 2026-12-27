@@ -16,6 +16,7 @@ import { Sheet } from '#/components/Sheet'
 import { tap } from '#/lib/haptics'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
+import { useKeptQuery } from '#/lib/kept'
 import { HOST_FRESH_MS, SCREEN_MODES, SCREEN_THEMES, type ScreenMode } from '#/components/screen/modes'
 import { alpha, clock, duration } from './colors'
 import { NOTE_TONES, noteActive, type NoteTone } from './screenNotes'
@@ -28,7 +29,6 @@ const ROTATE: { value: number | null; label: string }[] = [
   { value: 300, label: '5 min' },
 ]
 
-/** Settings row for the display screen. */
 export function ScreenLinkRow() {
   const link = useQuery(api.screen.myLink)
   const [open, setOpen] = useState(false)
@@ -49,9 +49,8 @@ export function ScreenLinkRow() {
   )
 }
 
-/** Header button that opens the remote; only shown once a screen link exists. */
 export function ScreenRemoteButton() {
-  const link = useQuery(api.screen.myLink)
+  const link = useKeptQuery(api.screen.myLink, {})
   const [open, setOpen] = useState(false)
   const now = useNow(30_000)
   if (!link) return null

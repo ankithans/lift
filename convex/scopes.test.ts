@@ -1,56 +1,29 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { describe, expect, test } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { api, internal } from './_generated/api';
-import { sha256Hex } from './lib/crypto';
 import { MODULES, scopeAllows, scopeProblem, writes, type Access } from './lib/access';
+import { scopeAllows as listed, toolScope } from './lib/scopes';
 import { TOOLS } from './tools/registry';
+import { agent, apiToken, lift, person, rpc, signedIn } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 const READER = 'lift_training-read-only-token';
 const OWNER = 'lift_all-scopes-token';
-
-type Reply = { isError: boolean; text: string };
+const TRAINER = 'lift_training-all-token';
 
 async function fixture() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const ids = await t.run(async (ctx) => {
-    const me = await ctx.db.insert('users', { email: 'me@example.com' });
-    await ctx.db.insert('profiles', { userId: me, unit: 'kg', weekStartsOn: 1, defaultRestSec: 90, onboardedAt: 1 });
-    const reader = await ctx.db.insert('apiTokens', {
-      userId: me,
-      name: 'Reader',
-      tokenHash: await sha256Hex(READER),
-      prefix: READER.slice(0, 10),
-      scopes: ['training:read'],
-    });
-    await ctx.db.insert('apiTokens', {
-      userId: me,
-      name: 'Owner',
-      tokenHash: await sha256Hex(OWNER),
-      prefix: OWNER.slice(0, 10),
-      scopes: ['all'],
-    });
+    const me = await person(ctx, { defaultRestSec: 90 }, { email: 'me@example.com' });
+    const reader = await apiToken(ctx, me, READER, ['training:read'], 'Reader');
+    await apiToken(ctx, me, OWNER, ['all'], 'Owner');
+    await apiToken(ctx, me, TRAINER, ['training:*'], 'Trainer');
     return { me, reader };
   });
-  const rpc = async (token: string, method: string, params?: object) => {
-    const res = await t.fetch('/mcp', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-    });
-    return (await res.json()) as {
-      result: { tools?: { name: string }[]; isError?: boolean; content?: { text: string }[] };
-    };
-  };
-  const call = async (token: string, name: string, args: object = {}): Promise<Reply> => {
-    const { result } = await rpc(token, 'tools/call', { name, arguments: args });
-    return { isError: result.isError!, text: result.content![0].text };
-  };
-  return { t, rpc, call, ...ids };
+  const names = async (token: string) =>
+    ((await (await rpc(t, token, 'tools/list')).json()) as { result: { tools: { name: string }[] } }).result.tools.map(
+      (x) => x.name,
+    );
+  const call = (token: string, name: string, args = {}) => agent(t, token).reply(name, args);
+  return { t, names, call, ...ids };
 }
 
 const moduleOf = (tool: (typeof TOOLS)[number]) => (tool.access as Access).module;
@@ -65,18 +38,22 @@ describe('MCP token scopes are enforced at the tool boundary', () => {
       expect(scopeAllows([`${moduleOf(tool)}:write`], tool)).toBe(true);
       expect(scopeAllows([`${moduleOf(tool)}:read`], tool)).toBe(!writes(tool));
       for (const other of MODULES.filter((m) => m !== moduleOf(tool)))
-        expect(scopeAllows([`${other}:*`], tool)).toBe(false);
+        for (const allows of [scopeAllows([`${other}:*`], tool), listed([`${other}:*`], toolScope(tool))])
+          expect(allows).toBe(false);
     }
   });
 
   test('a training:read token sees only training reads in tools/list', async () => {
-    const { rpc } = await fixture();
-    const listed = (await rpc(READER, 'tools/list')).result.tools!.map((x) => x.name);
+    const { names } = await fixture();
+    const listed = await names(READER);
     expect(listed).toContain('list_workouts');
     expect(listed).not.toContain('start_workout');
     expect(listed).not.toContain('get_rhythm');
     expect(listed.length).toBe(TOOLS.filter((x) => moduleOf(x) === 'training' && !writes(x)).length);
-    const all = (await rpc(OWNER, 'tools/list')).result.tools!.map((x) => x.name);
+    const trainer = await names(TRAINER);
+    expect(trainer.length).toBe(TOOLS.filter((x) => moduleOf(x) === 'training').length);
+    expect(trainer).toContain('start_workout');
+    const all = await names(OWNER);
     expect(all.length).toBe(TOOLS.length);
   });
 
@@ -98,6 +75,8 @@ describe('MCP token scopes are enforced at the tool boundary', () => {
     for (const [name, args] of [
       ['get_profile', {}],
       ['get_whoop', {}],
+      ['list_inbox', {}],
+      ['search_notes', { query: 'x' }],
       ['list_api_tokens', {}],
       ['revoke_api_token', { tokenId: 'x' }],
       ['connect_music', { provider: 'spotify' }],
@@ -107,6 +86,9 @@ describe('MCP token scopes are enforced at the tool boundary', () => {
       const r = await call(READER, name, args);
       expect([name, r.isError, /scope/.test(r.text)]).toEqual([name, true, true]);
     }
+
+    const refused = await rpc(t, READER, 'tools/call', { name: 'get_rhythm', arguments: {} });
+    expect(refused.status).toBe(200);
 
     const written = await t.run(async (ctx) => ({
       workouts: (await ctx.db.query('workouts').collect()).length,
@@ -149,7 +131,7 @@ describe('MCP token scopes are enforced at the tool boundary', () => {
 
   test('tokens are made with valid scopes only, and list them', async () => {
     const { t, me } = await fixture();
-    const as = t.withIdentity({ subject: `${me}|session` });
+    const as = signedIn(t, me);
     await expect(as.action(api.tokens.create, { name: 'x', scopes: ['training:admin'] })).rejects.toThrow(
       /not a scope/,
     );

@@ -44,6 +44,7 @@ import {
   type QuickFix,
   type QuickKind,
 } from './shared.gen.ts';
+import { startWorkout } from './start.ts';
 
 type RawDay = FunctionReturnType<typeof api.planner.day>;
 type RawBlock = RawDay['blocks'][number];
@@ -90,6 +91,11 @@ function retract(id: string) {
   undoTo = null;
 }
 
+export function forgetPlan() {
+  days.clear();
+  retract(notice.id);
+}
+
 const skippedText = (res: unknown) => {
   const skipped = (res as { skipped?: string[] } | null)?.skipped ?? [];
   if (!skipped.length) return '';
@@ -115,8 +121,6 @@ async function withNotice(message: string, undoDate: string, run: () => Promise<
 const bend = (date: string, message: string, run: () => Promise<unknown>) => withNotice(message, date, run);
 const plain = (message: string, run: () => Promise<unknown>) => withNotice(message, '', run);
 
-// --- Shaping ---------------------------------------------------------------------------------------
-
 const weekdayOf = (date: string) => ymd(date).weekday;
 const weekStart = (date: string, startsOn: number) => addDays(date, -((weekdayOf(date) - startsOn + 7) % 7));
 const span = (a: number, b: number) => `${clock(a)}–${clock(b)}`;
@@ -133,7 +137,6 @@ const eyebrowOf = (date: string) => {
   return `Plan · ${WEEKDAYS[weekday]}, ${MONTHS[m - 1]} ${d}`;
 };
 
-/** Side-by-side lanes for overlapping items in one column (Timeline.tsx's `lanes`). */
 function lanes<T extends { start: number; end: number }>(items: T[]) {
   const sorted = [...items].sort((a, b) => a.start - b.start || b.end - a.end);
   const out = new Map<T, { lane: number; of: number }>();
@@ -163,7 +166,6 @@ function lanes<T extends { start: number; end: number }>(items: T[]) {
   return out;
 }
 
-/** The hour grid for one column: its range trimmed to what it holds, and each item's lane. */
 function grid(items: Omit<Item, 'lane' | 'of'>[], from: number, to: number): Grid {
   const first = Math.min(from, ...items.map((b) => b.start));
   const last = Math.max(to, ...items.map((b) => b.end));
@@ -191,7 +193,6 @@ function blockOf(b: RawBlock): Result<'planDay'>['blocks'][number] {
     baseTitle: b.kind === 'workout' ? b.title.split(' · ')[0] : b.title,
     session: b.title.split(' · ').slice(1).join(' · '),
     areaId: b.areaId,
-    areaName: b.area?.name ?? '',
     tint: areaTint(b.area?.colorId),
     start: b.start,
     end: b.end,
@@ -258,13 +259,16 @@ function dayOf(d: RawDay, today: string): Result<'planDay'> {
     tomorrow: addDays(date, 1),
     mode: d.mode,
     custom: d.custom,
-    closed: d.closedAt !== null,
-    note: d.note ?? '',
     blocks,
     grid: grid(items, Math.max(0, first - 30), Math.min(24 * 60, last + 30)),
     skipped: blocks.filter((b) => b.status === 'skipped'),
     liveCount: live.length,
   };
+}
+
+export function tickStep<T extends Todo>(todos: T[], index: number, text: string, done: boolean): T[] | null {
+  if (todos[index]?.text !== text) return null;
+  return todos.map((t, i) => (i === index ? { ...t, done } : t));
 }
 
 /** The steps last sent for a block, until its write lands. */
@@ -304,8 +308,6 @@ async function addBlock(
   }
 }
 
-// --- Sources -----------------------------------------------------------------------------------------
-
 type PlanSources =
   | 'planDay'
   | 'planWeek'
@@ -321,7 +323,7 @@ type PlanSources =
   | 'planReset'
   | 'planRemove'
   | 'planMove'
-  | 'planToggleStep'
+  | 'planTickStep'
   | 'planSaveBlock'
   | 'planUndo'
   | 'planClose'
@@ -398,7 +400,6 @@ export const sources: Pick<Sources, PlanSources> = {
       const done = rows.reduce((n, r) => n + r.doneMin, 0);
       const planned = rows.reduce((n, r) => n + r.plannedMin, 0);
       return {
-        start,
         days: w.days.map((d) => {
           const live = d.blocks.filter((b) => b.status !== 'skipped');
           const total = live.reduce((n, b) => n + (b.end - b.start), 0) || 1;
@@ -407,7 +408,6 @@ export const sources: Pick<Sources, PlanSources> = {
             date: d.date,
             letters: WEEKDAYS[weekday].slice(0, 2),
             num: `${num}`,
-            off: d.mode === 'off',
             segs:
               d.mode === 'off'
                 ? []
@@ -437,7 +437,6 @@ export const sources: Pick<Sources, PlanSources> = {
           .reduce((n, b) => n + (b.end - b.start) * b.weekdays.length, 0);
       const h = (min: number) => `${(min / 60).toFixed(1).replace('.0', '')}h`;
       const areas = [...r.areas].sort((a, b) => a.order - b.order);
-      const colorOf = new Map<string, string>(areas.map((a) => [a._id, a.colorId]));
       return {
         loaded: true,
         areas: areas.map((a) => ({
@@ -456,7 +455,6 @@ export const sources: Pick<Sources, PlanSources> = {
           start: b.start,
           end: b.end,
           areaId: b.areaId,
-          tint: areaTint(colorOf.get(b.areaId)),
           title: b.title,
           kind: b.kind,
           fixed: b.fixed,
@@ -515,7 +513,6 @@ export const sources: Pick<Sources, PlanSources> = {
 
   planNotice: () => notice,
 
-  // --- Bending a date ---
   planStatus: ([date, key, status, title]) =>
     bend(
       date,
@@ -559,16 +556,19 @@ export const sources: Pick<Sources, PlanSources> = {
 
   // Tick one of a block's steps (the web's NowCard checklist). A tap builds on the one before it,
   // which the live day may not show yet.
-  planToggleStep: async ([date, key, index]) => {
-    const was = days.get(date)?.blocks.find((b) => b.key === key);
+  planTickStep: async ([date, key, index, text, done]) => {
+    const day = days.get(date);
+    const was = day?.blocks.find((b) => b.key === key);
     const id = `${date}/${key}`;
     const base = ticked.get(id)?.todos ?? (was?.todos ?? []).map((t) => ({ text: t.text, done: t.done }));
-    if (!was || index >= base.length) return refusal('That block changed. Try again.');
-    const todos = base.map((t, i) => ({ text: t.text, done: i === index ? !t.done : t.done }));
+    const todos = was ? tickStep(base, index, text, done) : null;
+    if (!day || !todos) return refusal('That block changed. Try again.');
     const n = (ticked.get(id)?.n ?? 0) + 1;
     ticked.set(id, { todos, n });
     const reply = await plain('', () => mutate(api.planner.updateBlock, { date, key, todos }));
     if (ticked.get(id)?.n === n) ticked.delete(id);
+    if (reply.ok && days.get(date) === day)
+      days.set(date, { ...day, blocks: day.blocks.map((b) => (b.key === key ? { ...b, todos } : b)) });
     return reply;
   },
 
@@ -639,7 +639,6 @@ export const sources: Pick<Sources, PlanSources> = {
       }),
     ),
 
-  // --- The usual week ---
   planSaveRhythm: ([id, variant, weekdays, start, end, areaId, title, kind, fixed, intent, remindMin]) =>
     plain('', () =>
       mutate(api.planner.setRhythmBlock, {
@@ -656,7 +655,6 @@ export const sources: Pick<Sources, PlanSources> = {
         remindMin: remindMin < 0 ? null : remindMin,
       }),
     ),
-  // A drag on the usual week's grid: the block as it is, at its new time.
   planMoveRhythm: async ([id, start, end]) => {
     const b = rhythm?.blocks.find((x) => x._id === id);
     if (!b) return refusal('That block isn’t in your usual week any more.');
@@ -689,8 +687,7 @@ export const sources: Pick<Sources, PlanSources> = {
 
   planSetup: () => plain('', () => mutate(api.planner.setup, {})),
   planSyncNow: () => plain('Syncing with Google Calendar.', () => mutate(api.calendar.syncNow, {})),
-  planStartWorkout: ([programDayId]) =>
-    plain('', () => mutate(api.workouts.start, { programDayId: programDayId as Id<'programDays'> })),
+  planStartWorkout: ([programDayId]) => startWorkout({ programDayId: programDayId as Id<'programDays'> }),
 
   planQuick: ([text, today, epochMinute, areas, ignore, fixKind, fixDate, fixStart, fixMinutes, fixArea]) =>
     quickView(text, today, epochMinute, areas, ignore, fixKind, fixDate, fixStart, fixMinutes, fixArea),

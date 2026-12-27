@@ -181,10 +181,3 @@ export const revoke = internalAction({
     return null;
   },
 });
-
-export const forceRefresh = internalAction({
-  args: { connectionId: v.id('whoopConnections') },
-  returns: v.boolean(),
-  handler: async (ctx, { connectionId }): Promise<boolean> =>
-    await ctx.runMutation(internal.whoopStore.expireForRefresh, { connectionId }),
-});

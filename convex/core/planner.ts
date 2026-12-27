@@ -10,7 +10,7 @@ import { blockTitle, dayLabel, quoted, timeLabel } from '../lib/sentence';
 import { defineMutation, defineQuery } from '../lib/commands';
 import { isDate, localDate, tzOffsetMs } from '../lib/time';
 import { fail, own, type Ctx } from '../lib/util';
-import { addDays, epochToLocal, localToEpoch } from '../calendar/render';
+import { addDays, epochToLocal, localToEpoch, weekdayOf } from '../calendar/render';
 import { COLOR_IDS } from '../planner/colors';
 import {
   DAY_END,
@@ -26,19 +26,16 @@ import {
   snap,
   switchRest,
   validRange,
-  weekdayOf,
   type ResolvedDay,
 } from '../planner/engine';
 import { block as blockValidator, blockKind, dayMode, todo, type Block, block } from '../planner/model';
 import { activeProgram, oneOffDays, programDays } from './programs';
 import { getProfile } from './profile';
 import schema from '../schema';
+import { withoutCopies } from '../../shared/busy';
 
 const TITLE_MAX = 80;
 const INTENT_MAX = 280;
-
-// ---------------------------------------------------------------------------
-// Loading
 
 export async function loadAreas(ctx: Ctx, userId: Id<'users'>) {
   const rows = await ctx.db
@@ -48,11 +45,17 @@ export async function loadAreas(ctx: Ctx, userId: Id<'users'>) {
   return rows.sort((a, b) => a.order - b.order);
 }
 
-export async function loadRhythm(ctx: Ctx, userId: Id<'users'>) {
-  return await ctx.db
+const blocksOf = (ctx: Ctx, userId: Id<'users'>, variant: Doc<'rhythmBlocks'>['variant']) =>
+  ctx.db
     .query('rhythmBlocks')
-    .withIndex('by_userId', (q) => q.eq('userId', userId))
+    .withIndex('by_userId_and_variant', (q) => q.eq('userId', userId).eq('variant', variant))
     .take(300);
+
+const loadUsualWeek = (ctx: Ctx, userId: Id<'users'>) => blocksOf(ctx, userId, 'standard');
+
+export async function loadRhythm(ctx: Ctx, userId: Id<'users'>) {
+  const [usual, minimum] = [await loadUsualWeek(ctx, userId), await blocksOf(ctx, userId, 'minimum')];
+  return [...usual, ...minimum].sort((a, b) => a._creationTime - b._creationTime);
 }
 
 async function dayRow(ctx: Ctx, userId: Id<'users'>, date: string) {
@@ -81,7 +84,6 @@ export function minuteOfDay(at: number, date: string, tz: string) {
   return Number(local.time.slice(0, 2)) * 60 + Number(local.time.slice(3, 5));
 }
 
-/** Minutes since local midnight now. */
 function minutesNow(tz: string) {
   const now = Date.now();
   const local = new Date(now + tzOffsetMs(now, tz));
@@ -93,7 +95,7 @@ export async function resolveRange(ctx: Ctx, userId: Id<'users'>, from: string, 
   const rows = await dayRows(ctx, userId, from, to);
   const dates: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) dates.push(d);
-  const rhythm = dates.every((d) => rows.has(d)) ? [] : await loadRhythm(ctx, userId);
+  const rhythm = dates.every((d) => rows.has(d)) ? [] : await loadUsualWeek(ctx, userId);
   return dates.map((d) => resolveDay(d, rhythm, rows.get(d) ?? null));
 }
 
@@ -152,14 +154,11 @@ export function withTraining(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Writing a day (copy-on-write)
-
 async function ensureDay(ctx: MutationCtx, userId: Id<'users'>, date: string) {
   if (!isDate(date)) fail('date must be YYYY-MM-DD');
   const row = await dayRow(ctx, userId, date);
   if (row) return row;
-  const rhythm = await loadRhythm(ctx, userId);
+  const rhythm = await loadUsualWeek(ctx, userId);
   const id = await ctx.db.insert('planDays', {
     userId,
     date,
@@ -282,15 +281,6 @@ const nowArg = v.optional(v.number());
 const onItsDate = (a: { date: string }) => ({ date: a.date });
 const DAY_SNAPSHOT = v.object({ mode: dayMode, blocks: v.array(blockValidator) });
 
-// ---------------------------------------------------------------------------
-// Reading
-
-type BusyView = { title: string; start: number; end: number };
-/** Other calendar events, minus exact copies of a Lift block (e.g. the routine you used to add by hand). */
-function dedupeBusy(busy: BusyView[], blocks: { start: number; end: number; status: string }[]) {
-  return busy.filter((x) => !blocks.some((b) => b.status !== 'skipped' && b.start === x.start && b.end === x.end));
-}
-
 function view(
   day: ResolvedDay,
   areas: Map<string, Doc<'areas'>>,
@@ -315,6 +305,19 @@ function view(
     blocks,
   };
 }
+
+const blockView = block.extend({
+  area: v.union(v.null(), v.object({ _id: v.id('areas'), name: v.string(), colorId: v.string() })),
+  workout: v.union(
+    v.null(),
+    v.object({
+      programDayId: v.union(v.null(), v.id('programDays')),
+      rest: v.boolean(),
+      workoutId: v.union(v.null(), v.id('workouts')),
+      status: v.union(v.null(), v.literal('active'), v.literal('completed'), v.literal('discarded')),
+    }),
+  ),
+});
 
 type LoadedPlan = {
   tz: string;
@@ -352,7 +355,7 @@ function plannedDay(plan: LoadedPlan, date: string) {
       start: minuteOfDay(b.startAt, date, plan.tz),
       end: minuteOfDay(b.endAt, date, plan.tz),
     }));
-  return { ...day, busy: dedupeBusy(busy, day.blocks) };
+  return { ...day, busy: withoutCopies(busy, day.blocks) };
 }
 
 export function dayPlan(plan: LoadedPlan, date: string, nowMin: number) {
@@ -399,20 +402,7 @@ export const getDay = defineQuery(access('plan', 'read'), {
     energy: v.union(v.null(), v.number()),
     closedAt: v.union(v.null(), v.number()),
     note: v.union(v.null(), v.string()),
-    blocks: v.array(
-      block.extend({
-        area: v.union(v.null(), v.object({ _id: v.id('areas'), name: v.string(), colorId: v.string() })),
-        workout: v.union(
-          v.null(),
-          v.object({
-            programDayId: v.union(v.null(), v.id('programDays')),
-            rest: v.boolean(),
-            workoutId: v.union(v.null(), v.id('workouts')),
-            status: v.union(v.null(), v.literal('active'), v.literal('completed'), v.literal('discarded')),
-          }),
-        ),
-      }),
-    ),
+    blocks: v.array(blockView),
   }),
   run: async (ctx, { userId, actor }, { date, nowMin }) => {
     if (!isDate(date)) fail('date must be YYYY-MM-DD');
@@ -444,20 +434,7 @@ export const getWeek = defineQuery(access('plan', 'read'), {
         energy: v.union(v.null(), v.number()),
         closedAt: v.union(v.null(), v.number()),
         note: v.union(v.null(), v.string()),
-        blocks: v.array(
-          block.extend({
-            area: v.union(v.null(), v.object({ _id: v.id('areas'), name: v.string(), colorId: v.string() })),
-            workout: v.union(
-              v.null(),
-              v.object({
-                programDayId: v.union(v.null(), v.id('programDays')),
-                rest: v.boolean(),
-                workoutId: v.union(v.null(), v.id('workouts')),
-                status: v.union(v.null(), v.literal('active'), v.literal('completed'), v.literal('discarded')),
-              }),
-            ),
-          }),
-        ),
+        blocks: v.array(blockView),
       }),
     ),
     scoreboard: v.array(
@@ -490,9 +467,6 @@ export const getRhythm = defineQuery(access('plan', 'read'), {
     return { areas, blocks: rhythm };
   },
 });
-
-// ---------------------------------------------------------------------------
-// Bending one day
 
 const cleanTodos = (todos: { text: string; done: boolean }[]) =>
   todos
@@ -904,9 +878,6 @@ export const closeout = defineMutation(access('plan', 'write'), {
   summarize: (a) => `closed out ${dayLabel(a.date)}`,
 });
 
-// ---------------------------------------------------------------------------
-// The Rhythm and areas
-
 export const upsertRhythmBlock = defineMutation(access('plan', 'write'), {
   name: 'set_rhythm_block',
   syncsCalendar: true,
@@ -989,7 +960,7 @@ export const applyRhythmToDay = defineMutation(access('plan', 'write'), {
     const tz = await timezoneOf(ctx, userId);
     const today = localDate(Date.now(), tz);
     const at = date > today ? 0 : (nowMin ?? minutesNow(tz));
-    const rhythm = await loadRhythm(ctx, userId);
+    const rhythm = await loadUsualWeek(ctx, userId);
     await saveBlocks(ctx, row, switchRest(row.blocks, fromRhythm(rhythm, weekdayOf(date), 'standard'), at), {
       mode: 'normal',
     });
@@ -1070,6 +1041,4 @@ export const setupPlanner = defineMutation(access('plan', 'write'), {
   summarize: () => 'set up the planner',
 });
 
-// Exposed for tests.
-export const _internals = { ensureDay };
 export type DayView = ReturnType<typeof view>;

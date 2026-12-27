@@ -9,7 +9,7 @@
 // (an `iframe` of youtube.com/embed with its JavaScript API), driven by `postMessage` and heard
 // through `message=`. The video is the header chip's cover art and, while the sheet is open on a
 // phone, the sheet's stage (a `portal`): the same player moves, so it plays on.
-use Account, Reply from "../shapes.contract"
+use Reply from "../shapes.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 
 shape MusicItem
@@ -22,7 +22,6 @@ shape MusicItem
   kind: string
 
 shape MusicLink
-  provider: string
   // "none", "connected" or "reconnect"
   status: string
   premium: bool
@@ -50,7 +49,6 @@ shape MusicPlayback
   deviceId: string
   progressMs: number
   durationMs: number
-  restricted: bool
   error: string
   noDevice: bool
 
@@ -71,7 +69,6 @@ shape MusicAct
   error: string
   noDevice: bool
   deviceId: string
-  device: string
 
 shape MusicOpen
   ok: bool
@@ -99,7 +96,6 @@ fn musicYT(func: string, arg: string): string = arg == "" ? `{"event":"command",
 fn musicField(text: string, key: string): string = match text.split(`"${key}":`).at(1) { case some(rest) => (match rest.replaceAll("}", ",").split(",").at(0) { case some(v) => v.trim(), case none => "" }), case none => "" }
 fn musicNumber(text: string, key: string): number = match parseNumber(musicField(text, key)) { case some(n) => n, case none => -9 }
 
-// The sheets rise from the bottom edge.
 keyframes musicRise
   from opacity=0 translate="0px 40px"
 
@@ -110,7 +106,6 @@ fn musicNoUris(): string[] = []
 // play/pause and next) that opens the music sheet: the source, the player, devices and favourites.
 component MusicControl
   props
-    me: Account
     now: number
     rev: number
     // Its screen is on top: Spotify is asked only then, never from a hidden tab.
@@ -164,9 +159,7 @@ component MusicControl
   derive link = src == "spotify" ? links.spotify : links.youtube
   derive connected = link.status == "connected"
   derive premium = src != "spotify" or links.spotify.premium
-  derive native = screen.platform == "ios" or screen.platform == "android"
   // The video moves into the sheet while it is open (same player, still playing).
-  derive stageOn = true
 
   // Spotify's playback: asked while the chip or the sheet shows (the page in front), every 15
   // seconds and a moment after a command. Spotify's queue follows the same asks while it is open.
@@ -207,7 +200,7 @@ component MusicControl
   derive video = src == "youtube" and youtubeOn and hasItem
   derive deviceName = src == "spotify" ? pb.device : ""
   derive gesture = "Tap the small video to allow audio."
-  derive gestureText = video and sheetOpen and stageOn ? "Tap the video to allow audio." : gesture
+  derive gestureText = video and sheetOpen ? "Tap the video to allow audio." : gesture
   derive controlsOff = busy or not connected or (src == "spotify" and not premium) or not hasItem
   derive nextOff = controlsOff or (src == "youtube" and ytIndex >= ytQueue.length - 1)
   derive prevOff = controlsOff or (src == "youtube" and ytIndex <= 0)
@@ -239,7 +232,6 @@ component MusicControl
     if video and ytSrcId != "" and not ytReady
       postMessage(`{"event":"listening","id":"lift","channel":"widget"}`, "music-yt")
 
-  // The sheet.
   action openSheet
     sheetOpen = true
     pages = 1
@@ -327,7 +319,6 @@ component MusicControl
     contextUri = playlistUri
     spPlay(musicNoUris(), playlistUri, chosenDevice)
 
-  // Transport, for either source.
   action toggle
     if playing
       transport("pause")
@@ -351,7 +342,6 @@ component MusicControl
       postMessage(musicYT("pauseVideo", ""), "music-yt")
       ytPlaying = false
 
-  // Spotify: play what's chosen (or resume) on the best device; other commands where it plays.
   action clearSpotify
     picked = musicNone()
     pickedAt = 0
@@ -406,7 +396,6 @@ component MusicControl
       case none
         probeAgain()
 
-  // Devices.
   action toggleDevices
     deviceOpen = not deviceOpen
     deviceAsk = deviceAsk + 1
@@ -560,7 +549,7 @@ component MusicControl
       // YouTube's player, written once: the chip's cover, or the sheet's stage on a phone.
       if video and ytSrcId != ""
         iframe id="music-yt" src=musicEmbed(ytSrcId, ytStart, ytAuto) message=heard load=ytLoaded testId="music-yt"
-          portal=(sheetOpen and stageOn ? "music-stage" : "music-chip-video") title="YouTube video player"
+          portal=(sheetOpen ? "music-stage" : "music-chip-video") title="YouTube video player"
           width="100%" height="100%" border="none" background-color="video"
 
       dialog id="music-sheet" close=sheetClosed cancel=sheetClosed closedby="any" aria-label="Music" testId="music-sheet"
@@ -576,7 +565,6 @@ component MusicControl
                 width=36 height=36 border-radius=18 background-color="raised" display="flex" align-items="center" justify-content="center" padding=0
                 image "symbol:icon.x" color="ink" font-size="1.125rem"
 
-            // Source: Spotify or YouTube Music.
             row role="group" aria-label="Music source" gap=4 padding=4 border-radius=14 background-color="raised"
               for p in ["spotify", "youtube"] key=p
                 button appearance="none" press=selectSource(p) disabled=busy aria-pressed=(src == p) testId=`music-source-${p}`
@@ -621,12 +609,11 @@ component MusicControl
                       text (pending(linked) ? "Opening…" : (link.status == "reconnect" ? `Reconnect ${musicProvider(src)}` : `Connect ${musicProvider(src)}`))
                         color="accent.ink" font-size="1rem" font-weight=650
             else
-              // Now playing: the cover (or the video), title, where it plays, progress, transport.
               column gap=14 margin-top=20 testId="music-now"
-                if video and stageOn
+                if video
                   box id="music-stage" width="100%" aspect-ratio="16 / 9" border-radius=16 overflow="hidden" background-color="video"
                 row gap=14 align-items="center"
-                  if hasItem and not (video and stageOn)
+                  if hasItem and not (video)
                     if item.image != ""
                       image item.image alt="" width=64 height=64 border-radius=12 object-fit="cover" flex-shrink=0
                     else
@@ -718,7 +705,6 @@ component MusicControl
                 text "The video stays visible while you train. Audio pauses if you lock your screen or leave Lift."
                   font-size="0.75rem" color="muted" line-height=1.45 margin-top=8
 
-              // Favourites.
               row role="group" aria-label="Music favourites" gap=6 margin-top=20 padding-bottom=10 flex-wrap="wrap"
                 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line"
                 for c in collections key=c
@@ -787,11 +773,8 @@ component MusicControl
                 text `Open in ${musicProvider(src)}` font="-exact-footnote" color="muted"
                 image "symbol:icon.external-link" color="muted" font-size="0.8125rem"
 
-// Settings → Connections: Spotify and YouTube Music, each opening a sheet to connect,
-// reconnect or disconnect, with where to manage the provider's own access.
 component MusicConnections
   props
-    me: Account
     rev: number
   state shown = ""
   state error = ""

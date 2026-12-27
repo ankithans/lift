@@ -1,7 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { ConvexError } from 'convex/values'
 import { Bot, Eye, Sparkles, Undo2, User } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
@@ -12,6 +11,7 @@ import { ListSkeleton } from '#/components/Skeletons'
 import { fmtDate, fmtRelativeDay } from '#/lib/format'
 import { toast } from '#/lib/toast'
 import { useNow } from '#/lib/useNow'
+import { errorText } from '#/lib/errors'
 
 export const Route = createFileRoute('/_app/activity')({
   head: () => ({ meta: [{ title: 'What your AI did · Lift' }] }),
@@ -102,13 +102,6 @@ function Feed({ items }: { items: Item[] }) {
   )
 }
 
-function messageOf(e: unknown) {
-  if (e instanceof ConvexError && typeof e.data === 'string') return e.data
-  if (e instanceof Error && e.message.includes('ConvexError: '))
-    return e.message.split('ConvexError: ')[1]?.split('\n')[0] ?? 'Could not undo.'
-  return 'Could not undo. Try again.'
-}
-
 function Row({ item, now }: { item: Item; now: number }) {
   const undo = useMutation(api.activity.undo)
   const [busy, setBusy] = useState(false)
@@ -120,7 +113,7 @@ function Row({ item, now }: { item: Item; now: number }) {
       const { sentence } = await undo({ id })
       toast(sentence)
     } catch (e) {
-      toast(messageOf(e), { tone: 'error', ms: 6000 })
+      toast(errorText(e, 'Could not undo. Try again.'), { tone: 'error', ms: 6000 })
     } finally {
       setBusy(false)
     }

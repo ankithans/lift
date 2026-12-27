@@ -118,7 +118,7 @@ export async function workoutTitle(look: Look, id: Id<'workouts'> | null | undef
 export async function setLabel(look: Look, id: Id<'sets'>) {
   const s = await look.get(id);
   const we = s ? await look.get(s.workoutExerciseId) : null;
-  return { exercise: await exerciseName(look, we?.exerciseId), set: s ? s.order + 1 : null };
+  return { exercise: await exerciseName(look, we?.exerciseId), set: s ? `set ${s.order + 1}` : 'a set' };
 }
 
 export async function workoutExerciseName(look: Look, id: Id<'workoutExercises'>) {

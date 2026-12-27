@@ -4,8 +4,6 @@ type Options<T> = {
   initial: T
   save: (value: T) => Promise<number | void>
   equal: (a: T, b: T) => boolean
-  delay?: number
-  retry?: number[]
 }
 
 export class Autosaver<T> {
@@ -49,7 +47,7 @@ export class Autosaver<T> {
       return this.settle()
     }
     this.emit(this.state === 'saving' ? 'saving' : 'dirty', true)
-    this.schedule(this.opts.delay ?? 600)
+    this.schedule(600)
   }
 
   offer(value: T, at: number) {
@@ -98,7 +96,7 @@ export class Autosaver<T> {
       } catch {
         this.failures++
         this.emit('error')
-        const steps = this.opts.retry ?? [2000, 5000, 15000]
+        const steps = [2000, 5000, 15000]
         this.schedule(steps[Math.min(this.failures, steps.length) - 1])
         return
       }

@@ -1,9 +1,6 @@
 @import '@fontsource-variable/inter/wght.css';
 @import 'tailwindcss';
 
-/* ------------------------------------------------------------------------
-   Lift design tokens — pure black, one mint accent, typographic hierarchy.
-   ------------------------------------------------------------------------ */
 @theme {
   --color-canvas: #000000;
   --color-surface: #101010;
@@ -37,7 +34,6 @@
 
   --radius-control: 12px;
   --radius-panel: 20px;
-  --radius-sheet: 28px;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
@@ -51,10 +47,6 @@
 @theme {
   --text-label: 15px;
   --text-label--line-height: 22px;
-  --text-scr-hero: 320px;
-  --text-scr-hero--line-height: 0.9;
-  --text-scr-dial: 240px;
-  --text-scr-dial--line-height: 0.9;
   --text-scr-display: 160px;
   --text-scr-display--line-height: 0.95;
   --text-scr-title: 88px;
@@ -80,7 +72,6 @@
   --color-scr-sleep: var(--scr-sleep);
   --color-scr-better: var(--scr-better);
   --color-scr-worse: var(--scr-worse);
-  --color-scr-night: var(--scr-night);
 }
 
 .screen-dark {
@@ -96,7 +87,6 @@
   --scr-sleep: #7ba1bb;
   --scr-better: #00f19f;
   --scr-worse: #fea722;
-  --scr-night: #6e2a1e;
   --scr-card: #ffffff08;
   --scr-card-edge: #ffffff12;
   --scr-tick: #ffffff1f;
@@ -135,7 +125,6 @@
   --scr-sleep: #557d99;
   --scr-better: #00976a;
   --scr-worse: #c26a00;
-  --scr-night: #6e2a1e;
   --scr-card: #ffffffb3;
   --scr-card-edge: #00000012;
   --scr-tick: #0000001a;
@@ -260,19 +249,6 @@
     background-color: rgba(233, 199, 120, 0.05);
   }
 }
-@keyframes pr-sheen {
-  from {
-    background-position: 150% 0;
-  }
-  to {
-    background-position: -50% 0;
-  }
-}
-@keyframes ring {
-  from {
-    stroke-dashoffset: var(--from, 0);
-  }
-}
 
 @layer base {
   :root {
@@ -343,7 +319,6 @@
     font-feature-settings: 'tnum', 'lnum', 'cv11';
   }
 
-  /* Titles */
   .t-large {
     font-size: 32px;
     line-height: 36px;
@@ -385,7 +360,6 @@
     text-transform: uppercase;
   }
 
-  /* Press feedback — buttons only */
   .press {
     transition:
       transform 90ms ease-out,
@@ -397,7 +371,6 @@
     transform: scale(0.97);
   }
 
-  /* Primary button */
   .btn {
     display: inline-flex;
     align-items: center;
@@ -521,10 +494,6 @@
     border-radius: var(--radius-panel);
   }
 
-  .hairline {
-    border-color: var(--color-line);
-  }
-
   .divide-hair > * + * {
     border-top: 1px solid var(--color-line);
   }
@@ -543,7 +512,6 @@
     display: none;
   }
 
-  /* Page container */
   .page {
     width: 100%;
     max-width: 640px;
@@ -567,7 +535,6 @@
     }
   }
 
-  /* Inputs */
   .field {
     width: 100%;
     height: 52px;
@@ -589,7 +556,6 @@
     background: var(--color-raised);
   }
 
-  /* Video embed */
   .video-frame {
     position: relative;
     width: 100%;
@@ -607,7 +573,6 @@
   }
 }
 
-/* Route transitions (View Transitions API) */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 220ms;

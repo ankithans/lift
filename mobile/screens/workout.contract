@@ -11,7 +11,7 @@
 // applies what waits to the answer.
 use Account from "../shapes.contract"
 use Thumb from "../parts.contract"
-use WorkoutView, WorkoutEx, WorkoutSet, WorkoutEcho, WorkoutReply, WorkoutDone, WorkoutFlush, WorkoutPage, WorkoutInfo from "./workout-parts.contract"
+use WorkoutView, WorkoutEx, WorkoutSet, WorkoutEcho, WorkoutReply, WorkoutDone, WorkoutFlush, WorkoutPage, WorkoutInfo, WorkoutNotSent from "./workout-parts.contract"
 use wHas, wVal, wDone, wGone, wPr, wKind, wLabel, wText, wSug, wTabs, wMain, wColLabel, wSpeak, wClock, wNum, wOdd, wHard from "./workout-parts.contract"
 use WorkoutKeypad from "./workout-keypad.contract"
 use WorkoutSheet from "./workout-sheet.contract"
@@ -20,10 +20,8 @@ use showNotification, closeNotification, NotificationAction from "@exact/notific
 
 component WorkoutScreen
   props
-    entry: number
     me: Account
     now: number
-    today: string
     rev: number
     // The socket is open: what waits in the outbox can be sent.
     connected: bool
@@ -78,11 +76,12 @@ component WorkoutScreen
   state flushWaited = 0
 
   resource pg = exactPage() as shape WorkoutPage
-  resource wk = workoutActive(me.unit, me.userId, floor(now / 3600000), rev) as shape WorkoutView else empty(has=false, blocks=[], unit="kg")
-  resource info = workoutInfo(sExercise, me.unit, rev) when sheet == "info" and sExercise != "" as shape WorkoutInfo else empty(steps=[], dots=[], sessions=[])
+  resource wk = workoutActive(me.unit, me.userId, floor(now / 3600000), rev) as shape WorkoutView else empty(has=false, blocks=[], unsent=[], unit="kg")
+  resource info = workoutInfo(sExercise, me.unit, rev) when sheet == "info" and sExercise != "" as shape WorkoutInfo else empty(steps=[], sessions=[])
   // The outbox is this device's: a set write asks `wk` again so the answer shows what waits.
   mutation saved as shape WorkoutReply parallel refreshes wk
   mutation flushed as shape WorkoutFlush refreshes wk then afterFlushed
+  mutation dropped as shape WorkoutDone refreshes wk
   mutation edited as shape WorkoutDone queue then afterEdited
   mutation rested as shape WorkoutDone queue then afterRested
   mutation finished as shape WorkoutDone then afterFinish
@@ -131,7 +130,7 @@ component WorkoutScreen
   task toSet when kSet != "" key=kSet
     after(80, showEditing)
   // What waits is sent once the connection is back, and while Lift fails, again after 2, 8, 18 … 60 s.
-  task flush when connected and wk.queued > 0 and not writing
+  task flush when connected and (wk.queued > 0 or wk.untold) and not writing
     every(1000, flushTick)
 
   action flushTick
@@ -149,7 +148,13 @@ component WorkoutScreen
       case none
         flushTries = 0
 
+  action dropUnsent(id: string)
+    send dropped = workoutDropUnsent(id, me.userId)
   action retryWorkout
+    refresh wk
+  // What waits could not be read: the sets on screen may be older, so none is changed from here.
+  action missesSets
+    say("Your waiting sets aren’t open yet. Try again in a moment.", "error", "")
     refresh wk
 
   // --- The rest timer ---
@@ -178,8 +183,6 @@ component WorkoutScreen
     restLocal = -1
     closeNotification(tag="lift-rest")
     send rested = workoutRest(wk.id, 0, true)
-
-  // --- What was sent, until an answer has it ---
   action clearEcho
     if not writing and not pending(wk) and wk.queued == 0
       echo = []
@@ -190,9 +193,9 @@ component WorkoutScreen
       case some(r)
         if r.error != ""
           say(r.error, "error", "")
-          // A delete that failed leaves the set there: show it again.
+          // What was refused is not so: show the set as Lift, and what waits, have it.
           if not r.ok
-            echo = echo.filter(e => not (e.setId == r.setId and e.key == "gone"))
+            echo = echo.filter(e => e.setId != r.setId)
         else if r.isPr
           haptic("impact-heavy")
           prFlash = now
@@ -234,8 +237,6 @@ component WorkoutScreen
   action dropToast
     toast = ""
     toastUndo = ""
-
-  // --- The keypad ---
   action showEnd
     toEnd = 0
     scrollIntoView("add-exercise", block="end", behavior="smooth")
@@ -258,7 +259,9 @@ component WorkoutScreen
         case none
           seenSeq = seenSeq
   action openCell(xId: string, sId: string, f: string, text: string)
-    if kSet != "" and kBlocked
+    if wk.unread
+      missesSets()
+    else if kSet != "" and kBlocked
       stopDraft()
     else
       saveDraft()
@@ -354,11 +357,11 @@ component WorkoutScreen
             kSet = ""
       case none
         kSet = ""
-
-  // --- Logging a set (the web's logSet): the values, the tick, the rest, and where the keypad goes ---
   action tick(x: WorkoutEx, s: WorkoutSet)
     // A double tap must not log and at once un-log the set.
-    if not (tapId == s.id and performanceNow() - tapAt < 600)
+    if wk.unread
+      missesSets()
+    else if not (tapId == s.id and performanceNow() - tapAt < 600)
       tapId = s.id
       tapAt = performanceNow()
       if wDone(echo, s)
@@ -462,12 +465,12 @@ component WorkoutScreen
         kSet = ""
     toast = ""
     toastUndo = ""
-
-  // --- Sets ---
   action addSet(weId: string)
     send saved = workoutAddSet(weId, me.userId)
   action swipeSet(weId: string, setId: string)
-    if allSets.filter(s => s.id == setId and wDone(echo, s)).length > 0
+    if wk.unread
+      missesSets()
+    else if allSets.filter(s => s.id == setId and wDone(echo, s)).length > 0
       openSheet("removeSet", weId, setId)
     else
       removeSet(setId)
@@ -491,10 +494,10 @@ component WorkoutScreen
     expanded = expanded.concat([weId])
   action collapse(weId: string)
     expanded = expanded.filter(e => e != weId)
-
-  // --- Sheets ---
   action openSheet(kind: string, weId: string, setId: string)
-    if kSet != "" and kBlocked
+    if wk.unread and kind == "set"
+      missesSets()
+    else if kSet != "" and kBlocked
       stopDraft()
     else
       saveDraft()
@@ -536,8 +539,6 @@ component WorkoutScreen
     noteDraft = v
   action editFinishNotes(v: string)
     finishNotes = v
-
-  // --- The exercise menu: a Convex function of workouts and its arguments ---
   action exerciseEdit(tool: string, args: string, message: string)
     sheetError = ""
     editGens = editGens.concat([sheetGen])
@@ -560,8 +561,6 @@ component WorkoutScreen
     else if not pending(edited)
       toEnd = wk.count + 1
       exerciseEdit("addExercise", `{"workoutId":"${wk.id}","exerciseId":"${exerciseId}"}`, "Exercise added")
-
-  // --- Finish and discard ---
   action finish
     finishAt = now
     sheetError = ""
@@ -613,11 +612,16 @@ component WorkoutScreen
           button appearance="none" press=open("/train") testId="workout-to-train" margin-top=16 height=52 padding="0 24px" border-radius=26
             background-color="accent.fill" display="flex" align-items="center"
             text "Go to Train" font="-exact-callout" font-weight=650 color="accent.ink"
+          if wk.unsent.length > 0
+            column width="100%" align-items="center" margin-top=24
+              WorkoutNotSent(sets=wk.unsent, remove=dropUnsent)
       else
         WorkoutHeader(title=wk.title, clock=(now > 0 ? wClock((now - wk.startedAt) / 1000) : "0:00"), done=doneN, total=totalN, offline=offline,
           waiting=waiting, queued=wk.queued, gold=gold, me=me, now=now, rev=rev, shown=shown, back=back, finish=openSheet("finish", "", ""))
         scroll id="ws-scroll" flex=1 min-height=0 testId="workout-scroll"
           column padding=(kOpen ? "12px 12px 470px 12px" : "12px 12px 170px 12px") gap=12 max-width=680 width="100%" margin="0 auto" box-sizing="border-box"
+            if wk.unsent.length > 0
+              WorkoutNotSent(sets=wk.unsent, remove=dropUnsent)
             if wk.count == 0
               column align-items="center" gap=6 padding="64px 16px" testId="workout-empty"
                 text "Choose your first exercise" role="heading" aria-level=2 font-size="1.5rem" font-weight=700 letter-spacing="-0.02em" color="ink"
@@ -649,7 +653,7 @@ component WorkoutScreen
         if kOpen
           for x in kEx key=x.id
             for s in x.sets.filter(t => t.id == kSet) key=s.id
-              WorkoutKeypad(x=x, s=s, echo=echo, unit=unit, field=kField, draft=kDraft, fresh=kFresh,
+              WorkoutKeypad(x=x, s=s, echo=echo, field=kField, draft=kDraft, fresh=kFresh,
                 warning=(kRequired and kDraft == "" ? (kField == "duration" ? "Enter the time in seconds." : "Enter your reps to log this set.") : (kOdd != "" and kWarned == kDraft ? kOdd : "")),
                 resting=resting, restText=wClock(min(restLeft, restTotal)), restOver=restOver,
                 key=typeKey, bump=bump, pick=switchField, next=nextField, rir=pickRir, skipRir=skipRir, log=logEditing(kDraft), close=closeKeypad)
@@ -688,7 +692,6 @@ component WorkoutScreen
 // JSON text for a note typed by the person (quotes, backslashes and new lines escaped).
 fn jsonText(s: string): string = `"${s.replaceAll("\\", "\\\\").replaceAll("\"", "\\\"").replaceAll("\n", "\\n")}"`
 
-// Grey blocks while the workout loads, as the web's BlockSkeleton.
 component WorkoutSkeleton
   view
     column padding="16px 12px" gap=12 testId="workout-loading" aria-label="Loading"
@@ -737,7 +740,7 @@ component WorkoutHeader
                 aria-label="Saving. Lift had a problem; sets are kept and sent again."
                 image "symbol:icon.refresh-cw" color="warning" font-size="0.75rem"
                 text "Saving" font="-exact-caption1" font-weight=600 color="warning" white-space="nowrap"
-        MusicControl(me=me, now=now, rev=rev, shown=shown)
+        MusicControl(now=now, rev=rev, shown=shown)
         button appearance="none" press=finish testId="finish" height=48 padding="0 16px" border-radius=24 background-color="accent.fill"
           display="flex" align-items="center" margin-right=4
           :active
@@ -778,7 +781,6 @@ component WorkoutFolded
         text x.fold font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
       image "symbol:icon.chevron-down" color="subtle" font-size="1.25rem" flex-shrink=0
 
-// A superset member's letter: A, B, …
 component WorkoutLetter
   props
     letter: string
@@ -786,8 +788,6 @@ component WorkoutLetter
     column width=20 height=20 border-radius=6 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
       text letter font="-exact-caption2" font-weight=750 color="accent"
 
-// One exercise: its photo and name (both open its sheet), target and best, ⋯, its note, the set
-// table, and Add set | rest.
 component WorkoutCard
   props
     x: WorkoutEx
@@ -847,7 +847,6 @@ component WorkoutCard
           image "symbol:icon.ellipsis" color="muted" font-size="1.375rem"
       if x.notes != ""
         text `“${x.notes}”` font-size="0.875rem" font-style="italic" line-height=1.4 color="muted" padding="8px 8px 0 8px" testId=`note-${x.id}`
-      // The set, its fields and the tick, with previous values underneath.
       row align-items="center" gap=6 padding="4px 4px 0 4px" min-height=48
         text "SET" width=48 text-align="center" font="-exact-caption2" font-weight=600 letter-spacing="0.06em" color="muted" aria-hidden=true
         for c in cols key=c
@@ -878,8 +877,6 @@ component WorkoutCard
           image "symbol:icon.timer" color="muted" font-size="1rem"
           text x.restText font-size="0.875rem" font-weight=600 color="muted" font-variant-numeric="tabular-nums"
 
-// One set: its label (the set's menu), last session's, a cell per field (the keypad), the tick.
-// A logged set asks for confirmation before a swipe removes it.
 component WorkoutSetRow
   props
     x: WorkoutEx
@@ -929,7 +926,6 @@ component WorkoutSetRow
         -exact-press-haptic="impact-light" -exact-press-scale=0.92 transition="background-color 200ms ease-out"
         image "symbol:icon.check" color=(done ? "accent.ink" : "subtle") font-size="1.25rem"
 
-// A value cell: raised when it waits for a number, ink while the keypad types into it, plain once done.
 component WorkoutCell
   props
     field: string

@@ -1,11 +1,13 @@
 import type { FunctionReturnType } from 'convex/server';
-import type { Result, Sources } from '../app.contract.d.ts';
+import type { Result, Sources, Write } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { api, areaTint, dayLabel, explain, isBake, mutate, read, refusal, write } from './core.ts';
+import { api, areaTint, dayLabel, read, refusal, write, WEEKDAYS } from './core.ts';
+import { afterTick } from './shared.gen.ts';
 
 type Week = FunctionReturnType<typeof api.habits.week>;
 type WeekHabit = Week['habits'][number];
-type Row = Result<'habitsWeek'>['todo'][number];
+type Card = Result<'habitsWeek'>;
+type Row = Card['todo'][number];
 
 export const HABIT_ICONS = [
   'check',
@@ -25,9 +27,7 @@ export const HABIT_ICONS = [
   'music-2',
   'activity',
 ];
-export const HABIT_COLORS = ['2', '7', '6', '3', '5', '4', '9', '10', '1', '11', '8'];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
-const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const isHabitId = (id: string): id is Id<'habits'> => id.length > 0;
 const symbol = (icon: string) => `symbol:icon.${HABIT_ICONS.includes(icon) ? icon : 'check'}`;
@@ -61,7 +61,7 @@ export function daysText(days: number[]): string {
   if (set.size === 5 && [1, 2, 3, 4, 5].every((d) => set.has(d))) return 'Weekdays';
   if (set.size === 2 && set.has(0) && set.has(6)) return 'Weekends';
   return WEEK_ORDER.filter((d) => set.has(d))
-    .map((d) => DAY_SHORT[d])
+    .map((d) => WEEKDAYS[d])
     .join(' ');
 }
 
@@ -93,53 +93,92 @@ const STATUS_WORDS: Record<string, string> = {
   future: 'to come',
 };
 
-function weekOf(w: Week): Result<'habitsWeek'> {
+type Counts = Pick<Card, 'has' | 'max' | 'due' | 'done' | 'allDone' | 'streak'>;
+
+function wordsOf(c: Counts): Pick<Card, 'title' | 'subtitle' | 'summary'> {
+  return {
+    title: !c.has ? 'Habits' : c.allDone ? 'All done' : c.due === 0 ? 'Rest day' : 'Habits',
+    subtitle: !c.has
+      ? `Track up to ${c.max} habits`
+      : c.allDone
+        ? 'See you tomorrow'
+        : c.due === 0
+          ? 'Nothing due today · your streak is safe'
+          : `${c.done} of ${c.due} done`,
+    summary: c.allDone
+      ? `All done. ${c.streak}-day streak.`
+      : `${c.done} of ${c.due} habits done.${c.streak > 0 ? ` ${c.streak}-day streak.` : ''}`,
+  };
+}
+
+const statusOf = (date: string, status: string, due: number, done: number) => ({
+  status,
+  frac: due > 0 ? done / due : 0,
+  label: `${dayLabel(date)}: ${STATUS_WORDS[status] ?? status}${due > 0 && status !== 'future' ? `, ${done} of ${due}` : ''}`,
+});
+
+export function weekOf(w: Week): Card {
   const due = w.habits.filter((h) => h.due);
   const ring = due.length > 4;
-  const slices = due.map((h, i) => ({
-    id: h._id,
-    color: areaTint(h.colorId),
-    done: h.done,
-    d: ring ? segment(i, due.length) : wedge(i, due.length),
-  }));
-  const title = w.habits.length === 0 ? 'Habits' : w.allDone ? 'All done' : due.length === 0 ? 'Rest day' : 'Habits';
-  const subtitle =
-    w.habits.length === 0
-      ? `Track up to ${w.max} habits`
-      : w.allDone
-        ? 'See you tomorrow'
-        : due.length === 0
-          ? 'Nothing due today · your streak is safe'
-          : `${w.done} of ${w.due} done`;
-  return {
-    date: w.date,
+  const counts = {
     has: w.habits.length > 0,
-    title,
-    subtitle,
-    allDone: w.allDone,
-    streak: w.streak,
+    max: w.max,
     due: w.due,
     done: w.done,
-    count: w.count,
-    max: w.max,
+    allDone: w.allDone,
+    streak: w.streak,
+  };
+  return {
+    ...counts,
+    ...wordsOf(counts),
+    date: w.date,
     ring,
-    slices,
+    slices: due.map((h, i) => ({
+      id: h._id,
+      color: areaTint(h.colorId),
+      done: h.done,
+      d: ring ? segment(i, due.length) : wedge(i, due.length),
+    })),
     days: w.days.map((d) => ({
       date: d.date,
       letter: d.letter,
-      status: d.status,
       isToday: d.date === w.today,
-      frac: d.due > 0 ? d.done / d.due : 0,
-      label: `${dayLabel(d.date)}: ${STATUS_WORDS[d.status] ?? d.status}${d.due > 0 && d.status !== 'future' ? `, ${d.done} of ${d.due}` : ''}`,
+      ...statusOf(d.date, d.status, d.due, d.done),
     })),
     todo: due.filter((h) => !h.done).map(rowOf),
     finished: due.filter((h) => h.done).map(rowOf),
     resting: w.habits.filter((h) => !h.due).map(rowOf),
-    summary: w.allDone
-      ? `All done. ${w.streak}-day streak.`
-      : `${w.done} of ${w.due} habits done.${w.streak > 0 ? ` ${w.streak}-day streak.` : ''}`,
   };
 }
+
+export function tickHabit(w: Card, id: string, done: boolean): Card {
+  const rows = [...w.todo, ...w.finished, ...w.resting];
+  const ticked = rows.find((r) => r.id === id);
+  if (!ticked || ticked.workout || ticked.done === done) return w;
+  const tick = <T extends { id: string; done: boolean }>(x: T): T => (x.id === id ? { ...x, done } : x);
+  if (w.resting.includes(ticked)) return { ...w, resting: w.resting.map(tick) };
+  const slices = w.slices.map(tick);
+  const due = slices.flatMap((s) => rows.filter((r) => r.id === s.id)).map(tick);
+  const { status, ...after } = afterTick(w, done);
+  const counts = { ...w, ...after };
+  return {
+    ...counts,
+    ...wordsOf(counts),
+    slices,
+    days: w.days.map((d) => (d.isToday ? { ...d, ...statusOf(d.date, status, w.due, after.done) } : d)),
+    todo: due.filter((r) => !r.done),
+    finished: due.filter((r) => r.done),
+  };
+}
+
+export const overlays = {
+  habitsWeek: (_args: unknown, week: Card, writes: readonly Write[]): Card =>
+    writes.reduce((w, sent) => {
+      if (sent.source !== 'habitsToggle' || sent.answered || sent.reply?.ok === false) return w;
+      const [id, date, done] = sent.args;
+      return date === w.date ? tickHabit(w, id, done) : w;
+    }, week),
+};
 
 type Toggle = Result<'habitsToggle'>;
 
@@ -162,16 +201,9 @@ export const sources: Pick<Sources, 'habitsWeek' | 'habitsList' | 'habitsToggle'
     ),
 
   habitsToggle: async ([id, date, done]): Promise<Toggle> => {
-    if (!isHabitId(id)) return { ok: false, error: 'Pick a habit first.', allDone: false, streak: 0 };
-    try {
-      const r = done
-        ? await mutate(api.habits.check, { habitId: id, date })
-        : await mutate(api.habits.uncheck, { habitId: id, date });
-      return { ok: true, error: '', allDone: r.allDone, streak: r.streak };
-    } catch (e) {
-      if (isBake(e)) throw e;
-      return { ok: false, error: explain(e).message, allDone: false, streak: 0 };
-    }
+    if (!isHabitId(id)) return refusal('Pick a habit first.');
+    const at = { habitId: id, date };
+    return done ? write(api.habits.check, at) : write(api.habits.uncheck, at);
   },
 
   habitsSave: async ([id, name, iconName, colorId, days, workout, today]) => {

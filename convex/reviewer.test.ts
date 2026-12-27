@@ -1,15 +1,9 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { expect, test } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { internal } from './_generated/api';
-
-const modules = import.meta.glob('./**/*.ts');
+import { lift } from './lift.fixture';
 
 test('the reviewer account gets a program, past workouts, body weight and a planner, once', async () => {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   await t.mutation(internal.seed.syncLibrary, {});
   await expect(t.mutation(internal.reviewer.seed, { email: 'review@lift.ankithans.com' })).rejects.toThrow(
     'No account',

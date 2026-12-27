@@ -140,7 +140,6 @@ export const sources: Pick<
     );
   },
 
-  // Weigh-ins, newest first, and their trend oldest first.
   progressWeights: ([unitName, today, rev]) => {
     const unit = unitOf(unitName);
     return read(rev, api.progress.bodyMetrics, { kind: 'weight', limit: 200 }, (rows) => {
@@ -206,7 +205,6 @@ export const sources: Pick<
         return {
           kind: d.kind,
           label: d.label,
-          unit: d.u,
           target: row ? `${fmt(row.targetValue)} ${d.u}` : '',
           rawTarget,
           targetDate: row?.targetDate ?? '',
@@ -235,7 +233,7 @@ export const sources: Pick<
     return write(api.progress.deleteBodyMetricTarget, { kind });
   },
 
-  progressMetricList: ([kind, today, rev]) => {
+  progressMetricList: ([kind, , rev]) => {
     const k = kind === 'waist' ? 'waist' : 'bodyFat';
     const u = k === 'waist' ? 'cm' : '%';
     return read(rev, api.progress.bodyMetrics, { kind: k, limit: 30 }, (rows) =>
@@ -245,7 +243,6 @@ export const sources: Pick<
           id: r._id,
           date: `${WEEKDAYS[weekday]} ${d} ${MONTHS[m - 1]}`,
           value: `${fmtNum(r.value)} ${u}`,
-          when: relativeDay(r.measuredAt, today),
         };
       }),
     );

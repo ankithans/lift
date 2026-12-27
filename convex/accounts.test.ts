@@ -1,17 +1,12 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { exportJWK, exportPKCS8, generateKeyPair, SignJWT, type KeyLike } from 'jose';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
-import { api, internal } from './_generated/api';
-import type { Id, TableNames } from './_generated/dataModel';
-
-const modules = import.meta.glob('./**/*.ts');
+import { api } from './_generated/api';
+import type { Id } from './_generated/dataModel';
+import { lift, signedIn, type Lift } from './lift.fixture';
 
 type Tokens = { token: string; refreshToken: string };
 type SignInResult = { tokens?: Tokens | null };
-type T = ReturnType<typeof convexTest>;
+type T = Lift;
 
 let appleKey: { privateKey: KeyLike; jwk: object };
 let googleKey: { privateKey: KeyLike; jwk: object };
@@ -61,8 +56,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 function setup() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   return t;
 }
 const signIn = (t: T, provider: string, params: Record<string, unknown>) =>
@@ -222,7 +216,7 @@ describe('Sign in with Apple', () => {
     expect(kept).toMatchObject([{ userId, sub: 'apple-002', clientId: 'com.ankithans.lift' }]);
     expect(kept[0].refreshToken).toMatch(/^enc1:/);
 
-    const me = t.withIdentity({ subject: `${userId}|s` });
+    const me = signedIn(t, userId);
     const report = await me.action(api.account.deleteAccount, { confirm: 'DELETE' });
     expect(report.revoked).toEqual([
       { provider: 'apple', outcome: 'revoked', manageAt: 'https://account.apple.com/account/manage' },
@@ -259,7 +253,7 @@ describe('linking', () => {
       ['google', 'g-1'],
       ['password', 'same@example.com'],
     ]);
-    const me = t.withIdentity({ subject: `${userOf(byEmail.tokens)}|s` });
+    const me = signedIn(t, userOf(byEmail.tokens));
     expect(await me.query(api.account.signInMethods, {})).toMatchObject({ password: true, google: true, apple: false });
   });
 
@@ -273,94 +267,15 @@ describe('linking', () => {
   });
 });
 
-describe('deleting an account', () => {
-  test('erases every row that names the person, and only theirs', async () => {
-    const t = setup();
-    await t.mutation(internal.seed.syncLibrary, {});
-    const make = async (email: string) => {
-      await signIn(t, 'password', { flow: 'signUp', email, password: 'lifting-123' });
-      const done = await signIn(t, 'password', { flow: 'email-verification', email, code: lastCode() });
-      return userOf(done.tokens);
-    };
-    const gone = await make('gone@example.com');
-    const kept = await make('kept@example.com');
-    for (const userId of [gone, kept]) {
-      const me = t.withIdentity({ subject: `${userId}|s` });
-      await me.mutation(api.profile.ensure, {});
-      const [template] = await me.query(api.programs.templates, {});
-      await me.mutation(api.programs.startFromTemplate, { template: template.key });
-      const bench = await t.run((ctx) => ctx.db.query('exercises').first());
-      await me.mutation(api.workouts.log, {
-        workout: {
-          title: 'Push',
-          startedAt: Date.now() - 3_600_000,
-          finishedAt: Date.now(),
-          exercises: [
-            {
-              exerciseId: bench!._id,
-              sets: [
-                { weightKg: 60, reps: 8 },
-                { weightKg: 62.5, reps: 6 },
-              ],
-            },
-          ],
-        },
-      });
-      await me.mutation(api.workouts.start, { title: 'Pull' });
-      await me.mutation(api.progress.logBodyMetric, { kind: 'weight', value: 80 });
-      await me.action(api.tokens.create, { name: 'agent' });
-      await me.mutation(api.planner.setup, {});
-    }
-    const named = async (userId: Id<'users'>) =>
-      await t.run(async (ctx) => {
-        const hits: string[] = [];
-        for (const table of Object.keys(schema.tables) as TableNames[]) {
-          for (const row of await ctx.db.query(table).collect())
-            if (JSON.stringify(row).includes(userId)) hits.push(table);
-        }
-        return [...new Set(hits)].sort();
-      });
-    const before = await named(gone);
-    expect(before).toEqual(
-      expect.arrayContaining([
-        'authAccounts',
-        'authSessions',
-        'profiles',
-        'programs',
-        'workouts',
-        'sets',
-        'bodyMetrics',
-        'apiTokens',
-        'areas',
-      ]),
-    );
-
-    const me = t.withIdentity({ subject: `${gone}|s` });
-    await expect(me.action(api.account.deleteAccount, { confirm: 'please' })).rejects.toThrow(/Type DELETE/);
-    expect((await me.action(api.account.deleteAccount, { confirm: 'DELETE' })).deleted).toBeGreaterThan(0);
-    vi.useFakeTimers();
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    vi.useRealTimers();
-
-    expect(await named(gone)).toEqual([]);
-    expect(await t.run((ctx) => ctx.db.get(gone))).toBeNull();
-    expect(await named(kept)).toEqual(before);
-    const fresh = await signIn(t, 'password', { flow: 'signUp', email: 'gone@example.com', password: 'lifting-123' });
-    expect(fresh.tokens).toBeNull();
-    expect(sent.at(-1)?.to).toBe('gone@example.com');
-  });
-
-  test("exports the person's rows without tokens or secrets", async () => {
-    const t = setup();
-    const userId = await t.run((ctx) => ctx.db.insert('users', { email: 'e@example.com' }));
-    const me = t.withIdentity({ subject: `${userId}|s` });
-    await me.mutation(api.profile.ensure, {});
-    await me.mutation(api.progress.logBodyMetric, { kind: 'weight', value: 81 });
-    await me.action(api.tokens.create, { name: 'agent' });
-    const data = JSON.parse((await me.action(api.account.exportData, {})).json);
-    expect(data.tables.profiles).toHaveLength(1);
-    expect(data.tables.bodyMetrics[0]).toMatchObject({ kind: 'weight', value: 81 });
-    expect(data.tables.apiTokens[0].name).toBe('agent');
-    expect(data.tables.apiTokens[0].tokenHash).toBe('[withheld]');
-  });
+test('an address whose account was deleted can sign up again', async () => {
+  const t = setup();
+  const signUp = { flow: 'signUp', email: 'gone@example.com', password: 'lifting-123' };
+  await signIn(t, 'password', signUp);
+  const done = await signIn(t, 'password', { flow: 'email-verification', email: signUp.email, code: lastCode() });
+  await signedIn(t, userOf(done.tokens)).action(api.account.deleteAccount, { confirm: 'DELETE' });
+  vi.useFakeTimers();
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  vi.useRealTimers();
+  expect((await signIn(t, 'password', signUp)).tokens).toBeNull();
+  expect(sent.at(-1)?.to).toBe(signUp.email);
 });

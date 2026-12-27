@@ -35,6 +35,7 @@ import { Keypad, type KeypadField, type KeypadTab } from '#/components/Keypad'
 import { Sheet, SheetAction, SheetDivider } from '#/components/Sheet'
 import { BlockSkeleton } from '#/components/Skeletons'
 import { announce } from '#/lib/announce'
+import { useForgetKept } from '#/lib/kept'
 import { useOnline } from '#/lib/convex'
 import { askNotifyPermission, chime, notify, tap, unlockAudio } from '#/lib/haptics'
 import {
@@ -67,6 +68,8 @@ import {
   toBlocks,
   workingIndex,
 } from '#/lib/workout'
+import { errorText } from '#/lib/errors'
+import { useWakeLock } from '#/lib/hooks/screen'
 
 export const Route = createFileRoute('/_app/workout')({
   head: () => ({ meta: [{ title: 'Workout · Lift' }] }),
@@ -105,27 +108,6 @@ type Menu =
   | null
 
 type MainField = Exclude<KeypadField, 'rir'>
-
-function useWakeLock(enabled: boolean) {
-  useEffect(() => {
-    if (!enabled || !('wakeLock' in navigator)) return
-    let lock: WakeLockSentinel | null = null
-    const request = async () => {
-      try {
-        lock = await navigator.wakeLock.request('screen')
-      } catch {
-        // denied (battery saver etc.) — ignore
-      }
-    }
-    const onVisible = () => document.visibilityState === 'visible' && request()
-    void request()
-    document.addEventListener('visibilitychange', onVisible)
-    return () => {
-      document.removeEventListener('visibilitychange', onVisible)
-      void lock?.release()
-    }
-  }, [enabled])
-}
 
 type Rest = { endsAt: number | null; total: number; endedAt: number | null; dismiss: () => void }
 
@@ -261,6 +243,7 @@ function LiveWorkout() {
   const { userId: owner } = useMe()
   const active = useQuery(api.workouts.active)
   const workout = usePendingWorkout(owner, active)
+  useForgetKept(api.progress.muscles)
   const current = useWorkoutCurrent(owner)
   const navigate = useNavigate()
   const unit = useUnit()
@@ -303,9 +286,6 @@ function LiveWorkout() {
     announce(online ? 'Back online. Syncing sets.' : 'Offline. Sets will save when you are back online.')
   }, [online])
 
-  // PR/info toasts sit below the workout header instead of covering Finish.
-
-  // Mutations with optimistic updates for instant feel.
   const updateSetMut = useMutation(api.workouts.updateSet).withOptimisticUpdate(optimisticSet('updateSet'))
   const completeSetMut = useMutation(api.workouts.completeSet).withOptimisticUpdate(optimisticSet('completeSet'))
   const uncompleteSetMut = useMutation(api.workouts.uncompleteSet).withOptimisticUpdate(optimisticSet('uncompleteSet'))
@@ -368,7 +348,6 @@ function LiveWorkout() {
     )
   }
 
-  // ----- value helpers -----
   const serverValue = (set: WorkoutSet, field: KeypadField): number | undefined =>
     field === 'weight' ? set.weightKg : field === 'reps' ? set.reps : field === 'rir' ? set.rir : set.durationSec
 
@@ -497,7 +476,6 @@ function LiveWorkout() {
         }
       }
     }
-    // Require the essential value before logging.
     const missing: KeypadField | null =
       we.exercise.tracking === 'duration'
         ? values.durationSec == null
@@ -596,7 +574,6 @@ function LiveWorkout() {
     void logSet(we, set, index, editing)
   }
 
-  // ----- keypad wiring -----
   const editingWe = editing ? weById.get(editing.weId) : undefined
   const editingSet = editingWe?.sets.find((s) => s._id === editing?.setId)
   const editingIndex = editingWe && editingSet ? editingWe.sets.indexOf(editingSet) : -1
@@ -604,7 +581,6 @@ function LiveWorkout() {
   const mainFields = fields.filter((f): f is MainField => f !== 'rir')
   const blockOf = editingWe ? blocks.find((b) => b.items.some((i) => i.we._id === editingWe._id)) : undefined
   const letter = blockOf?.items.find((i) => i.we._id === editingWe?._id)?.letter ?? null
-  // If the set being edited disappears (deleted elsewhere), close the keypad.
   if (editing && !editingSet) queueMicrotask(() => setEditing(null))
 
   const keypadTabs: KeypadTab[] =
@@ -642,7 +618,6 @@ function LiveWorkout() {
   const doneSets = workout.exercises.reduce((n, we) => n + we.sets.filter((s) => s.done).length, 0)
   const totalSets = workout.exercises.reduce((n, we) => n + we.sets.length, 0)
 
-  // What's next (shown on the rest strip).
   const upNext = (() => {
     for (const we of workout.exercises) {
       const i = we.sets.findIndex((s) => !s.done)
@@ -822,7 +797,6 @@ function LiveWorkout() {
         />
       )}
 
-      {/* ---------------- sheets ---------------- */}
       <Sheet
         open={menu?.type === 'exercise'}
         onClose={() => setMenu(null)}
@@ -1084,13 +1058,6 @@ function clean(values: Record<string, number | null>) {
   return out
 }
 
-function errorText(err: unknown, fallback: string) {
-  const data = (err as { data?: unknown })?.data
-  return typeof data === 'string' ? data : fallback
-}
-
-// ---------------------------------------------------------------------------
-
 function Header({
   workout,
   done,
@@ -1255,8 +1222,6 @@ const ExerciseCard = memo(function ExerciseCard({
   const cols: KeypadField[] =
     t === 'reps' ? ['reps', 'rir'] : t === 'duration' ? ['duration'] : ['weight', 'reps', 'rir']
   const allDone = we.sets.length > 0 && we.sets.every((s) => s.done)
-  // On narrow screens the "Previous" column moves under each row so inputs keep their size.
-  // Superset blocks lose ~14px to their rail, so they switch a little earlier (430px).
   // Prefilled values are last session's, so no separate Previous column: inputs get the width.
   const grid =
     cols.length === 3
@@ -1606,7 +1571,6 @@ function NoteEditor({ initial, onSave }: { initial: string; onSave: (s: string) 
   )
 }
 
-/** Compact rest countdown that lives in the keypad header. Ticks on its own. */
 function RestPill({ rest }: { rest: Rest }) {
   const now = useNow(1000, Boolean(rest.endsAt))
   const remaining = rest.endsAt ? (rest.endsAt - now) / 1000 : 0

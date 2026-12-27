@@ -9,10 +9,8 @@ mobile/node_modules/
 dist/
 .output/
 .wrangler/
-research/
 convex/data/
 *.md
-mobile/dist.gen/
 **/*.contract
 bun.lock
 *.yml
@@ -20,7 +18,5 @@ bun.lock
 .agents/
 .claude/
 public/
-worker-configuration.d.ts
-mobile/.vscode/
 spec/lean/lake-manifest.json
 mobile/assets/note-editor/
