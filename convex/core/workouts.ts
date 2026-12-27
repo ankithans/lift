@@ -391,10 +391,17 @@ export async function rebuildPrs(ctx: MutationCtx, userId: Id<'users'>, exercise
   }
 }
 
+async function endRestStartedBy(ctx: MutationCtx, workout: Doc<'workouts'>, set: Doc<'sets'>) {
+  if (workout.status !== 'active' || set.doneAt === undefined) return;
+  const { restEndsAt, restTotalSec = 0 } = await restOf(ctx, workout);
+  if (!restEndsAt || Math.abs(set.doneAt - (restEndsAt - restTotalSec * 1000)) >= 3000) return;
+  await setRestOf(ctx, workout, { restEndsAt: undefined });
+}
+
 export const updateSet = defineMutation(access('training', 'write'), {
   name: 'update_set',
   description:
-    "Change a set's weight (kg), reps, RIR (reps in reserve, 0 = failure), duration or kind. Use null to clear a value. Works on active and completed workouts.",
+    "Change a set's weight (kg), reps, RIR (reps in reserve, 0 = failure), duration or kind, or mark it done or not done with `done`. Use null to clear a value. Works on active and completed workouts.",
   args: {
     setId: v.id('sets'),
     weightKg: nullableNumber,
@@ -402,12 +409,21 @@ export const updateSet = defineMutation(access('training', 'write'), {
     rir: nullableNumber,
     durationSec: nullableNumber,
     kind: v.optional(setKind),
+    done: v.optional(v.boolean()),
   },
   returns: v.null(),
-  run: async (ctx, { userId }, { setId, kind, ...values }) => {
+  run: async (ctx, { userId }, { setId, kind, done, ...values }) => {
     const set = await own(ctx, userId, 'sets', setId);
-    await ctx.db.patch(set._id, { ...cleanValues(values), ...(kind ? { kind } : {}) });
     const workout = (await ctx.db.get(set.workoutId))!;
+    const doneAt = set.doneAt ?? (workout.status === 'active' ? Date.now() : (workout.finishedAt ?? workout.startedAt));
+    const donePatch =
+      done === undefined || done === set.done
+        ? {}
+        : done
+          ? { done: true, doneAt }
+          : { done: false, doneAt: undefined, isPr: false };
+    await ctx.db.patch(set._id, { ...cleanValues(values), ...(kind ? { kind } : {}), ...donePatch });
+    if (done === false && set.done) await endRestStartedBy(ctx, workout, set);
     await afterHistoryEdit(ctx, workout, [set.exerciseId]);
     return null;
   },
@@ -418,7 +434,11 @@ export const updateSet = defineMutation(access('training', 'write'), {
       typeof a.reps === 'number' ? `${a.reps} reps` : null,
       typeof a.rir === 'number' ? `RIR ${a.rir}` : null,
     ].filter((p) => p !== null);
-    return `changed ${set} of ${exercise}${to.length ? ` to ${to.join(', ')}` : ''}`;
+    const { setId: _, done, ...edits } = a;
+    const edited = Object.values(edits).some((x) => x !== undefined);
+    const verb = done === undefined || edited ? 'changed' : done ? 'ticked off' : 'unticked';
+    const tick = done === undefined || !edited ? '' : done ? ' and ticked it off' : ' and unticked it';
+    return `${verb} ${set} of ${exercise}${to.length ? ` to ${to.join(', ')}` : ''}${tick}`;
   },
 });
 
@@ -478,17 +498,7 @@ export const uncompleteSet = defineMutation(access('training', 'write'), {
     const set = await own(ctx, userId, 'sets', setId);
     await ctx.db.patch(set._id, { done: false, doneAt: undefined, isPr: false });
     const workout = (await ctx.db.get(set.workoutId))!;
-    // Only cancel the rest timer this very set started.
-    const { restEndsAt, restTotalSec = 0 } = await restOf(ctx, workout);
-    const restStart = restEndsAt ? restEndsAt - restTotalSec * 1000 : null;
-    if (
-      workout.status === 'active' &&
-      restStart !== null &&
-      set.doneAt !== undefined &&
-      Math.abs(set.doneAt - restStart) < 3000
-    ) {
-      await setRestOf(ctx, workout, { restEndsAt: undefined });
-    }
+    await endRestStartedBy(ctx, workout, set);
     await afterHistoryEdit(ctx, workout, [set.exerciseId]);
     return null;
   },
