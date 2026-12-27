@@ -359,8 +359,9 @@ component PlanToast
     send undone = planUndo(notice.id)
     seen = notice.id
   action close
-    undoDismissed = true
-    seen = notice.id
+    if error == ""
+      undoDismissed = true
+      seen = notice.id
     dismissError()
   view
     if shown and (problem != "" or showing)

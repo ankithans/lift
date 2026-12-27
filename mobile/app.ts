@@ -1,12 +1,12 @@
 // Lift's data, for every host: every source asks Lift's Convex functions (the web app's own) over
 // one socket, signed in with this device's session (data/account.ts).
 // Each area's sources live in data/<area>.ts; data/core.ts holds what they share.
-import type { Answer, Sources } from './app.contract.d.ts';
+import type { Answer, Args, Overlay, Result, Source, Sources, Write } from './app.contract.d.ts';
 import { CONVEX } from './data/core.ts';
 import { ANSWERS_FILE } from './data/answers.ts';
 import { PAIR, SESSION, SMS_OWNER, sources as account } from './data/account.ts';
 import { APPLE_SERVICES_ID, GOOGLE_WEB_CLIENT, sources as signin } from './data/signin.ts';
-import { sources as today } from './data/today.ts';
+import { overlays as todayOverlays, sources as today } from './data/today.ts';
 import { sources as plan } from './data/plan.ts';
 import { sources as train } from './data/train.ts';
 import { sources as workout } from './data/workout.ts';
@@ -20,7 +20,7 @@ import { PICKED, sources as money } from './data/money.ts';
 import { sources as moneyLinks } from './data/money-links.ts';
 import { sources as moneyAlerts } from './data/money-alerts.ts';
 import { sources as inbox } from './data/inbox.ts';
-import { sources as habits } from './data/habits.ts';
+import { overlays as habitsOverlays, sources as habits } from './data/habits.ts';
 import { sources as notes } from './data/notes.ts';
 import { sources as photos } from './data/photos.ts';
 import { sources as nutrition } from './data/nutrition.ts';
@@ -78,3 +78,8 @@ const sources: Sources = {
 };
 
 export const answer: Answer = (source, args, store, storage, native) => sources[source](args, store, storage, native);
+
+type Overlays = { [S in Source]?: (args: Args<S>, answer: Result<S>, writes: readonly Write[]) => Result<S> };
+const overlays: Overlays = { ...todayOverlays, ...habitsOverlays };
+
+export const overlay: Overlay = (source, args, answer, writes) => overlays[source]?.(args, answer, writes);

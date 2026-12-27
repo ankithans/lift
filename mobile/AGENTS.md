@@ -56,6 +56,10 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
   `write` / `mutate` / `act`. `rev` is the root's `live.rev`; every screen gets it as a prop.
   A change from anywhere shows on every screen in one commit: nothing polls, and nothing
   refreshes after a write.
+- **A tick shows before Lift answers.** A habit, a step, and Done on Today are mutations that `refreshes` their
+  resource; `overlay` in `app.ts` lays them over its answer (`overlays` in `data/habits.ts`, `data/today.ts`) and a
+  refusal takes them back with its reason. A write names what it sets, never "flip", so showing it twice is harmless.
+  Reminders, widgets and Plan read Lift's answer, so nothing is scheduled from an unconfirmed tick.
 - **Typed.** `data/api.gen.ts` is the backend's API, generated from `convex/` (Exact builds only
   what is inside `mobile/`, so the app cannot import `convex/_generated`).
 - **A session per device.** The sign-in screen (`screens/signin.contract`, `data/signin.ts`) offers
@@ -67,8 +71,11 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 - **It opens on what the phone last heard.** `data/answers.ts` keeps the latest answer of the everyday
   queries in `app:/data/answers.json` (native only; tied to the session, emptied on sign-out), and `read`
   stands it in until Lift answers. `shown` in the root draws the screens; `ready` (the session is open) gates
-  what writes or schedules. Notes, money, medical and nutrition are never kept: add a query to `KEPT` only if
-  it may sit on disk. Until the session opens, `mutate` waits for it and the workout outbox keeps the set.
+  what writes or schedules. Notes, money, medical and nutrition never reach the disk: add a query to `KEPT` only
+  if it may sit there. `SEEN` holds the last answers of Notes, the Library and Money in memory alone, for going back
+  to them; sign-out and the person's own writes drop them. Never add one whose answer a form saves back, or the
+  trash, which deletes for good, and name its screen in `saysOffline` (`app.contract`), so an old answer never passes for
+  a live one (`remembered.test.contract`). Until the session opens, `mutate` waits for it and the workout outbox keeps the set.
   `live` is `transient`: Exact otherwise restores last launch's "ready" and the app believes a dead socket.
 - **The root** (`app.contract`) owns the socket, the session, the clock (every 15 s; every second
   while a clock with seconds shows), the routes and the tab bar. It picks a route's screen by
@@ -84,6 +91,8 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
   `/test/agent {tool, args, agent}` runs an MCP tool as an agent ("Claude"), so it lands in the activity feed with Undo;
   `/test/partner {with, share, theirs}` makes that person and `with` partners through an invite link, each sharing
   those categories; `/test/verified` marks their email as proved (an invite by email reaches only a proved address);
+  `/test/hold` keeps every mutation unanswered until `/test/release`;
+  `/test/away` refuses every connection until `/test/away {"away": false}` (end the open one with `drop stream`);
   `/test/clock {at}` moves the backend's clock forward to an epoch (never back: a function's time is never earlier than
   the last write), for a screen that sends the device's time, so such a test pins an `epoch` years ahead.
 
@@ -94,7 +103,7 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 | Sign-in, session | (root) | `app.contract`, `screens/signin.contract` | `data/account.ts`, `data/signin.ts` | `pairing`, `auth`, `signin`, `profile` | `app.test.contract` |
 | Onboarding | (root, before Today) | `screens/onboarding.contract` | `data/settings.ts` | `profile`, `programs` | `app.test.contract` |
 | Delete account | (sheet in `settings`) | `screens/settings.contract`, `screens/settings-goodbye.contract` | `data/settings.ts` | `account` | `settings.test.contract` |
-| Today | `today`, `today*` | `screens/today*.contract`, `screens/planner.contract` | `data/today.ts` | `planner`, `programs`, `native` | `planner.test.contract` |
+| Today | `today`, `today*` | `screens/today*.contract`, `screens/planner.contract` | `data/today.ts` | `planner`, `programs`, `native` | `planner.test.contract`, `ticks.test.contract` |
 | Quick add (the +) | `todayQuick` | `screens/quickadd.contract` | `data/plan.ts` (`planQuick`), `data/shared.gen.ts` (from `../shared/`, by `tools/shared.mjs`) | `planner`, `inbox` | `planner.test.contract`, `../shared/quickadd.test.ts` |
 | Plan, the usual week | `plan*`, `rhythm*` | `screens/plan*.contract`, `screens/planner.contract` | `data/plan.ts` | `planner`, `calendar` | `planner.test.contract` |
 | Train, program | `train*`, `day*`, `program*` | `screens/train*.contract` | `data/train.ts` | `programs`, `native` | `train.test.contract` |
@@ -105,7 +114,7 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
 | Settings | `settings*` | `screens/settings*.contract` | `data/settings.ts` | `profile`, `calendar`, `native` | `settings.test.contract` |
 | What your AI did, the by-Claude chip | `activity` (from Settings) | `screens/activity.contract`, `AgentChip` in `parts.contract` | `data/settings.ts` (feed, undo), `data/account.ts` (`accountMarks`) | `activity` | `activity.test.contract` |
 | Music | (sheet, workout header) | `screens/music*.contract` | `data/music.ts` | `native` (Spotify, YouTube) | `settings.test.contract` |
-| Habits (Today's card) | `habits` | `screens/habits.contract` | `data/habits.ts` | `habits` | `habits.test.contract`, `habits-week.test.contract` |
+| Habits (Today's card) | `habits` | `screens/habits.contract` | `data/habits.ts` | `habits` | `habits.test.contract`, `habits-week.test.contract`, `ticks.test.contract` |
 | Money (from Settings), bank alerts | `money*` | `screens/money*.contract` | `data/money*.ts`, `modules/android/Module.kt` (bank SMS on Android) | `money` (`docs/finance-track.md`) | `money.test.contract` |
 | Partners (from Settings): the daily head-to-head (you and a partner side by side), invites, what each side shares, big screens | `partners` | `screens/partners.contract` | `data/partners.ts`, `data/shared.gen.ts` (scoring, from `../shared/partners.ts`) | `partners` (`docs/partners.md`) | `partners.test.contract`, `../convex/partners.test.ts` |
 | Notes (a page that saves itself, Markdown as you write: `../docs/notes.md`), the 60-second journal (from Today's card, Close the day, Settings) | `notes*` | `screens/notes.contract`, `screens/note.contract`, `screens/close-day.contract` | `data/notes.ts`, `data/notes-format.ts`, `data/plan.ts` (`planClose`), `tools/editor.mjs` (the editor's page, from `../src/components/notes/embed.ts`) | `notes` | `notes.test.contract`, `../spec/mobile/notes.test.ts`, `../spec/mobile/note-editor.test.ts`, `tools/note-drive.mjs` |

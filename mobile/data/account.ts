@@ -31,6 +31,7 @@ import {
 } from './core.ts';
 import { eraseAnswers, forgetAnswers, loadAnswers, saveAnswers } from './answers.ts';
 import { forgetMusic } from './music.ts';
+import { forgetPlan } from './plan.ts';
 import { GIVE_UP_MS } from './start.ts';
 import { currentExercise, forgetOutbox, isAgreed, sendSetsAs, setsToForget, UNREADABLE } from './workout.ts';
 import { closeWidgets, forgetWidgets, openWidgets } from './widgets.ts';
@@ -85,6 +86,7 @@ function userOf(token: string): string | null {
 export const signedInGeneration = () => generation;
 export function begin(store: Store, tokens: Tokens): boolean {
   if (tokens) signIns++;
+  forgetPlan();
   return use(store, tokens);
 }
 function use(store: Store, tokens: Tokens): boolean {
@@ -148,6 +150,7 @@ async function endHere(store: Store, storage: Storage, agreed: number): Promise<
   keep(store, null);
   store.forget(PAIR);
   forgetMusic();
+  forgetPlan();
   const cleared = forgetWidgets(storage);
   const erased = clearAnswers(storage);
   const leaving = person;

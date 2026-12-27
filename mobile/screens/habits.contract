@@ -171,9 +171,9 @@ component TodayHabits
     open: action
   resource w = habitsWeek(today, rev) when today != "" as shape HabitWeek
   resource motion = exactViewport() as shape HabitMotion
-  mutation toggled as shape HabitToggle queue
+  mutation toggled as shape HabitToggle queue refreshes w then afterToggle
   state showDone = false
-  derive toggleError = pending(toggled) ? "" : match toggled { case some(r) => r.error, case none => "" }
+  state toggleError = ""
   derive still = motion.prefersReducedMotion
   action manage
     open("/habits")
@@ -181,10 +181,14 @@ component TodayHabits
     showDone = not showDone
   action check(id: string)
     haptic("selection")
+    toggleError = ""
     send toggled = habitsToggle(id, w.date, true)
   action uncheck(id: string)
     haptic("selection")
+    toggleError = ""
     send toggled = habitsToggle(id, w.date, false)
+  action afterToggle
+    toggleError = match toggled { case some(r) => (r.error != "" ? r.error : toggleError), case none => toggleError }
   view
     if current(w) and not w.has
       button appearance="none" press=manage testId="habit-add-first" margin="0 0 12px 0" padding="10px 14px" border-radius=18

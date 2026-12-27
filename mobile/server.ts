@@ -181,6 +181,7 @@ let shift = 0;
 Date.now = () => realNow() + shift;
 let held: Promise<void> | null = null;
 let release = () => {};
+let away = false;
 
 async function transition(
   s: Session,
@@ -242,7 +243,6 @@ async function message(s: Session, m: Record<string, any>) {
       m.type === 'Mutation' ? (answered.get(s.client) ?? answered.set(s.client, new Map()).get(s.client)!) : undefined;
     const first = seen?.get(m.requestId);
     if (first !== undefined) return s.send(JSON.parse(first));
-    if (held) await held;
     const outcome = await call(m.type === 'Mutation' ? 'mutation' : 'action', m.udfPath, m.args[0] ?? {}, s.identity);
     const ts = outcome.ok ? wireTs(++clock) : undefined;
     const response = outcome.ok
@@ -332,8 +332,12 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
           resolve();
         };
       });
+    } else if (pathname === '/test/away') {
+      away = body.away !== false;
     } else if (pathname === '/test/release') {
+      const was = held;
       release();
+      await was;
     } else if (pathname === '/test/whoop') {
       await seedWhoop(await person(name), Number(body.days ?? 30), Number(body.seed ?? 7));
     } else if (pathname === '/test/habits') {
@@ -571,6 +575,7 @@ Bun.serve<Session, never>({
       idle: undefined,
       chain: Promise.resolve(),
     };
+    if (pathname.endsWith('/sync') && away) return withCors(new Response(null, { status: 503 }));
     if (pathname.endsWith('/sync') && bun.upgrade(request, { data: fresh })) return undefined;
     if (request.method === 'OPTIONS') return withCors(new Response(null, { status: 204 }));
     const kind = /^\/api\/(query|mutation|action)$/.exec(pathname)?.[1] as Kind | undefined;
@@ -604,7 +609,12 @@ Bun.serve<Session, never>({
     },
     message(ws, text) {
       const s = ws.data;
-      s.chain = s.chain.then(() => message(s, JSON.parse(String(text)))).catch((e) => console.error('stand-in:', e));
+      const m = JSON.parse(String(text));
+      const take = () => {
+        s.chain = s.chain.then(() => message(s, m)).catch((e) => console.error('stand-in:', e));
+      };
+      if (held && (m.type === 'Mutation' || m.type === 'Action')) void held.then(take);
+      else take();
     },
   },
 });
