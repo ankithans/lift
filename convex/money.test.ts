@@ -289,7 +289,7 @@ describe('agents read money and nothing more', () => {
     expect((await callAs(t, 'list_transactions', { month: '2026-11' })).isError).toBe(false);
     expect((await callAs(t, 'get_spend_breakdown', { month: '2026-11', today: '2026-11-20' })).isError).toBe(false);
     expect((await callAs(t, 'list_budgets', { month: '2026-11', today: '2026-11-20' })).isError).toBe(false);
-    expect((await callAs(t, 'add_transaction', {})).text).toMatch(/Unknown tool/);
+    await expect(callAs(t, 'add_transaction', {})).rejects.toThrow(/Unknown tool/);
     const log = await t.run(
       async (ctx) =>
         await ctx.db

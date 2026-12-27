@@ -137,7 +137,7 @@ describe('one-off day overrides', () => {
     const { user, push } = await fixture();
     const dayId = await user.mutation(api.programs.overrideDay, { date: THU });
     await user.mutation(api.programs.clearOverride, { date: THU });
-    let week = await user.query(api.programs.week, { boundaries: WEEK, now: NOON_THU });
+    const week = await user.query(api.programs.week, { boundaries: WEEK, now: NOON_THU });
     expect(thursday(week).planned?._id).toBe(push);
     await expect(user.query(api.programs.day, { dayId })).rejects.toThrow();
 

@@ -7,6 +7,7 @@ import { agent, apiToken, lift, person, rpc, signedIn } from './lift.fixture';
 
 const READER = 'lift_training-read-only-token';
 const OWNER = 'lift_all-scopes-token';
+const TRAINER = 'lift_training-all-token';
 
 async function fixture() {
   const t = lift();
@@ -14,6 +15,7 @@ async function fixture() {
     const me = await person(ctx, { defaultRestSec: 90 }, { email: 'me@example.com' });
     const reader = await apiToken(ctx, me, READER, ['training:read'], 'Reader');
     await apiToken(ctx, me, OWNER, ['all'], 'Owner');
+    await apiToken(ctx, me, TRAINER, ['training:*'], 'Trainer');
     return { me, reader };
   });
   const names = async (token: string) =>
@@ -48,6 +50,9 @@ describe('MCP token scopes are enforced at the tool boundary', () => {
     expect(listed).not.toContain('start_workout');
     expect(listed).not.toContain('get_rhythm');
     expect(listed.length).toBe(TOOLS.filter((x) => moduleOf(x) === 'training' && !writes(x)).length);
+    const trainer = await names(TRAINER);
+    expect(trainer.length).toBe(TOOLS.filter((x) => moduleOf(x) === 'training').length);
+    expect(trainer).toContain('start_workout');
     const all = await names(OWNER);
     expect(all.length).toBe(TOOLS.length);
   });
@@ -70,6 +75,8 @@ describe('MCP token scopes are enforced at the tool boundary', () => {
     for (const [name, args] of [
       ['get_profile', {}],
       ['get_whoop', {}],
+      ['list_inbox', {}],
+      ['search_notes', { query: 'x' }],
       ['list_api_tokens', {}],
       ['revoke_api_token', { tokenId: 'x' }],
       ['connect_music', { provider: 'spotify' }],
@@ -79,6 +86,9 @@ describe('MCP token scopes are enforced at the tool boundary', () => {
       const r = await call(READER, name, args);
       expect([name, r.isError, /scope/.test(r.text)]).toEqual([name, true, true]);
     }
+
+    const refused = await rpc(t, READER, 'tools/call', { name: 'get_rhythm', arguments: {} });
+    expect(refused.status).toBe(200);
 
     const written = await t.run(async (ctx) => ({
       workouts: (await ctx.db.query('workouts').collect()).length,
