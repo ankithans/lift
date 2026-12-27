@@ -273,6 +273,11 @@ function dayOf(d: RawDay, today: string): Result<'planDay'> {
   };
 }
 
+export function tickStep<T extends Todo>(todos: T[], index: number, text: string, done: boolean): T[] | null {
+  if (todos[index]?.text !== text) return null;
+  return todos.map((t, i) => (i === index ? { ...t, done } : t));
+}
+
 /** The steps last sent for a block, until its write lands. */
 const ticked = new Map<string, { todos: Todo[]; n: number }>();
 
@@ -327,7 +332,7 @@ type PlanSources =
   | 'planReset'
   | 'planRemove'
   | 'planMove'
-  | 'planToggleStep'
+  | 'planTickStep'
   | 'planSaveBlock'
   | 'planUndo'
   | 'planClose'
@@ -565,16 +570,19 @@ export const sources: Pick<Sources, PlanSources> = {
 
   // Tick one of a block's steps (the web's NowCard checklist). A tap builds on the one before it,
   // which the live day may not show yet.
-  planToggleStep: async ([date, key, index]) => {
-    const was = days.get(date)?.blocks.find((b) => b.key === key);
+  planTickStep: async ([date, key, index, text, done]) => {
+    const day = days.get(date);
+    const was = day?.blocks.find((b) => b.key === key);
     const id = `${date}/${key}`;
     const base = ticked.get(id)?.todos ?? (was?.todos ?? []).map((t) => ({ text: t.text, done: t.done }));
-    if (!was || index >= base.length) return refusal('That block changed. Try again.');
-    const todos = base.map((t, i) => ({ text: t.text, done: i === index ? !t.done : t.done }));
+    const todos = was ? tickStep(base, index, text, done) : null;
+    if (!day || !todos) return refusal('That block changed. Try again.');
     const n = (ticked.get(id)?.n ?? 0) + 1;
     ticked.set(id, { todos, n });
     const reply = await plain('', () => mutate(api.planner.updateBlock, { date, key, todos }));
     if (ticked.get(id)?.n === n) ticked.delete(id);
+    if (reply.ok && days.get(date) === day)
+      days.set(date, { ...day, blocks: day.blocks.map((b) => (b.key === key ? { ...b, todos } : b)) });
     return reply;
   },
 
