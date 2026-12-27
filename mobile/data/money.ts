@@ -92,7 +92,6 @@ const shiftMonth = (month: string, by: number) => {
 function overviewOf(o: FunctionReturnType<typeof api.money.overview>, today: string) {
   return {
     has: o.hasData,
-    month: o.month,
     label: monthLabel(o.month),
     spent: inr(o.spentPaise),
     income: inr(o.incomePaise),
