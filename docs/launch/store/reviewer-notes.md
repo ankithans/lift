@@ -3,28 +3,19 @@
 The text in the code blocks is meant to be pasted: App Store Connect → App Review Information → Notes, and Play
 Console → App content → App access. The notes field takes 4000 characters; the block below is about 3,100.
 
-## Needs Ankit / legal skim
+## Before submitting
 
-1. **BLOCKER: Sign in with Apple (guideline 4.8).** The pairing page lets people sign in with Google.
-   Under 4.8, an app that offers a third-party login for the primary account must also offer a login that
-   limits data to name and email, lets people hide their email, and doesn't track. Lift's own email+password
-   doesn't let people hide their email, so it doesn't count. A sibling chat is adding Sign in with Apple. **Don't
-   submit until it's deployed to production** and appears on `/signin` inside the in-app browser. The native
-   sign-in screen also says "You approve this phone on the web, signed in with Google" (`mobile/app.contract`,
-   `SignIn`). Change that to mention Apple and email too, or a reviewer may read it as Google-only.
-2. **BLOCKER: Account deletion (5.1.1(v)) and the Play delete-account URL.** Settings → Account → Delete account
-   (web and app) and `https://lift.ankithans.com/delete-account` are on `launch/accounts`, not in this branch.
-   Accounts can be created during pairing (email sign-up on `/signin`), so in-app deletion is mandatory.
-   Check the menu path below against the shipped build.
-3. **The demo account must be prepared before submitting** (steps below). Without a program, the web app
-   sends a fresh account to `/welcome` before returning to `/pair/<code>` (`src/routes/_app.tsx`), which adds
-   steps and can confuse a reviewer. Set the password in App Store Connect and Play Console only, never in
-   this repo.
-4. **Is the email-only path enough?** Reviewers often try "Sign in with Google" in the in-app browser. Google
-   blocks embedded WebViews but allows SFSafariViewController / ASWebAuthenticationSession and Custom Tabs.
-   Confirm `@exact/in-app-browser` uses those, and test Google sign-in on a real device before submitting.
-5. **AI connector wording.** The notes describe bearer-token access, which is what this branch has. If the
-   OAuth connector branch (`launch/mcp-oauth`) ships first, update that paragraph.
+- **Sign in with Apple must work on production's `/signin` first** (guideline 4.8). The page shows "Continue with Apple"
+  only when it is built with `VITE_APPLE_SERVICES_ID` (`docs/accounts.md`), and `deploy.yml` does not set that.
+- **Account deletion must be in the app that is sent in** (5.1.1(v)). Check the menu path below against that build.
+- **The demo account needs a program first.** Without one, the web sends a new account to `/welcome` before `/pair/<code>`,
+  which can confuse a reviewer. Its password goes only into App Store Connect and Play Console.
+- **Try Google sign-in on a real device.** Google blocks sign-in inside embedded web views.
+- **These notes are older than the app's own sign-in.** The app now offers email, Apple and Google, not only pairing.
+  Rewrite those parts before pasting. The AI assistants part is older too: an assistant can now connect with OAuth, not
+  only with a token made on the web.
+- **Say that Lift does not read iPhone messages itself.** The bank-alert Shortcut is the person's own automation; it
+  needs no special entitlement from Apple.
 
 ## Prepare the demo account (before submission)
 
@@ -111,8 +102,8 @@ for every later review.
 
 | Guideline | Risk | Status / answer |
 |---|---|---|
-| **4.8 Login Services** | Google sign-in is offered without an equivalent privacy-preserving option | **Blocker until Sign in with Apple ships** (Needs Ankit #1) |
-| **5.1.1(v) Account deletion** | The app allows account creation (email sign-up in the pairing flow) | **Blocker until in-app deletion ships** (Needs Ankit #2). It must be in the app, not only on the web, and must delete the account, not just deactivate it. |
+| **4.8 Login Services** | Google sign-in is offered without an equivalent privacy-preserving option | **Blocker until Sign in with Apple is live on `/signin`** (Before submitting) |
+| **5.1.1(v) Account deletion** | The app allows account creation (email sign-up in the pairing flow) | **Blocker until in-app deletion is in the build** (Before submitting). It must be in the app, not only on the web, and must delete the account, not just deactivate it. |
 | 2.1 App completeness | The reviewer can't sign in, or sees empty screens | Demo account prepared with data; pairing steps spelled out above |
 | 4.0 Design (sign-in in a browser) | Apple rejects apps that send people to **Safari** to sign in | Pairing opens an **in-app** browser sheet, never Safari. Confirm `@exact/in-app-browser` doesn't hand off to Safari. |
 | 2.3.7 / 5.2.1 | Third-party names (WHOOP, Spotify, YouTube, Google) | Used descriptively only, with a non-affiliation line; not in keywords |
