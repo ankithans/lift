@@ -96,6 +96,25 @@ The gate is the definition of done. Three fix rounds per problem, then report wh
   `/test/clock {at}` moves the backend's clock forward to an epoch (never back: a function's time is never earlier than
   the last write), for a screen that sends the device's time, so such a test pins an `epoch` years ahead.
 
+## Building a screen
+
+- **Match the web route in `src/`,** every feature and state. Build from `parts.contract`: the page is `canvas`,
+  panels are `surface` with a 20 px radius, controls on a panel are `raised`, primary actions are mint
+  (`accent.fill` with `accent.ink`). Big titles are `-exact-large-title`, weight 700, letter-spacing −0.03em; eyebrows are muted `-exact-subheadline`;
+  section labels are `-exact-footnote`. Numbers use `font-variant-numeric="tabular-nums"`. A control says
+  `appearance="none"` and is drawn here, never in stock platform style.
+- **Routes** are declared in `app.contract`'s `routes nav`. `open()` can push a route onto any tab, so its name starts
+  with its area's prefix (`today…`, `plan…`, `train…`, `money…`). Its params are named only `id`, `date`, `key` or
+  `slug`; the root passes `key` on as `bkey`. A sheet is a route with `navigationPresentation="modal"`, or a `dialog`.
+- **Sources and shapes** start with their area's name (`planWeek`, `PlanBlock`), so files never collide. A source may
+  not read the clock: the view passes `now` or `today`.
+- **Writes by hand go to the dev deployment:**
+  `LIFT_CONVEX=wss://giddy-goldfish-291.convex.cloud node tools/android.mjs --no-install`. Signed in against
+  production, an agent may only read.
+- **Left out on purpose:** the app lists and revokes API tokens but cannot make one, and no MCP tool may, or a leaked
+  token could make more. Spotify plays through Connect: its Web Playback SDK and lock-screen controls have no native
+  equivalent here.
+
 ## Feature map
 
 | Area | Routes (app.contract) | Screens | Data | Backend | Tests |
