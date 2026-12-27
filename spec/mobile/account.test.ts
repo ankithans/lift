@@ -31,11 +31,11 @@ vi.mock('../../mobile/data/workout.ts', () => ({
   sendSetsAs: () => {},
   setsToForget: async () => 0,
 }));
-const widgets = vi.hoisted(() => ({ clear: async () => {} }));
+const widgets = vi.hoisted(() => ({ clear: async () => {}, close: vi.fn() }));
 vi.mock('../../mobile/data/widgets.ts', () => ({
   forgetWidgets: () => widgets.clear(),
   openWidgets: () => {},
-  closeWidgets: () => {},
+  closeWidgets: widgets.close,
 }));
 
 function phone() {
@@ -137,7 +137,9 @@ test.each([
   const { done, notice } = await dayDone();
   if (session) kept.set(SESSION, session);
   lift.calls.set('auth:signIn', () => ({ tokens: null }));
+  widgets.close.mockClear();
   expect(await account.accountResume([], store, storage)).toMatchObject({ signedIn: false });
+  expect(widgets.close).toHaveBeenCalled();
 
   kept.set(PAIR, 'secret');
   lift.calls.set('auth:signIn', () => ({ tokens: { token: 'jwt-2', refreshToken: 'refresh-2' } }));

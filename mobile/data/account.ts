@@ -86,7 +86,6 @@ function userOf(token: string): string | null {
 export const signedInGeneration = () => generation;
 export function begin(store: Store, tokens: Tokens): boolean {
   if (tokens) signIns++;
-  forgetPlan();
   return use(store, tokens);
 }
 function use(store: Store, tokens: Tokens): boolean {
@@ -114,6 +113,22 @@ async function clearAnswers(storage: Storage): Promise<boolean> {
     console.log(`account: the kept answers were not cleared: ${String(e)}`);
     return false;
   }
+}
+
+function forgetPerson(storage: Storage): Promise<boolean> {
+  cx.setAuth(undefined);
+  sendSetsAs(null);
+  openSession();
+  closeWidgets();
+  forgetMusic();
+  forgetPlan();
+  return clearAnswers(storage);
+}
+
+async function sessionOver(storage: Storage, error = ''): Promise<SessionReply> {
+  const askedIn = signIns;
+  await forgetPerson(storage);
+  return askedIn === signIns ? session(false, error) : session(true);
 }
 
 function settledSince(askedIn: number, asked: number): SignOutReply | null {
@@ -144,15 +159,10 @@ function unlessSilent(signOut: (attempt: Attempt) => Promise<SignOutReply>): Pro
 }
 
 async function endHere(store: Store, storage: Storage, agreed: number): Promise<SignOutReply> {
-  cx.setAuth(undefined);
-  sendSetsAs(null);
-  openSession();
+  const erased = forgetPerson(storage);
   keep(store, null);
   store.forget(PAIR);
-  forgetMusic();
-  forgetPlan();
   const cleared = forgetWidgets(storage);
-  const erased = clearAnswers(storage);
   const leaving = person;
   person = NOBODY;
   const setsErased = leaving === NOBODY || (await forgetOutbox(storage, leaving ?? null, agreed));
@@ -243,7 +253,7 @@ export const sources: Pick<
   // refresh token rotates, so the new one replaces the old before anything else can use it.
   accountResume: async (_args, store, storage) => {
     const refreshToken = stored(store);
-    if (!refreshToken) return session(false);
+    if (!refreshToken) return await sessionOver(storage);
     const asked = generation;
     renewingSession(true);
     try {
@@ -251,13 +261,7 @@ export const sources: Pick<
       if (asked !== generation) return session(false);
       if (use(store, tokens)) return session(true);
       keep(store, null); // the session ended: signed out on the web, or expired
-      cx.setAuth(undefined);
-      sendSetsAs(null);
-      openSession();
-      closeWidgets();
-      forgetMusic();
-      await clearAnswers(storage);
-      return session(false, 'You were signed out. Sign in again.');
+      return await sessionOver(storage, 'You were signed out. Sign in again.');
     } catch (e) {
       if (isBake(e)) throw e;
       if (asked !== generation) return session(false);
