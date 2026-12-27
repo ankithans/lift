@@ -18,6 +18,12 @@ USAGE_TABLE=1 npx vitest run spec/usage/day.test.ts --reporter=verbose
 touches what it read, as Convex does. It is an estimate: it leaves out index bytes, WHOOP webhooks, the screen's health and
 training pages, and tabs that still run an older build. The dashboard's usage page is the bill.
 
+**A warning comes first.** `.github/workflows/usage.yml` reads production's own meter twice a day, which costs nothing,
+and fails when one day takes 5% of a free limit, when half of one is gone, when the pace since the 1st would take 60%, or when
+Convex says its count is not complete (`tools/usage-watch.mjs`). A normal day takes about 1%. GitHub mails a failed run
+to whoever last changed its schedule. It sees production alone: other projects and deployments of the team come on top.
+By hand: `npx convex deployment usage`.
+
 ## What keeps it small
 
 | Where | How it works |
