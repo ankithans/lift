@@ -78,6 +78,19 @@ describe('engine', () => {
     );
   });
 
+  test.each([
+    ['America/Havana', '2026-03-08', '05:00'],
+    ['America/Santiago', '2026-09-06', '04:00'],
+    ['Atlantic/Azores', '2026-03-29', '01:00'],
+    ['Australia/Sydney', '2026-10-04', '14:00'],
+    ['America/Havana', '2026-11-01', '04:00'],
+  ])('in %s, %s starts at its first moment, though the clocks change', (zone, date, utc) => {
+    const start = localToEpoch(date, '00:00', zone);
+    expect(new Date(start).toISOString().slice(11, 16)).toBe(utc);
+    expect(epochToLocal(start, zone).date).toBe(date);
+    expect(epochToLocal(start - 1, zone).date < date).toBe(true);
+  });
+
   test('session length comes from your own pace', () => {
     const pace = paceFromHistory([
       { durationSec: 3600, sets: 18 },

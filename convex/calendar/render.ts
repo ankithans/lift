@@ -10,9 +10,10 @@ const DAY = 86_400_000;
 export function localToEpoch(date: string, time: string, timeZone: string) {
   const naive = Date.parse(`${date}T${time}:00Z`);
   // Two passes settle the offset across DST changes.
-  let at = naive - tzOffsetMs(naive, timeZone);
-  at = naive - tzOffsetMs(at, timeZone);
-  return at;
+  const first = naive - tzOffsetMs(naive, timeZone);
+  const settled = naive - tzOffsetMs(first, timeZone);
+  const skippedByTheClocks = settled + tzOffsetMs(settled, timeZone) !== naive;
+  return skippedByTheClocks ? Math.max(first, settled) : settled;
 }
 
 export function epochToLocal(at: number, timeZone: string) {
