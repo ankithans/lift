@@ -163,7 +163,6 @@ component PlanTimeline
           view position="absolute" left=0 top=-4 width=9 height=9 border-radius=5 background-color="accent"
           view position="absolute" left=4 right=0 top=-1 height=2 background-color="accent"
 
-// One block on the grid. A tap opens it; a long press lifts it for a drag.
 component PlanBlockBox
   props
     it: PlanItem
@@ -324,7 +323,6 @@ component PlanDayScreen
           PlanEmptyPlanner(busy=pending(setup), error=setupError, press=startPlanner)
         else
           PageTitle(eyebrow=(day.date == date ? day.eyebrow : ""), title=(day.date == date ? day.title : "Plan"))
-          // View switch, day stepping, calendar sync.
           row align-items="center" gap=6 padding="0 16px" margin-top=-6 margin-bottom=14
             row role="tablist" aria-label="View" background-color="surface" border-radius=22 padding=4 gap=2
               button role="tab" appearance="none" aria-selected=true height=36 padding="0 14px" border-radius=18 background-color="raised"
@@ -387,7 +385,6 @@ component PlanDayScreen
           TabBarSpace()
       PlanToast(rev=rev, shown=shown, error=writeError, dismissError=dismissError, bar=(not pushed))
 
-// The week's seven days: each a weekday, a date and a bar of its blocks' colours.
 component PlanWeekStrip
   props
     week: PlanWeek
@@ -406,7 +403,6 @@ component PlanWeekStrip
             for s, i in d.segs key=i
               view flex-grow=s.grow flex-basis=0 height=4 background-color=s.tint
 
-// This week per area as small rings: done out of planned hours.
 component PlanPulse
   props
     week: PlanWeek

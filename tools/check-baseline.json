@@ -1,7 +1,6 @@
 {
   "eslint:no-empty": 1,
   "eslint:no-useless-escape": 1,
-  "eslint:prefer-const": 1,
   "eslint:react-hooks/exhaustive-deps": 4,
   "eslint:react-hooks/preserve-manual-memoization": 1,
   "eslint:react-hooks/purity": 8,
@@ -10,7 +9,7 @@
   "file-length": 1,
   "file-length-800": 11,
   "no-cast": 53,
-  "no-comment": 1489,
+  "no-comment": 1222,
   "no-sleep": 3,
   "no-swallow": 5,
   "one-source-units": 6,

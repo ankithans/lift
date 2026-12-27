@@ -36,7 +36,6 @@ import { withoutCopies } from '../../shared/busy';
 
 const TITLE_MAX = 80;
 const INTENT_MAX = 280;
-// Loading
 
 export async function loadAreas(ctx: Ctx, userId: Id<'users'>) {
   const rows = await ctx.db
@@ -85,7 +84,6 @@ export function minuteOfDay(at: number, date: string, tz: string) {
   return Number(local.time.slice(0, 2)) * 60 + Number(local.time.slice(3, 5));
 }
 
-/** Minutes since local midnight now. */
 function minutesNow(tz: string) {
   const now = Date.now();
   const local = new Date(now + tzOffsetMs(now, tz));
@@ -155,7 +153,6 @@ export function withTraining(
     workout: { programDayId: planned?._id ?? null, rest, workoutId: w?._id ?? null, status: w?.status ?? null },
   };
 }
-// Writing a day (copy-on-write)
 
 async function ensureDay(ctx: MutationCtx, userId: Id<'users'>, date: string) {
   if (!isDate(date)) fail('date must be YYYY-MM-DD');
@@ -283,7 +280,6 @@ const dateArg = v.string();
 const nowArg = v.optional(v.number());
 const onItsDate = (a: { date: string }) => ({ date: a.date });
 const DAY_SNAPSHOT = v.object({ mode: dayMode, blocks: v.array(blockValidator) });
-// Reading
 
 function view(
   day: ResolvedDay,
@@ -471,7 +467,6 @@ export const getRhythm = defineQuery(access('plan', 'read'), {
     return { areas, blocks: rhythm };
   },
 });
-// Bending one day
 
 const cleanTodos = (todos: { text: string; done: boolean }[]) =>
   todos
@@ -882,7 +877,6 @@ export const closeout = defineMutation(access('plan', 'write'), {
   },
   summarize: (a) => `closed out ${dayLabel(a.date)}`,
 });
-// The Rhythm and areas
 
 export const upsertRhythmBlock = defineMutation(access('plan', 'write'), {
   name: 'set_rhythm_block',

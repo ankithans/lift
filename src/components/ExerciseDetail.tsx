@@ -236,7 +236,6 @@ export function ExerciseBody({
   )
 }
 
-/** Self-loading exercise view used inside sheets. */
 export function ExerciseInfo({ id, defaultTab }: { id: string; defaultTab?: 'form' | 'history' }) {
   const data = useQuery(api.library.get, { id })
   if (data === undefined) return <BlockSkeleton h={220} />

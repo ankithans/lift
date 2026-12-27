@@ -51,7 +51,6 @@ export async function notify(title: string, body: string) {
   }
 }
 
-/** Short soft chime for rest completion. */
 export function chime() {
   try {
     ctx ??= new AudioContext()

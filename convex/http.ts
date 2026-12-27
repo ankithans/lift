@@ -31,7 +31,6 @@ http.route({ path: '/whoop/callback', method: 'GET', handler: whoopCallback });
 http.route({ path: '/whoop/webhook', method: 'POST', handler: whoopWebhook });
 http.route({ path: '/money/alerts', method: 'POST', handler: moneyAlerts });
 auth.addHttpRoutes(http);
-// MCP (Model Context Protocol) over Streamable HTTP, JSON responses.
 
 const SERVER_INFO = {
   name: 'lift',
@@ -331,7 +330,6 @@ for (const [path, handler] of [
   http.route({ path, method: 'POST', handler });
   http.route({ path, method: 'OPTIONS', handler: oauthHttp.preflight });
 }
-// Admin operations (seeding, imports). Requires the ADMIN_SECRET env var.
 
 const ADMIN_OPS = {
   syncLibrary: internal.seed.syncLibrary,

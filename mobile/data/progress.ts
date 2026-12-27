@@ -140,7 +140,6 @@ export const sources: Pick<
     );
   },
 
-  // Weigh-ins, newest first, and their trend oldest first.
   progressWeights: ([unitName, today, rev]) => {
     const unit = unitOf(unitName);
     return read(rev, api.progress.bodyMetrics, { kind: 'weight', limit: 200 }, (rows) => {

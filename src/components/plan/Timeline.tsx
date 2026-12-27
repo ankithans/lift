@@ -232,7 +232,6 @@ export function Timeline({
 
   const grid = (
     <div className="relative flex" style={{ height }}>
-      {/* hour labels */}
       <div className="relative w-11 shrink-0 select-none" aria-hidden>
         {hours.map((m) => (
           <div key={m} className="num absolute right-2 -translate-y-1/2 text-[11px] text-subtle" style={{ top: y(m) }}>
@@ -241,7 +240,6 @@ export function Timeline({
         ))}
       </div>
       <div className="relative flex flex-1">
-        {/* hour lines */}
         {hours.map((m) => (
           <div
             key={m}

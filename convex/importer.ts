@@ -15,7 +15,6 @@ async function userByEmail(ctx: MutationCtx, email: string) {
   return users[0] ?? null;
 }
 
-/** Recompute PR flags (chronologically) and per-exercise stats for a user. */
 export const rebuildStats = internalMutation({
   args: { email: v.string() },
   handler: async (ctx, { email }) => {

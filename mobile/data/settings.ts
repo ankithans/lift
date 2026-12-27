@@ -210,7 +210,6 @@ export const sources: Pick<
     });
   },
 
-  // Every token this person has made on the web. This device holds a session, not a token.
   settingsTokens: ([rev]) =>
     read(rev, api.tokens.list, {}, (tokens) =>
       tokens.map((t) => ({

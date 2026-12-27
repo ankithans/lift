@@ -318,7 +318,6 @@ export async function replyOf(pending: Promise<unknown>): Promise<Reply> {
   }
 }
 
-/** A mutation as a shaped reply. */
 export const write = <M extends Mutation>(ref: M, args: FunctionArgs<M>) => replyOf(mutate(ref, args));
 
 // --- Time, in the person's own time zone (their Lift profile's, as the web app uses) ----------
@@ -371,12 +370,10 @@ export const MONTHS_LONG = [
   'December',
 ];
 
-/** A YYYY-MM-DD key's parts and weekday (0 = Sunday). */
 export function ymd(date: string) {
   const [y, m, d] = date.split('-').map(Number);
   return { y, m, d, weekday: new Date(Date.UTC(y, m - 1, d)).getUTCDay() };
 }
-/** The local calendar day of `ms`, in the person's zone. */
 export function localDay(ms: number) {
   const t = new Date(ms + offsetAt(zone, ms) * 60000);
   return {
@@ -432,13 +429,10 @@ export const shortDay = (date: string) => {
   const { d, weekday } = ymd(date);
   return `${WEEKDAYS[weekday]} ${d}`;
 };
-/** "Wed 25 Nov" for an instant. */
 export function whenLabel(ms: number) {
   const { m, d, weekday } = localDay(ms);
   return `${WEEKDAYS[weekday]} ${d} ${MONTHS[m - 1]}`;
 }
-
-// --- Formatting (the web's src/lib/format.ts, src/components/plan/colors.ts) -------------------
 
 export const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 export { hoursMinutes };
@@ -452,7 +446,6 @@ export const clock = (min: number) => {
   const { h, m } = hoursMinutes(min);
   return `${h % 24}:${pad2(m)}`;
 };
-/** A duration in minutes as "1h 30m". */
 export const duration = (min: number) => {
   const { h, m } = hoursMinutes(min);
   return !h ? `${m}m` : m ? `${h}h ${m}m` : `${h}h`;
@@ -466,7 +459,6 @@ export const thousands = (n: number) =>
   Math.round(n)
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-/** A planner area's colour token in app.forma (area.c1 … area.c11), by Google Calendar colour id. */
 export const areaTint = (colorId: string | null | undefined) =>
   `area.c${colorId && /^(?:[1-9]|1[01])$/.test(colorId) ? colorId : '8'}`;
 

@@ -1,4 +1,3 @@
-/** Google OAuth + Calendar API plumbing for calendar sync. */
 import { env } from '../_generated/server';
 import { fail } from '../lib/util';
 
@@ -118,7 +117,6 @@ export async function refreshAccess(refreshToken: string) {
   );
 }
 
-/** Human-readable sync error for the app. */
 export function describeError(e: unknown) {
   if (e instanceof GoogleError) {
     if (e.reason === 'accessNotConfigured' || e.reason === 'SERVICE_DISABLED')

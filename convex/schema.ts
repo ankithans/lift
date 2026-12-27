@@ -300,7 +300,6 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index('by_userId_and_kind', ['userId', 'kind']),
 
-  // Personal access tokens for MCP / agent tools.
   apiTokens: defineTable({
     userId: v.id('users'),
     name: v.string(),

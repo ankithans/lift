@@ -420,7 +420,6 @@ function WeekGrid({
   const blocks = week.days.flatMap((d, i) => toTL(d.blocks as DayBlock[], i, d.date, today, nowMin))
   const busy = week.days.flatMap((d, i) => d.busy.map((b) => ({ ...b, col: i })))
   const nowCol = week.days.findIndex((d) => d.date === today)
-  // Fit the week's actual hours to the screen height instead of a fixed 6–23 scroll box.
   const spans = [...blocks, ...busy]
   const from = spans.length ? Math.max(0, Math.floor(Math.min(...spans.map((b) => b.start)) / 60) * 60) : 7 * 60
   const to = spans.length ? Math.min(24 * 60, Math.ceil(Math.max(...spans.map((b) => b.end)) / 60) * 60) : 22 * 60
@@ -450,9 +449,6 @@ function WeekGrid({
     />
   )
 }
-
-// ---------------------------------------------------------------------------
-// The usual week (Rhythm) editor
 
 function RhythmEditor({
   areas,
@@ -615,8 +611,6 @@ function RhythmEditor({
     </div>
   )
 }
-
-// ---------------------------------------------------------------------------
 
 function EmptyPlanner() {
   const setup = useMutation(api.planner.setup)

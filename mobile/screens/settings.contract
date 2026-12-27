@@ -420,7 +420,6 @@ component SettingsHome
             if showProfile
               SettingsLabel(label="Profile")
               SettingsGroup()
-                // Who is signed in; tap to change the name Lift calls you.
                 button appearance="none" press=editName testId="settings-profile" aria-label=`${profile.name}, ${profile.email}. Edit name`
                   padding=16 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="line" display="flex" flex-direction="row" align-items="center" gap=14 text-align="start"
                   if profile.image != ""
@@ -568,7 +567,6 @@ component SettingsHome
               SettingsButton(label=(busyDeleting ? "Deleting…" : "Delete forever"), tone="danger", press=confirmDelete,
                 disabled=(not armed or busyDeleting), tid="settings-delete-confirm")
 
-      // The name Lift calls you.
       SettingsSheet(sid="settings-name", label="Your name", close=closeName)
         column padding="20px 20px 16px 20px" gap=14
           text "Your name" role="heading" aria-level=2 font="-exact-title3" font-weight=700 letter-spacing="-0.01em" color="ink"
@@ -1084,7 +1082,6 @@ component SettingsScreenRemote
               if makeError != "" and not pending(made)
                 text makeError font-size="0.875rem" color="danger" role="alert"
           else
-            // Live state.
             row gap=8 align-items="center" padding="0 20px" testId="screen-state"
               column width=8 height=8 border-radius=4 background-color=(live ? "accent" : "faint")
               text (live ? `Screen is live · showing ${showing}${link.seenFullscreen ? " · full screen" : ""}` : (link.seenAt > 0 ? `Screen last seen ${formatDay(link.seenAt, now, me.offset, "day-time")}` : "No screen has opened the link yet"))
@@ -1344,14 +1341,12 @@ component SettingsExportStatus
     else if note != ""
       text note font-size="0.875rem" line-height=1.45 color="muted" role="status" testId=`${tid}-note`
 
-// A grouped panel of rows, as the web's settings list on a surface card.
 component SettingsGroup
   slot
   view
     column margin="0 16px" border-radius=20 background-color="surface" overflow="hidden"
       children
 
-// A row that goes somewhere: a label (and a line under it), its value, a chevron.
 component SettingsRow
   props
     label: string
@@ -1373,7 +1368,6 @@ component SettingsRow
           text sub font="-exact-footnote" line-height=1.35 color="muted" overflow-wrap="break-word" hyphens="none"
       image "symbol:icon.chevron-right" color="muted" font-size="1rem"
 
-// A row holding a control at its end (a segmented choice).
 component SettingsField
   props
     label: string
@@ -1409,7 +1403,6 @@ component SettingsSwitch
         justify-content=(on ? "flex-end" : "flex-start")
         column width=24 height=24 border-radius=12 background-color=(on ? "accent.ink" : "muted")
 
-// One segment of Lift's segmented control: ink-filled when chosen.
 component SettingsSeg
   props
     label: string
@@ -1422,7 +1415,6 @@ component SettingsSeg
       background-color=(on ? "ink" : "transparent")
       text label font-size="0.875rem" font-weight=600 color=(on ? "canvas" : "muted") font-variant-numeric="tabular-nums" white-space="nowrap"
 
-// An appearance choice: a symbol over its name.
 component SettingsLook
   props
     label: string
@@ -1436,7 +1428,6 @@ component SettingsLook
       image icon color=(on ? "canvas" : "muted") font-size="1.375rem"
       text label font-size="0.875rem" font-weight=600 color=(on ? "canvas" : "muted")
 
-// A sheet's button: raised, mint (accent) or red (danger).
 component SettingsButton
   props
     label: string
@@ -1449,7 +1440,6 @@ component SettingsButton
       background-color=(tone == "accent" ? "accent.fill" : (tone == "danger" ? "danger.dim" : "raised")) opacity=(disabled ? 0.5 : 1)
       text label font="-exact-callout" font-weight=650 color=(tone == "accent" ? "accent.ink" : (tone == "danger" ? "danger" : "ink")) text-align="center"
 
-// A sheet from the bottom over a dim, in Lift's surface (a tap above it closes it).
 component SettingsSheet
   props
     sid: string

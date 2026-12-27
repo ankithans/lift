@@ -63,8 +63,6 @@ function said(e: unknown): { error: string; noDevice: boolean } {
   return { error: 'Could not reach your music. Check your connection and try again.', noDevice: false };
 }
 
-// --- Spotify Connect: which device plays (providers.ts `preferredDevice`) --------------------
-
 let lastDevice = '';
 let lastDeviceName = '';
 
@@ -90,8 +88,6 @@ const devicesOf = async (): Promise<Device[]> =>
     restricted: d.restricted,
   }));
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// --- Library pages, kept so Load more asks only for the next one ------------------------------
 
 const pages = new Map<string, RawPage>();
 const generation = { spotify: 0, youtube: 0 };
@@ -135,7 +131,6 @@ export const sources: Pick<
   | 'musicConnect'
   | 'musicDisconnect'
 > = {
-  // Which services are linked, whether each needs reconnecting, and Spotify Premium. Live.
   musicLinks: ([rev]) =>
     read(rev, api.music.connections, {}, (list) => {
       const link = (provider: Provider) => {
@@ -296,7 +291,6 @@ export const sources: Pick<
     }
   },
 
-  // Move playback to a device the person picked in the sheet.
   musicChoose: async ([deviceId, name]): Promise<Act> => {
     const check = guard('spotify');
     try {

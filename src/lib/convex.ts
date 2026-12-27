@@ -18,7 +18,6 @@ export function getConvex() {
   return client
 }
 
-/** Public MCP endpoint for AI agents. */
 export const MCP_URL =
   (import.meta.env.VITE_MCP_URL as string | undefined) ??
   `${(import.meta.env.VITE_CONVEX_SITE_URL as string | undefined) ?? ''}/mcp`

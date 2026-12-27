@@ -2,10 +2,8 @@ import { APP_COLORS, GCAL_COLORS, COLOR_IDS } from '../../../convex/planner/colo
 
 export { COLOR_IDS, GCAL_COLORS }
 
-/** Accent for an area colour on Lift's black background. */
 export const areaColor = (colorId: string | undefined | null) => APP_COLORS[colorId ?? '8'] ?? APP_COLORS['8']
 
-/** `#rrggbb` + alpha (0..1) → `#rrggbbaa`. */
 export function alpha(hex: string, a: number) {
   return `${hex}${Math.round(Math.max(0, Math.min(1, a)) * 255)
     .toString(16)

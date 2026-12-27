@@ -753,7 +753,6 @@ function DayRow({
   )
 }
 
-/** One quiet row: the most recent saved session. */
 function LastSession() {
   const { results } = usePaginatedQuery(api.workouts.list, {}, { initialNumItems: 1 })
   const w = results[0]

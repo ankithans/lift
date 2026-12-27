@@ -97,7 +97,6 @@ routes nav
   tab history "/history"
     session "/history/:id"
 
-// The tab roots; everything else is pushed (no tab bar), as on the web.
 fn isRoot(name: string): bool = name == "today" or name == "plan" or name == "train" or name == "progress" or name == "history"
 fn saysOffline(name: string): bool = name == "today" or name == "plan" or name == "train" or name == "notes" or name == "library" or name == "money" or name == "moneyCategory"
 fn tabIcon(name: string): string = name == "today" ? "symbol:icon.clock-3" : (name == "plan" ? "symbol:icon.calendar-clock" : (name == "train" ? "symbol:icon.dumbbell" : (name == "progress" ? "symbol:icon.chart-no-axes-column" : "symbol:icon.ellipsis")))
@@ -195,7 +194,6 @@ component Mobile
     every(1000, step)
   task scheme when now > 0 key=appearance
     after(1, applyScheme)
-  // The socket: open it again when it ends, waiting 1, 2, 4, 8 s.
   task reconnect when not page.frozen and disconnected and (live.status != "failed" or wait <= 4)
     every(1000, retry)
   task awake when not page.frozen and page.onLine
@@ -409,7 +407,6 @@ component Mobile
     captureToast = ""
     nav = open(nav, captureLink)
 
-  // The session.
   action resume
     if connected and not pending(resumed)
       send resumed = accountResume()
@@ -445,7 +442,6 @@ component Mobile
   action setZone
     send zoned = accountSetZone(time.timeZone)
 
-  // Signing in: a code the person approves on the web.
   action startPair
     signinError = ""
     send paired = accountPairStart(device)

@@ -71,7 +71,6 @@ export function DayDial({
         aria-label="Your day as a 24-hour clock"
         className="block overflow-visible"
       >
-        {/* track */}
         <circle cx={c} cy={c} r={r} fill="none" stroke="var(--color-dial-track)" strokeWidth={w} />
         {/* night: a darker stretch of the track, from the later of 22:00 / the last block to the earlier of 07:00 / the first */}
         {(() => {
@@ -120,7 +119,6 @@ export function DayDial({
               </text>
             )
           })}
-        {/* other calendar events, inner ring */}
         {busy.map((b, i) => (
           <path
             key={i}
@@ -134,7 +132,6 @@ export function DayDial({
             <title>{`${b.title} · ${span(b.start, b.end)}`}</title>
           </path>
         ))}
-        {/* blocks */}
         {layers.map((b) => {
           const color = b.color
           const gap = edgeGap(b.start, b.end)

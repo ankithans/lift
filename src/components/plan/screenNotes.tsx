@@ -22,7 +22,6 @@ export type ScreenNote = {
   noteUntil: number | null
 }
 
-/** The note is showing (set, and its end time hasn't passed). */
 export const noteActive = (n: ScreenNote | null | undefined, now: number): n is ScreenNote & { note: string } =>
   Boolean(n?.note) && !(n!.noteUntil && n!.noteUntil <= now)
 

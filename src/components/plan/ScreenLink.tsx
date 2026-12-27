@@ -29,7 +29,6 @@ const ROTATE: { value: number | null; label: string }[] = [
   { value: 300, label: '5 min' },
 ]
 
-/** Settings row for the display screen. */
 export function ScreenLinkRow() {
   const link = useQuery(api.screen.myLink)
   const [open, setOpen] = useState(false)
@@ -50,7 +49,6 @@ export function ScreenLinkRow() {
   )
 }
 
-/** Header button that opens the remote; only shown once a screen link exists. */
 export function ScreenRemoteButton() {
   const link = useKeptQuery(api.screen.myLink, {})
   const [open, setOpen] = useState(false)

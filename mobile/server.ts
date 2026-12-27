@@ -65,8 +65,6 @@ await t.mutation(makeFunctionReference<'mutation'>('seed:syncLibrary') as never,
 const ref = (kind: Kind, path: string) =>
   makeFunctionReference(path.replace(/\.js:/, ':')) as FunctionReference<typeof kind, 'public' | 'internal'>;
 
-// --- Sessions: Convex Auth's, played --------------------------------------------------------------
-
 const people = new Map<string, string>(); // a test person's name → their user id
 let sessions = 0;
 const revoked = new Set<string>();
@@ -165,8 +163,6 @@ async function call(kind: Kind, path: string, args: Json, identity: string | nul
     return { ok: false, message: String((e as Error).message ?? e), ...(data === undefined ? {} : { data }) };
   }
 }
-
-// --- The sync protocol (as @exact/convex/test/server.ts) ------------------------------------------
 
 const wireTs = (n: number) => {
   const b = new Uint8Array(8);
@@ -281,8 +277,6 @@ async function message(s: Session, m: Record<string, any>) {
     await transition(s, { identity: m.baseVersion + 1, ts: wireTs(clock) });
   }
 }
-
-// --- The test steps' routes --------------------------------------------------------------------
 
 async function testRoute(request: Request, pathname: string): Promise<Response | undefined> {
   if (!pathname.startsWith('/test/') || request.method !== 'POST') return undefined;

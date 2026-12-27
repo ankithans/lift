@@ -304,7 +304,6 @@ component RecordConnection
       button appearance="none" press=reconnect testId=tid min-height=48 padding="0 8px"
         text "Reconnect" font="-exact-subheadline" font-weight=600 color="accent"
 
-// Placeholder rows while the first answer is on its way.
 component HistorySkeleton
   props
     rows: number
@@ -366,7 +365,6 @@ keyframes historyRise
   from translate="0 40px" opacity=0
   to translate="0 0" opacity=1
 
-// A sheet row: an icon and a label (Edit, Delete), as the web's SheetAction.
 component HistorySheetAction
   props
     icon: string
@@ -379,7 +377,6 @@ component HistorySheetAction
       image icon color=(danger ? "danger" : "ink") font-size="1.25rem"
       text label font="-exact-body" font-weight=500 color=(danger ? "danger" : "ink")
 
-// A number and its name, on a panel (Duration, Sets, Volume).
 component HistoryStatTile
   props
     value: string
@@ -434,7 +431,6 @@ component HistoryChartView
         text chart.first font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums"
         text chart.last font="-exact-caption1" color="subtle" font-variant-numeric="tabular-nums"
 
-// A number field on a set row: the raw text, its unit, saved on Enter or leaving the field.
 component HistoryField
   props
     value: string
@@ -451,7 +447,6 @@ component HistoryField
         border-width=0 padding=0 font-variant-numeric="tabular-nums" font-family="Inter"
       text suffix font="-exact-caption1" color="muted" flex-shrink=0
 
-// A text field on a panel (the title and notes while editing).
 component HistoryTextField
   props
     value: string
@@ -468,7 +463,6 @@ component HistoryTextField
         height=(big ? 52 : 48) padding="0 14px" border-radius=14 background-color="raised" color="ink" border-width=0
         font-size=(big ? "1.25rem" : "1rem") font-weight=(big ? 650 : 450) font-family="Inter"
 
-// WHOOP's reading of a session: the sport, strain and minutes; open for heart rate and zones.
 component HistoryActivityCard
   props
     a: HistoryActivity
