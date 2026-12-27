@@ -1,12 +1,7 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { exportJWK, exportPKCS8, generateKeyPair } from 'jose';
 import { beforeAll, expect, test } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { api, internal } from './_generated/api';
-
-const modules = import.meta.glob('./**/*.ts');
+import { lift, signedIn, type Lift } from './lift.fixture';
 
 // Convex Auth signs sessions with the deployment's key; a test deployment gets its own.
 beforeAll(async () => {
@@ -17,14 +12,13 @@ beforeAll(async () => {
 });
 
 async function setup() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const userId = await t.run((ctx) => ctx.db.insert('users', { name: 'Ankit' }));
-  return { t, userId, user: t.withIdentity({ subject: `${userId}|session` }) };
+  return { t, userId, user: signedIn(t, userId) };
 }
 
 type Tokens = { token: string; refreshToken: string };
-const signIn = (t: ReturnType<typeof convexTest>, secret: string) =>
+const signIn = (t: Lift, secret: string) =>
   t.action(api.auth.signIn, { provider: 'device', params: { secret } }) as Promise<{ tokens?: Tokens | null }>;
 
 test('a device pairs: start, approve on the web, sign in once as that person', async () => {
@@ -84,7 +78,7 @@ test('a wrong secret redeems nothing, a bad code is refused, another person cann
   await expect(t.mutation(api.pairing.approve, { code })).rejects.toThrow('Not signed in');
 
   const otherId = await t.run((ctx) => ctx.db.insert('users', { name: 'Someone else' }));
-  const other = t.withIdentity({ subject: `${otherId}|other` });
+  const other = signedIn(t, otherId);
   expect(await other.query(api.pairing.lookup, { code })).toBeNull();
   await expect(other.mutation(api.pairing.approve, { code })).rejects.toThrow(/expired/);
 

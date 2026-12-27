@@ -1,55 +1,31 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import type { Id } from './_generated/dataModel';
-
-const modules = import.meta.glob('./**/*.ts');
+import { exercise, lift, signedIn, type Glob } from './lift.fixture';
 
 export const HOUR = 3600_000;
 export const DAY = 24 * HOUR;
 
-export async function workoutFixture(wrap = (glob: typeof modules): typeof modules => glob) {
-  const t = convexTest(schema, wrap(modules));
-  rateLimiter.register(t);
+export async function workoutFixture(wrap = (glob: Glob): Glob => glob) {
+  const t = lift(wrap);
   const ids = await t.run(async (ctx) => {
     const me = await ctx.db.insert('users', { email: 'me@example.com' });
     const other = await ctx.db.insert('users', { email: 'other@example.com' });
     for (const userId of [me, other])
       await ctx.db.insert('profiles', { userId, unit: 'kg', weekStartsOn: 0, defaultRestSec: 120, onboardedAt: 1 });
-    const exercise = (slug: string, primaryGroups: string[], secondaryGroups: string[], timed = false) =>
-      ctx.db.insert('exercises', {
-        slug,
-        name: slug,
-        aliases: [],
-        muscles: [],
-        primaryGroups,
-        secondaryGroups,
-        categories: [],
-        equipment: [],
-        kind: 'compound',
-        tracking: timed ? 'duration' : 'weight_reps',
-        unilateral: false,
-        steps: [],
-        cues: [],
-        defaults: { sets: 3, repLow: 8, repHigh: 12, restSec: 90 },
-        listed: true,
-        searchText: slug,
-        source: 'test',
-      });
+    const ex = (slug: string, primaryGroups: string[], secondaryGroups: string[], tracking?: 'duration') =>
+      exercise(ctx, slug, { primaryGroups, secondaryGroups, ...(tracking && { tracking }) });
     return {
       me,
       other,
-      press: await exercise('press', ['Chest'], ['Triceps']),
-      squat: await exercise('squat', ['Quads'], ['Glutes']),
-      plank: await exercise('plank', ['Abs'], [], true),
+      press: await ex('press', ['Chest'], ['Triceps']),
+      squat: await ex('squat', ['Quads'], ['Glutes']),
+      plank: await ex('plank', ['Abs'], [], 'duration'),
     };
   });
   return {
     t,
     ...ids,
-    user: t.withIdentity({ subject: `${ids.me}|session` }),
-    stranger: t.withIdentity({ subject: `${ids.other}|session` }),
+    user: signedIn(t, ids.me),
+    stranger: signedIn(t, ids.other),
   };
 }
 

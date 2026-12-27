@@ -1,22 +1,16 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, expect, test } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { api } from './_generated/api';
 import { cleanEmail } from './beta';
-
-const modules = import.meta.glob('./**/*.ts');
+import { lift, signedIn } from './lift.fixture';
 
 async function setup() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const adminId = await t.run((ctx) => ctx.db.insert('users', { name: 'Ankit', email: 'Admin@Example.com' }));
   const otherId = await t.run((ctx) => ctx.db.insert('users', { name: 'Ann', email: 'ann@example.com' }));
   return {
     t,
-    admin: t.withIdentity({ subject: `${adminId}|session` }),
-    other: t.withIdentity({ subject: `${otherId}|session` }),
+    admin: signedIn(t, adminId),
+    other: signedIn(t, otherId),
   };
 }
 

@@ -1,16 +1,12 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
 import { weekArgs, weekAt } from '../src/components/plan/weekAt';
-import schema from './schema';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { pushRest, switchRest, nowAndNext, areaMinutes } from './planner/engine';
 import type { Block } from './planner/model';
 import { localToEpoch, epochToLocal, paceFromHistory, trainingMinutes } from './calendar/render';
+import { lift, person, signedIn } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 const A = 'area' as Id<'areas'>;
 const blk = (key: string, start: number, end: number, extra: Partial<Block> = {}): Block => ({
   key,
@@ -95,18 +91,9 @@ describe('engine', () => {
 });
 
 async function fixture() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const ids = await t.run(async (ctx) => {
-    const userId = await ctx.db.insert('users', {});
-    await ctx.db.insert('profiles', {
-      userId,
-      unit: 'kg',
-      weekStartsOn: 1,
-      defaultRestSec: 120,
-      onboardedAt: 1,
-      timezone: 'Asia/Kolkata',
-    });
+    const userId = await person(ctx, { timezone: 'Asia/Kolkata' });
     const prep = await ctx.db.insert('areas', { userId, name: 'Interview prep', colorId: '3', order: 0 });
     const work = await ctx.db.insert('areas', { userId, name: 'Tessell', colorId: '9', order: 1 });
     const dsa = await ctx.db.insert('rhythmBlocks', {
@@ -145,7 +132,7 @@ async function fixture() {
     });
     return { userId, prep, work, dsa, tessell };
   });
-  return { t, ...ids, user: t.withIdentity({ subject: `${ids.userId}|session` }) };
+  return { t, ...ids, user: signedIn(t, ids.userId) };
 }
 
 const MON = '2026-11-30';
@@ -181,74 +168,63 @@ describe('planner commands', () => {
     expect(next!.blocks[0].start).toBe(H(7, 30));
   });
 
-  test('shift_day moves every block by the minutes asked, not around a gym slot hidden on a program rest day', async () => {
-    const { t, user, userId, prep } = await fixture();
-    const SAT = '2026-12-05';
-    await t.run(async (ctx) => {
-      const programId = await ctx.db.insert('programs', { userId, name: 'P' });
-      await ctx.db.insert('programDays', { userId, programId, order: 0, weekday: 6, title: 'Rest', kind: 'rest' });
+  async function saturdayWithHiddenGym() {
+    const f = await fixture();
+    const date = '2026-12-05';
+    await f.t.run(async (ctx) => {
+      const programId = await ctx.db.insert('programs', { userId: f.userId, name: 'P' });
+      await ctx.db.insert('programDays', {
+        userId: f.userId,
+        programId,
+        order: 0,
+        weekday: 6,
+        title: 'Rest',
+        kind: 'rest',
+      });
       const profile = (await ctx.db
         .query('profiles')
-        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .withIndex('by_userId', (q) => q.eq('userId', f.userId))
         .unique())!;
       await ctx.db.patch(profile._id, { activeProgramId: programId });
+      const area = { areaId: f.prep };
       await ctx.db.insert('planDays', {
-        userId,
-        date: SAT,
+        userId: f.userId,
+        date,
         mode: 'normal',
         blocks: [
-          blk('dsa', 930, 1020, { areaId: prep }),
-          blk('system design', 1035, 1155, { areaId: prep }),
-          blk('gym', 1080, 1200, { areaId: prep, kind: 'workout', fixed: true }),
-          blk('walk', 1155, 1185, { areaId: prep }),
-          blk('uplauz', 1200, 1320, { areaId: prep }),
+          blk('dsa', 930, 1020, area),
+          blk('system design', 1035, 1155, area),
+          blk('gym', 1080, 1200, { ...area, kind: 'workout', fixed: true }),
+          blk('walk', 1155, 1185, area),
+          blk('uplauz', 1200, 1320, area),
         ],
       });
     });
-    const before = await user.query(api.planner.day, { date: SAT });
-    expect(before!.blocks.map((b) => b.key)).toEqual(['dsa', 'system design', 'walk', 'uplauz']);
+    const day = async () => (await f.user.query(api.planner.day, { date }))!;
+    const times = async () => Object.fromEntries((await day()).blocks.map((b) => [b.key, [b.start, b.end]]));
+    return { ...f, date, day, times };
+  }
 
-    const { skipped } = await user.mutation(api.planner.shiftDay, { date: SAT, minutes: 60, fromMin: 930 });
-    const after = await user.query(api.planner.day, { date: SAT });
-    const at = Object.fromEntries(after!.blocks.map((b) => [b.key, [b.start, b.end, b.status]]));
+  test('shift_day and extend_block move blocks by the minutes asked, not around a gym slot hidden on a rest day', async () => {
+    const f = await saturdayWithHiddenGym();
+    expect(Object.keys(await f.times())).toEqual(['dsa', 'system design', 'walk', 'uplauz']);
+    const { skipped } = await f.user.mutation(api.planner.shiftDay, { date: f.date, minutes: 60, fromMin: 930 });
     expect(skipped).toEqual([]);
-    expect(at).toEqual({
-      dsa: [990, 1080, 'planned'],
-      'system design': [1095, 1215, 'planned'],
-      walk: [1215, 1245, 'planned'],
-      uplauz: [1260, 1380, 'planned'],
+    expect(await f.times()).toEqual({
+      dsa: [990, 1080],
+      'system design': [1095, 1215],
+      walk: [1215, 1245],
+      uplauz: [1260, 1380],
     });
-    const gym = after!.snapshot.blocks.find((b) => b.key === 'gym')!;
+    expect((await f.day()).blocks.map((b) => b.status)).toEqual(['planned', 'planned', 'planned', 'planned']);
+    const gym = (await f.day()).snapshot.blocks.find((b) => b.key === 'gym')!;
     expect([gym.start, gym.end, gym.status]).toEqual([1080, 1200, 'planned']);
-  });
 
-  test('extend_block pushes later blocks by the minutes asked, not around a gym slot hidden on a program rest day', async () => {
-    const { t, user, userId, prep } = await fixture();
-    const SAT = '2026-12-05';
-    await t.run(async (ctx) => {
-      const programId = await ctx.db.insert('programs', { userId, name: 'P' });
-      await ctx.db.insert('programDays', { userId, programId, order: 0, weekday: 6, title: 'Rest', kind: 'rest' });
-      const profile = (await ctx.db
-        .query('profiles')
-        .withIndex('by_userId', (q) => q.eq('userId', userId))
-        .unique())!;
-      await ctx.db.patch(profile._id, { activeProgramId: programId });
-      await ctx.db.insert('planDays', {
-        userId,
-        date: SAT,
-        mode: 'normal',
-        blocks: [
-          blk('dsa', 930, 1020, { areaId: prep }),
-          blk('system design', 1035, 1155, { areaId: prep }),
-          blk('gym', 1080, 1200, { areaId: prep, kind: 'workout', fixed: true }),
-        ],
-      });
-    });
-    const { skipped } = await user.mutation(api.planner.extendBlock, { date: SAT, key: 'dsa', minutes: 60 });
-    const after = await user.query(api.planner.day, { date: SAT });
-    const at = Object.fromEntries(after!.blocks.map((b) => [b.key, [b.start, b.end]]));
-    expect(skipped).toEqual([]);
-    expect(at).toEqual({ dsa: [930, 1080], 'system design': [1095, 1215] });
+    const g = await saturdayWithHiddenGym();
+    const longer = await g.user.mutation(api.planner.extendBlock, { date: g.date, key: 'dsa', minutes: 60 });
+    expect(longer.skipped).toEqual([]);
+    expect((await g.day()).snapshot.blocks.find((b) => b.key === 'gym')).toMatchObject({ start: 1080, end: 1200 });
+    expect(await g.times()).toMatchObject({ dsa: [930, 1080], 'system design': [1095, 1215] });
   });
 
   test('extend_block refuses minutes that would shorten the block, and leaves the day as it was', async () => {
@@ -601,7 +577,7 @@ test('the app works out how much of the week is done as Convex does, from one an
 test('first quick blocks create Personal once and a rejected block leaves no setup behind', async () => {
   const { t } = await fixture();
   const userId = await t.run((ctx) => ctx.db.insert('users', {}));
-  const user = t.withIdentity({ subject: `${userId}|session` });
+  const user = signedIn(t, userId);
   const block = { date: MON, title: 'Walk', areaId: null, start: H(19), end: H(19, 30) };
   await expect(user.mutation(api.planner.addBlock, { ...block, end: H(16) })).rejects.toThrow();
   expect((await user.query(api.planner.rhythm, {})).areas).toHaveLength(0);
