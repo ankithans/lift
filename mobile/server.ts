@@ -181,6 +181,7 @@ let shift = 0;
 Date.now = () => realNow() + shift;
 let held: Promise<void> | null = null;
 let release = () => {};
+let away = false;
 
 async function transition(
   s: Session,
@@ -331,6 +332,8 @@ async function testRoute(request: Request, pathname: string): Promise<Response |
           resolve();
         };
       });
+    } else if (pathname === '/test/away') {
+      away = body.away !== false;
     } else if (pathname === '/test/release') {
       const was = held;
       release();
@@ -572,6 +575,7 @@ Bun.serve<Session, never>({
       idle: undefined,
       chain: Promise.resolve(),
     };
+    if (pathname.endsWith('/sync') && away) return withCors(new Response(null, { status: 503 }));
     if (pathname.endsWith('/sync') && bun.upgrade(request, { data: fresh })) return undefined;
     if (request.method === 'OPTIONS') return withCors(new Response(null, { status: 204 }));
     const kind = /^\/api\/(query|mutation|action)$/.exec(pathname)?.[1] as Kind | undefined;
