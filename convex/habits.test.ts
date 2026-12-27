@@ -3,7 +3,7 @@ import { api } from './_generated/api';
 import { checkKey, dayOf, mondayOf, streakOf, walkBack, type Done, type HabitRule } from './habits/engine';
 import { agent, apiToken, lift, person, signedIn } from './lift.fixture';
 
-const TOKENS = { all: 'lift_habits-all-token', read: 'lift_habits-read-token' };
+const TOKEN = 'lift_habits-all-token';
 const MON = '2026-11-30';
 const TUE = '2026-12-01';
 const WED = '2026-12-02';
@@ -96,13 +96,12 @@ async function fixture() {
   const ids = await t.run(async (ctx) => {
     const userId = await person(ctx, { timezone: 'Asia/Kolkata' });
     const other = await person(ctx);
-    await apiToken(ctx, userId, TOKENS.all);
-    await apiToken(ctx, userId, TOKENS.read, ['habits:read'], 'Reader');
+    await apiToken(ctx, userId, TOKEN);
     return { userId, other };
   });
   const user = signedIn(t, ids.userId);
   const stranger = signedIn(t, ids.other);
-  const { mcp } = agent(t, TOKENS.all);
+  const { mcp } = agent(t, TOKEN);
   const week = (date?: string) => user.query(api.habits.week, date ? { date } : {});
   const make = (name: string, extra: { days?: number[]; link?: 'workout'; icon?: string } = {}) =>
     user.mutation(api.habits.create, { name, ...extra }).then((r) => r.habitId);

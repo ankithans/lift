@@ -7,7 +7,7 @@ import { agent, apiToken, lift, person, signedIn } from './lift.fixture';
 
 const THU = '2026-12-03';
 const FRI = '2026-12-04';
-const TOKENS = { all: 'lift_inbox-all-token', read: 'lift_inbox-read-token', plan: 'lift_inbox-plan-token' };
+const TOKEN = 'lift_inbox-all-token';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -18,14 +18,12 @@ async function fixture() {
   const ids = await t.run(async (ctx) => {
     const userId = await person(ctx);
     const other = await ctx.db.insert('users', {});
-    await apiToken(ctx, userId, TOKENS.all);
-    await apiToken(ctx, userId, TOKENS.read, ['inbox:read'], 'Reader');
-    await apiToken(ctx, userId, TOKENS.plan, ['plan:*'], 'Planner bot');
+    await apiToken(ctx, userId, TOKEN);
     return { userId, other };
   });
   const user = signedIn(t, ids.userId);
   const stranger = signedIn(t, ids.other);
-  const { mcp } = agent(t, TOKENS.all);
+  const { mcp } = agent(t, TOKEN);
   const raw = (id: Id<'items'>) => t.run((ctx) => ctx.db.get(id));
   const inbox = (view: 'inbox' | 'kept' | 'done' = 'inbox') => user.query(api.inbox.list, { view });
   const day = (date = THU) => user.query(api.planner.day, { date });
