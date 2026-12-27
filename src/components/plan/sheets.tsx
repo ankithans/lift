@@ -74,9 +74,6 @@ export function useUndoable() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// A block on one date
-
 export function BlockSheet({
   open,
   onClose,
@@ -490,9 +487,6 @@ function ActionPill({
   )
 }
 
-// ---------------------------------------------------------------------------
-// Bend the day
-
 export function AdjustSheet({
   open,
   onClose,
@@ -679,9 +673,6 @@ function ModeRow({
     </button>
   )
 }
-
-// ---------------------------------------------------------------------------
-// Nightly shutdown
 
 export function CloseoutSheet({
   open,
@@ -879,9 +870,6 @@ export function CloseoutSheet({
     </Sheet>
   )
 }
-
-// ---------------------------------------------------------------------------
-// The usual week
 
 export function RhythmBlockSheet({
   open,

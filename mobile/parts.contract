@@ -31,7 +31,6 @@ component PageTitle
         text eyebrow font="-exact-subheadline" font-weight=500 color="muted" font-variant-numeric="tabular-nums"
       text title role="heading" aria-level=1 font="-exact-large-title" font-weight=700 letter-spacing="-0.03em" color="ink"
 
-// A pushed screen's bar: a round back button, a centred title, and an optional action.
 component TopBar
   props
     title: string
@@ -47,7 +46,6 @@ component TopBar
       row min-width=48 justify-content="flex-end" gap=8
         children
 
-// The section label: small caps over a list ("THIS WEEK", "TODAY").
 component SectionLabel
   props
     label: string
@@ -58,7 +56,6 @@ component SectionLabel
       if detail != ""
         text detail font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
 
-// A card: the web's surface panel.
 
 component PrimaryButton
   props
@@ -108,7 +105,6 @@ component SecondaryButton
           image icon color="ink" font-size="min(-exact-subheadline, 22px)" flex-shrink=0
         text label min-width=0 text-align="center" overflow-wrap="break-word" hyphens="none" color="ink" font="-exact-subheadline" font-weight=600
 
-// A text button (Add set, Discard workout); `danger` reds it.
 component TextButton
   props
     label: string
@@ -123,7 +119,6 @@ component TextButton
         image icon color=(danger ? "danger" : "muted") font-size="1rem"
       text label min-width=0 text-align="center" overflow-wrap="break-word" hyphens="none" color=(danger ? "danger" : "muted") font="-exact-subheadline" font-weight=550
 
-// A round icon button (the header's calendar, the menu's ⋯).
 component IconButton
   props
     icon: string
@@ -135,7 +130,6 @@ component IconButton
       display="flex" align-items="center" justify-content="center"
       image icon color="ink" font-size="min(-exact-title2, 30px)"
 
-// A tag: done, a PR, an area.
 component Tag
   props
     label: string
@@ -146,7 +140,6 @@ component Tag
       text label font="-exact-caption1" font-weight=600
         color=(tone == "pr" ? "pr" : (tone == "accent" ? "accent" : (tone == "danger" ? "danger" : "muted")))
 
-// An exercise's thumbnail on white, as the web shows the photo set.
 component Thumb
   props
     src: string
@@ -159,7 +152,6 @@ component Thumb
       column width=size height=size border-radius=10 background-color="raised" align-items="center" justify-content="center" flex-shrink=0
         text name.slice(0, 1) font="-exact-body" font-weight=600 color="muted"
 
-// The person's initial in a circle (the header's avatar → Settings).
 component Avatar
   props
     initial: string
@@ -170,7 +162,6 @@ component Avatar
       column width=34 height=34 border-radius=17 background-color="bar.selected" align-items="center" justify-content="center"
         text initial.toUpperCase() font-size="min(-exact-footnote, 22px)" font-weight=650 color="ink"
 
-// An empty state: an icon, a line, a hint, and the caller's button under it.
 component Empty
   props
     icon: string
@@ -184,13 +175,11 @@ component Empty
       text message font="-exact-subheadline" color="muted" text-align="center"
       children
 
-// A spinner row while a screen's first answer is on its way.
 component Loading
   view
     column flex=1 align-items="center" justify-content="center" padding=48
       progress aria-label="Loading"
 
-// An error line with Try again.
 component ErrorLine
   props
     message: string

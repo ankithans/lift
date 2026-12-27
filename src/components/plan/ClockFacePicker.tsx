@@ -13,7 +13,6 @@ import { toFaceBlocks } from './parts'
 
 const nameOf = (id: string | null | undefined) => FACES.find((f) => f.id === id)?.name ?? 'Classic'
 
-/** Settings row: pick the clock face for Today and for the wall screen. */
 export function ClockFaceRow() {
   const me = useMe()
   const [open, setOpen] = useState(false)

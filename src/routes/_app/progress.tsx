@@ -75,8 +75,6 @@ function Progress() {
   )
 }
 
-// ---------------------------------------------------------------------------
-
 function Training() {
   const me = useMe()
   const unit = useUnit()
@@ -343,8 +341,6 @@ function Consistency({
     </div>
   )
 }
-
-// ---------------------------------------------------------------------------
 
 function BodyWeight() {
   const unit = useUnit()

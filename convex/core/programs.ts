@@ -100,7 +100,6 @@ export async function programDays(ctx: Ctx, programId: Id<'programs'>) {
     .take(14);
 }
 
-/** One-off days between two local dates (inclusive). */
 export async function oneOffDays(ctx: Ctx, programId: Id<'programs'>, from: string, to: string) {
   return await ctx.db
     .query('programDays')
@@ -458,7 +457,6 @@ export const updateDay = defineMutation(access('training', 'write'), {
         'This day is only for ' + day.date + '. Use override_day / clear_day_override to change which date it is on.',
       );
     if (weekday !== undefined && weekday !== null) {
-      // Swap with whatever day currently sits on that weekday.
       const siblings = await programDays(ctx, day.programId);
       const occupant = siblings.find((d) => d.weekday === weekday && d._id !== day._id);
       if (occupant) await ctx.db.patch(occupant._id, { weekday: day.weekday });

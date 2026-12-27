@@ -54,7 +54,6 @@ async function putCard(ctx: MutationCtx, id: Id<'exercises'>, doc: ReturnType<ty
   else if (!sameFields(card, next)) await ctx.db.replace(card._id, next);
 }
 
-/** Upsert the shared exercise library from convex/data/exercises.json. Idempotent. */
 export const syncLibrary = internalMutation({
   args: {},
   handler: async (ctx) => {

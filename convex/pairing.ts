@@ -45,7 +45,6 @@ const validSecret = (secret: string) => secret.length >= 40 && secret.length <= 
 const appUrl = () => (process.env.SITE_URL ?? 'https://lift.ankithans.com').replace(/\/$/, '');
 const cleanName = (raw: string) => raw.replace(/\s+/g, ' ').trim().slice(0, 40) || 'a device';
 
-/** A device starts pairing: its code to show, and the secret only it keeps. */
 export const start = action({
   args: { device: v.string() },
   returns: v.object({ code: v.string(), secret: v.string(), url: v.string(), expiresAt: v.number() }),
@@ -170,7 +169,6 @@ async function approveAs(ctx: MutationCtx, code: string, userId: Id<'users'>) {
   return { deviceName: row.deviceName };
 }
 
-/** The signed-in person approves the device showing `code`. */
 export const approve = mutation({
   args: { code: v.string() },
   returns: v.object({ deviceName: v.string() }),

@@ -108,7 +108,6 @@ function Tap({
   )
 }
 
-/** Scale a 320×320 design to `size`. */
 function Canvas({ size, children }: { size: number; children: ReactNode }) {
   return (
     <div className="relative mx-auto select-none" style={{ width: size, height: size }}>

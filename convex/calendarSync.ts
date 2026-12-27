@@ -118,7 +118,6 @@ async function accessToken(ctx: ActionCtx, c: Doc<'calendarConnections'>, lease:
 
 type Plan = Awaited<ReturnType<typeof buildPlan>>;
 
-/** Other timed events on the primary calendar that make you busy. */
 async function busyBetween(token: string, tz: string, from: string, to: string): Promise<Busy[]> {
   const q = new URLSearchParams({
     timeMin: new Date(localToEpoch(from, '00:00', tz)).toISOString(),
@@ -161,7 +160,6 @@ async function busyBetween(token: string, tz: string, from: string, to: string):
   return out.slice(0, 200);
 }
 
-/** Write the differences to Google. Returns true when the write budget ran out (more to do). */
 async function apply(token: string, userId: Id<'users'>, plan: Plan, writes: Write[]) {
   const tz = plan.timezone;
   const auth = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
@@ -237,7 +235,6 @@ async function apply(token: string, userId: Id<'users'>, plan: Plan, writes: Wri
   }
   return false;
 }
-// Bookkeeping (mutations / queries the action calls)
 
 export const plan = internalQuery({
   args: {

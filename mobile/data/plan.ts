@@ -121,8 +121,6 @@ async function withNotice(message: string, undoDate: string, run: () => Promise<
 const bend = (date: string, message: string, run: () => Promise<unknown>) => withNotice(message, date, run);
 const plain = (message: string, run: () => Promise<unknown>) => withNotice(message, '', run);
 
-// --- Shaping ---------------------------------------------------------------------------------------
-
 const weekdayOf = (date: string) => ymd(date).weekday;
 const weekStart = (date: string, startsOn: number) => addDays(date, -((weekdayOf(date) - startsOn + 7) % 7));
 const span = (a: number, b: number) => `${clock(a)}–${clock(b)}`;
@@ -139,7 +137,6 @@ const eyebrowOf = (date: string) => {
   return `Plan · ${WEEKDAYS[weekday]}, ${MONTHS[m - 1]} ${d}`;
 };
 
-/** Side-by-side lanes for overlapping items in one column (Timeline.tsx's `lanes`). */
 function lanes<T extends { start: number; end: number }>(items: T[]) {
   const sorted = [...items].sort((a, b) => a.start - b.start || b.end - a.end);
   const out = new Map<T, { lane: number; of: number }>();
@@ -169,7 +166,6 @@ function lanes<T extends { start: number; end: number }>(items: T[]) {
   return out;
 }
 
-/** The hour grid for one column: its range trimmed to what it holds, and each item's lane. */
 function grid(items: Omit<Item, 'lane' | 'of'>[], from: number, to: number): Grid {
   const first = Math.min(from, ...items.map((b) => b.start));
   const last = Math.max(to, ...items.map((b) => b.end));
@@ -311,8 +307,6 @@ async function addBlock(
     return refusal(explain(e).message);
   }
 }
-
-// --- Sources -----------------------------------------------------------------------------------------
 
 type PlanSources =
   | 'planDay'
@@ -519,7 +513,6 @@ export const sources: Pick<Sources, PlanSources> = {
 
   planNotice: () => notice,
 
-  // --- Bending a date ---
   planStatus: ([date, key, status, title]) =>
     bend(
       date,
@@ -646,7 +639,6 @@ export const sources: Pick<Sources, PlanSources> = {
       }),
     ),
 
-  // --- The usual week ---
   planSaveRhythm: ([id, variant, weekdays, start, end, areaId, title, kind, fixed, intent, remindMin]) =>
     plain('', () =>
       mutate(api.planner.setRhythmBlock, {
@@ -663,7 +655,6 @@ export const sources: Pick<Sources, PlanSources> = {
         remindMin: remindMin < 0 ? null : remindMin,
       }),
     ),
-  // A drag on the usual week's grid: the block as it is, at its new time.
   planMoveRhythm: async ([id, start, end]) => {
     const b = rhythm?.blocks.find((x) => x._id === id);
     if (!b) return refusal('That block isn’t in your usual week any more.');

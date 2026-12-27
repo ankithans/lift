@@ -24,7 +24,6 @@ import {
 } from '../lib/util';
 import { getProfile } from './profile';
 import schema from '../schema';
-// Reading
 
 async function exercisesOf(ctx: Ctx, workoutId: Id<'workouts'>) {
   return await ctx.db
@@ -157,7 +156,6 @@ export const listWorkouts = defineQuery(access('training', 'read'), {
     return { ...page, page: enriched };
   },
 });
-// Starting
 
 async function insertExercise(
   ctx: MutationCtx,
@@ -256,7 +254,6 @@ export const startWorkout = defineMutation(access('training', 'write'), {
   },
   summarize: async (_a, id, look) => `started ${quoted(await workoutTitle(look, id))}`,
 });
-// Sets
 
 const nullableNumber = v.optional(v.union(v.number(), v.null()));
 
@@ -541,7 +538,6 @@ export const removeSet = defineMutation(access('training', 'write'), {
     return `removed ${set} of ${exercise}`;
   },
 });
-// Exercises within a workout
 
 export const addWorkoutExercise = defineMutation(access('training', 'write'), {
   name: 'add_workout_exercise',
@@ -681,7 +677,6 @@ export const updateWorkoutExercise = defineMutation(access('training', 'write'),
   },
   summarize: async (a, _r, look) => `changed ${await workoutExerciseName(look, a.workoutExerciseId)} in the workout`,
 });
-// Rest timer
 
 export const setRest = defineMutation(access('training', 'write'), {
   name: 'set_rest_timer',
@@ -711,7 +706,6 @@ export const setRest = defineMutation(access('training', 'write'), {
   },
   summarize: (a) => (a.skip ? 'skipped the rest timer' : `added ${Math.round(a.addSec ?? 0)} s to the rest timer`),
 });
-// Finishing
 
 export async function computeStats(ctx: Ctx, workout: Doc<'workouts'>) {
   const sets = await workoutSets(ctx, workout._id);
@@ -821,7 +815,6 @@ async function takeFromExerciseStats(
   await requestCalendarSync(ctx, userId);
 }
 
-/** Rebuild the cached per-exercise stats (previous sets + bests) from history. */
 export async function recomputeExerciseStats(ctx: MutationCtx, userId: Id<'users'>, exerciseId: Id<'exercises'>) {
   const statusCache = new Map<Id<'workouts'>, Doc<'workouts'> | null>();
   const workoutOf = async (id: Id<'workouts'>) => {
@@ -880,14 +873,12 @@ export async function recomputeExerciseStats(ctx: MutationCtx, userId: Id<'users
   await requestCalendarSync(ctx, userId);
 }
 
-/** Flag the best set per exercise as a PR when it beats every earlier completed workout. */
 async function markPrs(ctx: MutationCtx, workout: Doc<'workouts'>) {
   const all = await workoutSets(ctx, workout._id);
   for (const id of new Set(all.map((s) => s.exerciseId))) await flagPrs(ctx, workout, id, all);
 }
 
 export async function finalizeWorkout(ctx: MutationCtx, workout: Doc<'workouts'>, finishedAt: number, notes?: string) {
-  // Drop sets that were never performed.
   const all = await workoutSets(ctx, workout._id);
   for (const s of all) if (!s.done) await ctx.db.delete(s._id);
   for (const we of await exercisesOf(ctx, workout._id)) {
@@ -1016,7 +1007,6 @@ export const updateWorkout = defineMutation(access('training', 'write'), {
   },
   summarize: async (a, _r, look) => `edited the workout ${quoted(await workoutTitle(look, a.workoutId))}`,
 });
-// One-shot logging (agents, imports)
 
 export const workoutInput = v.object({
   title: v.string(),

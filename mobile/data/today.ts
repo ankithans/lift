@@ -30,7 +30,6 @@ const block = (b: RawBlock): Block => ({
   busy: false,
 });
 
-/** Another Google Calendar event that day, as an agenda item (drawn dashed, not tappable). */
 const busyItem = (x: { start: number; end: number; title: string }, i: number): Block => ({
   key: `busy-${i}-${x.start}`,
   title: x.title,
@@ -102,7 +101,6 @@ export const sources: Pick<
       return shapeDay(d);
     }),
 
-  // The face picked in Settings → Clock style.
   todayFace: ([rev]) => read(rev, api.profile.me, {}, (me) => ({ face: me?.profile?.clockFace ?? 'classic' })),
 
   todayWeek: ([start, today, nowMin, rev]) =>
@@ -118,7 +116,6 @@ export const sources: Pick<
         })),
     ),
 
-  // WHOOP's readiness for the date: recovery, sleep and strain (none when it isn't linked).
   todayWhoop: ([date, rev]) =>
     read(rev, api.whoop.summary, { from: addDays(date, -1), to: date }, (w) => {
       const d = w.days.find((x) => x.date === date) ?? null;
@@ -134,7 +131,6 @@ export const sources: Pick<
 
   todayCheckIn: ([date, energy]) => write(api.planner.checkIn, { date, energy }),
 
-  // The display screen and what the remote has it showing, at the view's clock in epoch minutes.
   todayScreenLink: ([rev]) =>
     read(rev, api.screen.myLink, {}, (l) => ({
       has: !!l,

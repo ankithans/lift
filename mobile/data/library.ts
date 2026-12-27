@@ -33,7 +33,6 @@ function equipmentMatches(e: Summary, equip: string) {
   return re ? e.equipment.some((x) => re.test(x)) : true;
 }
 
-/** The implement that defines an exercise (dumbbell over the bench it's done on), as format.ts. */
 function mainEquipment(list: string[]) {
   const main =
     list.find((e) => /dumbbell|barbell|cable|machine|band|kettlebell|smith|ez|trap bar|plate/i.test(e)) ??
@@ -89,7 +88,6 @@ const TRACKING_LABEL: Record<string, string> = {
   duration: 'Time',
 };
 
-/** The rows as the view lists them: as searched, or A–Z with each letter's first row carrying it. */
 function rowsOf(rows: Summary[], equip: string, flat: boolean, picker: boolean): Item[] {
   const kept = rows.filter((e) => equipmentMatches(e, equip));
   if (flat) return kept.map((e) => item(e, '', picker));

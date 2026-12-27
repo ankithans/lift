@@ -30,7 +30,6 @@ import {
 import { youtubeLibrary } from '../music/youtube';
 import { disconnectMusic, musicConnectionsOf } from '../musicStore';
 
-/** Provider error codes, spelled out for an agent. */
 const MESSAGES: Record<string, string> = {
   SIGN_IN: 'Not signed in.',
   RECONNECT: "That music service isn't connected (or its access expired). Use connect_music to link it.",
@@ -59,7 +58,6 @@ async function explained<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Start a Spotify / YouTube OAuth flow for `userId`; returns the URL the user opens. */
 async function musicConnectUrl(
   ctx: ActionCtx,
   userId: Id<'users'>,

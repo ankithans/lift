@@ -40,7 +40,6 @@ shape TodayWhoop
   sleepPerformance: number
   strain: number
 
-// The face picked in Settings → Clock style.
 shape TodayClock
   face: string
 
@@ -234,7 +233,6 @@ component TodayHome
     column flex=1 min-height=0 position="relative"
       scroll flex=1 min-height=0 testId="today" scroll-padding-bottom="calc(78px + var(--exact-safe-area-inset-bottom))"
         column padding-bottom=40
-          // The bar: the calendar, Adjust the day, and the avatar (→ Settings).
           row min-height=56 padding="0 12px 0 20px" align-items="center" gap=4
             text (day.label == "" ? formatDate(now, me.offset, "medium") : day.label) flex=1 min-width=0 font-size="min(-exact-subheadline, 22px)" color="muted" testId="today-eyebrow"
             if screen.has
@@ -275,7 +273,6 @@ component TodayHome
                       text "Set up week" min-width=0 font="-exact-footnote" font-weight=600 color="accent"
                       image "symbol:icon.chevron-right" font-size="min(-exact-subheadline, 22px)" color="accent"
             else
-              // The clock, in the face picked in Settings → Clock style.
               column aria-label="Clock"
                 TodayFace(face=clockFace.face, blocks=day.blocks, busy=day.busy, n=n, dateLabel=day.label, after=after, openBlock=openBlock)
                 for c in curL.slice(0, 1) key=c.key
@@ -378,7 +375,6 @@ component TodayPill
         if label != ""
           text label font="-exact-footnote" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
 
-// The section label over an agenda: small caps, and its meta or a link on the right.
 component TodaySectionHead
   props
     title: string
@@ -455,7 +451,6 @@ component TodayNowActions
         SmallPrimary(label="Done", icon="symbol:icon.check", press=done, disabled=busy, tid="today-now-done")
       TodayPill(label="+15 min", icon="", aria="Extend by 15 minutes", press=plus15, disabled=saving, tid="today-now-plus15")
 
-// WHOOP's readiness for today: recovery, sleep and strain.
 component TodayReadiness
   props
     w: TodayWhoop
@@ -582,7 +577,6 @@ component TodayRow
       if isNow
         column position="absolute" left=0 bottom=0 height=2 width=`${(n - b.start) / (b.end - b.start) * 100}%` background-color=b.tint
 
-// This week per area as small rings: done out of planned hours.
 component TodayWeekPulse
   props
     rows: TodayWeekRow[]

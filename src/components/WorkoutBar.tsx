@@ -4,7 +4,6 @@ import { fmtClock } from '#/lib/format'
 import { useMe } from '#/lib/me'
 import { useNow } from '#/lib/useNow'
 
-/** Persistent "workout in progress" affordance shown outside the live workout. */
 export function WorkoutBar({ variant }: { variant: 'dock' | 'sidebar' }) {
   const { activeWorkout } = useMe()
   const now = useNow(1000, Boolean(activeWorkout))

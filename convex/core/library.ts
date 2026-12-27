@@ -172,7 +172,6 @@ export const getExercise = defineQuery(access('training', 'read'), {
     if (!exercise || (exercise.userId && exercise.userId !== userId)) fail('exercise not found');
     const stats = await statsFor(ctx, userId, exercise._id);
 
-    // Recent sessions for this exercise (newest first).
     const sessions: {
       workoutId: Id<'workouts'>;
       title: string;

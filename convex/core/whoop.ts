@@ -167,7 +167,6 @@ export async function loadWhoopDays(
   };
 }
 
-/** WHOOP activities that match one Lift workout. */
 export async function whoopForWorkout(ctx: QueryCtx, userId: Id<'users'>, workoutId: Id<'workouts'>) {
   const w = await ctx.db.get(workoutId);
   if (!w || w.userId !== userId) return [];
@@ -222,7 +221,6 @@ export async function disconnectWhoop(ctx: MutationCtx, userId: Id<'users'>) {
     await ctx.db.delete(state._id);
   }
 }
-// Agent-facing view: one compact row per day, in plain units.
 
 const round = (n: number | undefined, digits = 0) => (n === undefined ? null : Number(n.toFixed(digits)));
 const hours = (ms: number | undefined) => (ms === undefined ? null : Number((ms / 3600000).toFixed(1)));

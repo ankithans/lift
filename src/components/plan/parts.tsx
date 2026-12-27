@@ -1,4 +1,3 @@
-/** Pieces shared by the Today and Plan screens. */
 import { useNavigate } from '@tanstack/react-router'
 import { useMutation, type useQuery } from 'convex/react'
 import { CalendarCheck2, Check, Pencil, Play, Sparkles, Zap } from 'lucide-react'
@@ -63,8 +62,6 @@ export function weekLabel(start: string) {
     ? `${f(a, { day: 'numeric' })}–${f(b, { day: 'numeric', month: 'short' })}`
     : `${f(a, { day: 'numeric', month: 'short' })} – ${f(b, { day: 'numeric', month: 'short' })}`
 }
-
-// ---------------------------------------------------------------------------
 
 export function SyncPill({ compact = false }: { compact?: boolean }) {
   const status = useCalendarStatus()
@@ -450,7 +447,6 @@ export function WeekPulse({ week, className = '' }: { week: Week | undefined; cl
   )
 }
 
-/** Day blocks in the shape the clock faces draw. */
 export function toFaceBlocks(blocks: AgendaBlock[]): FaceBlock[] {
   return blocks.map((b) => ({
     key: b.key,

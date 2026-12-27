@@ -1,9 +1,6 @@
 @import '@fontsource-variable/inter/wght.css';
 @import 'tailwindcss';
 
-/* ------------------------------------------------------------------------
-   Lift design tokens — pure black, one mint accent, typographic hierarchy.
-   ------------------------------------------------------------------------ */
 @theme {
   --color-canvas: #000000;
   --color-surface: #101010;
@@ -322,7 +319,6 @@
     font-feature-settings: 'tnum', 'lnum', 'cv11';
   }
 
-  /* Titles */
   .t-large {
     font-size: 32px;
     line-height: 36px;
@@ -364,7 +360,6 @@
     text-transform: uppercase;
   }
 
-  /* Press feedback — buttons only */
   .press {
     transition:
       transform 90ms ease-out,
@@ -376,7 +371,6 @@
     transform: scale(0.97);
   }
 
-  /* Primary button */
   .btn {
     display: inline-flex;
     align-items: center;
@@ -518,7 +512,6 @@
     display: none;
   }
 
-  /* Page container */
   .page {
     width: 100%;
     max-width: 640px;
@@ -542,7 +535,6 @@
     }
   }
 
-  /* Inputs */
   .field {
     width: 100%;
     height: 52px;
@@ -564,7 +556,6 @@
     background: var(--color-raised);
   }
 
-  /* Video embed */
   .video-frame {
     position: relative;
     width: 100%;
@@ -582,7 +573,6 @@
   }
 }
 
-/* Route transitions (View Transitions API) */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 220ms;

@@ -303,7 +303,6 @@ export const sources: Pick<
     }
   },
 
-  // Live: `approved` the moment the person approves on the web.
   accountPairStatus: ([rev], store) => {
     const secret = safeGet(store, PAIR);
     if (!secret) return { status: 'expired' };

@@ -3,7 +3,6 @@ import { fmtDate, fmtNum } from '#/lib/format'
 
 export type Point = { x: number; y: number }
 
-/** Minimal, honest line chart: real points, light grid, tap to inspect. */
 export function LineChart({
   points,
   height = 160,

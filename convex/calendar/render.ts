@@ -15,7 +15,6 @@ export function localToEpoch(date: string, time: string, timeZone: string) {
   return at;
 }
 
-/** Local date and HH:MM of an instant. */
 export function epochToLocal(at: number, timeZone: string) {
   const iso = new Date(at + tzOffsetMs(at, timeZone)).toISOString();
   return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
@@ -27,7 +26,6 @@ export function addDays(date: string, n: number) {
 
 export const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
-/** Round minutes up to a multiple of 5. */
 export const ceil5 = (m: number) => Math.ceil(m / 5) * 5;
 
 export function median(xs: number[]) {
@@ -70,7 +68,6 @@ export function hashText(text: string) {
   }
   return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
 }
-// Event text
 
 const LB_PER_KG = 2.20462262185;
 

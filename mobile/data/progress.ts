@@ -48,7 +48,6 @@ const shortDate = (ms: number) => {
 };
 
 type ExerciseT = FunctionReturnType<typeof api.library.get>;
-/** The implement that defines an exercise (dumbbell over the bench it's done on). */
 function mainEquipment(list: string[]) {
   const main =
     list.find((e) => /dumbbell|barbell|cable|machine|band|kettlebell|smith|ez|trap bar|plate/i.test(e)) ??
@@ -140,7 +139,6 @@ export const sources: Pick<
     );
   },
 
-  // Weigh-ins, newest first, and their trend oldest first.
   progressWeights: ([unitName, today, rev]) => {
     const unit = unitOf(unitName);
     return read(rev, api.progress.bodyMetrics, { kind: 'weight', limit: 200 }, (rows) => {

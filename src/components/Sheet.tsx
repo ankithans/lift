@@ -182,7 +182,6 @@ export function Sheet({
   )
 }
 
-/** One 56px action row: icon straight on the surface, label, optional value on the right. */
 export function SheetAction({
   icon,
   label,

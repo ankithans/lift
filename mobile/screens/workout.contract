@@ -692,7 +692,6 @@ component WorkoutScreen
 // JSON text for a note typed by the person (quotes, backslashes and new lines escaped).
 fn jsonText(s: string): string = `"${s.replaceAll("\\", "\\\\").replaceAll("\"", "\\\"").replaceAll("\n", "\\n")}"`
 
-// Grey blocks while the workout loads, as the web's BlockSkeleton.
 component WorkoutSkeleton
   view
     column padding="16px 12px" gap=12 testId="workout-loading" aria-label="Loading"
@@ -782,7 +781,6 @@ component WorkoutFolded
         text x.fold font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
       image "symbol:icon.chevron-down" color="subtle" font-size="1.25rem" flex-shrink=0
 
-// A superset member's letter: A, B, …
 component WorkoutLetter
   props
     letter: string
@@ -790,8 +788,6 @@ component WorkoutLetter
     column width=20 height=20 border-radius=6 background-color="accent.dim" align-items="center" justify-content="center" flex-shrink=0
       text letter font="-exact-caption2" font-weight=750 color="accent"
 
-// One exercise: its photo and name (both open its sheet), target and best, ⋯, its note, the set
-// table, and Add set | rest.
 component WorkoutCard
   props
     x: WorkoutEx
@@ -851,7 +847,6 @@ component WorkoutCard
           image "symbol:icon.ellipsis" color="muted" font-size="1.375rem"
       if x.notes != ""
         text `“${x.notes}”` font-size="0.875rem" font-style="italic" line-height=1.4 color="muted" padding="8px 8px 0 8px" testId=`note-${x.id}`
-      // The set, its fields and the tick, with previous values underneath.
       row align-items="center" gap=6 padding="4px 4px 0 4px" min-height=48
         text "SET" width=48 text-align="center" font="-exact-caption2" font-weight=600 letter-spacing="0.06em" color="muted" aria-hidden=true
         for c in cols key=c
@@ -882,8 +877,6 @@ component WorkoutCard
           image "symbol:icon.timer" color="muted" font-size="1rem"
           text x.restText font-size="0.875rem" font-weight=600 color="muted" font-variant-numeric="tabular-nums"
 
-// One set: its label (the set's menu), last session's, a cell per field (the keypad), the tick.
-// A logged set asks for confirmation before a swipe removes it.
 component WorkoutSetRow
   props
     x: WorkoutEx
@@ -933,7 +926,6 @@ component WorkoutSetRow
         -exact-press-haptic="impact-light" -exact-press-scale=0.92 transition="background-color 200ms ease-out"
         image "symbol:icon.check" color=(done ? "accent.ink" : "subtle") font-size="1.25rem"
 
-// A value cell: raised when it waits for a number, ink while the keypad types into it, plain once done.
 component WorkoutCell
   props
     field: string

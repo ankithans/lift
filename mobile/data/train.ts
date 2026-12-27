@@ -57,8 +57,6 @@ function orNull<T>(ask: () => T | Promise<T>): T | null | Promise<T | null> {
   }
 }
 
-// --- Formatting, as the web's src/lib/format.ts ------------------------------------------------
-
 /** "1:30" for 90 s. */
 const clockText = (sec: number) => {
   const s = Math.max(0, Math.ceil(sec));
@@ -67,7 +65,6 @@ const clockText = (sec: number) => {
 /** "6–10", "8". */
 const repsText = (lo: number, hi: number) =>
   !lo && !hi ? '' : lo && hi && lo !== hi ? `${lo}–${hi}` : String(hi || lo);
-/** "58 min", "1h 4m". */
 const durationText = (sec: number) => {
   const s = Math.max(0, Math.round(sec)),
     h = Math.floor(s / 3600),
@@ -102,7 +99,6 @@ function rangeText(first: string, last: string) {
 }
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** The first day of the week `offset` weeks from the one holding `today`. */
 function weekStart(today: string, weekStartsOn: number, offset: number) {
   const back = (ymd(today).weekday - weekStartsOn + 7) % 7;
   return addDays(today, -back + 7 * offset);
@@ -111,8 +107,6 @@ function weekStart(today: string, weekStartsOn: number, offset: number) {
 /** Done, in-progress and past days can't move: they happened. One-off days belong to their date. */
 const movable = (d: WeekDay, today: string) =>
   !d.usual && d.status !== 'done' && d.status !== 'active' && d.date >= today;
-
-// --- The shapes ---------------------------------------------------------------------------------
 
 type TrainDay = Result<'trainWeek'>['days'][number];
 function weekOf(week: Week, joinedAt: number, first: string, today: string): Result<'trainWeek'> {
@@ -365,8 +359,6 @@ function planDayOf(d: ProgramDay): Result<'trainProgram'>['days'][number] {
   };
 }
 
-// --- Sources -----------------------------------------------------------------------------------
-
 export const sources: Pick<
   Sources,
   | 'trainWeek'
@@ -417,7 +409,6 @@ export const sources: Pick<
     );
   },
 
-  // The most recent finished session, one quiet row.
   trainLast: ([rev]) =>
     read(rev, api.workouts.list, { paginationOpts: { numItems: 1, cursor: null } }, (r) => {
       const w = r.page[0];
@@ -431,7 +422,6 @@ export const sources: Pick<
       };
     }),
 
-  // One program day, to preview before starting it.
   trainDay: ([id, today, unit, rev]) =>
     read(rev, api.programs.day, { dayId: dayId(id) }, (day) => dayOf(day, today, unit)),
 
@@ -475,8 +465,6 @@ export const sources: Pick<
       })),
     ),
 
-  // --- Writes ---
-
   trainStart: ([id]) => startWorkout(id ? { programDayId: dayId(id) } : {}),
   trainStartReminded: ([id, waitedMs]) => startWorkout(id ? { programDayId: dayId(id) } : {}, waitedMs),
 
@@ -511,7 +499,6 @@ export const sources: Pick<
       restSec,
     }),
   trainLinkSlot: ([slotId]) => write(api.programs.updateExercise, { slotId: slot(slotId), linkNext: true }),
-  // Out of a superset; a partner left alone (`partnerId`, from the view) leaves it too.
   trainUnlinkSlot: ([slotId, partnerId]) =>
     replyOf(
       (async () => {

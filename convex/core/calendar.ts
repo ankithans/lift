@@ -45,7 +45,6 @@ export async function getConnection(ctx: Ctx, userId: Id<'users'>) {
     .unique();
 }
 
-/** Recent completed sessions, newest first (for pace). */
 async function recentSessions(ctx: Ctx, userId: Id<'users'>) {
   const rows = await ctx.db
     .query('workouts')

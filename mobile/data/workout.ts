@@ -44,8 +44,6 @@ type Done = Result<'workoutEdit'>;
 type Info = Result<'workoutInfo'>;
 type Sending = Pick<View, 'queued' | 'offline' | 'waiting' | 'unread' | 'unsent' | 'untold'>;
 
-// --- The server's workout (convex/core/workouts.ts loadWorkout), loosened where the outbox writes null
-
 type Tracking = 'weight_reps' | 'weighted_bodyweight' | 'reps' | 'duration' | string;
 type RawSet = {
   _id: string;
@@ -90,8 +88,6 @@ type RawWorkout = {
   restTotalSec?: number | null;
   exercises: RawEx[];
 };
-
-// --- Units and formatting (the web's src/lib/format.ts) -----------------------------------------
 
 const LB_PER_KG = 2.20462262185;
 const isLb = (unit: string) => unit === 'lb';
@@ -138,8 +134,6 @@ function fmtSet(set: Prev, tracking: Tracking, unit: string, sep = ' × ') {
   return `${tracking === 'weighted_bodyweight' ? '+' : ''}${fmtWeight(set.weightKg, unit)}${sep}${reps}`;
 }
 const e1rm = (w?: number | null, r?: number | null) => (w && r ? (r === 1 ? w : w * (1 + Math.min(r, 30) / 30)) : 0);
-
-// --- The web's src/lib/workout.ts ----------------------------------------------------------------
 
 const workingIndex = (we: RawEx, index: number) => we.sets.slice(0, index).filter((s) => s.kind !== 'warmup').length;
 function setLabel(set: RawSet, index: number, letter: string) {
@@ -239,8 +233,6 @@ function stepFor(we: RawEx, unit: string) {
   const eq = (we.exercise.equipment ?? []).join(' ').toLowerCase();
   return /barbell|smith|machine|leg press|hack/.test(eq) ? 5 : 2.5;
 }
-
-// --- Shaping it for the screen ---------------------------------------------------------------------
 
 function present(w: RawWorkout | null, unit: string, sending: Sending): View {
   if (!w) {
@@ -413,8 +405,6 @@ function present(w: RawWorkout | null, unit: string, sending: Sending): View {
     blocks,
   };
 }
-
-// --- The outbox -------------------------------------------------------------------------------------
 
 type SetArgs = {
   updateSet: FunctionArgs<typeof api.workouts.updateSet>;
@@ -875,8 +865,6 @@ function sending(user: string, unit: string): Sending {
   };
 }
 
-// --- Values typed on the keypad ------------------------------------------------------------------
-
 /** Text typed for a field, in the person's unit, as Lift stores it (kg); null for empty. */
 function toServer(field: string, text: string, tracking: string, unit: string): number | null {
   if (text === '' || text === '.') return null;
@@ -929,7 +917,6 @@ const failed = (id: string, error: string): Reply => ({
 const done = (message: string, id = ''): Done => ({ ok: true, error: '', message, id });
 const notDone = (error: string): Done => ({ ok: false, error, message: '', id: '' });
 
-/** A write's outcome as the screen's reply: ok, or Lift's reason. */
 async function edit(pending: Promise<unknown>, message: string): Promise<Done> {
   try {
     const v = await pending;
@@ -939,8 +926,6 @@ async function edit(pending: Promise<unknown>, message: string): Promise<Done> {
     return notDone(explain(e).message);
   }
 }
-
-// --- The exercise's sheet (the web's ExerciseDetail, as the workout opens it) ---------------------
 
 type RawInfo = FunctionReturnType<typeof api.library.get>;
 const youtubeId = (url: string | null | undefined) =>
@@ -982,7 +967,6 @@ function presentInfo(data: RawInfo, unit: string): Info {
   const points = perSession.filter((p) => p.top).map((p) => ({ x: p.at, y: value(p.top) }));
   const bestIdx = perSession.reduce((bi, p, i) => (value(p.top) > value(perSession[bi]?.top ?? null) ? i : bi), 0);
   const best = perSession[bestIdx];
-  // The chart: a 320 × 120 box, the line and the area under it.
   let line = '',
     area = '';
   if (points.length >= 2) {
@@ -1027,8 +1011,6 @@ function presentInfo(data: RawInfo, unit: string): Info {
     })),
   };
 }
-
-// --- Sources -----------------------------------------------------------------------------------------
 
 // The exercise changes the screen makes, by Convex function: the screen gives each one's arguments as JSON.
 const EDITS = {
@@ -1142,7 +1124,6 @@ export const sources: Pick<
     return reply(user, { state: 'sent', isPr: false }, id, '');
   },
 
-  // Sends what waits (the screen asks when the connection returns, and again with a backoff).
   workoutFlush: async ([user, told], _store, storage) => {
     await loadOutbox(storage);
     const notSent = () => outbox.filter((o) => o.unsent && o.user === user).length;

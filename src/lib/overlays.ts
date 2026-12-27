@@ -13,7 +13,6 @@ const stack: Overlay[] = []
 const countListeners = new Set<() => void>()
 const emitCount = () => countListeners.forEach((l) => l())
 
-/** Number of open overlays (sheets, keypad), for layout decisions like toast placement. */
 export function subscribeOverlays(l: () => void) {
   countListeners.add(l)
   return () => {

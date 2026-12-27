@@ -28,7 +28,6 @@ component WorkoutAction
       if checked
         image "symbol:icon.check" color="accent" font-size="1.25rem" aria-label="current"
 
-// The sheets: what the bottom panel holds for each.
 component WorkoutSheet
   props
     kind: string
@@ -225,8 +224,6 @@ component WorkoutSheet
                     display="flex" align-items="center" justify-content="center"
                     text "Discard" font="-exact-callout" font-weight=650 color="danger"
 
-// The exercise's sheet (the web's ExerciseInfo): Form (video, technique, muscles) and History
-// (the best set, a chart of the heaviest set per session, the sessions).
 component WorkoutInfoBody
   props
     info: WorkoutInfo
