@@ -231,9 +231,9 @@ component Mobile
     after(1, setZone)
   task clearAgain when current(stored) and not stored.has and failed(widgetsCleared)
     every(10000, retryClear)
-  task pairDone when pairing and pairStatus.status == "approved"
+  task pairDone when pairing and current(pairStatus) and pairStatus.status == "approved"
     after(1, finishPair)
-  task pairExpired when pairing and pairStatus.status == "expired"
+  task pairExpired when pairing and current(pairStatus) and pairStatus.status == "expired"
     after(1, expirePair)
   task stamped when intent != "" and intentAt == 0
     after(1, stampIntent)
