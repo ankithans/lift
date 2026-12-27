@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 const root = join(import.meta.dirname, '../..');
 const shots = join(root, '.verify');
+const END_OF_NOTE = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End';
 let browser: Browser;
 let page: Page;
 
@@ -86,7 +87,7 @@ describe('the app’s note editor (the page its web view shows)', () => {
   test('the toolbar sits above the keyboard and formats the selection', async () => {
     await page.locator('.note-doc').click();
     expect(await page.locator('#bar').isVisible()).toBe(true);
-    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.press(END_OF_NOTE);
     await page.keyboard.press('Enter');
     await page.locator('#bar [data-cmd="bold"]').click();
     expect(await page.locator('#bar [data-cmd="bold"]').getAttribute('aria-pressed')).toBe('true');
@@ -126,7 +127,7 @@ describe('the app’s note editor (the page its web view shows)', () => {
     await expect.poll(() => page.locator('.note-doc').innerText()).toBe('Written on the laptop');
     await page.evaluate('window.__raf = window.requestAnimationFrame; window.requestAnimationFrame = () => 1');
     await page.locator('.note-doc').click();
-    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.press(END_OF_NOTE);
     await page.keyboard.type(', then the phone');
     const before = (await sent()).length;
     await page.evaluate("window.postMessage('set:0:A later copy from the laptop', '*')");
