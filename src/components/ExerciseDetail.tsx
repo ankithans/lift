@@ -66,6 +66,7 @@ export function ExerciseBody({
   defaultTab?: 'form' | 'history'
 }) {
   const unit = useUnit()
+  // Sheets opened mid-workout default to History (what you need between sets); the page defaults to Form.
   const [tab, setTab] = useState<'form' | 'history'>(
     defaultTab ?? (compact && data.sessions.length > 0 ? 'history' : 'form'),
   )

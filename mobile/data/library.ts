@@ -33,6 +33,7 @@ function equipmentMatches(e: Summary, equip: string) {
   return re ? e.equipment.some((x) => re.test(x)) : true;
 }
 
+/** The implement that defines an exercise (dumbbell over the bench it's done on), as format.ts. */
 function mainEquipment(list: string[]) {
   const main =
     list.find((e) => /dumbbell|barbell|cable|machine|band|kettlebell|smith|ez|trap bar|plate/i.test(e)) ??

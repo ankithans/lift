@@ -109,6 +109,7 @@ export type HistoryChart = {
 const W = 340,
   H = 150,
   PAD = { t: 14, r: 8, b: 10, l: 8 };
+/** The chart for `points` (oldest first); `value` words a y, with its unit. */
 export function buildChart(points: ChartPoint[], value: (y: number) => string, withYear = true): HistoryChart {
   const dateText = (x: number) => {
     const { d, m, y } = localDay(x);

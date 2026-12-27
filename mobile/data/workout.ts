@@ -44,6 +44,8 @@ type Done = Result<'workoutEdit'>;
 type Info = Result<'workoutInfo'>;
 type Sending = Pick<View, 'queued' | 'offline' | 'waiting' | 'unread' | 'unsent' | 'untold'>;
 
+// --- The server's workout (convex/core/workouts.ts loadWorkout), loosened where the outbox writes null
+
 type Tracking = 'weight_reps' | 'weighted_bodyweight' | 'reps' | 'duration' | string;
 type RawSet = {
   _id: string;

@@ -62,6 +62,7 @@ export type MutationCommand<A extends PropertyValidators, V extends Returns> = B
 /** A command that talks to the outside world (Spotify, YouTube, WHOOP OAuth); MCP audits every call. */
 export type ActionCommand<A extends PropertyValidators, V extends Returns> = Base<A, V> & {
   kind: 'action';
+  /** Reads only (no side effects outside a cache). */
   readOnly?: boolean;
   irreversible?: string;
   run(ctx: ActionCtx, caller: Caller, args: ObjectType<A>): Promise<Infer<V>>;
