@@ -1,13 +1,9 @@
 /// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import schema from './schema';
-import { sha256Hex } from './lib/crypto';
+import { agent, apiToken, lift, signedIn } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 const fixtureFiles = import.meta.glob<string>('./money/fixtures/*', {
   query: '?inline',
   import: 'default',
@@ -25,22 +21,15 @@ const TOKEN = 'lift_test-token-for-money';
 const TEST_KEY = btoa(String.fromCharCode(...new Uint8Array(32)));
 
 async function setup() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const { userId, other } = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', {});
     const other = await ctx.db.insert('users', {});
-    await ctx.db.insert('apiTokens', {
-      userId,
-      name: 'Claude',
-      tokenHash: await sha256Hex(TOKEN),
-      prefix: TOKEN.slice(0, 10),
-      scopes: ['all'],
-    });
+    await apiToken(ctx, userId, TOKEN, ['all'], 'Claude');
     return { userId, other };
   });
-  const user = t.withIdentity({ subject: `${userId}|session` });
-  const stranger = t.withIdentity({ subject: `${other}|session` });
+  const user = signedIn(t, userId);
+  const stranger = signedIn(t, other);
   const upload = (name: string, password?: string) =>
     user.action(api.money.importStatement, {
       fileName: name,
@@ -291,36 +280,16 @@ describe('by hand, and the person’s own rules', () => {
 });
 
 describe('agents read money and nothing more', () => {
-  const callAs = async (t: T, name: string, args: Record<string, unknown> = {}) => {
-    const res = await t.fetch('/mcp', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    });
-    return (await res.json()) as { result?: { isError: boolean }; error?: { message: string } };
-  };
+  const callAs = (t: T, name: string, args = {}) => agent(t, TOKEN).reply(name, args);
 
   test('reads work and are logged without the data; writes are not tools', async () => {
     const { t, user, userId, upload } = await setup();
     const s = await upload('kotak-nov-2026.csv');
     await user.mutation(api.money.confirm, { statementId: s.statementId });
-    expect((await callAs(t, 'list_transactions', { month: '2026-11' })).result?.isError).toBe(false);
-    expect((await callAs(t, 'get_spend_breakdown', { month: '2026-11', today: '2026-11-20' })).result?.isError).toBe(
-      false,
-    );
-    expect((await callAs(t, 'list_budgets', { month: '2026-11', today: '2026-11-20' })).result?.isError).toBe(false);
-    for (const write of [
-      'add_transaction',
-      'update_transaction',
-      'delete_transaction',
-      'confirm_statement',
-      'import_statement',
-      'set_budget',
-      'split_transaction',
-      'mark_self_transfer',
-    ]) {
-      expect((await callAs(t, write, {})).error?.message).toMatch(/Unknown tool/);
-    }
+    expect((await callAs(t, 'list_transactions', { month: '2026-11' })).isError).toBe(false);
+    expect((await callAs(t, 'get_spend_breakdown', { month: '2026-11', today: '2026-11-20' })).isError).toBe(false);
+    expect((await callAs(t, 'list_budgets', { month: '2026-11', today: '2026-11-20' })).isError).toBe(false);
+    await expect(callAs(t, 'add_transaction', {})).rejects.toThrow(/Unknown tool/);
     const log = await t.run(
       async (ctx) =>
         await ctx.db

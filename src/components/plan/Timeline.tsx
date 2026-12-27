@@ -84,7 +84,6 @@ export function Timeline({
   onTapBlock,
   onTapEmpty,
   onChange,
-  showHeader = true,
   scrollTo,
   maxHeight,
 }: {
@@ -99,7 +98,6 @@ export function Timeline({
   onTapBlock?: (id: string) => void
   onTapEmpty?: (col: number, minute: number) => void
   onChange?: (id: string, start: number, end: number) => void
-  showHeader?: boolean
   /** Scroll the (inner) scroller to this minute on mount; needs maxHeight. */
   scrollTo?: number
   maxHeight?: string
@@ -234,7 +232,6 @@ export function Timeline({
 
   const grid = (
     <div className="relative flex" style={{ height }}>
-      {/* hour labels */}
       <div className="relative w-11 shrink-0 select-none" aria-hidden>
         {hours.map((m) => (
           <div key={m} className="num absolute right-2 -translate-y-1/2 text-[11px] text-subtle" style={{ top: y(m) }}>
@@ -243,7 +240,6 @@ export function Timeline({
         ))}
       </div>
       <div className="relative flex flex-1">
-        {/* hour lines */}
         {hours.map((m) => (
           <div
             key={m}
@@ -395,7 +391,7 @@ export function Timeline({
 
   return (
     <div>
-      {showHeader && columns.length > 1 && (
+      {columns.length > 1 && (
         <div className="sticky top-14 z-20 flex border-b border-line bg-black pb-2 pt-1">
           <div className="w-11 shrink-0" />
           {columns.map((c) => (

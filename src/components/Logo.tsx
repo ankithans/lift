@@ -1,4 +1,3 @@
-/** Lift mark: a barbell plate stack rising — three bars, ascending. */
 export function Logo({ size = 28, className = '' }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" fill="none" className={className} aria-label="Lift">

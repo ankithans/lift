@@ -86,23 +86,14 @@ export function ExerciseBody({
   const anyLoad = data.sessions.some((s) => s.sets.some((x) => (x.weightKg ?? 0) > 0))
   const loaded = data.tracking === 'weight_reps' || (data.tracking === 'weighted_bodyweight' && anyLoad)
   const metricName = data.tracking === 'duration' ? 'Longest hold' : loaded ? 'Heaviest set' : 'Most reps'
+  const rank = (x: { weightKg: number | null; reps: number | null; durationSec: number | null } | null) =>
+    !x
+      ? -1
+      : data.tracking === 'duration'
+        ? (x.durationSec ?? 0)
+        : (loaded ? (x.weightKg ?? 0) * 1000 : 0) + (x.reps ?? 0)
   const perSession = [...data.sessions].reverse().map((s) => {
-    const top = s.sets.reduce<(typeof s.sets)[number] | null>((best, x) => {
-      const v =
-        data.tracking === 'duration'
-          ? (x.durationSec ?? 0)
-          : loaded
-            ? (x.weightKg ?? 0) * 1000 + (x.reps ?? 0)
-            : (x.reps ?? 0)
-      const b = best
-        ? data.tracking === 'duration'
-          ? (best.durationSec ?? 0)
-          : loaded
-            ? (best.weightKg ?? 0) * 1000 + (best.reps ?? 0)
-            : (best.reps ?? 0)
-        : -1
-      return v > b ? x : best
-    }, null)
+    const top = s.sets.reduce<(typeof s.sets)[number] | null>((best, x) => (rank(x) > rank(best) ? x : best), null)
     return { at: s.at, top }
   })
   const value = (x: { weightKg: number | null; reps: number | null; durationSec: number | null } | null) =>
@@ -245,7 +236,6 @@ export function ExerciseBody({
   )
 }
 
-/** Self-loading exercise view used inside sheets. */
 export function ExerciseInfo({ id, defaultTab }: { id: string; defaultTab?: 'form' | 'history' }) {
   const data = useQuery(api.library.get, { id })
   if (data === undefined) return <BlockSkeleton h={220} />

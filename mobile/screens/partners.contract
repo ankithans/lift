@@ -1,4 +1,4 @@
-use Account, Reply from "../shapes.contract"
+use Reply from "../shapes.contract"
 use TopBar, PrimaryButton, SecondaryButton, IconButton, Empty, ErrorLine, Loading from "../parts.contract"
 use HistorySheet from "./history.contract"
 
@@ -364,7 +364,6 @@ component PartnerLinkActions
 component PartnerScreens
   props
     entry: number
-    me: Account
     now: number
     rev: number
     back: action

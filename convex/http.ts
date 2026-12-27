@@ -32,9 +32,6 @@ http.route({ path: '/whoop/webhook', method: 'POST', handler: whoopWebhook });
 http.route({ path: '/money/alerts', method: 'POST', handler: moneyAlerts });
 auth.addHttpRoutes(http);
 
-// ---------------------------------------------------------------------------
-// MCP (Model Context Protocol) over Streamable HTTP, JSON responses.
-
 const SERVER_INFO = {
   name: 'lift',
   title: 'Lift',
@@ -334,13 +331,8 @@ for (const [path, handler] of [
   http.route({ path, method: 'OPTIONS', handler: oauthHttp.preflight });
 }
 
-// ---------------------------------------------------------------------------
-// Admin operations (seeding, imports). Requires the ADMIN_SECRET env var.
-
 const ADMIN_OPS = {
-  whoopStatus: internal.whoopStore.diagnostics,
   syncLibrary: internal.seed.syncLibrary,
-  importHistory: internal.importer.importHistory,
   rebuildStats: internal.importer.rebuildStats,
   deleteUserData: internal.importer.deleteUserData,
 } as const;
@@ -361,10 +353,6 @@ http.route({
     }
     const body = (await req.json()) as { op?: unknown; args?: unknown };
     const op = typeof body.op === 'string' ? body.op : '';
-    if (op === 'whoopRefresh') {
-      const result = await ctx.runAction(internal.whoopSync.forceRefresh, (body.args ?? {}) as never);
-      return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json' } });
-    }
     if (!(op in ADMIN_OPS)) return new Response('Unknown op', { status: 400 });
     const result = await ctx.runMutation(ADMIN_OPS[op as keyof typeof ADMIN_OPS] as never, (body.args ?? {}) as never);
     return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json' } });

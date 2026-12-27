@@ -3,85 +3,14 @@
 Character counts were measured with Python `len()` on the exact strings below. Apple and Google count
 Unicode characters the same way for these fields.
 
-## Needs Ankit / legal skim
+## Before submitting
 
-1. **The store name can't be plain "Lift".** It's taken on the App Store (see the clash check), and Apple
-   requires a unique name. Pick one of the names below; the in-app brand and home-screen name stay "Lift".
-2. **Every claim in the description is checked against code**, except two that depend on sibling branches:
-   "delete your account" (`launch/accounts`) and assistants you connect with OAuth (`launch/mcp-oauth`). The
-   description deliberately says "AI assistants that support the Model Context Protocol" rather than naming
-   ChatGPT. Today the app only uses bearer tokens, which work in developer tools such as Claude Code and Codex,
-   not in the ChatGPT or claude.ai connectors. Add the names once OAuth ships.
-3. **The exercise library content comes from Built With Science.** The description says "exercise library
-   with step-by-step instructions". Only keep that line once the licence question in
-   `ratings-and-compliance.md` is settled.
-4. **WHOOP / Spotify / YouTube / Google Calendar** are named in the description and promo text as
-   integrations, with a non-affiliation line. They're kept out of the keywords on purpose (guideline 2.3.7).
-   Check each brand's guidelines if you also put their logos in screenshots.
-5. **The support and marketing URLs must be live** before submission. `public/support.html`,
-   `public/terms.html` and `public/privacy.html` are being written in this worktree and aren't committed or
-   deployed yet. Check that `https://lift.ankithans.com` works as a marketing page for someone who isn't
-   signed in (today `/` is the signed-in app and redirects to `/signin`). If it doesn't, use
-   `https://lift.ankithans.com/beta` or the support page as the marketing URL, or leave that field blank.
-6. **Screenshots aren't covered here.** iPhone 6.9" is required; iPad 13" is also required if `ipad` stays in
-   `deviceFamily` (see `ratings-and-compliance.md`). Play needs phone screenshots and a 1024×500 feature
-   graphic.
-
-## Name clash check (searched 1 Dec 2026)
-
-I searched the iTunes Search API (`term=lift`, US and India storefronts, plus "lift log", "lift planner",
-"lift day", "lift train") and Google Play search (`q=lift`, `q=lift workout`).
-
-**App Store: exact "Lift" is taken**
-
-- [Lift (Christo Moltzen, Games)](https://apps.apple.com/us/app/lift/id1184704670)
-- [LIFT (Lift Mobility LLC, Travel; India storefront)](https://apps.apple.com/in/app/lift/id6759650622)
-
-**App Store: workout apps that start with "Lift"** (these are the ones people would confuse with us)
-
-- [Lift: Workout Tracker Gym Log (Alex Duval)](https://apps.apple.com/us/app/lift-workout-tracker-gym-log/id6745340505)
-- [Lift: Gym Workout Tracker (Zima Logistics LLC)](https://apps.apple.com/us/app/lift-gym-workout-tracker/id6760431697), also on Play
-- [Lift: Gym Tracker Workout Log (YunLong Zhang)](https://apps.apple.com/us/app/lift-gym-tracker-workout-log/id6783653531)
-- [Lift: Workout Tracker (Steven Miller)](https://apps.apple.com/us/app/lift-workout-tracker/id6749783723)
-- [Lift: Workout Tracker & Log (Garrett Post)](https://apps.apple.com/us/app/lift-workout-tracker-log/id6816311011)
-- [LIFT: Strength Training Log (Muneeb Hameed)](https://apps.apple.com/us/app/lift-strength-training-log/id6774804850)
-- [Lift: Training & Rehab (Brent Campbell)](https://apps.apple.com/us/app/lift-training-rehab/id6786132134)
-- [LIFT: Personal Training (Starways)](https://apps.apple.com/us/app/lift-personal-training/id1566838592)
-- [LIFT: Workout Tracker (Kartar Singh Jabanda; India)](https://apps.apple.com/in/app/lift-workout-tracker/id1598799062)
-- [Lift - Workout Log Gym Tracker (older iPad app)](https://apps.apple.com/us/app/-/id1119050507)
-- [Lift Log: #1 Weightlifting Log (FitnessAI Inc.)](https://apps.apple.com/us/app/lift-log-1-weightlifting-log/id1078162186), plus "Lift Log: Lifting Tracker", "Lift Log: Workout Journal", "Lift Log — Gym Tracker", "LiftLog" (×3). **"Lift Log" is not usable.**
-- [Lift Planner (Alexey Vinnik)](https://apps.apple.com/us/app/lift-planner/id6756910702). **"Lift Planner" is taken exactly.**
-- [LiftDay – Workout Streak Habit](https://apps.apple.com/us/app/liftday-workout-streak-habit/id6771871132) and [DayLift – Habit Tracker](https://apps.apple.com/app/id6765821768). Avoid "LiftDay" / "DayLift".
-- [Lift OS — Strength Coach](https://apps.apple.com/us/app/lift-os-strength-coach/id6772805636). Avoid "Lift OS".
-
-**Google Play: "Lift" titles** (Play doesn't require unique names, but they show up in search)
-
-- Lift (Lift Community, `pe.com.lift.app`); LIFT (Action Dev., `com.action.lift`); Lift (eugene.kt,
-  `com.eugene.lift`); LIFT (LIFT LLC, `com.lift.passenger`); Lift (Lift Mobility); Lift (Satsuma Media)
-- **LIFT (MyStrengthBook, `com.mystrengthbook.liftworkout`)**: a strength app, the closest clash on Play
-- Lift: Gym Workout Tracker (Zima Logistics, `com.zimalogistics.lift`); Lift App: Weightlifting (Athletic AI,
-  `com.liftapp.android`); Lift App (Trainerize, `com.trainerize.lift`); LIFT Training (Ignite Engagement,
-  `com.trainerize.liftwisconsin`); Lift X - Gym & Workout Tracker
-- Source: https://play.google.com/store/search?q=lift&c=apps
-
-**Takeaway:** a bare "Lift", "Lift Log", "Lift Planner" or "LiftDay" won't work. There are about a dozen
-"Lift: <something> Tracker/Log" fitness apps. What sets Lift apart is the **day planner**, and no Lift app
-puts it in its name.
-
-### Five store-name options (≤30 characters)
-
-| # | Name | Chars | Notes |
-|---|---|---|---|
-| 1 | **Lift: Training & Day Planner** | 28 | No match found. Says both halves of the product plainly. Nearest neighbours: "Lift: Training & Rehab" and Play's "LIFT Training", which are different enough after the colon. |
-| 2 | Lift — Train & Plan Your Day | 28 | No match found. Reads as a tagline; weaker for search ("train" ≠ "training"). |
-| 3 | Lift: Strength & Day Planner | 28 | No match found; close to "LIFT: Strength Training Log". |
-| 4 | Lift: Gym Log & Day Planner | 27 | Strong search words, but very close to "Lift: Workout Tracker Gym Log" and "Lift: Gym Tracker Workout Log". |
-| 5 | Lift: Train, Plan, Repeat | 25 | Distinctive but vague; wastes name keywords. |
-
-**Recommendation: "Lift: Training & Day Planner"** on both stores. It's unique on the App Store as far as
-search shows, it's honest about what the app is, and it puts "planner" in the name, which is where none of the
-competing Lift apps are. Reserve it early: create the App Store Connect record, since names are first come,
-first served. The home-screen name (`CFBundleDisplayName` / Android label) stays **Lift**.
+- **The name can't be plain "Lift".** In December 2026 the App Store already had "Lift", "Lift Log", "Lift Planner",
+  "LiftDay" and "Lift OS". "Lift: Training & Day Planner" had no match. Names are first come, first served.
+- **Exercise library:** its content comes from Built With Science. Keep that line of the description only once the licence
+  question in `ratings-and-compliance.md` is settled.
+- **WHOOP, Spotify, YouTube and Google Calendar** are named as integrations, with a non-affiliation line. They stay out of
+  the keywords on purpose (guideline 2.3.7). Check each brand's rules before putting a logo in a screenshot.
 
 ## Apple App Store
 
@@ -171,9 +100,9 @@ Lift is a training log and planner, not medical advice. WHOOP, Spotify, YouTube 
 ```
 
 Where each claim comes from: templates (`convex/data/templates.ts`); keypad, RIR, set kinds, supersets,
-inline PRs, rest notification, offline outbox (`mobile/README.md` Workout row); "this week only" changes
+inline PRs, rest notification, offline outbox (`mobile/data/workout.ts`); "this week only" changes
 (`override_day`, `arrange_week`); custom exercises (`mobile/screens/library.contract`); per-muscle sets,
-records and e1RM trend (Progress row); planner bending (`shift_day`, `extend_block`, `set_day_mode`,
+records and e1RM trend (`mobile/data/progress.ts`); planner bending (`shift_day`, `extend_block`, `set_day_mode`,
 `close_day`, check-ins); calendar both ways (`calendarEvents`, `calendarBusy`); WHOOP fields
 (`convex/whoop/model.ts`); Spotify Connect and the YouTube embed (`mobile/screens/music.contract`); widgets and
 controls (`mobile/app.json`); activity log (`convex/lib/commands.ts`); display link (`/screen/$token`).

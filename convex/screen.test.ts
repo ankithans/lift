@@ -1,34 +1,23 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
 import type { TableNames } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import * as screenView from './screenView';
+import { planAt } from '../src/components/screen/planAt';
+import { lift, person, signedIn } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 afterEach(() => vi.useRealTimers());
 
 test('the remote drives the screen; the screen checks in; bad tokens see nothing', async () => {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const userId = await t.run(async (ctx) => {
-    const id = await ctx.db.insert('users', { name: 'Ankit Hans' });
-    await ctx.db.insert('profiles', {
-      userId: id,
-      unit: 'kg',
-      weekStartsOn: 1,
-      defaultRestSec: 120,
-      onboardedAt: 1,
-      timezone: 'Asia/Kolkata',
-    });
+    const id = await person(ctx, { timezone: 'Asia/Kolkata' }, { name: 'Ankit Hans' });
     return id;
   });
   const token = 'screenTokenForTests_0123456789';
   await t.mutation(internal.screen.store, { userId, token });
-  const user = t.withIdentity({ subject: `${userId}|session` });
+  const user = signedIn(t, userId);
 
   const until = Date.now() + 3600_000;
   await user.mutation(api.screen.control, {
@@ -81,12 +70,11 @@ test('the remote drives the screen; the screen checks in; bad tokens see nothing
 });
 
 test("a screen host reports the monitor's brightness; the remote sees it, a bad token changes nothing", async () => {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const userId = await t.run((ctx) => ctx.db.insert('users', { name: 'Ankit' }));
   const token = 'screenTokenForTests_hostReport0';
   await t.mutation(internal.screen.store, { userId, token });
-  const user = t.withIdentity({ subject: `${userId}|session` });
+  const user = signedIn(t, userId);
 
   await t.mutation(api.screenView.hostReport, { token, brightness: 49.6 });
   const link = await user.query(api.screen.myLink, {});
@@ -99,8 +87,7 @@ test("a screen host reports the monitor's brightness; the remote sees it, a bad 
 });
 
 test('the health and training screens read only with a live link', async () => {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const userId = await t.run(async (ctx) => {
     const id = await ctx.db.insert('users', { name: 'Ankit' });
     await ctx.db.insert('profiles', {
@@ -128,8 +115,7 @@ test('the health and training screens read only with a live link', async () => {
 });
 
 test("the health screen sees last night's bedtime and wake time in the owner's zone", async () => {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const token = 'screenTokenForTests_sleepTimes0';
   const userId = await t.run(async (ctx) => {
     const id = await ctx.db.insert('users', { name: 'Ankit' });
@@ -208,8 +194,7 @@ test("a screen's check-ins write only screenPresence, which the wall's views nev
   vi.useFakeTimers({ toFake: ['Date'] });
   const noon = Date.parse('2026-11-30T06:30:00Z');
   vi.setSystemTime(noon);
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const userId = await t.run(async (ctx) => {
     const id = await ctx.db.insert('users', { name: 'Ankit' });
     await ctx.db.insert('profiles', {
@@ -223,7 +208,7 @@ test("a screen's check-ins write only screenPresence, which the wall's views nev
   });
   const token = 'screenTokenForTests_presence00';
   await t.mutation(internal.screen.store, { userId, token });
-  const user = t.withIdentity({ subject: `${userId}|session` });
+  const user = signedIn(t, userId);
 
   const at = noon;
   const views = await t.run(async (ctx) => ({
@@ -261,10 +246,10 @@ test("a screen's check-ins write only screenPresence, which the wall's views nev
   await t.mutation(api.screenView.heartbeat, { token, mode: 'day', fullscreen: false });
   await t.mutation(api.screenView.hostReport, { token, brightness: 30 });
   expect(changed(after, await dump())).toEqual([]);
-  vi.setSystemTime(noon + 61_000);
+  vi.setSystemTime(noon + 121_000);
   await t.mutation(api.screenView.heartbeat, { token, mode: 'day', fullscreen: false });
   const seen = await user.query(api.screen.myLink, {});
-  expect(Math.floor(((seen?.seenAt ?? 0) - noon) / 1000)).toBe(61);
+  expect(Math.floor(((seen?.seenAt ?? 0) - noon) / 1000)).toBe(121);
   expect(Math.floor(((seen?.hostSeenAt ?? 0) - noon) / 1000)).toBe(0);
   await t.mutation(api.screenView.heartbeat, { token, mode: 'week', fullscreen: false });
   expect((await user.query(api.screen.myLink, {}))?.seenMode).toBe('week');
@@ -277,7 +262,7 @@ test("a screen's check-ins write only screenPresence, which the wall's views nev
 
 test('clearRetiredCheckIns empties the check-in fields screenLinks used to hold, past its first page', async () => {
   vi.useFakeTimers();
-  const t = convexTest(schema, modules);
+  const t = lift();
   const ids = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', { name: 'Ankit' });
     await ctx.db.insert('screenLinks', { userId, token: 'screenTokenForTests_cleanNone0', createdAt: 1 });
@@ -306,4 +291,69 @@ test('clearRetiredCheckIns empties the check-in fields screenLinks used to hold,
     links.filter((l) => l?.seenAt ?? l?.seenMode ?? l?.seenFullscreen ?? l?.hostSeenAt ?? l?.hostBrightness),
   ).toEqual([]);
   expect(await t.mutation(internal.screen.clearRetiredCheckIns, {})).toBe(0);
+});
+
+test('the plan the screen works out for itself is the one `view` gives, at every quarter hour of the day', async () => {
+  const t = lift();
+  const token = 'screenTokenForTests_planAtAllDay';
+  const midnight = Date.parse('2026-11-29T18:30:00Z');
+  const userId = await t.run(async (ctx) => {
+    const id = await ctx.db.insert('users', { name: 'Ankit' });
+    await ctx.db.insert('profiles', {
+      userId: id,
+      unit: 'kg',
+      weekStartsOn: 1,
+      defaultRestSec: 120,
+      timezone: 'Asia/Kolkata',
+    });
+    const areaId = await ctx.db.insert('areas', {
+      userId: id,
+      name: 'Prep',
+      colorId: '3',
+      order: 0,
+    });
+    const work = await ctx.db.insert('areas', { userId: id, name: 'Work', colorId: '9', order: 1 });
+    const block = { userId: id, variant: 'standard' as const, weekdays: [0, 1, 2, 3, 4, 5, 6], kind: 'block' as const };
+    await ctx.db.insert('rhythmBlocks', { ...block, areaId, start: 450, end: 600, title: 'DSA', fixed: false });
+    await ctx.db.insert('rhythmBlocks', { ...block, areaId: work, start: 630, end: 930, title: 'Work', fixed: true });
+    for (const [hours, recovery] of [
+      [-27, 40],
+      [6, 72],
+    ])
+      await ctx.db.insert('whoopRecords', {
+        userId: id,
+        kind: 'recovery',
+        externalId: `r${hours}`,
+        startAt: midnight + hours * 3600_000,
+        updatedAt: midnight,
+        scoreState: 'SCORED',
+        metrics: { recovery },
+      });
+    return id;
+  });
+  await t.mutation(internal.screen.store, { userId, token });
+  for (const [date, weekStart] of [
+    ['2026-11-30', '2026-11-30'],
+    ['2026-12-06', '2026-11-30'],
+    ['2026-11-30', '2026-12-07'],
+  ]) {
+    const plan = (await t.query(api.screenView.plan, { token, date, weekStart }))!;
+    const seen = new Set<number | null>();
+    for (let nowMin = 0; nowMin < 1440; nowMin += 15) {
+      const at = Date.parse(`${date}T00:00:00+05:30`) + nowMin * 60_000;
+      const view = (await t.query(api.screenView.view, { token, date, weekStart, nowMin, at }))!;
+      const mine = planAt(plan, nowMin, at);
+      if (at >= midnight + 6 * 3600_000) expect(mine).toEqual(view);
+      else expect({ ...mine, recovery: null }).toEqual({ ...view, recovery: null });
+      seen.add(mine.week.scoreboard[0]?.doneMin ?? null);
+    }
+    if (date === weekStart) expect(seen.size).toBeGreaterThan(1);
+  }
+  expect(
+    await t.query(api.screenView.plan, {
+      token: 'wrongTokenButLongEnough_000',
+      date: '2026-11-30',
+      weekStart: '2026-11-30',
+    }),
+  ).toBeNull();
 });

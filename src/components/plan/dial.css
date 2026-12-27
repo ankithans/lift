@@ -1,0 +1,115 @@
+.dial-readout {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+  color: var(--color-ink);
+  text-align: center;
+  line-height: 1;
+}
+.dial-title svg,
+.dial-timer svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.dial-title {
+  font-weight: 670;
+}
+.dial-title text {
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.dial-long,
+.dial-after,
+.dial-time,
+.dial-date,
+.dial-timer {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.dial-long,
+.dial-after {
+  top: 29%;
+  width: 43%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  line-height: 1.12;
+  font-size: 3.9cqw;
+}
+.dial-date {
+  top: 37%;
+  color: var(--color-muted);
+  text-transform: uppercase;
+  font-size: 3.1cqw;
+  letter-spacing: 0.14em;
+  font-weight: 590;
+}
+.dial-time {
+  top: 48%;
+  white-space: nowrap;
+  font-size: 16cqw;
+  font-weight: 640;
+  letter-spacing: -0.055em;
+}
+.dial-time small {
+  font-size: 0.34em;
+  font-weight: 550;
+  letter-spacing: -0.04em;
+  color: var(--color-muted);
+  margin-left: 0.07em;
+}
+.dial-timer {
+  top: 68.5%;
+  width: 21%;
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9cqw;
+}
+.dial-timer strong {
+  font-weight: 630;
+  font-size: 5.25cqw;
+  letter-spacing: -0.04em;
+}
+.dial-timer strong[data-long='true'] {
+  font-size: 3.9cqw;
+}
+.dial-timer span {
+  font-size: 3.15cqw;
+  color: var(--color-muted);
+  font-weight: 560;
+}
+.dial-timer[data-urgent='true'] strong {
+  color: #ffca86;
+}
+.dial-after {
+  top: 66%;
+  color: var(--color-muted);
+}
+.dial-readout[data-timed='false'] .dial-time {
+  top: 51%;
+}
+
+.dial-slice {
+  --slice-shadow: #030e1d;
+  filter: drop-shadow(0 6px 7px #0009) drop-shadow(0 0 13px color-mix(in srgb, currentColor 37%, transparent));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dial-lift {
+    transform-origin: 500px 500px;
+    animation: dial-lift 520ms cubic-bezier(0.2, 0.75, 0.24, 1);
+  }
+}
+@keyframes dial-lift {
+  from {
+    transform: scale(0.949);
+  }
+}

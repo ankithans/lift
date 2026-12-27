@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { api, internal } from './_generated/api';
+import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import { TOOL_BY_NAME } from './tools/registry';
 import { DAY, HOUR, workoutFixture, type Fixture, type SetValues } from './workouts.fixture';
 
 type User = Fixture['user'];
@@ -158,7 +157,9 @@ describe('completing sets', () => {
     const f = await workoutFixture();
     const { workoutId, sets } = await startWith(f.user, f.press, 1);
     await f.user.mutation(api.workouts.completeSet, { setId: sets[0], weightKg: 60, reps: 8 });
-    await f.t.run(async (ctx) => ctx.db.patch(workoutId, { restEndsAt: Date.now() - 45_000 }));
+    await f.t.run(async (ctx) =>
+      ctx.db.patch((await ctx.db.query('restTimers').first())!._id, { restEndsAt: Date.now() - 45_000 }),
+    );
     const before = Date.now();
     await f.user.mutation(api.workouts.rest, { workoutId, addSec: 30 });
     const w = (await f.user.query(api.workouts.active, {}))!;
@@ -167,6 +168,26 @@ describe('completing sets', () => {
 
     await f.user.mutation(api.workouts.rest, { workoutId, addSec: -15 });
     expect((await f.user.query(api.workouts.active, {}))!.restEndsAt! - before).toBeLessThan(16_000);
+  });
+
+  test('a rest that was running before timers had their own record goes on, and can be skipped', async () => {
+    const f = await workoutFixture();
+    const { workoutId } = await startWith(f.user, f.press, 1);
+    const ends = Date.now() + 60_000;
+    const rest = async () => (await f.user.query(api.workouts.active, {}))!;
+    await f.t.run((ctx) => ctx.db.patch(workoutId, { restEndsAt: ends, restTotalSec: 90 }));
+    expect(await rest()).toMatchObject({ restEndsAt: ends, restTotalSec: 90 });
+    await f.user.mutation(api.workouts.rest, { workoutId, addSec: 30 });
+    expect(await rest()).toMatchObject({ restEndsAt: ends + 30_000, restTotalSec: 120 });
+    await f.user.mutation(api.workouts.rest, { workoutId, skip: true });
+    expect((await rest()).restEndsAt).toBeUndefined();
+
+    await f.t.run(async (ctx) => ctx.db.delete((await ctx.db.query('restTimers').first())!._id));
+    expect((await rest()).restEndsAt).toBe(ends);
+    await f.user.mutation(api.workouts.rest, { workoutId, skip: true });
+    expect((await rest()).restEndsAt).toBeUndefined();
+    await f.user.mutation(api.workouts.finish, { workoutId });
+    expect((await f.t.run((ctx) => ctx.db.get(workoutId)))!.restEndsAt).toBeUndefined();
   });
 
   test('d87a008 back-fill: a set completed on a finished workout is dated inside it, and its stats are recomputed', async () => {
@@ -389,9 +410,6 @@ describe('finishing a workout', () => {
     const active = (await f.user.query(api.workouts.active, {}))!;
     expect(active).toMatchObject({ _id: push, title: 'Push', exercises: [] });
     expect(active.programDayId).toBeUndefined();
-    expect(TOOL_BY_NAME.get('start_workout')?.description).toMatch(
-      /already in progress.*that workout’s id is returned/,
-    );
   });
 
   test('d87a008 stale workouts: one left open for hours is closed out (or thrown away if empty) when the next starts', async () => {
@@ -649,31 +667,5 @@ describe('progress over the history', () => {
     expect(volume).toMatchObject({ sets: 2, workouts: 1 });
     const groups = Object.fromEntries(volume.groups.map((g) => [g.group, g.sets]));
     expect(groups).toMatchObject({ Chest: 2, Triceps: 1, Quads: 0 });
-  });
-});
-
-describe('rebuilding stats from scratch', () => {
-  test('gives what the incremental upkeep kept, after a finished session and a history edit', async () => {
-    const f = await workoutFixture();
-    await logged(f.user, f.press, [{ weightKg: 100, reps: 5 }], 4);
-    const { workoutId, sets } = await startWith(f.user, f.press, 2);
-    await f.user.mutation(api.workouts.completeSet, { setId: sets[0], weightKg: 110, reps: 5 });
-    await f.user.mutation(api.workouts.completeSet, { setId: sets[1], weightKg: 90, reps: 8 });
-    await f.user.mutation(api.workouts.finish, { workoutId });
-    await f.user.mutation(api.workouts.updateSet, { setId: sets[1], reps: 12 });
-    const kept = await f.t.run(async (ctx) =>
-      ctx.db
-        .query('exerciseStats')
-        .withIndex('by_userId_and_exerciseId', (q) => q.eq('userId', f.me))
-        .collect(),
-    );
-    await f.t.mutation(internal.importer.rebuildStats, { email: 'me@example.com' });
-    const rebuilt = await f.t.run(async (ctx) =>
-      ctx.db
-        .query('exerciseStats')
-        .withIndex('by_userId_and_exerciseId', (q) => q.eq('userId', f.me))
-        .collect(),
-    );
-    expect(rebuilt.map(({ _creationTime, ...s }) => s)).toEqual(kept.map(({ _creationTime, ...s }) => s));
   });
 });

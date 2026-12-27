@@ -20,19 +20,20 @@ import {
   termsOf,
   type QueryWord,
 } from '../notes/text';
+import { NOTES_LISTED } from '../../shared/notes';
+import { halfList, live, mainList } from '../notes/list';
 import { loadAreas, timezoneOf } from './planner';
 
 const TITLE_MAX = 200;
 const BODY_MAX = 50_000;
 const LINE_MAX = 280;
 const APPEND_MAX = 10_000;
-const LIST_MAX = 200;
+const LIST_MAX = NOTES_LISTED;
 const ITEMS_MAX = 20;
 const CANDIDATES = 1000;
 const VERIFY_MAX = 300;
 const TERM = 'note-term';
 const SNIPPET_MAX = 160;
-const SCAN_MAX = 600;
 export const DELETED_DAYS = 30;
 
 const NOTES_WRITE_OPT_IN =
@@ -131,12 +132,16 @@ function headingOf(kind: NoteKind, date: string | undefined, h: Head) {
   return preview(h.preview, 60) || 'Untitled note';
 }
 
-const live = (n: Doc<'notes'>) => n.deletedAt === undefined;
+async function termsIn(userId: Id<'users'>, text: string) {
+  const hash = await fingerprinter(userId, TERM);
+  return new Set(await Promise.all([...termsOf(text)].map(hash)));
+}
+
+const addTerm = (ctx: MutationCtx, note: Doc<'notes'>, term: string) =>
+  ctx.db.insert('noteTerms', { userId: note.userId, term, noteId: note._id, createdAt: note.createdAt });
 
 export async function reindex(ctx: MutationCtx, note: Doc<'notes'>, text: string) {
-  const hash = await fingerprinter(note.userId, TERM);
-  const want = new Set<string>();
-  for (const t of termsOf(text)) want.add(await hash(t));
+  const want = await termsIn(note.userId, text);
   const have = await ctx.db
     .query('noteTerms')
     .withIndex('by_noteId', (q) => q.eq('noteId', note._id))
@@ -145,8 +150,23 @@ export async function reindex(ctx: MutationCtx, note: Doc<'notes'>, text: string
     if (want.has(row.term)) want.delete(row.term);
     else await ctx.db.delete(row._id);
   }
-  for (const term of want)
-    await ctx.db.insert('noteTerms', { userId: note.userId, term, noteId: note._id, createdAt: note.createdAt });
+  for (const term of want) await addTerm(ctx, note, term);
+}
+
+async function retext(ctx: MutationCtx, note: Doc<'notes'>, was: string, next: string) {
+  const [had, want] = [await termsIn(note.userId, was), await termsIn(note.userId, next)];
+  const [gone, added] = [[...had].filter((t) => !want.has(t)), [...want].filter((t) => !had.has(t))];
+  if (gone.length + added.length > 200) return await reindex(ctx, note, next);
+  const rowsOf = (term: string) =>
+    ctx.db
+      .query('noteTerms')
+      .withIndex('by_userId_and_term_and_createdAt', (q) =>
+        q.eq('userId', note.userId).eq('term', term).eq('createdAt', note.createdAt),
+      )
+      .collect();
+  for (const term of gone) for (const r of await rowsOf(term)) if (r.noteId === note._id) await ctx.db.delete(r._id);
+  for (const term of added)
+    if (!(await rowsOf(term)).some((r) => r.noteId === note._id)) await addTerm(ctx, note, term);
 }
 
 const areaView = v.union(v.null(), v.object({ _id: v.id('areas'), name: v.string(), colorId: v.string() }));
@@ -307,7 +327,7 @@ async function changeNote(ctx: MutationCtx, note: Doc<'notes'>, c: Change) {
   if (Object.keys(patch).length === 0) return false;
   await ctx.db.patch(note._id, real ? { ...patch, updatedAt: Date.now() } : patch);
   if (!real) return false;
-  if (searchable(next) !== searchable(was)) await reindex(ctx, note, searchable(next));
+  if (searchable(next) !== searchable(was)) await retext(ctx, note, searchable(was), searchable(next));
   return true;
 }
 
@@ -341,6 +361,11 @@ function appended(body: string, text: string) {
   const add = cleanBody(text).slice(0, APPEND_MAX);
   if (!add) fail('Write something to add.');
   return body.trim() ? `${body.trimEnd()}\n\n${add}` : add;
+}
+
+async function summaries(ctx: Ctx, userId: Id<'users'>, rows: Doc<'notes'>[]) {
+  const areas = await areasOf(ctx, userId);
+  return await Promise.all(rows.map(async (n) => summaryOf(n, await openHead(ctx, n), areas)));
 }
 
 export const listNotes = defineQuery(access('notes', 'read'), {
@@ -384,39 +409,30 @@ export const listNotes = defineQuery(access('notes', 'read'), {
           .order('desc')
           .take(LIST_MAX)
       ).filter(keep);
-    } else if (a.kind === 'journal')
-      rows = (
-        await ctx.db
-          .query('notes')
-          .withIndex('by_userId_and_kind_and_date', (q) => q.eq('userId', userId).eq('kind', 'journal'))
-          .order('desc')
-          .take(take + 20)
-      ).filter(keep);
-    else {
-      const pinned = (
-        await ctx.db
-          .query('notes')
-          .withIndex('by_userId_and_pinned_and_updatedAt', (q) => q.eq('userId', userId).eq('pinned', true))
-          .order('desc')
-          .take(50)
-      ).filter(keep);
-      const recent = (n: number) =>
-        ctx.db
-          .query('notes')
-          .withIndex('by_userId_and_updatedAt', (q) => q.eq('userId', userId))
-          .order('desc')
-          .take(n);
-      const unpinned = (found: Doc<'notes'>[]) => found.filter((n) => keep(n) && n.pinned !== true);
-      const first = await recent(take + 50);
-      const rest = unpinned(first);
-      const more = rest.length < take && first.length === take + 50 ? unpinned(await recent(SCAN_MAX)) : rest;
-      rows = [...pinned, ...more];
-    }
-    const areas = await areasOf(ctx, userId);
-    return await Promise.all(rows.slice(0, take).map(async (n) => summaryOf(n, await openHead(ctx, n), areas)));
+    } else rows = await mainList(ctx, userId, a.kind, take);
+    return await summaries(ctx, userId, rows.slice(0, take));
   },
   summarize: (a, r) =>
     `looked at your ${a.kind === 'journal' ? 'journal' : 'notes'}${a.date ? ` for ${dayLabel(a.date)}` : ''} (${r.length} ${r.length === 1 ? 'entry' : 'entries'})`,
+});
+
+export const listNotesPart = defineQuery(access('notes', 'none'), {
+  name: 'list_notes_part',
+  description:
+    "One of the two halves of the app's notes list, split at `cut` so that saving a note rereads only the small half: `recent` is what changed after it, `older` is the rest. For the journal the split is by the entry's day, a week before `cut`. `scanned` and `pinnedScanned` count the entries looked at, shown or not, `places` is where each row stood among them, and `newest` is their latest change. notesMerged (shared/notes.ts) puts the halves together into exactly the list list_notes gives.",
+  args: { kind: noteKind, part: v.union(v.literal('recent'), v.literal('older')), cut: v.number() },
+  returns: v.object({
+    rows: v.array(noteSummary),
+    places: v.array(v.number()),
+    scanned: v.number(),
+    pinnedScanned: v.number(),
+    newest: v.number(),
+  }),
+  run: async (ctx, { userId }, { kind, part, cut }) => {
+    if (!(Math.abs(cut) < 8e15)) fail('cut must be a time in milliseconds');
+    const { docs, ...found } = await halfList(ctx, userId, kind, { part, cut });
+    return { rows: await summaries(ctx, userId, docs), ...found };
+  },
 });
 
 async function candidates(ctx: Ctx, userId: Id<'users'>, query: QueryWord[]) {
@@ -774,5 +790,3 @@ export const noteFromInboxItem = defineMutation(access('notes', 'none'), {
     return { id: note._id };
   },
 });
-
-export const NOTE_LIMITS = { TITLE_MAX, BODY_MAX, LINE_MAX, APPEND_MAX };

@@ -9,14 +9,12 @@ shape NoteRow
   kind: string
   heading: string
   text: string
-  dateKey: string
   date: string
   area: string
   tint: string
   energy: number
   agent: bool
   updatedAt: number
-  words: number
   pinned: bool
   deleted: bool
   tasks: string
@@ -36,9 +34,7 @@ shape NotesDay
   note: string
   agent: bool
   notes: NoteRow[]
-  lastDate: string
   lastChange: string
-  lastEnergy: number
 
 fn noteBy(marks: AgentMark[], id: string, agent: bool): string = agentBy(marks, id) != "" ? agentBy(marks, id) : (agent ? "AI" : "")
 
@@ -123,7 +119,6 @@ component NotesScreens
     rev: number
     search: bool
     linkToday: bool
-    open: action
     go: action
     back: action
   view
@@ -151,7 +146,8 @@ component NotesHome
   state pickDeleted = false
   state pickNote = false
   state confirmPurge = false
-  resource groups = notesList(kind, query, trash, today, rev) as shape NoteGroup[] else empty()
+  state opened = now
+  resource groups = notesList(kind, query, trash, today, opened, rev) as shape NoteGroup[] else empty()
   resource marks = accountMarks(rev) as shape AgentMark[] else empty()
   mutation done as shape Reply
   derive failMessage = match failure(groups) { case some(f) => f.message, case none => "" }
@@ -244,7 +240,7 @@ component NotesHome
               for g, gi in groups key=g.name
                 text g.name.toUpperCase() padding="20px 20px 6px 20px" font="-exact-caption1" font-weight=650 letter-spacing="0.08em" color="subtle" testId=`notes-group-${gi}`
                 for n, i in g.rows key=n.id
-                  NotesRow(n=n, tid=`${gi}-${i}`, first=(i == 0), q=q, by=noteBy(marks, n.id, n.agent), ago=formatDay(n.updatedAt, now, me.offset, "list"),
+                  NotesRow(n=n, tid=`${gi}-${i}`, first=(i == 0), by=noteBy(marks, n.id, n.agent), ago=formatDay(n.updatedAt, now, me.offset, "list"),
                     press=go(`/notes/${n.id}`), hold=hold(n.id, n.heading, n.pinned, n.deleted, n.kind == "note"))
       if not trash
         button appearance="none" press=newNote aria-label="New note" testId="notes-new" position="absolute" right=16 bottom="calc(76px + var(--exact-safe-area-inset-bottom))"
@@ -283,7 +279,6 @@ component NotesRow
     n: NoteRow
     tid: string
     first: bool
-    q: string
     by: string
     ago: string
     press: action

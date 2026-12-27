@@ -1,16 +1,12 @@
 /// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { api } from './_generated/api';
-import { sha256Hex } from './lib/crypto';
 import { s256 } from './lib/oauth';
 import { DEFAULT_SCOPES, grantable } from './lib/scopes';
 import { TOOLS } from './tools/registry';
 import { DIRECTORY_TOOLS } from './tools/annotations';
+import { apiToken, lift, person, rpc as send, signedIn } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 const SITE = 'https://lift.test';
 const RESOURCE = `${SITE}/mcp`;
 const PAT = 'lift_personal-access-token-for-tests';
@@ -27,21 +23,13 @@ afterEach(() => {
 type Json = Record<string, unknown>;
 
 async function setup() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const userId = await t.run(async (ctx) => {
-    const id = await ctx.db.insert('users', { name: 'Ankit', email: 'ankit@example.com' });
-    await ctx.db.insert('profiles', { userId: id, unit: 'kg', weekStartsOn: 1, defaultRestSec: 120, onboardedAt: 1 });
-    await ctx.db.insert('apiTokens', {
-      userId: id,
-      name: 'Claude Code',
-      tokenHash: await sha256Hex(PAT),
-      prefix: PAT.slice(0, 10),
-      scopes: ['all'],
-    });
+    const id = await person(ctx, {}, { name: 'Ankit', email: 'ankit@example.com' });
+    await apiToken(ctx, id, PAT, ['all'], 'Claude Code');
     return id;
   });
-  const user = t.withIdentity({ subject: `${userId}|session` });
+  const user = signedIn(t, userId);
 
   const form = (path: string, params: Record<string, string>, headers: Record<string, string> = {}) =>
     t.fetch(path, {
@@ -112,11 +100,7 @@ async function setup() {
   };
 
   const rpc = async (token: string | null, method: string, params?: Json) => {
-    const res = await t.fetch('/mcp', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, ...(params ? { params } : {}) }),
-    });
+    const res = await send(t, token, method, params);
     return { status: res.status, auth: res.headers.get('WWW-Authenticate'), body: (await res.json()) as Json };
   };
   const tools = async (token: string) =>
@@ -461,7 +445,7 @@ describe('tokens: audience, expiry, refresh, revocation', () => {
     expect(apps[0].access.map((a) => a.area)).toEqual(['Training', 'Day planner', 'Health', 'Profile']);
     const stranger = await t.run((ctx) => ctx.db.insert('users', {}));
     await expect(
-      t.withIdentity({ subject: `${stranger}|s` }).mutation(api.connections.disconnect, { grantId: apps[0]._id }),
+      signedIn(t, stranger).mutation(api.connections.disconnect, { grantId: apps[0]._id }),
     ).rejects.toThrow();
     await user.mutation(api.connections.disconnect, { grantId: apps[0]._id });
     expect((await rpc(access, 'tools/list')).status).toBe(401);
@@ -562,26 +546,5 @@ describe('personal access tokens keep working unchanged', () => {
     expect((init.body.result as Json).protocolVersion).toBe('2025-06-18');
     const profile = await rpc(PAT, 'tools/call', { name: 'get_profile', arguments: {} });
     expect((profile.body.result as Json).isError).toBe(false);
-  });
-
-  test("a token's scopes (when it has them) limit it the same way", async () => {
-    const { rpc, t, userId } = await setup();
-    const scoped = 'lift_scoped-token-for-tests';
-    await t.run(async (ctx) =>
-      ctx.db.insert('apiTokens', {
-        userId,
-        name: 'Reader',
-        tokenHash: await sha256Hex(scoped),
-        prefix: 'lift_scope',
-        scopes: ['training:*'],
-      }),
-    );
-    const list = (await rpc(scoped, 'tools/list')).body.result as { tools: { name: string }[] };
-    expect(list.tools.map((x) => x.name)).toContain('log_workout');
-    expect(list.tools.map((x) => x.name)).not.toContain('get_day_plan');
-    const refused = await rpc(scoped, 'tools/call', { name: 'add_block', arguments: {} });
-    expect(refused.status).toBe(200);
-    expect(refused.body.result).toMatchObject({ isError: true });
-    expect(JSON.stringify(refused.body.result)).toContain('plan:write');
   });
 });

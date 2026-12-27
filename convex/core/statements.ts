@@ -344,8 +344,6 @@ async function sha256Bytes(bytes: Uint8Array<ArrayBuffer>) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-const FORMATS = new Set(['csv', 'xls', 'xlsx', 'pdf']);
-
 type ImportResult = {
   status: 'review' | 'password' | 'wrong-password' | 'already' | 'failed';
   statementId: string;
@@ -408,30 +406,13 @@ export const importStatement = defineAction(MONEY, {
       });
       return { status: 'review' as const, statementId, error: '' };
     } catch (e) {
-      if (e instanceof StatementError) {
-        if (e.code === 'password' || e.code === 'wrong-password')
-          return { status: e.code, statementId: '', error: e.message };
-        const statementId: Id<'moneyStatements'> = await ctx.runMutation(internal.moneyStore.recordFailure, {
-          userId,
-          fileName,
-          format: FORMATS.has(format) ? format : 'csv',
-          fileHash,
-          error: e.message,
-        });
-        return { status: 'failed' as const, statementId, error: e.message };
-      }
-      const statementId: Id<'moneyStatements'> = await ctx.runMutation(internal.moneyStore.recordFailure, {
-        userId,
-        fileName,
-        format,
-        fileHash,
-        error: 'Lift couldn’t read that file. Try another format from your bank.',
-      });
-      return {
-        status: 'failed' as const,
-        statementId,
-        error: 'Lift couldn’t read that file. Try another format from your bank.',
-      };
+      const known = e instanceof StatementError;
+      if (known && (e.code === 'password' || e.code === 'wrong-password'))
+        return { status: e.code, statementId: '', error: e.message };
+      const error = known ? e.message : 'Lift couldn’t read that file. Try another format from your bank.';
+      const failure = { userId, fileName, format, fileHash, error };
+      const statementId: Id<'moneyStatements'> = await ctx.runMutation(internal.moneyStore.recordFailure, failure);
+      return { status: 'failed' as const, statementId, error };
     }
   },
   summarize: (_a, r) => `Read a statement (${r.status})`,

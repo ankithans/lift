@@ -22,6 +22,7 @@ export const UNDOABLE_TABLES: ReadonlySet<string> = new Set([
   'programDays',
   'programExercises',
   'workouts',
+  'restTimers',
   'workoutExercises',
   'sets',
   'exerciseStats',
@@ -62,9 +63,11 @@ export function tableOf(db: Pick<Db, 'normalizeId'>, id: string): TableNames | n
 
 const asTable = (name: string): TableNames | null => TABLES.find((t) => t === name) ?? null;
 
+const NOT_IN_SNAPSHOTS: ReadonlySet<string> = new Set([...REDACTED_FIELDS, 'countedBy']);
+
 function clean(doc: Row): Row {
   const out: Row = {};
-  for (const [k, v] of Object.entries(doc)) if (!k.startsWith('_') && !REDACTED_FIELDS.has(k)) out[k] = v;
+  for (const [k, v] of Object.entries(doc)) if (!k.startsWith('_') && !NOT_IN_SNAPSHOTS.has(k)) out[k] = v;
   return out;
 }
 
@@ -90,6 +93,10 @@ function isDocOf<T extends TableNames>(value: unknown, id: Id<T>): value is Doc<
   return typeof value === 'object' && value !== null && Reflect.get(value, '_id') === id;
 }
 
+const RAW = new WeakMap<Db, Db>();
+
+export const unrecorded = (db: Db): Db => RAW.get(db) ?? db;
+
 export class Recorder {
   private readonly entries = new Map<string, Entry>();
 
@@ -111,7 +118,7 @@ export class Recorder {
 
   db(): Db {
     const raw = this.raw;
-    return new Proxy(raw, {
+    const recorded = new Proxy(raw, {
       get: (target, prop) => {
         if (prop === 'insert')
           return async (...args: unknown[]) => {
@@ -132,6 +139,8 @@ export class Recorder {
         return typeof value === 'function' ? value.bind(target) : value;
       },
     });
+    RAW.set(recorded, raw);
+    return recorded;
   }
 
   look(userId: Id<'users'>): Look {
@@ -314,6 +323,10 @@ async function childrenOf(ctx: MutationCtx, table: TableNames, id: string): Prom
         .query('workoutExercises')
         .withIndex('by_workoutId_and_order', (q) => q.eq('workoutId', workout))
         .take(100)),
+      ...(await ctx.db
+        .query('restTimers')
+        .withIndex('by_workoutId', (q) => q.eq('workoutId', workout))
+        .take(1)),
     );
   if (table === 'workoutExercises' && exercise)
     out.push(
@@ -325,6 +338,20 @@ async function childrenOf(ctx: MutationCtx, table: TableNames, id: string): Prom
   return out.map((d) => d._id);
 }
 
+const restOfRow = (row: unknown) =>
+  stable([Reflect.get(Object(row), 'restEndsAt'), Reflect.get(Object(row), 'restTotalSec')]);
+
+async function hasTimer(ctx: MutationCtx, workoutId: string) {
+  const id = ctx.db.normalizeId('workouts', workoutId);
+  const timers = ctx.db.query('restTimers');
+  return id !== null && (await timers.withIndex('by_workoutId', (q) => q.eq('workoutId', id)).first()) !== null;
+}
+
+async function workoutOfTimerIsBack(ctx: MutationCtx, rows: Stored[], timer: Stored) {
+  const id = ctx.db.normalizeId('workouts', String(Reflect.get(Object(timer.before), 'workoutId')));
+  return id !== null && (rows.some((r) => r.docId === id && !r.after) || (await ctx.db.get(id)) !== null);
+}
+
 export async function planUndo(ctx: MutationCtx, rows: Stored[]): Promise<{ conflict: Stored } | { steps: Step[] }> {
   const steps: Step[] = [];
   const created = new Set(rows.filter((r) => !r.before && r.after).map((r) => r.docId));
@@ -332,11 +359,13 @@ export async function planUndo(ctx: MutationCtx, rows: Stored[]): Promise<{ conf
     const table = asTable(row.table);
     if (!table) continue;
     if (row.before && !row.after) {
+      if (table === 'restTimers' && !(await workoutOfTimerIsBack(ctx, rows, row))) fail(NOT_UNDOABLE.gone);
       steps.push({ kind: 'restore', table, row });
       continue;
     }
     const id = ctx.db.normalizeId(table, row.docId);
     const now = id ? await ctx.db.get(id) : null;
+    if (!now && table === 'restTimers') return { conflict: row };
     if (!id || !now) continue;
     if (!row.before) {
       if (!same(clean(now), row.after ?? null)) {
@@ -349,6 +378,8 @@ export async function planUndo(ctx: MutationCtx, rows: Stored[]): Promise<{ conf
       steps.push({ kind: 'remove', id });
       continue;
     }
+    if (table === 'workouts' && restOfRow(row.before) !== restOfRow(row.after) && (await hasTimer(ctx, row.docId)))
+      return { conflict: row };
     const patch = revertFields(row.before, row.after ?? {}, clean(now));
     if (!patch) return { conflict: row };
     steps.push({ kind: 'revert', id, patch });

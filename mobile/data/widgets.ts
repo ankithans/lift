@@ -2,7 +2,8 @@ import type { FunctionReturnType } from 'convex/server';
 import type { Sources, Storage } from '../app.contract.d.ts';
 import { eraseAnswers } from './answers.ts';
 import { addDays, api, dayKeyOf, isBake, midnightOf, offsetShifts, read, refusal, write, ymd } from './core.ts';
-import { fmtDuration, fmtSet, fmtVolume, fmtWeight, toDisplayWeight, unitOf, type Unit } from './history.ts';
+import { fmtDuration, fmtSet, fmtVolume, toDisplayWeight, unitOf, type Unit } from './history.ts';
+import { startWorkout } from './start.ts';
 import { readinessTimeline, sleepTimeline, weightTimeline } from './widget-health.ts';
 import {
   clockTimeline,
@@ -33,7 +34,7 @@ type Workout = NonNullable<FunctionReturnType<typeof api.workouts.active>>;
 type Whoop = FunctionReturnType<typeof api.whoop.summary>;
 type Muscles = FunctionReturnType<typeof api.progress.muscles>;
 type Prs = FunctionReturnType<typeof api.progress.prs>;
-type Summary = FunctionReturnType<typeof api.progress.summary>;
+type Weeks = FunctionReturnType<typeof api.progress.weeks>;
 type Metrics = FunctionReturnType<typeof api.progress.bodyMetrics>;
 
 const encode = (v: string) => new TextEncoder().encode(v);
@@ -76,17 +77,6 @@ const repsText = (lo: number, hi: number) => (lo && hi && lo !== hi ? `${lo}–$
 
 type Slot = ProgramDay['exercises'][number];
 type Done = Slot['last'];
-
-function loadText(tracking: string, sets: NonNullable<Done>['sets'], unit: Unit) {
-  if (tracking === 'duration') {
-    const sec = Math.max(0, ...sets.map((s) => s.durationSec ?? 0));
-    return sec ? `${sec}s` : '';
-  }
-  if (tracking === 'reps') return '';
-  const kg = Math.max(0, ...sets.map((s) => s.weightKg ?? 0));
-  if (!kg) return tracking === 'weighted_bodyweight' ? 'BW' : '';
-  return `${tracking === 'weighted_bodyweight' ? '+' : ''}${fmtWeight(kg, unit)} ${unit}`;
-}
 
 function topSet(tracking: string, last: Done, unit: Unit) {
   const sets = last?.sets ?? [];
@@ -139,7 +129,6 @@ function sessionsOf(
           slug: e.exercise.slug,
           scheme: e.repLow || e.repHigh ? `${e.sets}×${repsText(e.repLow, e.repHigh)}` : `${e.sets} sets`,
           last: topSet(e.exercise.tracking, e.last, unit),
-          load: loadText(e.exercise.tracking, e.last?.sets ?? [], unit),
           region: regionOf(e.exercise.primaryGroups[0]),
         })),
         count: rest ? 0 : planned.exerciseCount,
@@ -186,7 +175,7 @@ function isoWeek(date: string) {
   return 1 + Math.round(((t.getTime() - jan4.getTime()) / 86400000 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
 }
 
-type Extra = { muscles: Muscles | null; prs: Prs | null; summary: Summary | null };
+type Extra = { muscles: Muscles | null; prs: Prs | null; weeksBefore: Weeks | null };
 
 function weekOf(start: string, week: Week, next: Week | null, details: Details, extra: Extra, unit: Unit): SnapWeek {
   const workouts = week.days.flatMap((d) => [...(d.workout ? [d.workout] : []), ...d.extras]);
@@ -209,7 +198,7 @@ function weekOf(start: string, week: Week, next: Week | null, details: Details, 
   }));
   const planned = (w: Week) => w.days.filter((d) => d.planned && d.planned.kind !== 'rest').length;
   const from = midnightOf(start);
-  const before = extra.summary?.weeks.find((w) => w.start < from && w.start >= from - 8 * 86400000);
+  const before = extra.weeksBefore?.find((w) => w.start < from && w.start >= from - 8 * 86400000);
   const prList: SnapPr[] = (extra.prs ?? [])
     .filter((p) => p.at >= from)
     .slice(0, 5)
@@ -341,13 +330,13 @@ export const sources: Pick<
   | 'widgetsBlockDone'
   | 'widgetsClock'
 > = {
-  widgetsSync: async ([rev, today, unitName, weekStartsOn, platform], _store, storage) => {
+  widgetsSync: async ([rev, today, unitName, weekStartsOn], _store, storage) => {
     const asked = generation;
     const unit = unitOf(unitName);
     const first = weekStart(today, weekStartsOn);
     const second = addDays(first, 7);
     const bounds = (start: string) => Array.from({ length: 8 }, (_, i) => midnightOf(addDays(start, i)));
-    const [a, b, week, next, program, workout, whoop, muscles, prs, summary, weights] = await Promise.all([
+    const [a, b, week, next, program, workout, whoop, muscles, prs, weeksBefore, weights] = await Promise.all([
       optional(() => read(rev, api.planner.day, { date: today }, (d) => d)),
       optional(() => read(rev, api.planner.day, { date: addDays(today, 1) }, (d) => d)),
       optional(() => read(rev, api.programs.week, { boundaries: bounds(first), now: midnightOf(today) }, (w) => w)),
@@ -357,7 +346,7 @@ export const sources: Pick<
       optional(() => read(rev, api.whoop.summary, { from: addDays(today, -29), to: addDays(today, 1) }, (w) => w)),
       optional(() => read(rev, api.progress.muscles, { from: midnightOf(first), to: midnightOf(second) }, (m) => m)),
       optional(() => read(rev, api.progress.prs, { limit: 12 }, (p) => p)),
-      optional(() => read(rev, api.progress.summary, { weekEnd: midnightOf(first), weeks: 1 }, (x) => x)),
+      optional(() => read(rev, api.progress.weeks, { weekEnd: midnightOf(first), weeks: 1 }, (x) => x)),
       optional(() => read(rev, api.progress.bodyMetrics, { kind: 'weight', limit: 60 }, (m) => m)),
     ]);
     const plans = [a, b].filter((d): d is PlanDay => d !== null);
@@ -380,13 +369,12 @@ export const sources: Pick<
       v: 3,
       shifts: offsetShifts(from, to),
       signedIn: true,
-      apple: platform === 'ios' || platform === 'macos',
       unit,
       days,
       sessions,
       active: workout ? workoutOf(workout, unit) : null,
       whoop: whoopOf(whoop),
-      week: week ? weekOf(first, week, next, details, { muscles, prs, summary }, unit) : null,
+      week: week ? weekOf(first, week, next, details, { muscles, prs, weeksBefore }, unit) : null,
       weights: weightsOf(weights, unit),
     };
     try {
@@ -414,7 +402,7 @@ export const sources: Pick<
   widgetsStartToday: async ([rev, today]) => {
     const week = await read(rev, api.programs.week, { now: midnightOf(today) }, (w) => w);
     const planned = week.days.find((d) => d.date === today)?.planned;
-    return write(api.workouts.start, planned && planned.kind === 'workout' ? { programDayId: planned._id } : {});
+    return startWorkout(planned && planned.kind === 'workout' ? { programDayId: planned._id } : {});
   },
   widgetsBlockDone: async ([rev, today, nowMin]) => {
     const day = await read(rev, api.planner.day, { date: today }, (d) => d);

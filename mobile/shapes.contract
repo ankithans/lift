@@ -9,6 +9,11 @@ shape SignOut
   ok: bool
   error: string
   ended: bool
+  sets: number
+
+shape SetsLeft
+  sets: number
+  note: string
 
 shape Account
   signedIn: bool
@@ -23,10 +28,8 @@ shape Account
   // Minutes east of UTC in the person's zone (their Lift profile's), now.
   offset: number
   unit: string
-  restSec: number
   weekStartsOn: number
   onboarded: bool
-  activeId: string
 
 // A workout in progress, for the dock over every tab.
 shape ActiveBrief

@@ -1,5 +1,6 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import { addDays } from '../calendar/render';
 import { DAY_MS } from './store';
 
 export const MATCH_WINDOW_DAYS = 2;
@@ -15,9 +16,6 @@ export type Probe = {
 };
 
 export type Twin = { strength: 'same' | 'likely' | 'weak'; txn: Doc<'moneyTransactions'> };
-
-const shift = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 
 const gap = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DAY_MS;
 
@@ -63,8 +61,8 @@ export async function findTwin(
     .withIndex('by_userId_and_date', (q) =>
       q
         .eq('userId', userId)
-        .gte('date', shift(probe.date, -MATCH_WINDOW_DAYS))
-        .lte('date', shift(probe.date, MATCH_WINDOW_DAYS)),
+        .gte('date', addDays(probe.date, -MATCH_WINDOW_DAYS))
+        .lte('date', addDays(probe.date, MATCH_WINDOW_DAYS)),
     )
     .take(400);
   let best: Twin | null = null;

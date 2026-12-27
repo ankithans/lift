@@ -384,7 +384,6 @@ function NutritionPage() {
 
       {deletion && <TrainingDelete selection={deletion} close={() => setDeletion(null)} />}
       <Sheet
-        aboveKeyboard
         open={logKind !== null}
         onClose={() => {
           if (!saving) setLogKind(null)
@@ -482,7 +481,6 @@ function NutritionPage() {
 
       <Sheet
         open={targetsOpen}
-        aboveKeyboard
         onClose={() => {
           if (!saving) setTargetsOpen(false)
         }}

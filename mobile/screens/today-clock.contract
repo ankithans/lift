@@ -7,7 +7,6 @@ shape TodayTodo
   text: string
   done: bool
 
-// A block on one date, or (busy) another Google Calendar event that day.
 shape TodayBlock
   key: string
   title: string
@@ -18,18 +17,13 @@ shape TodayBlock
   fixed: bool
   intent: string
   todos: TodayTodo[]
-  areaId: string
   areaName: string
   tint: string
-  remindMin: number
   programDayId: string
   workoutId: string
   workoutStatus: string
   rest: bool
-  rhythm: bool
   busy: bool
-
-// --- Time ---------------------------------------------------------------------------------
 
 // Minutes since local midnight (fractional: seconds too) at `now`, `offset` minutes east of UTC.
 fn todayMin(now: number, offset: number): number = ((now + offset * 60000) % 86400000) / 60000
@@ -92,14 +86,11 @@ component TodayDaylight
         if night
           circle cx=(x + 3) cy=(y - 3) r=6 fill="canvas"
 
-// --- The dial's geometry (DayDial.tsx): noon at the top, midnight at the bottom --------------
-
 fn dx(c: number, rad: number, m: number): number = c + rad * sin(m / 1440 * 6.283185307 + 3.141592654)
 fn dy(c: number, rad: number, m: number): number = c - rad * cos(m / 1440 * 6.283185307 + 3.141592654)
 fn arcTo(c: number, rad: number, s: number, e: number): string = `M${dx(c, rad, s).toFixed(2)} ${dy(c, rad, s).toFixed(2)} A${rad} ${rad} 0 ${e - s > 720 ? 1 : 0} 1 ${dx(c, rad, e).toFixed(2)} ${dy(c, rad, e).toFixed(2)}`
 fn arc(c: number, rad: number, s: number, e: number): string = arcTo(c, rad, s, min(e, s + 1439.9))
 
-// The face picked in Settings → Clock style (profile clockFace); Classic by default.
 component TodayFace
   props
     face: string
@@ -128,8 +119,6 @@ component TodayFace
       TodayMatrix(blocks=blocks, n=n, after=after)
     else
       TodayClassic(blocks=blocks, busy=busy, n=n, after=after, openBlock=openBlock)
-
-// --- Faces ------------------------------------------------------------------------------------
 
 // Classic: the 24-hour dial (DayDial.tsx). Blocks are arcs in their area colour (what's past
 // fades, the current one fills as it runs and glows), other calendar events a thin inner ring,
@@ -230,7 +219,6 @@ component TodayStatus
       text (after == "" ? "Day done" : `Day done · ${after}`) white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
         font-size=size font-weight=600 color="muted"
 
-// Halo: a thin ring, the current block thick and glowing, a mint bead at now.
 component TodayHalo
   props
     blocks: TodayBlock[]
@@ -259,7 +247,6 @@ component TodayHalo
       column position="absolute" left=60 top=182 width=200 align-items="center" pointer-events="none"
         TodayStatus(cur=cur, next=next, n=n, after=after, size=13.5)
 
-// Island: lock-screen numerals over a live-activity card for what's on.
 component TodayIsland
   props
     blocks: TodayBlock[]
@@ -345,7 +332,6 @@ fn hzX(m: number, s0: number, s1: number): number = 160 + 132 * cos(hzAng(m, s0,
 fn hzY(m: number, s0: number, s1: number): number = 172 + 132 * sin(hzAng(m, s0, s1))
 fn hzArc(s: number, e: number, s0: number, s1: number): string = `M${hzX(s, s0, s1).toFixed(2)} ${hzY(s, s0, s1).toFixed(2)} A132 132 0 0 1 ${hzX(e, s0, s1).toFixed(2)} ${hzY(e, s0, s1).toFixed(2)}`
 
-// Horizon: the waking day as a sun's arc, the blocks along it, the sun at now.
 component TodayHorizon
   props
     blocks: TodayBlock[]
@@ -382,7 +368,6 @@ component TodayHorizon
         if lastEnd > 0 and n < lastEnd
           text `Your day ends ${tc(lastEnd)} · ${dur(ceil(lastEnd - n))} to go` margin-top=2 text-align="center" font-size="min(-exact-caption1, 16px)" color="muted"
 
-// Tape: the day slides under a fixed mint needle at now.
 component TodayTape
   props
     blocks: TodayBlock[]
@@ -420,7 +405,6 @@ component TodayTape
               text `${h}` font-size="1em" font-weight=600 color="muted" font-variant-numeric="tabular-nums"
           column position="absolute" top=-4 bottom=24 left=159 width=2 background-color="accent" box-shadow="0 0 12px var(--accent.glow)"
 
-// Focus: only what's happening now, as a countdown ring.
 component TodayFocus
   props
     blocks: TodayBlock[]
@@ -461,7 +445,6 @@ component TodayFocus
             text `Then ${x.title} at ${tc(x.start)}` margin-top=8 padding="0 12px" text-align="center" font="-exact-caption1" color="muted"
               white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
 
-// Sentence: the day in words.
 component TodaySentence
   props
     blocks: TodayBlock[]

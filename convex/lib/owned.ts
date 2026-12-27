@@ -52,6 +52,8 @@ export const OWNED = {
   habitCheckins: (db, u) => db.query('habitCheckins').withIndex('by_userId_and_date', (q) => q.eq('userId', u)),
   activity: (db, u) => db.query('activity').withIndex('by_userId_and_at', (q) => q.eq('userId', u)),
   activityChanges: (db, u) => db.query('activityChanges').withIndex('by_userId_and_at', (q) => q.eq('userId', u)),
+  restTimers: (db, u) => db.query('restTimers').withIndex('by_userId', (q) => q.eq('userId', u)),
+  agentMarks: (db, u) => db.query('agentMarks').withIndex('by_userId_and_day', (q) => q.eq('userId', u)),
   authSessions: (db, u) => db.query('authSessions').withIndex('userId', (q) => q.eq('userId', u)),
   authAccounts: (db, u) => db.query('authAccounts').withIndex('userIdAndProvider', (q) => q.eq('userId', u)),
   moneyLinks: (db, u) => db.query('moneyLinks').withIndex('by_userId_and_provider', (q) => q.eq('userId', u)),
@@ -99,6 +101,8 @@ export const NOT_EXPORTED: ReadonlySet<TableNames> = new Set<TableNames>([
   'betaSignups',
   'musicCache',
   'noteTerms',
+  'agentMarks',
+  'restTimers',
 ]);
 
 export const REDACTED_FIELDS: ReadonlySet<string> = new Set([

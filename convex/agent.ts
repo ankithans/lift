@@ -12,7 +12,7 @@ import {
   validateArgs,
   type AnyCommand,
 } from './lib/commands';
-import { TOOL_HINTS } from './tools/annotations';
+import { TOOL_HINTS, titleOf } from './tools/annotations';
 import { fail } from './lib/util';
 import { NOT_UNDOABLE, tableOf } from './lib/undo';
 import { readClause } from './lib/sentence';
@@ -23,11 +23,11 @@ export function toolListing(visible: (tool: AnyCommand) => boolean = () => true)
     const readOnly = !writes(t);
     return {
       name: t.name,
-      title: hints?.title ?? t.name,
+      title: titleOf(t.name),
       description: t.description,
       inputSchema: objectSchema(t.args),
       annotations: {
-        title: hints?.title ?? t.name,
+        title: titleOf(t.name),
         readOnlyHint: readOnly,
         destructiveHint: !readOnly && hints?.destructive === true,
         idempotentHint: readOnly || hints?.idempotent === true,

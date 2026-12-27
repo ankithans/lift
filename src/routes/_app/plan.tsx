@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMutation, useQuery } from 'convex/react'
+import { useMutation } from 'convex/react'
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, RotateCcw, Sparkles, Zap } from 'lucide-react'
 import { useState, useSyncExternalStore } from 'react'
 import { quickNextSlot } from '../../../shared/quickadd'
@@ -26,7 +26,10 @@ import { Timeline, type TLBlock, type TLColumn } from '#/components/plan/Timelin
 import { useMe } from '#/lib/me'
 import { dateKey, fromDateKey } from '#/lib/time'
 import { toast } from '#/lib/toast'
+import { useUpdateBlock } from '#/lib/ticks'
 import { useNow } from '#/lib/useNow'
+import { useKeptQuery } from '#/lib/kept'
+import { useWeek } from '#/components/plan/useWeek'
 import {
   shiftDate,
   weekdayOf,
@@ -74,10 +77,10 @@ function Plan() {
   const wStart = weekStart(date, startsOn)
   useCalendarReturnNotice()
 
-  const rhythm = useQuery(api.planner.rhythm)
-  const week = useQuery(api.planner.week, { start: wStart, today, nowMin: Math.floor(nowMin / 30) * 30 })
-  const day = useQuery(api.planner.day, { date })
-  const tomorrow = useQuery(api.planner.day, date === today ? { date: shiftDate(today, 1) } : 'skip')
+  const rhythm = useKeptQuery(api.planner.rhythm, {})
+  const week = useWeek(wStart, today, nowMin)
+  const day = useKeptQuery(api.planner.day, { date })
+  const tomorrow = useKeptQuery(api.planner.day, date === today ? { date: shiftDate(today, 1) } : 'skip')
   const areas: Area[] = rhythm?.areas ?? []
 
   const [sheet, setSheet] = useState<
@@ -187,7 +190,7 @@ function Plan() {
         <RhythmEditor areas={areas} blocks={rhythm.blocks} desktop={desktop} startsOn={startsOn} />
       ) : view === 'week' ? (
         <div>
-          <Scoreboard week={week} variant="strip" className="mb-4" />
+          <Scoreboard week={week} className="mb-4" />
           <WeekGrid
             week={week}
             today={today}
@@ -272,7 +275,7 @@ function DayView({
   onNew: (start: number) => void
   onAdjust: () => void
 }) {
-  const update = useMutation(api.planner.updateBlock)
+  const update = useUpdateBlock()
   const undoable = useUndoable()
   if (!day) return <BlockSkeleton h={520} />
   const isToday = date === today
@@ -417,7 +420,6 @@ function WeekGrid({
   const blocks = week.days.flatMap((d, i) => toTL(d.blocks as DayBlock[], i, d.date, today, nowMin))
   const busy = week.days.flatMap((d, i) => d.busy.map((b) => ({ ...b, col: i })))
   const nowCol = week.days.findIndex((d) => d.date === today)
-  // Fit the week's actual hours to the screen height instead of a fixed 6–23 scroll box.
   const spans = [...blocks, ...busy]
   const from = spans.length ? Math.max(0, Math.floor(Math.min(...spans.map((b) => b.start)) / 60) * 60) : 7 * 60
   const to = spans.length ? Math.min(24 * 60, Math.ceil(Math.max(...spans.map((b) => b.end)) / 60) * 60) : 22 * 60
@@ -447,9 +449,6 @@ function WeekGrid({
     />
   )
 }
-
-// ---------------------------------------------------------------------------
-// The usual week (Rhythm) editor
 
 function RhythmEditor({
   areas,
@@ -612,8 +611,6 @@ function RhythmEditor({
     </div>
   )
 }
-
-// ---------------------------------------------------------------------------
 
 function EmptyPlanner() {
   const setup = useMutation(api.planner.setup)

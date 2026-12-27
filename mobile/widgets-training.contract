@@ -187,7 +187,6 @@ component WeekWidget
     prs: number
     prList: WeekPr[]
     muscles: WeekMuscle[]
-    split: SplitSeg[]
     link: string
   inject
     snapshot_viewport: WidgetViewport

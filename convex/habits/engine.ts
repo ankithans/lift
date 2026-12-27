@@ -60,11 +60,3 @@ export function walkBack(habits: readonly HabitRule[], from: string, to: string,
 
 export const earliestStart = (habits: readonly HabitRule[]) =>
   habits.reduce<string | null>((min, h) => (min === null || h.startDate < min ? h.startDate : min), null);
-
-export function streakOf(habits: readonly HabitRule[], today: string, done: Done, since: string) {
-  const first = earliestStart(habits);
-  if (first === null) return 0;
-  const todayDone = dayOf(habits, today, today, done).status === 'done' ? 1 : 0;
-  const stop = first > since ? first : since;
-  return todayDone + walkBack(habits, addDays(today, -1), stop, done).count;
-}

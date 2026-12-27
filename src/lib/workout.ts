@@ -5,7 +5,6 @@ import { api } from '../../convex/_generated/api'
 export type ActiveWorkout = NonNullable<FunctionReturnType<typeof api.workouts.active>>
 export type WorkoutExercise = ActiveWorkout['exercises'][number]
 export type WorkoutSet = WorkoutExercise['sets'][number]
-export type Tracking = WorkoutExercise['exercise']['tracking']
 
 export type Block = { group: string | null; items: { we: WorkoutExercise; letter: string | null }[] }
 
@@ -70,10 +69,6 @@ export function suggestFor(we: WorkoutExercise, index: number): Suggestion {
     break
   }
   return { weightKg, reps, durationSec }
-}
-
-export function needsWeight(t: Tracking) {
-  return t === 'weight_reps'
 }
 
 type SetAction = 'updateSet' | 'completeSet' | 'uncompleteSet'

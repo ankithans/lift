@@ -70,5 +70,5 @@ client.onUpdate(anyApi.screenView.meta, { token }, (meta) => {
   want = b;
   void apply();
 });
-setInterval(() => void (busy ? undefined : check()), 5 * 60_000);
+setInterval(() => void (busy ? undefined : check()), 8 * 60_000);
 console.log(`screen-host: following the screen's remote at ${new URL(convexUrl).host}`);

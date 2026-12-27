@@ -2,7 +2,6 @@ import type { Result } from '../app.contract.d.ts';
 import {
   at,
   DAY_MS,
-  dayBefore,
   dayNumber,
   hoursMinutes,
   midnights,
@@ -90,7 +89,6 @@ function readinessAt(s: Snapshot, t: number): ReadinessProps {
     value: '—',
     word: '',
     advice: '',
-    delta: '',
     hrv: '—',
     rhr: '—',
     sleep: '—',
@@ -101,7 +99,6 @@ function readinessAt(s: Snapshot, t: number): ReadinessProps {
     aimTo: 0,
     aim: '',
     days: [],
-    ring: s.apple,
     caption: 'Open Lift',
     link: '/',
     inline: 'Open Lift',
@@ -174,8 +171,6 @@ function readinessAt(s: Snapshot, t: number): ReadinessProps {
   }
   const r = Math.round(w.recovery);
   const b = band(r);
-  const before = k > 0 && all[k - 1].date === dayBefore(date) ? all[k - 1] : undefined;
-  const change = before && before.recovery >= 0 ? r - Math.round(before.recovery) : null;
   const [lo, hi] = AIM[b];
   const reached = strain >= hi;
   return {
@@ -187,7 +182,6 @@ function readinessAt(s: Snapshot, t: number): ReadinessProps {
     value: `${r}%`,
     word: WORDS[b],
     advice: reached ? `Strain ${strain.toFixed(1)} is past today's ${lo}–${hi}: time to recover.` : ADVICE[b],
-    delta: change === null || change === 0 ? '' : change > 0 ? `+${change} vs yesterday` : `−${-change} vs yesterday`,
     aimFrom: Math.round((lo / 21) * 100) / 100,
     aimTo: Math.round((hi / 21) * 100) / 100,
     aim: `aim ${lo}–${hi}`,

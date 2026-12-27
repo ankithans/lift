@@ -6,7 +6,6 @@ export const noteKind = v.union(...NOTE_KINDS.map((k) => v.literal(k)));
 export type NoteKind = Infer<typeof noteKind>;
 
 export const noteSource = v.union(v.literal('user'), v.literal('agent'));
-export type NoteSource = Infer<typeof noteSource>;
 
 export const notesTables = {
   notes: defineTable({

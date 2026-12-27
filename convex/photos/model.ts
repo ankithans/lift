@@ -1,11 +1,8 @@
 import { defineTable } from 'convex/server';
-import { v, type Infer } from 'convex/values';
+import { v } from 'convex/values';
+import { actor } from '../lib/actor';
 
-export const PHOTO_POSES = ['front', 'side', 'back'] as const;
 export const photoPose = v.union(v.literal('front'), v.literal('side'), v.literal('back'));
-export type PhotoPose = Infer<typeof photoPose>;
-
-const photoActor = v.union(v.literal('user'), v.literal('agent'), v.literal('import'), v.literal('system'));
 
 export const photoTables = {
   progressPhotos: defineTable({
@@ -17,7 +14,7 @@ export const photoTables = {
     bytes: v.number(),
     notes: v.optional(v.string()),
     takenAt: v.number(),
-    source: photoActor,
+    source: actor,
   })
     .index('by_userId_and_date', ['userId', 'date'])
     .index('by_userId_and_pose_and_date', ['userId', 'pose', 'date']),

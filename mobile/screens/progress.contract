@@ -2,8 +2,8 @@
 // personal records) and body weight (the trend and the weigh-ins), as the web's /progress.
 // A record opens the exercise's trend (/progress/:slug); a session there opens the workout
 // (/history/:id, History's screen, pushed on this tab).
-use Account, ActiveBrief, Reply from "../shapes.contract"
-use PageTitle, TopBar, SectionLabel, PrimaryButton, SecondaryButton, IconButton, Thumb, Avatar, Empty, ErrorLine, plural, TabBarSpace from "../parts.contract"
+use Account, Reply from "../shapes.contract"
+use PageTitle, TopBar, SectionLabel, PrimaryButton, IconButton, Thumb, Avatar, Empty, ErrorLine, plural, TabBarSpace from "../parts.contract"
 use HistoryChart, HistoryChartView, HistorySheet, HistorySkeleton, RecordConnection from "./history.contract"
 use ProgressTargetsCard, ProgressPhotosPanel from "./progress-coaching.contract"
 
@@ -111,7 +111,6 @@ component ProgressScreens
         column padding-bottom=32
           ProgressBodyWeight(entry=entry, me=me, now=now, today=today, rev=rev, shown=true, logNow=true)
 
-// A segmented control in Lift's look: the chosen segment raised on a panel.
 component ProgressSegment
   props
     label: string
@@ -163,7 +162,6 @@ component ProgressHome
           ProgressPhotosPanel(entry=entry, today=today, rev=rev, shown=shown)
       TabBarSpace()
 
-// A number over its name (a streak, sessions, sets).
 component ProgressFigure
   props
     value: string
@@ -178,7 +176,6 @@ component ProgressFigure
           image icon color=tone font-size="0.8125rem"
         text label font="-exact-footnote" color="muted"
 
-// A card's heading row: a title, an optional line under it, and the caller's controls.
 component ProgressCardHead
   props
     title: string
@@ -192,7 +189,6 @@ component ProgressCardHead
           text detail font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
       children
 
-// A record: the exercise, its best set and when, and its estimated 1RM.
 component ProgressRecordRow
   props
     p: ProgressRecord
@@ -268,7 +264,6 @@ component ProgressTraining
           column padding-top=16 align-self="stretch"
             PrimaryButton(label="Start training", icon="symbol:icon.dumbbell", press=train, disabled=false, tid="progress-train")
       else
-        // Consistency: the streak, the recent rate, every session, and twelve weeks of bars.
         column margin="0 16px" padding=20 gap=18 border-radius=20 background-color="surface" role="region" aria-label="Consistency" testId="consistency"
           ProgressCardHead(title="Consistency", detail="Weekly average over the last 4 weeks")
           row gap=12 flex-wrap="wrap"
@@ -284,7 +279,6 @@ component ProgressTraining
               text summary.first font="-exact-caption1" color="muted" font-variant-numeric="tabular-nums"
               text "This week" font="-exact-caption1" color="muted"
           text summary.volume font="-exact-footnote" color="muted" font-variant-numeric="tabular-nums"
-        // A week: sessions, working sets and the sets each muscle got.
         column margin="0 16px" padding=20 gap=16 border-radius=20 background-color="surface" role="region" aria-label="Week" testId="week"
           ProgressCardHead(title=(current(week) ? week.title : "This week"), detail=(current(week) ? week.range : ""))
             row
@@ -327,7 +321,6 @@ component ProgressTraining
               if week.groups.length > 6
                 button appearance="none" press=toggleMuscles testId="muscles-toggle" align-self="flex-start" min-height=48
                   text (allMuscles ? "Show fewer" : `Show all ${plural(week.groups.length, "muscle", "muscles")}`) font-size="0.875rem" font-weight=600 color="accent"
-        // Recent records, three at a time; all of them in a sheet.
         column margin="0 16px" padding="20px 20px 8px 20px" gap=4 border-radius=20 background-color="surface" role="region" aria-label="Recent records" testId="records"
           ProgressCardHead(title="Recent records", detail="")
             if records.length > 3
@@ -484,7 +477,6 @@ component ProgressBodyWeight
           column padding-top=4
             PrimaryButton(label=(pending(logged) ? "Saving…" : "Save"), icon="", press=save, disabled=(draft.trim() == "" or pending(logged)), tid="weight-save")
 
-// One exercise's trend: its best, a chart of the chosen measure, and every session's sets.
 component ProgressExerciseScreen
   props
     slug: string

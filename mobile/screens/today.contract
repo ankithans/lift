@@ -5,8 +5,8 @@
 // Plan uses too (done, skip, swap, edit), as do "Adjust the day" and "Close the day"
 // (screens/planner.contract). Day-bending writes leave a toast here with Undo.
 use Account, ActiveBrief, Reply, Time, AgentMark from "../shapes.contract"
-use pad2, hm, dur, SmallPrimary, TopBar, Avatar, ErrorLine, AgentChip, agentBy, TabBarSpace from "../parts.contract"
-use TodayTodo, TodayBlock, TodayFace, TodayDaylight, todayMin, tc, tspan, isLive, isNowB, maxEnd from "./today-clock.contract"
+use dur, SmallPrimary, Avatar, ErrorLine, AgentChip, agentBy, TabBarSpace from "../parts.contract"
+use TodayBlock, TodayFace, TodayDaylight, todayMin, tc, tspan, isLive, isNowB, maxEnd, TodayTodo from "./today-clock.contract"
 use planNextSlot, PlanRhythm, PlanSync, PlanConnect, PlanToast, PlanBlockScreen, PlanAdjustScreen from "./planner.contract"
 use PlanCloseScreen from "./close-day.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
@@ -22,8 +22,6 @@ shape TodayDay
   mode: string
   energy: number
   closed: bool
-  custom: bool
-  note: string
   blocks: TodayBlock[]
   busy: TodayBlock[]
   items: TodayBlock[]
@@ -36,39 +34,18 @@ shape TodayWeekRow
   plannedMin: number
 
 shape TodayWhoop
-  connected: bool
   has: bool
   recovery: number
   sleepHours: number
   sleepPerformance: number
   strain: number
-  hrv: number
-  restingHr: number
 
-// The face picked in Settings → Clock style.
 shape TodayClock
   face: string
 
 shape TodayScreenLink
   has: bool
-  url: string
-  mode: string
-  cycleSec: number
-  cycleModes: string[]
-  brightness: number
-  hostBrightness: number
-  hosted: bool
-  theme: string
-  note: string
-  noteTone: string
-  noteSince: number
-  noteUntil: number
-  fullscreen: bool
   seenAt: number
-  seenMode: string
-  seenFullscreen: bool
-
-// --- Time ---------------------------------------------------------------------------------
 
 // 0 = Sunday. 1970-01-01 was a Thursday.
 fn todayWeekday(now: number, offset: number): number = floor((now + offset * 60000) / 86400000 + 4) % 7
@@ -77,16 +54,12 @@ fn hours1(min: number): string = (min / 60).toFixed(1)
 // The faces that show seconds (Classic, Tape) or count down in them (Island, Focus).
 fn secondsFace(face: string): bool = face == "classic" or face == "" or face == "tape" or face == "island" or face == "focus"
 
-// --- The area screen switch -----------------------------------------------------------------
-
 component TodayScreens
   props
     route: string
     entry: number
     id: string
-    date: string
     bkey: string
-    slug: string
     me: Account
     now: number
     today: string
@@ -99,7 +72,7 @@ component TodayScreens
   view
     column flex=1 min-height=0 testId=`route-${route}`
       if route == "today"
-        TodayHome(me=me, now=now, today=today, rev=rev, active=active, shown=shown, front=front, open=open)
+        TodayHome(me=me, now=now, today=today, rev=rev, shown=shown, front=front, open=open)
       else if route == "todayBlock" or route == "todayAdd"
         PlanBlockScreen(entry=entry, date=today, bkey=(route == "todayBlock" ? bkey : `new-${id}`), today=today, rev=rev, front=front,
           open=open, back=back)
@@ -110,15 +83,12 @@ component TodayScreens
       else if route == "todayClose"
         PlanCloseScreen(date=today, today=today, rev=rev, front=front, back=back)
 
-// --- Home -------------------------------------------------------------------------------------
-
 component TodayHome
   props
     me: Account
     now: number
     today: string
     rev: number
-    active: ActiveBrief
     shown: bool
     front: bool
     open: action
@@ -126,6 +96,7 @@ component TodayHome
   // The root's clock ticks every 15 s; a face showing seconds ticks its own while it is in front.
   state tickAt = 0
   state hideError = false
+  state stepError = ""
   derive clockNow = max(now, tickAt)
   derive n = todayMin(clockNow, me.offset)
   derive nm = floor(n)
@@ -138,14 +109,15 @@ component TodayHome
   resource marks = accountMarks(rev) when shown as shape AgentMark[] else empty()
   resource clockFace = todayFace(rev) when shown as shape TodayClock else empty(face="classic")
   resource week = todayWeek(weekStart, today, floor(nm / 30) * 30, rev) when shown and today != "" as shape TodayWeekRow[] else empty()
-  resource whoop = todayWhoop(today, rev) when shown and today != "" as shape TodayWhoop else empty(connected=false, has=false)
+  resource whoop = todayWhoop(today, rev) when shown and today != "" as shape TodayWhoop else empty(has=false)
   resource cal = planSync(rev) when shown as shape PlanSync else empty(connected=false)
-  resource screen = todayScreenLink(rev, floor(now / 60000)) when shown as shape TodayScreenLink else empty(has=false)
+  resource screen = todayScreenLink(rev) when shown as shape TodayScreenLink else empty(has=false)
   mutation connected as shape PlanConnect then afterConnect
   mutation acted as shape Reply
   mutation checked as shape Reply
   mutation started as shape Reply then afterStart
-  mutation stepped as shape Reply queue
+  mutation marked as shape Reply queue refreshes day then afterMark
+  mutation stepped as shape Reply queue refreshes day then afterStep
   mutation browsed as shape BrowserResult
 
   derive live = day.blocks.filter(b => isLive(b))
@@ -161,9 +133,9 @@ component TodayHome
   derive actError = pending(acted) ? "" : match acted { case some(r) => r.error, case none => "" }
   derive checkError = pending(checked) ? "" : match checked { case some(r) => r.error, case none => "" }
   derive startError = pending(started) ? "" : match started { case some(r) => r.error, case none => "" }
-  derive stepError = pending(stepped) ? "" : match stepped { case some(r) => r.error, case none => "" }
   derive connectError = pending(connected) ? "" : match connected { case some(c) => c.error, case none => "" }
-  derive writeError = hideError ? "" : (actError != "" ? actError : (startError != "" ? startError : (stepError != "" ? stepError : (checkError != "" ? checkError : connectError))))
+  derive markError = pending(marked) ? "" : match marked { case some(r) => r.error, case none => "" }
+  derive writeError = hideError ? "" : (markError != "" ? markError : (actError != "" ? actError : (startError != "" ? startError : (stepError != "" ? stepError : (checkError != "" ? checkError : connectError)))))
 
   task seconds when front and live.length > 0 and secondsFace(clockFace.face)
     every(1000, tick)
@@ -174,22 +146,35 @@ component TodayHome
       haptic("success")
       open("/workout")
   action markDone(b: TodayBlock)
-    haptic("success")
+    haptic("selection")
     hideError = false
-    send acted = planStatus(today, b.key, "done", b.title)
+    acted = none
+    send marked = planStatus(today, b.key, "done", b.title)
+  action afterMark
+    if match marked { case some(r) => r.error != "", case none => false }
+      hideError = false
   action plus15(b: TodayBlock)
     hideError = false
+    marked = none
     send acted = planExtend(today, b.key, 15, b.title)
   action goMinimum
     hideError = false
+    marked = none
     send acted = planMode(today, "minimum", nm)
   action backOn(b: TodayBlock)
     hideError = false
+    marked = none
     send acted = planStatus(today, b.key, "planned", b.title)
-  action toggleStep(key: string, i: number)
+  action tickStep(key: string, i: number, t: TodayTodo)
     haptic("selection")
     hideError = false
-    send stepped = planToggleStep(today, key, i)
+    stepError = ""
+    send stepped = planTickStep(today, key, i, t.text, not t.done)
+  action afterStep
+    let why = match stepped { case some(r) => r.error, case none => "" }
+    if why != ""
+      stepError = why
+      hideError = false
   action energy(e: number)
     haptic("selection")
     hideError = false
@@ -200,6 +185,9 @@ component TodayHome
       send started = planStartWorkout(pid)
   action dismissError
     hideError = true
+    stepError = ""
+    if not pending(marked)
+      marked = none
   action openBlock(key: string)
     open(`/today/block/${key}`)
   action add(at: number)
@@ -245,7 +233,6 @@ component TodayHome
     column flex=1 min-height=0 position="relative"
       scroll flex=1 min-height=0 testId="today" scroll-padding-bottom="calc(78px + var(--exact-safe-area-inset-bottom))"
         column padding-bottom=40
-          // The bar: the calendar, Adjust the day, and the avatar (→ Settings).
           row min-height=56 padding="0 12px 0 20px" align-items="center" gap=4
             text (day.label == "" ? formatDate(now, me.offset, "medium") : day.label) flex=1 min-width=0 font-size="min(-exact-subheadline, 22px)" color="muted" testId="today-eyebrow"
             if screen.has
@@ -286,23 +273,22 @@ component TodayHome
                       text "Set up week" min-width=0 font="-exact-footnote" font-weight=600 color="accent"
                       image "symbol:icon.chevron-right" font-size="min(-exact-subheadline, 22px)" color="accent"
             else
-              // The clock, in the face picked in Settings → Clock style.
               column aria-label="Clock"
                 TodayFace(face=clockFace.face, blocks=day.blocks, busy=day.busy, n=n, dateLabel=day.label, after=after, openBlock=openBlock)
                 for c in curL.slice(0, 1) key=c.key
-                  TodayNowActions(b=c, busy=(pending(acted) or pending(started)), openBlock=openBlock, done=markDone(c), plus15=plus15(c),
+                  TodayNowActions(b=c, busy=(pending(acted) or pending(marked) or pending(started)), saving=pending(marked), openBlock=openBlock, done=markDone(c), plus15=plus15(c),
                     start=start(c.programDayId), resume=open("/workout"))
                   if c.todos.length > 0
                     column padding="10px 20px 0 20px" gap=2
                       // Steps have no id; a step is its place in the list (as on the web).
                       // exact-accept lower-key-position
                       for t, i in c.todos key=`${i}-${t.text}`
-                        button appearance="none" press=toggleStep(c.key, i) testId=`today-step-${i}` min-height=48 role="checkbox" aria-checked=t.done
+                        button appearance="none" press=tickStep(c.key, i, t) testId=`today-step-${i}` min-height=48 role="checkbox" aria-checked=t.done
                           display="flex" flex-direction="row" align-items="center" gap=10 text-align="left"
                           column width=20 height=20 border-radius=6 align-items="center" justify-content="center"
                             background-color=(t.done ? c.tint : "transparent") border-width=(t.done ? 0 : 1.5) border-style="solid" border-color="edge"
                             if t.done
-                              image "symbol:icon.check" font-size="0.8125rem" color="canvas"
+                              image "symbol:icon.check" font-size="0.8125rem" color="canvas" testId=`today-step-done-${i}`
                           text t.text flex=1 min-width=0 font-size="0.875rem" color=(t.done ? "muted" : "ink")
                             text-decoration-line=(t.done ? "line-through" : "none")
               for b in upcoming.slice(0, 1) key=b.key
@@ -332,7 +318,7 @@ component TodayHome
                   button appearance="none" press=adjust testId="today-mode-change" min-height=48 padding="0 4px"
                     text "Change" font="-exact-footnote" font-weight=600 color="accent"
               if rhythm.areas.length > 0 and live.length > 0
-                TodayCheckIn(day=day, nm=nm, whoop=whoop, energy=energy, goMinimum=goMinimum, adjust=adjust)
+                TodayCheckIn(day=day, nm=nm, whoop=whoop, busy=pending(marked), energy=energy, goMinimum=goMinimum, adjust=adjust)
             column padding="0 14px"
               if live.length > 0 or day.busy.length > 0
                 TodaySectionHead(title="Schedule", meta=(left.length > 0 ? `${left.length} to go${doneMin > 0 ? ` · ${dur(doneMin)} done` : ""}` : (doneMin > 0 ? `${dur(doneMin)} done` : "")), link=false, press=retry)
@@ -347,7 +333,7 @@ component TodayHome
                   text "Skipped" font="-exact-footnote" font-weight=550 color="muted"
                   row flex-wrap="wrap" gap=8
                     for b in skipped key=b.key
-                      button appearance="none" press=backOn(b) testId=`today-restore-${b.key}` aria-label=`Restore ${b.title}` min-height=48 padding="0 14px" border-radius=18
+                      button appearance="none" press=backOn(b) disabled=pending(marked) testId=`today-restore-${b.key}` aria-label=`Restore ${b.title}` min-height=48 padding="0 14px" border-radius=18
                         background-color="raised" display="flex" flex-direction="row" align-items="center" gap=6
                         image "symbol:icon.rotate-ccw" font-size="0.875rem" color="muted"
                         text b.title font-size="0.875rem" color="ink"
@@ -370,8 +356,6 @@ component TodayHome
         TabBarSpace()
       PlanToast(rev=rev, shown=shown, error=writeError, dismissError=dismissError, bar=true)
 
-// --- Home's parts ----------------------------------------------------------------------------
-
 fn recoveryTone(r: number): string = r >= 67 ? "success" : (r >= 34 ? "warning" : "danger")
 
 component TodayPill
@@ -380,9 +364,10 @@ component TodayPill
     icon: string
     aria: string
     press: action
+    disabled: bool
     tid: string
   view
-    button appearance="none" press=press aria-label=aria testId=tid min-height=48 min-width=48 padding=0
+    button appearance="none" press=press disabled=disabled aria-label=aria testId=tid min-height=48 min-width=48 padding=0
       display="flex" align-items="center" justify-content="center"
       row background-color="raised" min-height=34 padding="0 11px" border-radius=11 align-items="center" justify-content="center" gap=5
         if icon != ""
@@ -390,7 +375,6 @@ component TodayPill
         if label != ""
           text label font="-exact-footnote" font-weight=600 color="ink" font-variant-numeric="tabular-nums"
 
-// The section label over an agenda: small caps, and its meta or a link on the right.
 component TodaySectionHead
   props
     title: string
@@ -413,6 +397,7 @@ component TodayCheckIn
     day: TodayDay
     nm: number
     whoop: TodayWhoop
+    busy: bool
     energy: action
     goMinimum: action
     adjust: action
@@ -437,7 +422,7 @@ component TodayCheckIn
           text "Want a lighter day?" font="-exact-subheadline" font-weight=600 color="ink"
           text "Use your minimum plan for the rest of today. Fixed commitments stay." font="-exact-footnote" line-height=1.4 color="muted"
         column gap=2 align-items="stretch"
-          button appearance="none" press=goMinimum testId="today-go-minimum" min-height=48 padding="0 12px" border-radius=18 background-color="accent.fill"
+          button appearance="none" press=goMinimum disabled=busy testId="today-go-minimum" min-height=48 padding="0 12px" border-radius=18 background-color="accent.fill"
             text "Use minimum" font="-exact-footnote" font-weight=650 color="accent.ink"
           button appearance="none" press=adjust testId="today-other-options" min-height=44
             text "Other options" font="-exact-caption1" color="muted"
@@ -446,6 +431,7 @@ component TodayNowActions
   props
     b: TodayBlock
     busy: bool
+    saving: bool
     openBlock: action
     done: action
     plus15: action
@@ -463,9 +449,8 @@ component TodayNowActions
         SmallPrimary(label="Resume", icon="symbol:icon.play", press=resume, disabled=false, tid="today-now-resume")
       else
         SmallPrimary(label="Done", icon="symbol:icon.check", press=done, disabled=busy, tid="today-now-done")
-      TodayPill(label="+15 min", icon="", aria="Extend by 15 minutes", press=plus15, tid="today-now-plus15")
+      TodayPill(label="+15 min", icon="", aria="Extend by 15 minutes", press=plus15, disabled=saving, tid="today-now-plus15")
 
-// WHOOP's readiness for today: recovery, sleep and strain.
 component TodayReadiness
   props
     w: TodayWhoop
@@ -592,7 +577,6 @@ component TodayRow
       if isNow
         column position="absolute" left=0 bottom=0 height=2 width=`${(n - b.start) / (b.end - b.start) * 100}%` background-color=b.tint
 
-// This week per area as small rings: done out of planned hours.
 component TodayWeekPulse
   props
     rows: TodayWeekRow[]
@@ -611,65 +595,3 @@ component TodayWeekPulse
             column flex=1 min-width=0
               text r.name font="-exact-footnote" font-weight=580 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
               text `${hours1(r.doneMin)} / ${hours1(r.plannedMin)}h` font-size="0.7188rem" color="subtle" font-variant-numeric="tabular-nums"
-
-// --- The display screen's remote's parts ------------------------------------------------------
-
-// A pushed screen's bar, with the area's colour dot beside the title.
-component TodayBar
-  props
-    title: string
-    tint: string
-    back: action
-  view
-    row align-items="center" gap=8 height=56 padding="0 12px" testId="topbar"
-      button id="back" appearance="none" press=back aria-label="Back" width=44 height=44 border-radius=22
-        background-color="raised" display="flex" align-items="center" justify-content="center" testId="back"
-        image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
-      row flex=1 min-width=0 justify-content="center" align-items="center" gap=8
-        if tint != ""
-          column width=12 height=12 border-radius=6 background-color=tint
-        text title role="heading" aria-level=1 font="-exact-body" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-      column width=44
-
-component TodayLabel
-  props
-    label: string
-  view
-    text label font="-exact-footnote" font-weight=550 color="muted" margin="20px 0 8px 0"
-
-// A chip (an area, a length, a reminder): raised, or filled when picked.
-component TodayChip
-  props
-    label: string
-    on: bool
-    tint: string
-    press: action
-    tid: string
-  view
-    button appearance="none" press=press role="radio" aria-checked=on testId=tid height=36 padding="0 14px" border-radius=18
-      background-color=(on ? (tint == "" ? "ink" : tint) : "raised") display="flex" flex-direction="row" align-items="center" gap=8
-      -exact-press-haptic="selection"
-      if tint != ""
-        column width=10 height=10 border-radius=5 background-color=(on ? "canvas" : tint)
-      text label font-size="0.875rem" font-weight=560 color=(on ? "canvas" : "ink") white-space="nowrap"
-
-// A setting on or off, drawn as Lift's switch (the web's Toggle).
-component TodaySwitch
-  props
-    on: bool
-    label: string
-    hint: string
-    press: action
-    tid: string
-  view
-    button appearance="none" press=press role="switch" aria-checked=on testId=tid min-height=56 padding="8px 0"
-      display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
-      column flex=1 min-width=0 gap=2
-        text label font="-exact-subheadline" color="ink"
-        if hint != ""
-          text hint font="-exact-caption1" line-height=1.35 color="subtle"
-      row width=50 height=30 border-radius=15 flex-shrink=0 background-color=(on ? "accent.fill" : "pressed") padding=3 box-sizing="border-box"
-        justify-content=(on ? "flex-end" : "flex-start")
-        column width=24 height=24 border-radius=12 background-color=(on ? "accent.ink" : "muted")
-
-// --- The display screen's remote (ScreenLink.tsx, screenNotes.tsx) ----------------------------

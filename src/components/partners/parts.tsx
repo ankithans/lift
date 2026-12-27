@@ -1,5 +1,4 @@
 import type { FunctionReturnType } from 'convex/server'
-import { ConvexError } from 'convex/values'
 import { Flame, Trophy } from 'lucide-react'
 import type { api } from '../../../convex/_generated/api'
 import { PARTNER_CATEGORY_INFO, partnerCategoryInfo, type PartnerCategory } from '../../../shared/partners'
@@ -11,11 +10,6 @@ export type Overview = FunctionReturnType<typeof api.partners.overview>
 export type Partner = Overview['partners'][number]
 
 export const BOARD_EVERY_MS = 5 * 60_000
-
-export function errorText(e: unknown) {
-  if (e instanceof ConvexError && typeof e.data === 'string') return e.data
-  return 'Something went wrong. Try again.'
-}
 
 export const categoryLabel = (key: PartnerCategory) => partnerCategoryInfo(key).label
 

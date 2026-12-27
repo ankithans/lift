@@ -2,8 +2,8 @@
 // form (video, technique, muscles) and the person's own history and bests (the web's
 // /library, /library/$slug, ExerciseDetail). Also the exercise picker Train and the workout
 // present, and making a custom exercise (create_custom_exercise) from either.
-use Account, ActiveBrief, Reply from "../shapes.contract"
-use PageTitle, TopBar, IconButton, PrimaryButton, SecondaryButton, Tag, Thumb, Empty, Loading, ErrorLine from "../parts.contract"
+use Account from "../shapes.contract"
+use PageTitle, TopBar, IconButton, SecondaryButton, Tag, Thumb, Empty, Loading, ErrorLine from "../parts.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 
 shape LibraryItem
@@ -80,25 +80,20 @@ fn libraryTitle(s: string): string = s.split(" ").map(w => w.slice(0, 1).toUpper
 component LibraryScreens
   props
     route: string
-    entry: number
     slug: string
     me: Account
-    now: number
     rev: number
     open: action
     back: action
   view
     column flex=1 min-height=0 testId=`route-${route}`
       if route == "library"
-        LibraryList(me=me, rev=rev, open=open, back=back)
+        LibraryList(rev=rev, open=open, back=back)
       else
         LibraryExercise(slug=slug, me=me, rev=rev, open=open, back=back)
 
-// --- The list ---------------------------------------------------------------------------------
-
 component LibraryList
   props
-    me: Account
     rev: number
     open: action
     back: action
@@ -212,7 +207,6 @@ component LibraryList
             column width=48 height=48 border-radius=12 background-color="accent.dim" align-items="center" justify-content="center"
               image "symbol:icon.plus" color="accent" font-size="1.25rem"
             text `Create “${query.trim()}”` font="-exact-callout" font-weight=600 color="accent"
-      // Filter: muscle and equipment, applied as they are tapped.
       dialog id="lib-filter" closedby="any" aria-label="Filter" testId="lib-filter"
         width="100%" max-width="100%" height="100%" max-height="100%" margin=0 padding=0 border="none" background-color="transparent"
         column height="100%" justify-content="flex-end"
@@ -236,7 +230,6 @@ component LibraryList
                 row flex-wrap="wrap" gap=8 role="group" aria-label="Equipment"
                   for q in libraryEquipment() key=q
                     LibraryChip(label=q, on=(equip == q), press=setEquip(q), tid=`lib-equip-${q}`)
-      // New exercise: named from the search, as the web's picker does.
       dialog id="lib-create" closedby="any" aria-label="New exercise" testId="lib-create" cancel=endCreate
         width="100%" max-width="100%" height="100%" max-height="100%" margin=0 padding=0 border="none" background-color="transparent"
         column height="100%" justify-content="flex-end"
@@ -245,8 +238,6 @@ component LibraryList
             padding-bottom="var(--exact-safe-area-inset-bottom)"
             if creating
               LibraryCreate(initialName=libraryTitle(query.trim()), showTitle=true, cancelLabel="Cancel", cancel=endCreate, created=created)
-
-// --- One exercise -------------------------------------------------------------------------------
 
 component LibraryExercise
   props
@@ -296,7 +287,6 @@ component LibraryExercise
                   Tag(label="Custom", tone="accent")
                   if ex.trackingLabel != ""
                     Tag(label=ex.trackingLabel, tone="")
-            // The media: the form video's poster, or the photo set on white.
             if ex.video != ""
               button appearance="none" press=watch aria-label=`Watch form video, ${ex.name}` testId="ex-video"
                 width="100%" aspect-ratio="16 / 9" border-radius=18 overflow="hidden" position="relative" background-color="raised" padding=0 display="block"
@@ -310,7 +300,6 @@ component LibraryExercise
               // The library's photos are shot on white.
               column width="100%" height=220 border-radius=18 overflow="hidden" background-color="photo" align-items="center" justify-content="center"
                 image ex.thumb alt="" width="100%" height="100%" object-fit="contain"
-            // Form / History, as the web's segmented tabs.
             row role="tablist" aria-label="Exercise view" margin-top=16 padding=4 border-radius=14 background-color="surface" testId="ex-tabs"
               button role="tab" appearance="none" aria-selected=(tab == "form") aria-controls="ex-panel" press=pickTab("form") testId="ex-tab-form"
                 flex=1 height=48 border-radius=12 background-color=(tab == "form" ? "pressed" : "transparent")
@@ -375,7 +364,6 @@ component LibraryHistory
           text "No sets logged yet" font="-exact-body" font-weight=600 color="ink" padding-top=6
           text "Your first session sets the baseline." font="-exact-subheadline" color="muted" text-align="center"
       else
-        // The best set, gold, as the web's PR language.
         if ex.bestText != ""
           row margin-top=16 padding=16 border-radius=18 background-color="pr.dim" gap=14 align-items="center" testId="ex-best"
             column width=48 height=48 border-radius=24 background-color="pr.dim" align-items="center" justify-content="center"
@@ -439,9 +427,6 @@ component LibraryStat
       text label font="-exact-caption1" font-weight=500 color="muted" white-space="nowrap"
       text value font="-exact-body" font-weight=650 color="ink" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
 
-// --- Shared parts -----------------------------------------------------------------------------
-
-// A chip: outlined, filled with ink when on (the web's .chip).
 component LibraryChip
   props
     label: string
@@ -454,7 +439,6 @@ component LibraryChip
       background-color=(on ? "ink" : "transparent") border-width=1 border-style="solid" border-color=(on ? "ink" : "line.strong")
       text label font-size="0.875rem" font-weight=550 color=(on ? "canvas" : "ink") white-space="nowrap"
 
-// The search field: a magnifier, the field, and a clear button once something is typed.
 component LibrarySearchField
   props
     value: string
@@ -556,8 +540,6 @@ component LibraryTrack
       background-color=(on ? "ink" : "raised")
       text label font-size="0.875rem" font-weight=600 color=(on ? "canvas" : "muted")
 
-// --- The picker ---------------------------------------------------------------------------------
-
 // The exercise picker (the web's ExercisePicker), for Train's program editor and the workout's
 // Add / Swap: search and filter the library and pick one. `pick` is called with the exercise's id;
 // `cancel` closes it. The caller presents it (a modal route or a dialog).
@@ -584,8 +566,6 @@ component ExercisePicker
     focus("picker-search")
   action setGroup(g: string)
     group = g
-  action setScope(s: string)
-    scope = s
   action choose(id: string)
     haptic("selection")
     pick(id)

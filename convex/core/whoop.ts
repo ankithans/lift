@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import { internal } from '../_generated/api';
 import type { Doc, Id } from '../_generated/dataModel';
 import { env, type ActionCtx, type MutationCtx, type QueryCtx } from '../_generated/server';
-import { addDays } from '../calendar/render';
+import { addDays, localToEpoch } from '../calendar/render';
 import { access } from '../lib/access';
 import { defineAction, defineMutation, defineQuery } from '../lib/commands';
 import { isDate, localDate, tzOffsetMs } from '../lib/time';
@@ -167,7 +167,6 @@ export async function loadWhoopDays(
   };
 }
 
-/** WHOOP activities that match one Lift workout. */
 export async function whoopForWorkout(ctx: QueryCtx, userId: Id<'users'>, workoutId: Id<'workouts'>) {
   const w = await ctx.db.get(workoutId);
   if (!w || w.userId !== userId) return [];
@@ -223,9 +222,6 @@ export async function disconnectWhoop(ctx: MutationCtx, userId: Id<'users'>) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Agent-facing view: one compact row per day, in plain units.
-
 const round = (n: number | undefined, digits = 0) => (n === undefined ? null : Number(n.toFixed(digits)));
 const hours = (ms: number | undefined) => (ms === undefined ? null : Number((ms / 3600000).toFixed(1)));
 
@@ -276,11 +272,18 @@ function dayView(d: WhoopDay, timezone: string) {
   };
 }
 
-/** Local midnight (epoch ms) of a YYYY-MM-DD date in `timezone`. */
-function midnight(date: string, timezone: string | undefined) {
-  const utc = Date.parse(`${date}T00:00:00Z`);
-  return utc - tzOffsetMs(utc, timezone);
-}
+const activityV = v.object({
+  sport: v.string(),
+  start: v.string(),
+  minutes: v.union(v.null(), v.number()),
+  strain: v.union(v.null(), v.number()),
+  avgHr: v.union(v.null(), v.number()),
+  maxHr: v.union(v.null(), v.number()),
+  kilojoule: v.union(v.null(), v.number()),
+  zonesMin: v.union(v.null(), v.array(v.number())),
+  scoreState,
+  liftWorkoutId: v.union(v.null(), v.id('workouts')),
+});
 
 export const getWhoop = defineQuery(access('health', 'read'), {
   name: 'get_whoop',
@@ -326,31 +329,18 @@ export const getWhoop = defineQuery(access('health', 'read'), {
         sleepState: v.union(scoreState, v.null()),
         bedtime: v.union(v.null(), v.string()),
         wakeTime: v.union(v.null(), v.string()),
-        activities: v.array(
-          v.object({
-            sport: v.string(),
-            start: v.string(),
-            minutes: v.union(v.null(), v.number()),
-            strain: v.union(v.null(), v.number()),
-            avgHr: v.union(v.null(), v.number()),
-            maxHr: v.union(v.null(), v.number()),
-            kilojoule: v.union(v.null(), v.number()),
-            zonesMin: v.union(v.null(), v.array(v.number())),
-            scoreState,
-            liftWorkoutId: v.union(v.null(), v.id('workouts')),
-          }),
-        ),
+        activities: v.array(activityV),
       }),
     ),
   }),
   run: async (ctx, { userId }, args) => {
     const timezone = await timezoneOf(ctx, userId);
     const to = args.to ?? localDate(Date.now(), timezone);
-    const from = args.from ?? new Date(Date.parse(`${to}T00:00:00Z`) - 6 * DAY_MS).toISOString().slice(0, 10);
+    const from = args.from ?? addDays(to, -6);
     if (!isDate(from) || !isDate(to)) fail('from and to must be YYYY-MM-DD');
     if (from > to) fail('from must be on or before to');
-    const start = midnight(from, timezone);
-    const end = midnight(new Date(Date.parse(`${to}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10), timezone);
+    const start = localToEpoch(from, '00:00', timezone ?? 'UTC');
+    const end = localToEpoch(addDays(to, 1), '00:00', timezone ?? 'UTC');
     if (end - start > 31 * DAY_MS) fail('Ask for at most 31 days at a time');
     const result = await loadWhoopDays(ctx, userId, { start, end, timezone });
     return {
@@ -389,20 +379,7 @@ export const getWhoopForWorkout = defineQuery(access('health', 'read'), {
   description:
     'The WHOOP activity recorded during a Lift workout (strain, heart rate, zones, calories), if WHOOP tracked it.',
   args: { workoutId: v.id('workouts') },
-  returns: v.array(
-    v.object({
-      sport: v.string(),
-      start: v.string(),
-      minutes: v.union(v.null(), v.number()),
-      strain: v.union(v.null(), v.number()),
-      avgHr: v.union(v.null(), v.number()),
-      maxHr: v.union(v.null(), v.number()),
-      kilojoule: v.union(v.null(), v.number()),
-      zonesMin: v.union(v.null(), v.array(v.number())),
-      scoreState,
-      liftWorkoutId: v.union(v.null(), v.id('workouts')),
-    }),
-  ),
+  returns: v.array(activityV),
   run: async (ctx, { userId }, { workoutId }) => {
     const timezone = await timezoneOf(ctx, userId);
     return (await whoopForWorkout(ctx, userId, workoutId)).map((a) => activityView(a, timezone));

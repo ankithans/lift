@@ -1,25 +1,25 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
-import { describe, expect, test } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import { sha256Hex } from './lib/crypto';
 import { access, writes } from './lib/access';
 import { defineQuery, runLoggedQuery } from './lib/commands';
+import { byAgent, marksArgs } from '../src/components/activity/marks';
+import { utcDay } from '../src/lib/utcDay';
+import { addMark, dropMark } from './lib/marks';
 import { agentLabel, dayLabel } from './lib/sentence';
 import { COMMANDS, TOOLS } from './tools/registry';
 import { logsReads } from './agent';
 import { v } from 'convex/values';
+import { agent, apiToken, exercise, lift, signedIn } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 const TOKEN = 'lift_activity-test-token';
 const THU = '2026-12-03';
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 async function fixture() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const ids = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', {});
     const other = await ctx.db.insert('users', {});
@@ -32,33 +32,8 @@ async function fixture() {
       activeProgramId: programId,
       onboardedAt: 1,
     });
-    await ctx.db.insert('apiTokens', {
-      userId,
-      name: 'Claude Desktop',
-      tokenHash: await sha256Hex(TOKEN),
-      prefix: TOKEN.slice(0, 10),
-      scopes: ['all'],
-    });
-    const ex = async (slug: string, name: string) =>
-      ctx.db.insert('exercises', {
-        slug,
-        name,
-        aliases: [],
-        muscles: [],
-        primaryGroups: ['Chest'],
-        secondaryGroups: [],
-        categories: [],
-        equipment: [],
-        kind: 'compound',
-        tracking: 'weight_reps',
-        unilateral: false,
-        steps: [],
-        cues: [],
-        defaults: { sets: 3, repLow: 8, repHigh: 12, restSec: 90 },
-        listed: true,
-        searchText: slug,
-        source: 'test',
-      });
+    await apiToken(ctx, userId, TOKEN);
+    const ex = (slug: string, name: string) => exercise(ctx, slug, { name });
     const press = await ex('press', 'Bench Press');
     const fly = await ex('fly', 'Cable Fly');
     const squat = await ex('squat', 'Back Squat');
@@ -94,18 +69,8 @@ async function fixture() {
     await slot(legs, squat, 0);
     return { userId, other, programId, press, fly, squat, pushA, legs, pressSlot, flySlot };
   });
-  const user = t.withIdentity({ subject: `${ids.userId}|session` });
-  const call = async (name: string, args: Record<string, unknown> = {}) => {
-    const res = await t.fetch('/mcp', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    });
-    const body: { result: { isError: boolean; content: { text: string }[] } } = await res.json();
-    const text = body.result.content[0].text;
-    if (body.result.isError) throw new Error(`${name}: ${text}`);
-    return JSON.parse(text);
-  };
+  const user = signedIn(t, ids.userId);
+  const { mcp: call } = agent(t, TOKEN);
   const feed = async () => (await user.query(api.activity.feed, {})).items;
   const latest = async () => (await feed())[0];
   const undoLatest = async () => user.mutation(api.activity.undo, { id: (await latest())._id });
@@ -363,6 +328,84 @@ describe('undo, for each command group', () => {
     expect(await user.query(api.workouts.get, { workoutId })).not.toBeNull();
   });
 
+  test('training: an agent’s edit to a finished workout can be undone while a calendar is connected', async () => {
+    const { t, user, call, latest, undoLatest, userId, press } = await fixture();
+    await t.run((ctx) =>
+      ctx.db.insert('calendarConnections', {
+        userId,
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        expiresAt: 9e15,
+        scope: 'calendar',
+        status: 'connected',
+        connectedAt: 1,
+        planned: 'as synced',
+      }),
+    );
+    const workoutId = await user.mutation(api.workouts.start, {});
+    await user.mutation(api.workouts.addExercise, { workoutId, exerciseId: press, sets: 1 });
+    const setId = (await user.query(api.workouts.active, {}))!.exercises[0].sets[0]._id;
+    await user.mutation(api.workouts.completeSet, { setId, weightKg: 60, reps: 8 });
+    await user.mutation(api.workouts.finish, { workoutId });
+    await call('update_set', { setId, weightKg: 70 });
+    expect((await latest()).undo).toBe('ready');
+    await undoLatest();
+    expect((await t.run((ctx) => ctx.db.get(setId)))!.weightKg).toBe(60);
+  });
+
+  test('training: a set an agent ticked off cannot be undone once the workout is finished', async () => {
+    const { t, user, call, latest, press } = await fixture();
+    const workoutId = await user.mutation(api.workouts.start, {});
+    await user.mutation(api.workouts.addExercise, { workoutId, exerciseId: press, sets: 1 });
+    const setId = (await user.query(api.workouts.active, {}))!.exercises[0].sets[0]._id;
+    await call('complete_set', { setId, weightKg: 60, reps: 8 });
+    const ticked = await latest();
+    await user.mutation(api.workouts.finish, { workoutId });
+    await expect(user.mutation(api.activity.undo, { id: ticked._id })).rejects.toThrow('changed again since');
+    expect((await t.run((ctx) => ctx.db.get(setId)))!.done).toBe(true);
+  });
+
+  test('training: a workout an agent started stays while the person’s rest timer runs in it', async () => {
+    const { t, user, call, latest } = await fixture();
+    const workoutId: Id<'workouts'> = await call('start_workout');
+    const started = await latest();
+    await user.mutation(api.workouts.rest, { workoutId, addSec: 30 });
+    await expect(user.mutation(api.activity.undo, { id: started._id })).rejects.toThrow('changed again since');
+    expect(await t.run((ctx) => ctx.db.get(workoutId))).not.toBeNull();
+  });
+
+  test('training: undoing an agent’s finish is refused once the workout is deleted', async () => {
+    const { t, user, call, latest } = await fixture();
+    const workoutId = await user.mutation(api.workouts.start, {});
+    await user.mutation(api.workouts.rest, { workoutId, addSec: 30 });
+    await call('finish_workout', { workoutId });
+    const finished = await latest();
+    await user.mutation(api.workouts.remove, { workoutId });
+    await expect(user.mutation(api.activity.undo, { id: finished._id })).rejects.toThrow('no longer there');
+    expect(await t.run((ctx) => ctx.db.query('restTimers').collect())).toEqual([]);
+  });
+
+  test('training: a set ticked off before timers had their own record stays once its rest was extended', async () => {
+    const { t, user, call, latest, press } = await fixture();
+    const workoutId = await user.mutation(api.workouts.start, {});
+    await user.mutation(api.workouts.addExercise, { workoutId, exerciseId: press, sets: 1 });
+    const setId = (await user.query(api.workouts.active, {}))!.exercises[0].sets[0]._id;
+    await call('complete_set', { setId, weightKg: 60, reps: 8 });
+    const ticked = await latest();
+    await t.run(async (ctx) => {
+      const timer = (await ctx.db.query('restTimers').first())!;
+      const change = (await ctx.db.query('activityChanges').collect()).find((c) => c.docId === timer._id)!;
+      const before = (await ctx.db.get(workoutId))!;
+      const rest = { restEndsAt: timer.restEndsAt, restTotalSec: timer.restTotalSec };
+      await ctx.db.patch(workoutId, rest);
+      await ctx.db.patch(change._id, { table: 'workouts', docId: workoutId, before, after: { ...before, ...rest } });
+      await ctx.db.delete(timer._id);
+    });
+    await user.mutation(api.workouts.rest, { workoutId, addSec: 30 });
+    await expect(user.mutation(api.activity.undo, { id: ticked._id })).rejects.toThrow('changed again since');
+    expect((await t.run((ctx) => ctx.db.get(setId)))!.done).toBe(true);
+  });
+
   test('training: a custom exercise an agent made goes away', async () => {
     const { t, call, undoLatest } = await fixture();
     await call('create_custom_exercise', { name: 'Landmine Press', primaryGroups: ['Shoulders'] });
@@ -519,7 +562,7 @@ describe('undo, for each command group', () => {
     const { t, user, call, latest, pushA, other } = await fixture();
     await call('update_program_day', { dayId: pushA, title: 'Push' });
     const row = await latest();
-    const stranger = t.withIdentity({ subject: `${other}|session` });
+    const stranger = signedIn(t, other);
     await expect(stranger.mutation(api.activity.undo, { id: row._id })).rejects.toThrow(/not found/);
     await user.mutation(api.activity.undo, { id: row._id });
     await expect(user.mutation(api.activity.undo, { id: row._id })).rejects.toThrow(/already undone/);
@@ -555,5 +598,147 @@ describe('agent reads of sensitive data are logged', () => {
     expect(await user.query(api.activity.feed, {})).toMatchObject({
       items: [{ sentence: 'ChatGPT looked at your November statements', kind: 'read', undo: null }],
     });
+  });
+});
+
+describe('the by-Claude chips', () => {
+  const chips = async (user: Awaited<ReturnType<typeof fixture>>['user']) =>
+    (await user.query(api.activity.marks, {})).map((m) => m.id).sort();
+
+  test('a chip names what an agent changed, not what the person did or an agent only read', async () => {
+    const { user, call, pushA, legs, other, t } = await fixture();
+    await user.mutation(api.programs.rename, { name: 'Mine' });
+    await call('get_program');
+    expect(await chips(user)).toEqual([]);
+    await call('update_program_day', { dayId: pushA, title: 'Push' });
+    await call('update_program_day', { dayId: legs, title: 'Lower' });
+    expect(await chips(user)).toEqual([pushA, legs].sort());
+    expect(await chips(t.withIdentity({ subject: `${other}|session` }))).toEqual([]);
+  });
+
+  test('undoing the latest change leaves the chip of the one before it', async () => {
+    const { user, call, pushA, undoLatest } = await fixture();
+    await call('update_program_day', { dayId: pushA, title: 'Push' });
+    const [before] = await user.query(api.activity.marks, {});
+    await call('update_program_day', { dayId: pushA, title: 'Chest' });
+    await undoLatest();
+    expect(await user.query(api.activity.marks, {})).toEqual([before]);
+    const first = (await user.query(api.activity.feed, {})).items.find((i) => i.undo === 'ready')!;
+    await user.mutation(api.activity.undo, { id: first._id });
+    expect(await chips(user)).toEqual([]);
+  });
+
+  test('the days before today and today, asked apart, name the same agents as one question', async () => {
+    const { t, user, userId, pushA, legs } = await fixture();
+    const today = utcDay();
+    const change = (day: number, actorName: string, ids: string[]) =>
+      t.run(async (ctx) => {
+        const at = day * 86_400_000 + 1000;
+        const _id = await ctx.db.insert('activity', {
+          userId,
+          actor: 'agent',
+          actorName,
+          command: 'update_program_day',
+          summary: 'renamed a day',
+          at,
+        });
+        await addMark(ctx, { _id, userId, at, actorName }, ids);
+        return { _id, userId, at };
+      });
+    await change(today - 3, 'ChatGPT', [pushA, legs]);
+    await change(today - 1, 'Claude', ['yesterday']);
+    const latest = await change(today, 'Claude', [pushA]);
+    const chipsOf = async () => {
+      const ask = marksArgs(today);
+      const all = await user.query(api.activity.marks, {});
+      const [earlier, now] = [
+        await user.query(api.activity.marks, ask.earlier),
+        await user.query(api.activity.marks, ask.today),
+      ];
+      expect(byAgent(earlier, now)).toEqual(new Map(all.map((m) => [m.id, m.by])));
+      expect([byAgent(earlier, undefined), byAgent(undefined, now)]).toEqual([undefined, undefined]);
+      return byAgent(earlier, now)?.get(pushA);
+    };
+    expect(await chipsOf()).toBe('Claude');
+    await t.run((ctx) => dropMark(ctx, latest));
+    expect(await chipsOf()).toBe('ChatGPT');
+  });
+
+  test('the backfill gives the chips the log already implies, once however often it runs', async () => {
+    const { t, user, call, pushA, legs, undoLatest } = await fixture();
+    await call('update_program_day', { dayId: pushA, title: 'Push' });
+    await call('update_program_day', { dayId: legs, title: 'Lower' });
+    await undoLatest();
+    const live = await user.query(api.activity.marks, {});
+    const wipe = () =>
+      t.run(async (ctx) => {
+        for (const m of await ctx.db.query('agentMarks').collect()) await ctx.db.delete(m._id);
+      });
+    await wipe();
+    expect(await chips(user)).toEqual([]);
+    await t.mutation(internal.activity.backfillMarks, {});
+    await t.mutation(internal.activity.backfillMarks, {});
+    expect(await user.query(api.activity.marks, {})).toEqual(live);
+    expect((await t.run((ctx) => ctx.db.query('agentMarks').collect()))[0].entries).toHaveLength(1);
+  });
+
+  test('on a day with more changes than a row keeps, undo still falls back to the change before', async () => {
+    const { t, user, userId, call, pushA, legs, undoLatest } = await fixture();
+    await call('update_program_day', { dayId: pushA, title: 'Push' });
+    const before = (await user.query(api.activity.marks, {})).find((m) => m.id === pushA)!;
+    await t.run(async (ctx) => {
+      const day = (await ctx.db.query('agentMarks').collect())[0];
+      const filler = { activityId: day.entries[0].activityId, by: 'Claude' };
+      const later = Array.from({ length: 100 }, (_, i) => ({ ...filler, at: before.at - 1, ids: [`${legs}-${i}`] }));
+      await ctx.db.patch(day._id, { entries: later });
+      expect(day.userId).toBe(userId);
+    });
+    const day = async () => (await t.run((ctx) => ctx.db.query('agentMarks').collect()))[0];
+    await call('update_program_day', { dayId: pushA, title: 'Chest' });
+    expect(await day()).toMatchObject({ trimmed: true });
+    expect((await day()).entries).toHaveLength(100);
+    await undoLatest();
+    expect(await user.query(api.activity.marks, {})).toEqual([before]);
+  });
+
+  test('a crowded day keeps the same chips in whatever order its changes are read', async () => {
+    const { t, userId } = await fixture();
+    const sizes = [1, ...Array.from({ length: 10 }, () => 60), 30];
+    const rows = await t.run((ctx) =>
+      Promise.all(
+        sizes.map(async (_, i) => {
+          const at = Date.UTC(2026, 11, 3) + Math.floor(i / 2);
+          const row = { userId, actor: 'agent' as const, command: 'x', summary: 'x', at };
+          return { _id: await ctx.db.insert('activity', row), userId, at, actorName: 'Claude' };
+        }),
+      ),
+    );
+    const kept = async (order: (rows: number[]) => number[]) =>
+      await t.run(async (ctx) => {
+        for (const m of await ctx.db.query('agentMarks').collect()) await ctx.db.delete(m._id);
+        for (const i of order(sizes.map((_, n) => n))) {
+          const ids = Array.from({ length: sizes[i] }, (_, n) => `${i}-${n}`);
+          await addMark(ctx, rows[i], ids);
+        }
+        const [day] = await ctx.db.query('agentMarks').collect();
+        expect(day.trimmed).toBe(true);
+        return day.entries.flatMap((e) => e.ids);
+      });
+    const live = await kept((rows) => rows);
+    expect(live).toHaveLength(600);
+    expect(await kept((rows) => rows.reverse())).toEqual(live);
+  });
+
+  test('a chip is gone after 30 days', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-03T06:00:00Z') });
+    const { t, user, call, pushA } = await fixture();
+    await call('update_program_day', { dayId: pushA, title: 'Push' });
+    const [row] = await t.run((ctx) => ctx.db.query('agentMarks').collect());
+    await t.run((ctx) => ctx.db.patch(row._id, { day: row.day - 30 }));
+    await t.mutation(internal.activity.prune, {});
+    expect(await chips(user)).toEqual([pushA]);
+    await t.run((ctx) => ctx.db.patch(row._id, { day: row.day - 31 }));
+    await t.mutation(internal.activity.prune, {});
+    expect(await chips(user)).toEqual([]);
   });
 });

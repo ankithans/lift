@@ -143,6 +143,7 @@ jobs:
           npx convex deploy -y --message "ci $SHA"
           npx convex run seed:syncLibrary '{}'
           npx convex run vault:migrate '{}' > /dev/null
+          npx convex run activity:backfillMarks '{}' > /dev/null
       - name: Deploy the web app
         if: steps.secrets.outputs.workers == 'true'
         env:

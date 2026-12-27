@@ -1,6 +1,6 @@
 import type { Sources } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { api, clock, dayLabel, localDay, parseNumber, read, refusal, write } from './core.ts';
+import { api, dayLabel, parseNumber, read, refusal, write } from './core.ts';
 
 type Kind = 'meal' | 'supplement' | 'caffeine' | 'alcohol';
 type Slot = 'breakfast' | 'lunch' | 'dinner' | 'snack';
@@ -48,18 +48,6 @@ export const sources: Pick<Sources, 'nutritionDay' | 'nutritionLog' | 'nutrition
       const tCarb = t?.carbsG ?? 0;
       const tFat = t?.fatG ?? 0;
       const tCaff = t?.caffeineMaxMg ?? 0;
-      const summaryParts: string[] = [];
-      if (tot.proteinG > 0 || tProt > 0)
-        summaryParts.push(tProt > 0 ? `${tot.proteinG}/${tProt} g protein` : `${tot.proteinG} g protein`);
-      if (tot.caffeineMg > 0) summaryParts.push(`${tot.caffeineMg} mg caffeine`);
-      if (tot.supplementCount > 0)
-        summaryParts.push(`${tot.supplementCount} ${tot.supplementCount === 1 ? 'supp' : 'supps'}`);
-      const summaryLine =
-        summaryParts.length > 0
-          ? summaryParts.join(' · ')
-          : tCal > 0
-            ? `Target ${tCal} kcal${tProt > 0 ? ` · ${tProt} g protein` : ''}`
-            : 'Log meals, macros & supplements';
       return {
         date: d.date,
         label: dayLabel(d.date),
@@ -78,7 +66,6 @@ export const sources: Pick<Sources, 'nutritionDay' | 'nutritionLog' | 'nutrition
         proteinFrac: tProt > 0 ? tot.proteinG / tProt : 0,
         carbsFrac: tCarb > 0 ? tot.carbsG / tCarb : 0,
         fatFrac: tFat > 0 ? tot.fatG / tFat : 0,
-        summaryLine,
         entries: d.entries.map((e) => {
           const parts: string[] = [];
           if (e.proteinG !== undefined) parts.push(`${e.proteinG} g protein`);
@@ -90,12 +77,10 @@ export const sources: Pick<Sources, 'nutritionDay' | 'nutritionLog' | 'nutrition
             parts.push(`${e.alcoholDrinks} ${e.alcoholDrinks === 1 ? 'drink' : 'drinks'}`);
           return {
             id: e._id,
-            kind: e.kind,
             kindLabel: e.kind === 'meal' && e.mealSlot ? SLOT_LABELS[e.mealSlot] : KIND_LABELS[e.kind],
             name: e.name,
             detail: parts.join(' · '),
             calories: e.calories !== undefined ? `${e.calories} kcal` : '',
-            time: clock(localDay(e.loggedAt).minutes),
           };
         }),
       };

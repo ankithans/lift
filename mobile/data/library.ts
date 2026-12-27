@@ -89,7 +89,6 @@ const TRACKING_LABEL: Record<string, string> = {
   duration: 'Time',
 };
 
-/** The rows as the view lists them: as searched, or A–Z with each letter's first row carrying it. */
 function rowsOf(rows: Summary[], equip: string, flat: boolean, picker: boolean): Item[] {
   const kept = rows.filter((e) => equipmentMatches(e, equip));
   if (flat) return kept.map((e) => item(e, '', picker));

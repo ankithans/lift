@@ -119,51 +119,29 @@ declare global {
     onYouTubeIframeAPIReady?: () => void
   }
 }
-let spotifyLoad: Promise<void> | undefined
-export function loadSpotify() {
-  if (window.Spotify) return Promise.resolve()
-  return (spotifyLoad ??= new Promise<void>((resolve, reject) => {
+type ReadyHook = 'onSpotifyWebPlaybackSDKReady' | 'onYouTubeIframeAPIReady'
+const loads: Partial<Record<ReadyHook, Promise<void>>> = {}
+const loadScript = (src: string, hook: ReadyHook) =>
+  (loads[hook] ??= new Promise<void>((resolve, reject) => {
     const script = document.createElement('script')
-    const timeout = setTimeout(() => {
-      spotifyLoad = undefined
+    const fail = (why: string) => {
+      clearTimeout(timeout)
+      delete loads[hook]
       script.remove()
-      reject(new Error('SDK timeout'))
-    }, 20_000)
-    window.onSpotifyWebPlaybackSDKReady = () => {
+      reject(new Error(why))
+    }
+    const timeout = setTimeout(() => fail('SDK timeout'), 20_000)
+    window[hook] = () => {
       clearTimeout(timeout)
       resolve()
     }
-    script.src = 'https://sdk.scdn.co/spotify-player.js'
-    script.onerror = () => {
-      clearTimeout(timeout)
-      spotifyLoad = undefined
-      script.remove()
-      reject(new Error('SDK unavailable'))
-    }
+    script.src = src
+    script.onerror = () => fail('SDK unavailable')
     document.head.appendChild(script)
   }))
-}
-let youtubeLoad: Promise<void> | undefined
-export function loadYouTube() {
-  if (window.YT?.Player) return Promise.resolve()
-  return (youtubeLoad ??= new Promise<void>((resolve, reject) => {
-    const script = document.createElement('script')
-    const timeout = setTimeout(() => {
-      youtubeLoad = undefined
-      script.remove()
-      reject(new Error('Player timeout'))
-    }, 20_000)
-    window.onYouTubeIframeAPIReady = () => {
-      clearTimeout(timeout)
-      resolve()
-    }
-    script.src = 'https://www.youtube.com/iframe_api'
-    script.onerror = () => {
-      clearTimeout(timeout)
-      youtubeLoad = undefined
-      script.remove()
-      reject(new Error('Player unavailable'))
-    }
-    document.head.appendChild(script)
-  }))
-}
+export const loadSpotify = () =>
+  window.Spotify
+    ? Promise.resolve()
+    : loadScript('https://sdk.scdn.co/spotify-player.js', 'onSpotifyWebPlaybackSDKReady')
+export const loadYouTube = () =>
+  window.YT?.Player ? Promise.resolve() : loadScript('https://www.youtube.com/iframe_api', 'onYouTubeIframeAPIReady')

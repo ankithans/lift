@@ -1,5 +1,6 @@
 import { v } from 'convex/values';
-import type { Doc, Id } from '../_generated/dataModel';
+import type { Id } from '../_generated/dataModel';
+import type { QueryCtx } from '../_generated/server';
 import { access } from '../lib/access';
 import { defineMutation, defineQuery } from '../lib/commands';
 
@@ -52,56 +53,69 @@ export const muscleVolume = defineQuery(access('training', 'read'), {
   },
 });
 
+const weekTotals = v.object({
+  start: v.number(),
+  workouts: v.number(),
+  sets: v.number(),
+  volumeKg: v.number(),
+  minutes: v.number(),
+});
+
+async function weeksEnding(ctx: QueryCtx, userId: Id<'users'>, weekEnd: number, weeks: number) {
+  const n = Math.max(1, Math.min(weeks, 52));
+  if (!Number.isInteger(n)) fail('weeks must be a whole number.');
+  const weekMs = 7 * 24 * 3600 * 1000;
+  const from = weekEnd - n * weekMs;
+  const buckets = Array.from({ length: n }, (_, i) => ({
+    start: from + i * weekMs,
+    workouts: 0,
+    sets: 0,
+    volumeKg: 0,
+    minutes: 0,
+  }));
+  for await (const w of ctx.db
+    .query('workouts')
+    .withIndex('by_userId_and_startedAt', (q) =>
+      q.eq('userId', userId).gte('startedAt', from).lt('startedAt', weekEnd),
+    )) {
+    if (w.status !== 'completed') continue;
+    const b = buckets[Math.floor((w.startedAt - from) / weekMs)];
+    if (!b) continue;
+    b.workouts++;
+    b.sets += w.stats?.sets ?? 0;
+    b.volumeKg += w.stats?.volumeKg ?? 0;
+    b.minutes += Math.round((w.stats?.durationSec ?? 0) / 60);
+  }
+  return buckets;
+}
+
+export const trainingWeeks = defineQuery(access('training', 'none'), {
+  name: 'get_training_weeks',
+  description:
+    'The weeks of the training summary alone, for the app: reads only the workouts of those weeks, never the whole history.',
+  args: { weekEnd: v.number(), weeks: v.number() },
+  returns: v.array(weekTotals),
+  run: async (ctx, { userId }, { weekEnd, weeks }) => await weeksEnding(ctx, userId, weekEnd, weeks),
+});
+
 export const trainingSummary = defineQuery(access('training', 'read'), {
   name: 'get_training_summary',
   description:
     'Weekly training summary for the last N weeks ending at `weekEnd` (epoch ms, exclusive): workouts, sets, volume (kg) and minutes per week. `weekMs` defaults to 7 days.',
   args: { weekEnd: v.number(), weeks: v.optional(v.number()) },
   returns: v.object({
-    weeks: v.array(
-      v.object({
-        start: v.number(),
-        workouts: v.number(),
-        sets: v.number(),
-        volumeKg: v.number(),
-        minutes: v.number(),
-      }),
-    ),
+    weeks: v.array(weekTotals),
     streakWeeks: v.number(),
     totalWorkouts: v.number(),
     firstWorkoutAt: v.union(v.null(), v.number()),
   }),
   run: async (ctx, { userId }, { weekEnd, weeks }) => {
-    const n = Math.max(1, Math.min(weeks ?? 12, 52));
-    const weekMs = 7 * 24 * 3600 * 1000;
-    const from = weekEnd - n * weekMs;
-    const buckets = Array.from({ length: n }, (_, i) => ({
-      start: from + i * weekMs,
-      workouts: 0,
-      sets: 0,
-      volumeKg: 0,
-      minutes: 0,
-    }));
-    const recent: Doc<'workouts'>[] = [];
-    for await (const w of ctx.db
-      .query('workouts')
-      .withIndex('by_userId_and_startedAt', (q) =>
-        q.eq('userId', userId).gte('startedAt', from).lt('startedAt', weekEnd),
-      )) {
-      if (w.status !== 'completed') continue;
-      const b = buckets[Math.floor((w.startedAt - from) / weekMs)];
-      if (!b) continue;
-      b.workouts++;
-      b.sets += w.stats?.sets ?? 0;
-      b.volumeKg += w.stats?.volumeKg ?? 0;
-      b.minutes += Math.round((w.stats?.durationSec ?? 0) / 60);
-      recent.push(w);
-    }
+    const buckets = await weeksEnding(ctx, userId, weekEnd, weeks ?? 12);
     // Streak = consecutive weeks (ending with the latest) with at least one workout.
     let streak = 0;
-    for (let i = n - 1; i >= 0; i--) {
+    for (let i = buckets.length - 1; i >= 0; i--) {
       if (buckets[i].workouts > 0) streak++;
-      else if (i === n - 1)
+      else if (i === buckets.length - 1)
         continue; // current week may still be empty
       else break;
     }
@@ -165,9 +179,6 @@ export const recentPrs = defineQuery(access('training', 'read'), {
     return out;
   },
 });
-
-// ---------------------------------------------------------------------------
-// Body metrics
 
 export const listBodyMetrics = defineQuery(access('training', 'read'), {
   name: 'list_body_metrics',

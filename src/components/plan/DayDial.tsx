@@ -1,14 +1,14 @@
 import { useMemo, type ReactNode } from 'react'
-import { alpha, areaColor, span } from './colors'
+import { edgeGap } from './sector'
+import { RaisedSlice } from './RaisedSlice'
+import { alpha, span } from './colors'
 
 export type DialBlock = {
   key: string
   start: number
   end: number
   title: string
-  colorId?: string | null
-  /** Overrides colorId with a ready colour. */
-  color?: string
+  color: string
   status: 'planned' | 'done' | 'skipped'
 }
 export type DialBusy = { start: number; end: number; title: string }
@@ -19,35 +19,27 @@ const TAU = Math.PI * 2
  * The day as a live 24-hour clock: noon at the top, midnight at the bottom.
  * Blocks are arcs in their area colour (what's past fades, the current one
  * fills as it runs), other calendar events are a thin inner ring, the night is
- * a dotted arc, and a hand points at now. `nowMin` may be fractional (seconds).
+ * a darker arc, and a hand points at now. `nowMin` may be fractional (seconds).
  */
 export function DayDial({
   blocks,
   busy = [],
   nowMin,
   size = 320,
-  thickness,
-  labels = 'quarters',
-  seconds = false,
   center,
   onTapBlock,
-  selectedKey,
+  raisedKey,
 }: {
   blocks: DialBlock[]
   busy?: DialBusy[]
-  /** Minutes since local midnight, or null for a day that isn't today. */
-  nowMin: number | null
+  nowMin: number
   size?: number
-  thickness?: number
-  labels?: 'quarters' | 'hours' | 'none'
-  /** Show a dot orbiting once a minute (a live second hand). */
-  seconds?: boolean
   center?: ReactNode
   onTapBlock?: (key: string) => void
-  selectedKey?: string | null
+  raisedKey?: string
 }) {
   const c = size / 2
-  const w = thickness ?? Math.max(14, size * 0.075)
+  const w = size * 0.058
   const r = c - w / 2 - size * 0.075
   const inner = r - w / 2 - Math.max(4, size * 0.02)
   const point = (m: number, rad: number) => {
@@ -61,11 +53,13 @@ export function DayDial({
     return `M${x1.toFixed(2)} ${y1.toFixed(2)} A${rad} ${rad} 0 ${end - s > 720 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`
   }
   const live = useMemo(() => blocks.filter((b) => b.status !== 'skipped').sort((a, b) => a.start - b.start), [blocks])
-  const gapMin = Math.min(6, 1440 * (1.6 / (TAU * r)) * 6) // ~1.6px visual gap between touching blocks
+  const layers = raisedKey ? [...live].sort((a, b) => Number(a.key === raisedKey) - Number(b.key === raisedKey)) : live
   const first = live[0]?.start
   const last = live.length ? Math.max(...live.map((b) => b.end)) : undefined
-  const tickOuter = r + w / 2 + size * 0.018
+  const tickOuter = r + w / 2 + size * 0.016
   const labelR = r + w / 2 + size * 0.05
+  const [handX1, handY1] = point(nowMin, inner - size * 0.023)
+  const [handX2, handY2] = point(nowMin, tickOuter + size * 0.016)
 
   return (
     <div className="relative mx-auto select-none" style={{ width: size, height: size }}>
@@ -77,9 +71,7 @@ export function DayDial({
         aria-label="Your day as a 24-hour clock"
         className="block overflow-visible"
       >
-        {/* track */}
         <circle cx={c} cy={c} r={r} fill="none" stroke="var(--color-dial-track)" strokeWidth={w} />
-        {/* night: from the day's last block to its first */}
         {/* night: a darker stretch of the track, from the later of 22:00 / the last block to the earlier of 07:00 / the first */}
         {(() => {
           const from = Math.max(last ?? 0, 22 * 60)
@@ -87,46 +79,46 @@ export function DayDial({
           if (from >= 1440 || to <= 0) return null
           return <path d={arc(from, 1440 + to, r)} fill="none" stroke="var(--color-dial-night)" strokeWidth={w} />
         })()}
-        {/* hour ticks */}
-        {Array.from({ length: 24 }, (_, h) => {
-          const [x1, y1] = point(h * 60, tickOuter)
-          const major = h % 3 === 0
-          const [x2, y2] = point(h * 60, tickOuter + (major ? size * 0.026 : size * 0.012))
+        {/* One mark per quarter hour, with longer strokes on the hour. */}
+        {Array.from({ length: 96 }, (_, i) => {
+          const major = i % 12 === 0
+          const hour = i % 4 === 0
+          const [x1, y1] = point(i * 15, tickOuter)
+          const [x2, y2] = point(i * 15, tickOuter + size * (major ? 0.029 : hour ? 0.018 : 0.007))
           return (
             <line
-              key={h}
+              key={i}
               x1={x1}
               y1={y1}
               x2={x2}
               y2={y2}
-              stroke={major ? '#5c5c64' : '#2e2e33'}
-              strokeWidth={major ? 1.5 : 1}
+              stroke="var(--color-muted)"
+              strokeOpacity={major ? 1 : hour ? 0.75 : 0.45}
+              strokeWidth={size * (major ? 0.0045 : 0.003)}
               strokeLinecap="round"
             />
           )
         })}
-        {labels !== 'none' &&
-          Array.from({ length: 24 }, (_, h) => h)
-            .filter((h) => (labels === 'hours' ? h % 2 === 0 : h % 3 === 0))
-            .map((h) => {
-              const [x, y] = point(h * 60, labelR + size * 0.03)
-              return (
-                <text
-                  key={h}
-                  x={x}
-                  y={y}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fill="#7b7b84"
-                  fontSize={Math.max(9, size * 0.032)}
-                  fontWeight={600}
-                  style={{ fontVariantNumeric: 'tabular-nums' }}
-                >
-                  {h}
-                </text>
-              )
-            })}
-        {/* other calendar events, inner ring */}
+        {Array.from({ length: 24 }, (_, h) => h)
+          .filter((h) => h % 3 === 0)
+          .map((h) => {
+            const [x, y] = point(h * 60, labelR + size * 0.03)
+            return (
+              <text
+                key={h}
+                x={x}
+                y={y}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fill="var(--color-muted)"
+                fontSize={Math.max(9, size * 0.032)}
+                fontWeight={600}
+                style={{ fontVariantNumeric: 'tabular-nums' }}
+              >
+                {h}
+              </text>
+            )
+          })}
         {busy.map((b, i) => (
           <path
             key={i}
@@ -140,15 +132,15 @@ export function DayDial({
             <title>{`${b.title} · ${span(b.start, b.end)}`}</title>
           </path>
         ))}
-        {/* blocks */}
-        {live.map((b) => {
-          const color = b.color ?? areaColor(b.colorId)
-          const s = b.start + gapMin / 2
-          const e = Math.max(s + 1, b.end - gapMin / 2)
-          const current = b.status === 'planned' && nowMin !== null && b.start <= nowMin && b.end > nowMin
-          const past = b.status === 'done' || (nowMin !== null && b.end <= nowMin)
-          const selected = selectedKey === b.key
-          const width = current || selected ? w * 1.28 : w
+        {layers.map((b) => {
+          const color = b.color
+          const gap = edgeGap(b.start, b.end)
+          const s = b.start + gap
+          const e = b.end - gap
+          const current =
+            b.status === 'planned' && b.start <= nowMin && b.end > nowMin && (!raisedKey || b.key === raisedKey)
+          const past = b.status === 'done' || b.end <= nowMin
+          const width = current ? w * 1.28 : w
           return (
             <g
               key={b.key}
@@ -167,12 +159,14 @@ export function DayDial({
               }
               className={onTapBlock ? 'cursor-pointer focus-visible:outline-2 focus-visible:outline-accent' : undefined}
             >
-              <path d={arc(s, e, r)} fill="none" stroke="transparent" strokeWidth={w * 1.8} />
-              {current ? (
+              <path d={arc(s, e, r)} fill="none" stroke="transparent" strokeWidth={Math.max(w * 1.8, size * 0.135)} />
+              {current && b.key === raisedKey ? (
+                <RaisedSlice block={b} nowMin={nowMin} color={color} size={size} />
+              ) : current ? (
                 <>
                   <path d={arc(s, e, r)} fill="none" stroke={alpha(color, 0.38)} strokeWidth={width} />
                   <path
-                    d={arc(s, Math.max(s + 0.5, Math.min(e, nowMin!)), r)}
+                    d={arc(s, Math.max(s + 0.5, Math.min(e, nowMin)), r)}
                     fill="none"
                     stroke={color}
                     strokeWidth={width}
@@ -192,60 +186,20 @@ export function DayDial({
             </g>
           )
         })}
-        {/* now hand */}
-        {nowMin !== null && (
-          <NowHand
-            point={point}
-            c={c}
-            from={inner - Math.max(6, size * 0.03)}
-            to={tickOuter + size * 0.035}
-            nowMin={nowMin}
-            size={size}
-            seconds={seconds}
-            r={r + w / 2 + size * 0.012}
+        <g className="pointer-events-none">
+          <line
+            x1={handX1}
+            y1={handY1}
+            x2={handX2}
+            y2={handY2}
+            stroke="var(--color-accent)"
+            strokeWidth={Math.max(2, size * 0.008)}
+            strokeLinecap="round"
           />
-        )}
+          <circle cx={handX2} cy={handY2} r={Math.max(3.5, size * 0.013)} fill="var(--color-accent)" />
+        </g>
       </svg>
       {center && <div className="pointer-events-none absolute inset-0 flex items-center justify-center">{center}</div>}
     </div>
-  )
-}
-
-function NowHand({
-  point,
-  from,
-  to,
-  nowMin,
-  size,
-  seconds,
-  r,
-}: {
-  point: (m: number, rad: number) => readonly [number, number]
-  c: number
-  from: number
-  to: number
-  nowMin: number
-  size: number
-  seconds: boolean
-  r: number
-}) {
-  const [x1, y1] = point(nowMin, from)
-  const [x2, y2] = point(nowMin, to)
-  const sec = (nowMin % 1) * 60
-  const [sx, sy] = point((sec / 60) * 1440, r)
-  return (
-    <g>
-      <line
-        x1={x1}
-        y1={y1}
-        x2={x2}
-        y2={y2}
-        stroke="var(--color-accent)"
-        strokeWidth={Math.max(2, size * 0.008)}
-        strokeLinecap="round"
-      />
-      <circle cx={x2} cy={y2} r={Math.max(3.5, size * 0.013)} fill="var(--color-accent)" />
-      {seconds && <circle cx={sx} cy={sy} r={Math.max(2, size * 0.006)} fill="#f5f5f5" opacity={0.8} />}
-    </g>
   )
 }

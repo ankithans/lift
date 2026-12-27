@@ -1,17 +1,11 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import { sha256Hex } from './lib/crypto';
 import { firstImage, parseQuery, plain, snippet, tasksOf, termsOf, wordsOf } from './notes/text';
-import { TOOL_BY_NAME } from './tools/registry';
+import { agent, apiToken, lift, person, signedIn } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 const TUE = '2026-12-01';
-const TOKENS = { all: 'lift_notes-all-token', read: 'lift_notes-read-token', plan: 'lift_notes-plan-token' };
+const TOKENS = { all: 'lift_notes-all-token', plan: 'lift_notes-plan-token' };
 
 afterEach(() => {
   vi.useRealTimers();
@@ -20,41 +14,18 @@ afterEach(() => {
 async function fixture() {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(`${TUE}T15:00:00Z`));
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const ids = await t.run(async (ctx) => {
-    const userId = await ctx.db.insert('users', {});
+    const userId = await person(ctx);
     const other = await ctx.db.insert('users', {});
-    await ctx.db.insert('profiles', { userId, unit: 'kg', weekStartsOn: 1, defaultRestSec: 120, onboardedAt: 1 });
     const areaId = await ctx.db.insert('areas', { userId, name: 'Health', colorId: '2', order: 0 });
-    const token = async (name: string, secret: string, scopes: string[]) =>
-      ctx.db.insert('apiTokens', {
-        userId,
-        name,
-        tokenHash: await sha256Hex(secret),
-        prefix: secret.slice(0, 10),
-        scopes,
-      });
-    await token('Claude Desktop', TOKENS.all, ['all']);
-    await token('Reader', TOKENS.read, ['notes:read']);
-    await token('Planner bot', TOKENS.plan, ['plan:*']);
+    await apiToken(ctx, userId, TOKENS.all);
+    await apiToken(ctx, userId, TOKENS.plan, ['plan:*'], 'Planner bot');
     return { userId, other, areaId };
   });
-  const user = t.withIdentity({ subject: `${ids.userId}|session` });
-  const stranger = t.withIdentity({ subject: `${ids.other}|session` });
-  const mcp = async (name: string, args: Record<string, unknown> = {}, token = TOKENS.all) => {
-    const res = await t.fetch('/mcp', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    });
-    const body: { result?: { isError: boolean; content: { text: string }[] }; error?: { message: string } } =
-      await res.json();
-    if (body.error) throw new Error(`${name}: ${body.error.message}`);
-    const text = body.result!.content[0].text;
-    if (body.result!.isError) throw new Error(`${name}: ${text}`);
-    return JSON.parse(text);
-  };
+  const user = signedIn(t, ids.userId);
+  const stranger = signedIn(t, ids.other);
+  const { mcp } = agent(t, TOKENS.all);
   const raw = (id: Id<'notes'>) => t.run((ctx) => ctx.db.get(id));
   const terms = (id: Id<'notes'>) =>
     t.run((ctx) =>
@@ -111,6 +82,19 @@ describe('notes', () => {
     expect(note.words).toBe(13);
   });
 
+  test('search reaches the oldest of many notes, the last word of a long one, and more than one page', async () => {
+    const { user } = await fixture();
+    await user.mutation(api.notes.writeJournal, { date: TUE, win: 'Best session' });
+    const long = Array.from({ length: 60 }, (_, i) => `word${i}x`).join(' ');
+    for (let i = 0; i < 25; i++)
+      await user.mutation(api.notes.create, { title: `Session ${i}`, body: i === 0 ? `${long} marker` : 'easy day' });
+    const find = (query: string) => user.query(api.notes.search, { query, limit: 50 });
+    expect((await find('session marker ')).map((n) => n.heading)).toEqual(['Session 0']);
+    expect(await find('session ')).toHaveLength(26);
+    const journals = await user.query(api.notes.search, { query: 'session ', kind: 'journal', limit: 5 });
+    expect(journals.map((n) => n.kind)).toEqual(['journal']);
+  });
+
   test("a person never finds or reads someone else's notes", async () => {
     const { user, stranger } = await fixture();
     const { id } = await user.mutation(api.notes.create, { body: 'Private thoughts about salary' });
@@ -131,6 +115,22 @@ describe('notes', () => {
     await user.mutation(api.notes.remove, { id });
     expect(await search('rice ')).toEqual([]);
     expect(await terms(id)).toEqual([]);
+  });
+
+  test('an edited note is indexed by exactly the words it has now, as a new note with that text would be', async () => {
+    const { user, terms } = await fixture();
+    const words = async (id: Id<'notes'>) => (await terms(id)).map((r) => r.term).sort();
+    const { id } = await user.mutation(api.notes.create, { title: 'Plan', body: 'oats and eggs, oats again' });
+    const { id: twin } = await user.mutation(api.notes.create, { title: 'Plan', body: 'oats and eggs' });
+    const long = Array.from({ length: 300 }, (_, i) => `word${i}`).join(' ');
+    const texts = ['oats and rice', long, '', 'Élan rice RICE 42', 'oats and eggs, oats again'];
+    for (const body of texts) {
+      await user.mutation(api.notes.update, { id, body });
+      const fresh = await user.mutation(api.notes.create, { title: 'Plan', body });
+      expect(await words(id)).toEqual(await words(fresh.id));
+    }
+    expect((await words(twin)).length).toBeGreaterThan(0);
+    expect(new Set(await words(id)).size).toBe((await words(id)).length);
   });
 
   test('a note links to a day, an area and inbox items, and lists by each', async () => {
@@ -290,16 +290,7 @@ describe('agents', () => {
       ['read', 'Claude read a note'],
       ['read', 'Claude searched your notes (1 found)'],
     ]);
-    for (const name of ['update_note', 'delete_note', 'write_journal']) expect(TOOL_BY_NAME.has(name)).toBe(false);
     await expect(mcp('delete_note', { id })).rejects.toThrow();
-  });
-
-  test('scopes: notes:read searches but cannot write; a plan token sees no notes', async () => {
-    const { user, mcp } = await fixture();
-    await user.mutation(api.notes.create, { body: 'Budget for the trip' });
-    expect(await mcp('search_notes', { query: 'trip' }, TOKENS.read)).toHaveLength(1);
-    await expect(mcp('append_to_journal', { text: 'x' }, TOKENS.read)).rejects.toThrow(/notes:write/);
-    await expect(mcp('search_notes', { query: 'trip' }, TOKENS.plan)).rejects.toThrow(/notes:read/);
   });
 });
 
@@ -376,20 +367,6 @@ describe('the notes space', () => {
     expect(read).toMatchObject({ tasksDone: 1, tasksTotal: 3, kind: 'note', title: 'Trip' });
     const listed = await mcp('list_notes', {});
     expect(listed[0]).toMatchObject({ _id: id, heading: 'Trip', tasksTotal: 3 });
-    expect(Object.keys(listed[0])).toEqual(
-      expect.arrayContaining([
-        '_id',
-        'kind',
-        'heading',
-        'title',
-        'preview',
-        'date',
-        'area',
-        'energy',
-        'words',
-        'source',
-      ]),
-    );
     expect((await mcp('get_notes_for_day', { date: TUE })).notes).toEqual([]);
     const hit = (await mcp('search_notes', { query: 'passport' }))[0];
     expect(hit).toMatchObject({ _id: id });

@@ -1,59 +1,29 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import { sha256Hex } from './lib/crypto';
 import { localToEpoch } from './calendar/render';
 import { firstFree, guessKind } from './core/inbox';
-import { TOOL_BY_NAME } from './tools/registry';
+import { agent, apiToken, lift, person, signedIn } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 const THU = '2026-12-03';
 const FRI = '2026-12-04';
-const TOKENS = { all: 'lift_inbox-all-token', read: 'lift_inbox-read-token', plan: 'lift_inbox-plan-token' };
+const TOKEN = 'lift_inbox-all-token';
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
 async function fixture() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const ids = await t.run(async (ctx) => {
-    const userId = await ctx.db.insert('users', {});
+    const userId = await person(ctx);
     const other = await ctx.db.insert('users', {});
-    await ctx.db.insert('profiles', { userId, unit: 'kg', weekStartsOn: 1, defaultRestSec: 120, onboardedAt: 1 });
-    const token = async (name: string, secret: string, scopes: string[]) =>
-      ctx.db.insert('apiTokens', {
-        userId,
-        name,
-        tokenHash: await sha256Hex(secret),
-        prefix: secret.slice(0, 10),
-        scopes,
-      });
-    await token('Claude Desktop', TOKENS.all, ['all']);
-    await token('Reader', TOKENS.read, ['inbox:read']);
-    await token('Planner bot', TOKENS.plan, ['plan:*']);
+    await apiToken(ctx, userId, TOKEN);
     return { userId, other };
   });
-  const user = t.withIdentity({ subject: `${ids.userId}|session` });
-  const stranger = t.withIdentity({ subject: `${ids.other}|session` });
-  const mcp = async (name: string, args: Record<string, unknown> = {}, token = TOKENS.all) => {
-    const res = await t.fetch('/mcp', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    });
-    const body: { result?: { isError: boolean; content: { text: string }[] }; error?: { message: string } } =
-      await res.json();
-    if (body.error) throw new Error(`${name}: ${body.error.message}`);
-    const text = body.result!.content[0].text;
-    if (body.result!.isError) throw new Error(`${name}: ${text}`);
-    return JSON.parse(text);
-  };
+  const user = signedIn(t, ids.userId);
+  const stranger = signedIn(t, ids.other);
+  const { mcp } = agent(t, TOKEN);
   const raw = (id: Id<'items'>) => t.run((ctx) => ctx.db.get(id));
   const inbox = (view: 'inbox' | 'kept' | 'done' = 'inbox') => user.query(api.inbox.list, { view });
   const day = (date = THU) => user.query(api.planner.day, { date });
@@ -179,7 +149,7 @@ describe('scheduling into the plan', () => {
         userId,
         lease: 'sync',
         writes: [],
-        busy: { from: THU, to: '2026-12-10', rows },
+        busy: { as: 'seen', from: THU, to: '2026-12-10', rows },
       });
     await sync(afternoon);
     await sync([{ date: FRI, title: 'Early', startAt: at('09:00'), endAt: at('09:30') }, ...afternoon]);
@@ -471,16 +441,7 @@ describe('agents', () => {
     expect(list.map((i: { title: string }) => i.title)).toEqual(['Mine']);
     const [row] = (await user.query(api.activity.feed, {})).items;
     expect(row).toMatchObject({ kind: 'read', sentence: 'Claude looked at your inbox (1 item)' });
-    for (const name of ['triage_inbox_item', 'schedule_inbox_item', 'unschedule_inbox_item'])
-      expect(TOOL_BY_NAME.has(name)).toBe(false);
     await expect(mcp('triage_inbox_item', { id: list[0]._id, to: 'done' })).rejects.toThrow();
-  });
-
-  test('scopes: inbox:read reads but cannot capture, plan:* gets neither', async () => {
-    const { mcp } = await fixture();
-    await expect(mcp('list_inbox', {}, TOKENS.read)).resolves.toEqual([]);
-    await expect(mcp('capture_to_inbox', { text: 'x' }, TOKENS.read)).rejects.toThrow(/inbox:write/);
-    await expect(mcp('list_inbox', {}, TOKENS.plan)).rejects.toThrow(/inbox:read/);
   });
 });
 

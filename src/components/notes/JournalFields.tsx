@@ -10,19 +10,11 @@ export const ENERGY = [
 
 export const CHANGE_IDEAS = ['Earlier to bed', 'Less phone', 'Start earlier']
 
-export function EnergyPicker({
-  value,
-  onChange,
-  label = 'Energy tonight',
-}: {
-  value: number | null
-  onChange: (v: number | null) => void
-  label?: string
-}) {
+export function EnergyPicker({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
   return (
     <div>
-      <Label>{label}</Label>
-      <div role="radiogroup" aria-label={label} className="grid grid-cols-5 gap-2">
+      <Label>Energy tonight</Label>
+      <div role="radiogroup" aria-label="Energy tonight" className="grid grid-cols-5 gap-2">
         {ENERGY.map((e) => {
           const on = value === e.value
           return (

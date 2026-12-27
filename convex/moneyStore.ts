@@ -4,7 +4,7 @@ import { accountFor, ensureCategories, exactTransaction, RAW_RETENTION_MS, rules
 import { isPaise } from './money/amount';
 import { fail } from './lib/util';
 import { findTwin } from './money/match';
-import { channel, direction, statementFormat } from './money/model';
+import { bank, lineFields, statementFormat } from './money/model';
 
 export const importContext = internalQuery({
   args: { userId: v.id('users'), fileHash: v.string() },
@@ -28,46 +28,19 @@ export const importContext = internalQuery({
   },
 });
 
-const institution = v.union(
-  v.literal('hdfc'),
-  v.literal('icici'),
-  v.literal('sbi'),
-  v.literal('axis'),
-  v.literal('kotak'),
-  v.literal('phonepe'),
-  v.literal('gpay'),
-  v.literal('paytm'),
-  v.literal('other'),
-);
-
 export const stageStatement = internalMutation({
   args: {
     userId: v.id('users'),
     fileName: v.string(),
     format: statementFormat,
     fileHash: v.string(),
-    institution,
+    institution: bank,
     kind: v.union(v.literal('bank'), v.literal('card'), v.literal('upi')),
     last4: v.string(),
     from: v.optional(v.string()),
     to: v.optional(v.string()),
     rawFileId: v.optional(v.id('_storage')),
-    lines: v.array(
-      v.object({
-        date: v.string(),
-        amountPaise: v.number(),
-        direction,
-        merchant: v.string(),
-        named: v.boolean(),
-        narration: v.string(),
-        vpa: v.optional(v.string()),
-        channel,
-        categoryKey: v.string(),
-        dedupHash: v.string(),
-        upiRef: v.optional(v.string()),
-        balancePaise: v.optional(v.number()),
-      }),
-    ),
+    lines: v.array(v.object(lineFields)),
   },
   returns: v.id('moneyStatements'),
   handler: async (ctx, a) => {

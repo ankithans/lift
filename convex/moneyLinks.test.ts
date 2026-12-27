@@ -1,13 +1,9 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
-import schema from './schema';
 import { api, internal } from './_generated/api';
 import { s256 } from './lib/oauth';
 import type { Provider } from './money/linkAuth';
+import { lift } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -17,8 +13,7 @@ async function setup(provider: Provider = 'fold') {
   vi.useFakeTimers();
   vi.stubEnv('LIFT_VAULT_KEY', btoa('z'.repeat(32)));
   vi.stubEnv('CONVEX_SITE_URL', 'https://example.convex.site');
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const [a, b] = await t.run(async (ctx) =>
     Promise.all(['alice', 'bob'].map((name) => ctx.db.insert('users', { name }))),
   );

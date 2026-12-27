@@ -19,7 +19,6 @@ export const HABIT_ICONS = [
   'music-2',
   'activity',
 ] as const;
-export type HabitIcon = (typeof HABIT_ICONS)[number];
 
 export const HABIT_COLORS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'] as const;
 

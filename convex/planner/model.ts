@@ -11,7 +11,6 @@ import { v, type Infer } from 'convex/values';
  */
 
 export const blockKind = v.union(v.literal('block'), v.literal('workout'), v.literal('ritual'));
-export type BlockKind = Infer<typeof blockKind>;
 export const blockStatus = v.union(v.literal('planned'), v.literal('done'), v.literal('skipped'));
 export const dayMode = v.union(v.literal('normal'), v.literal('minimum'), v.literal('off'));
 export type DayMode = Infer<typeof dayMode>;
@@ -29,18 +28,6 @@ export const screenMode = v.union(
   v.literal('focus'),
 );
 export type ScreenMode = Infer<typeof screenMode>;
-export const SCREEN_MODES: ScreenMode[] = [
-  'clock',
-  'day',
-  'week',
-  'health',
-  'recovery',
-  'sleep',
-  'strain',
-  'trends',
-  'training',
-  'focus',
-];
 export const screenTheme = v.union(v.literal('auto'), v.literal('dark'), v.literal('light'));
 export const noteTone = v.union(
   v.literal('focus'),
@@ -102,7 +89,9 @@ export const plannerTables = {
     /** Default "what exactly" for this block. */
     intent: v.optional(v.string()),
     remindMin: v.optional(v.number()),
-  }).index('by_userId', ['userId']),
+  })
+    .index('by_userId', ['userId'])
+    .index('by_userId_and_variant', ['userId', 'variant']),
 
   /** Other events on the user's Google Calendar (read during sync), drawn as grey blocks. */
   calendarBusy: defineTable({

@@ -13,7 +13,7 @@ export type SnapBlock = {
 };
 export type SnapDay = { date: string; midnight: number; end: number; mode: string; blocks: SnapBlock[] };
 export type SnapShift = { at: number; offset: number };
-export type SnapExercise = { name: string; slug: string; scheme: string; last: string; load: string; region: number };
+export type SnapExercise = { name: string; slug: string; scheme: string; last: string; region: number };
 export type SnapSession = {
   date: string;
   midnight: number;
@@ -82,7 +82,6 @@ export type Snapshot = {
   v: 3;
   shifts: SnapShift[];
   signedIn: boolean;
-  apple: boolean;
   unit: string;
   days: SnapDay[];
   sessions: SnapSession[];
@@ -96,7 +95,6 @@ export const SIGNED_OUT: Snapshot = {
   v: 3,
   shifts: [],
   signedIn: false,
-  apple: true,
   unit: 'kg',
   days: [],
   sessions: [],
@@ -392,8 +390,6 @@ function weekMarks(s: Snapshot, i: number): Mark[] {
     mark: markOfDay(x, k, i - first, !!s.active),
     sets: x.sets,
     h: Math.round((x.sets / top) * 100) / 100,
-    title: x.rest ? 'Rest' : x.title,
-    link: sessionLink(x),
   }));
 }
 
@@ -458,7 +454,6 @@ function sessionAt(s: Snapshot, t: number): SessionProps {
       name: e.name,
       scheme: e.scheme,
       last: e.last,
-      load: e.load,
       region: e.region,
       link: e.slug ? `/library/${e.slug}` : `/day/${x.dayId}`,
     })),
@@ -542,7 +537,6 @@ function weekAt(s: Snapshot, t: number): WeekProps {
     prs: 0,
     prList: [],
     muscles: [],
-    split: [],
     link: '/progress',
   };
   const w = s.week;
@@ -560,9 +554,7 @@ function weekAt(s: Snapshot, t: number): WeekProps {
         count: `${Math.round(m.done)}/${Math.round(m.target)}`,
         frac: m.target > 0 ? Math.round(Math.min(1, m.done / m.target) * 100) / 100 : 0,
         region: m.region,
-        link: '/progress',
       }));
-  const regions = [1, 2, 3, 4].map((r) => w.muscles.filter((m) => m.region === r).reduce((n, m) => n + m.done, 0));
   const total = Math.max(planned, done);
   return {
     ...base,
@@ -576,13 +568,8 @@ function weekAt(s: Snapshot, t: number): WeekProps {
     volume: fresh ? '' : w.volume,
     last: fresh ? w.volume : w.lastVolume,
     prs: fresh ? 0 : w.prs,
-    prList: fresh
-      ? []
-      : w.prList
-          .slice(0, 3)
-          .map((p) => ({ key: `${p.slug}${p.at}`, name: p.name, set: p.set, link: `/library/${p.slug}` })),
+    prList: fresh ? [] : w.prList.slice(0, 3).map((p) => ({ key: `${p.slug}${p.at}`, name: p.name, set: p.set })),
     muscles,
-    split: fresh ? [] : splitOf(regions),
   };
 }
 

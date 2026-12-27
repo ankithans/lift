@@ -6,11 +6,13 @@ import { access } from '../lib/access';
 import { defineMutation, defineQuery } from '../lib/commands';
 import { agentLabel, asClause, sentence } from '../lib/sentence';
 import { applyUndo, planUndo, UNDO_WINDOW_MS } from '../lib/undo';
+import { dropMark, marksOf } from '../lib/marks';
 import { fail, own } from '../lib/util';
+import { recountAtNextFinish } from './workouts';
 
-const MARK_DAYS = 30;
 const PAGE = 60;
 const MAX_PAGE = 300;
+const COUNTED_TABLES = new Set(['workouts', 'sets', 'exerciseStats']);
 
 const undoState = v.union(v.literal('ready'), v.literal('done'), v.literal('never'), v.literal('expired'));
 
@@ -97,27 +99,10 @@ export const activityFeed = defineQuery(access('account', 'none'), {
 export const agentMarks = defineQuery(access('account', 'none'), {
   name: 'get_agent_marks',
   description:
-    'What agents created or changed in the last 30 days and is still as they left it: ids of documents and of blocks inside a day, with who did it. Drives the "by Claude" chip.',
-  args: {},
+    'What agents created or changed in the last 30 days and is still as they left it: ids of documents and of blocks inside a day, with who did it. Drives the "by Claude" chip. `from` and `before` are UTC days since 1970: a page asks for the days before today and for today apart, so a change today reads today alone.',
+  args: { from: v.optional(v.number()), before: v.optional(v.number()) },
   returns: v.array(v.object({ id: v.string(), by: v.string(), at: v.number() })),
-  run: async (ctx, { userId }) => {
-    const rows = await ctx.db
-      .query('activity')
-      .withIndex('by_userId_and_actor_and_at', (q) =>
-        q
-          .eq('userId', userId)
-          .eq('actor', 'agent')
-          .gt('at', Date.now() - MARK_DAYS * 86400_000),
-      )
-      .order('desc')
-      .take(300);
-    const seen = new Map<string, { id: string; by: string; at: number }>();
-    for (const r of rows) {
-      if (r.undoneAt || r.kind === 'read') continue;
-      for (const id of r.touched ?? []) if (!seen.has(id)) seen.set(id, { id, by: agentLabel(r.actorName), at: r.at });
-    }
-    return [...seen.values()];
-  },
+  run: async (ctx, { userId }, { from, before }) => await marksOf(ctx, userId, from, before),
 });
 
 async function laterChange(ctx: QueryCtx, userId: Id<'users'>, row: Doc<'activity'>, docId: string) {
@@ -146,9 +131,11 @@ async function undo(ctx: MutationCtx, userId: Id<'users'>, id: Id<'activity'>) {
   const plan = await planUndo(ctx, changes);
   if ('conflict' in plan) fail(await laterChange(ctx, userId, row, plan.conflict.docId));
   await applyUndo(ctx, plan.steps);
+  if (changes.some((c) => COUNTED_TABLES.has(c.table))) await recountAtNextFinish(ctx, userId);
   for (const c of changes) await ctx.db.delete(c._id);
   const now = Date.now();
   await ctx.db.patch(row._id, { undoneAt: now });
+  await dropMark(ctx, row);
   const summary = `undid ${byLine(row)}’s change: ${asClause(row.summary)}`.slice(0, 500);
   await ctx.db.insert('activity', {
     userId,

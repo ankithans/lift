@@ -18,7 +18,6 @@ const fail = (code: string): never => {
 };
 const connectionId = { connectionId: v.id('musicConnections') };
 
-/** Which music services a user has linked (never their tokens). */
 export async function musicConnectionsOf(ctx: QueryCtx, userId: Id<'users'>) {
   const result = [];
   for (const p of ['spotify', 'youtube'] as const) {

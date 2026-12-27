@@ -1,16 +1,13 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { expect, test } from 'vitest';
-import schema from './schema';
 import { internal } from './_generated/api';
 import type { MutationCtx } from './_generated/server';
 import * as whoopStore from './whoopStore';
+import { lift } from './lift.fixture';
 
-const modules = import.meta.glob('./**/*.ts');
 const handlerOf = (fn: unknown) => (fn as { _handler: (ctx: MutationCtx, args: unknown) => Promise<unknown> })._handler;
 
 test('a calendar sync that finds the same busy times keeps the rows it has', async () => {
-  const t = convexTest(schema, modules);
+  const t = lift();
   const userId = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', {});
     await ctx.db.insert('calendarConnections', {
@@ -32,7 +29,7 @@ test('a calendar sync that finds the same busy times keeps the rows it has', asy
       userId,
       lease,
       writes: [],
-      busy: { from: '2026-12-08', to: '2026-12-16', rows: busyRows },
+      busy: { as: 'seen', from: '2026-12-08', to: '2026-12-16', rows: busyRows },
     });
   const stored = () =>
     t.run((ctx) =>
@@ -71,7 +68,7 @@ test('a calendar sync that finds the same busy times keeps the rows it has', asy
 });
 
 test('the WHOOP sweep does not rewrite a record that has not changed', async () => {
-  const t = convexTest(schema, modules);
+  const t = lift();
   const connectionId = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', {});
     return await ctx.db.insert('whoopConnections', {

@@ -2,6 +2,7 @@
  * Pure planner logic: resolve a date from the Rhythm, bend a day (push the rest,
  * minimum day, day off), and find what's on now. No database access.
  */
+import { weekdayOf } from '../calendar/render';
 import type { Doc } from '../_generated/dataModel';
 import type { Block, DayMode } from './model';
 
@@ -12,8 +13,6 @@ export const SNAP = 5;
 
 export const snap = (m: number) => Math.round(m / SNAP) * SNAP;
 export const clampMin = (m: number) => Math.max(0, Math.min(DAY_END, m));
-
-export const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
 export function byStart(a: { start: number; end: number }, b: { start: number; end: number }) {
   return a.start - b.start || a.end - b.end;

@@ -6,7 +6,6 @@
 use Account, Reply from "../shapes.contract"
 use Loading, ErrorLine, PrimaryButton, hm, dur from "../parts.contract"
 
-// A Google Calendar connect link.
 shape PlanConnect
   ok: bool
   url: string
@@ -49,7 +48,6 @@ shape PlanBlock
   baseTitle: string
   session: string
   areaId: string
-  areaName: string
   tint: string
   start: number
   end: number
@@ -76,8 +74,6 @@ shape PlanDay
   tomorrow: string
   mode: string
   custom: bool
-  closed: bool
-  note: string
   blocks: PlanBlock[]
   grid: PlanGrid
   skipped: PlanBlock[]
@@ -99,7 +95,6 @@ shape PlanRhythmBlock
   start: number
   end: number
   areaId: string
-  tint: string
   title: string
   kind: string
   fixed: bool
@@ -125,9 +120,6 @@ shape PlanNotice
   message: string
   undo: bool
 
-// --- Helpers -----------------------------------------------------------------------------------
-
-// Minutes from local midnight of an instant.
 fn planNowMin(now: number, offset: number): number = floor((now / 60000 + offset) % 1440)
 // "7:30", "10:00": the planner's compact clock.
 fn planClock(m: number): string = `${floor(m / 60) % 24}:${floor(m % 60) < 10 ? "0" : ""}${floor(m % 60)}`
@@ -141,16 +133,12 @@ fn planParseTime(s: string): number = min(1440, planHM(planNum(planPart(s, ":", 
 fn planNextSlot(m: number): number = m > 1425 ? min(1435, ceil(m / 5) * 5) : ceil(m / 15) * 15
 fn planClamp(v: number, lo: number, hi: number): number = max(lo, min(hi, v))
 
-// --- Pieces ------------------------------------------------------------------------------------
-
-// A form label (13 px muted), as the web's Label.
 component PlanLabel
   props
     label: string
   view
     text label font="-exact-footnote" font-weight=550 color="muted" margin-top=16 margin-bottom=8
 
-// A chip: a raised pill, inked when on.
 component PlanChip
   props
     label: string
@@ -163,7 +151,6 @@ component PlanChip
       -exact-press-haptic="selection"
       text label font-size="0.875rem" font-weight=580 color=(on ? "canvas" : "ink") white-space="nowrap" font-variant-numeric="tabular-nums"
 
-// A switch row: a label, a hint, and Lift's own mint switch.
 component PlanToggle
   props
     on: bool
@@ -182,7 +169,6 @@ component PlanToggle
         view position="absolute" top=3 left=(on ? 23 : 3) width=24 height=24 border-radius=12 background-color="knob"
           box-shadow="0 1px 3px var(--shadow)"
 
-// The round header buttons of a pushed screen, and its title.
 component PlanBar
   props
     title: string
@@ -216,7 +202,6 @@ component PlanSaveBar
         opacity=(disabled ? 0.45 : 1) display="flex" align-items="center" justify-content="center" -exact-press-haptic="impact-light"
         text label font="-exact-body" font-weight=650 color="accent.ink"
 
-// A small action on a block's day (Done, Skip today, Swap, Delete).
 component PlanPill
   props
     icon: string
@@ -233,7 +218,6 @@ component PlanPill
       if label != ""
         text label font="-exact-footnote" font-weight=650 color=(tone == "accent" ? "accent.ink" : (tone == "danger" ? "danger" : "ink"))
 
-// Areas as chips in a strip; the chosen one is filled with its colour.
 component PlanAreaPicker
   props
     areas: PlanArea[]
@@ -310,7 +294,6 @@ component PlanReminders
         for r in [-1, 0, 5, 10, 15, 30] key=r
           PlanChip(label=planRemind(r), on=(value == r), press=pick(r), tid=`remind-${r}`)
 
-// A row of a list of choices (Adjust the day): icon, title, hint, and a check when it is the day's.
 component PlanModeRow
   props
     icon: string
@@ -359,8 +342,9 @@ component PlanToast
     send undone = planUndo(notice.id)
     seen = notice.id
   action close
-    undoDismissed = true
-    seen = notice.id
+    if error == ""
+      undoDismissed = true
+      seen = notice.id
     dismissError()
   view
     if shown and (problem != "" or showing)
@@ -376,8 +360,6 @@ component PlanToast
         button appearance="none" press=close aria-label="Dismiss" testId="plan-toast-close" width=44 height=44 border-radius=22
           display="flex" align-items="center" justify-content="center"
           image "symbol:icon.x" font-size="0.9375rem" color="muted"
-
-// --- A block on one date (the web's BlockSheet) ---------------------------------------------------
 
 // `bkey` is the block's key, or new-<minutes> for a new block starting then. The writes live here,
 // not in the editor: a block removed on this screen leaves the day before its reply's `then` runs.
@@ -423,7 +405,7 @@ component PlanBlockScreen
       send saved = planSaveBlock(`${entry}`, date, (creating ? "" : bkey), title, areaId, start, end, intent, todos, fixed, remind, alsoRhythm)
   action status(b: PlanBlock, to: string)
     if to == "done"
-      haptic("success")
+      haptic("selection")
     send bent = planStatus(date, b.key, to, b.baseTitle)
   action swap(b: PlanBlock, o: PlanBlock)
     send bent = planSwap(date, b.key, o.key, b.baseTitle, o.baseTitle)
@@ -452,7 +434,7 @@ component PlanBlockScreen
           column padding-top=16
             PrimaryButton(label="Set up my week", icon="symbol:icon.calendar-range", press=setUp, disabled=false, tid="block-setup-go")
       else if creating
-        PlanBlockEditor(block=PlanBlock(key="", title="", baseTitle="", session="", areaId=firstArea, areaName="", tint="area.c8",
+        PlanBlockEditor(block=PlanBlock(key="", title="", baseTitle="", session="", areaId=firstArea, tint="area.c8",
           start=draftStart, end=min(1440, draftStart + 60), span="", kind="block", fixed=false, intent="", todos=[], status="planned",
           remindMin=5, rhythm=false, hasWorkout=false, wStatus="", workoutId="", programDayId="", rest=false),
           // exact-accept lower-row-lookup
@@ -717,10 +699,6 @@ component PlanWorkoutCard
         text "Rest day in your program. Keep the time for mobility or a walk, or skip it." margin-top=4 font="-exact-footnote"
           line-height=1.4 color="muted"
 
-// --- Bend the day (the web's AdjustSheet) ----------------------------------------------------------
-
-// Start the late block now, push the rest, minimum day / day off / back to the full plan, close the
-// day (today only, at `closeUrl`), edit the usual week, reset the day.
 component PlanAdjustScreen
   props
     date: string

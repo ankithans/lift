@@ -1,0 +1,116 @@
+test "signing out says which sets it deletes, and offline still can on this phone alone"
+  request POST "/test/program" {} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Push"}} as ann
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  tap "fab"
+  clock settle
+  tap "add-exercise"
+  clock settle
+  type "picker-search" "barbell bench press"
+  clock data
+  tap "picker-row-barbell-bench-press"
+  clock data
+  clock settle
+  drop stream "ws://127.0.0.1"
+  clock data
+  tap "Kilograms empty, set 1"
+  tap "key-6"
+  tap "key-0"
+  tap "keypad-next"
+  tap "key-8"
+  tap "keypad-next"
+  clock data
+  expect tree has "workout-offline-note"
+  tap "keypad-close"
+  request POST "/test/clock" {"at": 4070908800000} as ann
+  request POST "/test/call" {"path": "workouts:start", "kind": "mutation", "args": {"title": "Legs"}} as ann
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +2000
+  clock data
+  clock +4000 real
+  clock data
+  expect text "workout-title" == "Legs"
+  expect tree missing "workout-offline-note"
+  expect tree has "workout-unsent"
+  expect text "unsent-text" == "60 kg × 8"
+  clock +6000
+  tap "minimize"
+  clock data
+  clock settle
+  tap "tab-today"
+  clock settle
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-signout"
+  clock data
+  clock settle
+  expect text "settings-signout-sets" == "1 set hasn’t been sent to Lift. Signing out deletes it from this phone."
+  drop stream "ws://127.0.0.1"
+  tap "settings-signout-confirm"
+  clock data
+  expect tree has "settings-signout-error"
+  expect text "settings-signout-sets" == "1 set hasn’t been sent to Lift. Signing out deletes it from this phone."
+  tap "settings-signout-cancel"
+  clock settle
+  clock +2000
+  clock data
+  tap "settings-signout"
+  clock settle
+  request POST "/test/hold" {} as ann
+  tap "settings-signout-confirm"
+  expect disabled "settings-signout-confirm"
+  expect tree missing "settings-signout-error"
+  expect tree missing "settings-signout-local"
+  tap "settings-signout-cancel"
+  clock +400
+  tap "settings-signout"
+  clock +400
+  expect disabled "settings-signout-confirm"
+  expect text "settings-signout-confirm" == "Signing out…"
+  clock +8000
+  clock data
+  expect text "settings-signout-error" == "Lift didn’t answer in time. It may still sign this phone out, but nothing was deleted. Try again."
+  expect enabled "settings-signout-confirm"
+  request POST "/test/release" {} as ann
+  clock data
+  clock +600000
+  clock data
+  clock settle
+  expect text "signin-error" == "You were signed out. Sign in again."
+  tap "sign-in"
+  clock data
+  tap "@browser" dismissed
+  clock data
+  request POST "/test/approve" {} as ann
+  clock +100
+  clock data
+  clock settle
+  clock data
+  tap "avatar"
+  clock settle
+  clock data
+  tap "settings-signout"
+  clock data
+  clock settle
+  expect text "settings-signout-sets" == "1 set hasn’t been sent to Lift. Signing out deletes it from this phone."
+  drop stream "ws://127.0.0.1"
+  tap "settings-signout-confirm"
+  clock data
+  expect tree has "settings-signout-error"
+  tap "settings-signout-local"
+  clock data
+  clock settle
+  expect tree has "sign-in"
+  expect tree missing "signin-error"

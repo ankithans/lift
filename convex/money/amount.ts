@@ -41,11 +41,6 @@ export function parseAmount(input: string | number | null | undefined): Signed |
   return { paise, sign };
 }
 
-export function paiseFromInput(text: string): number | null {
-  const a = parseAmount(text);
-  return a && a.paise > 0 ? a.paise : null;
-}
-
 export function groupIndian(whole: number): string {
   const digits = String(Math.trunc(Math.abs(whole)));
   if (digits.length <= 3) return digits;

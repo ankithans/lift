@@ -523,7 +523,6 @@
             "name": "Bench press",
             "scheme": "4×6–8",
             "last": "80 × 8",
-            "load": "",
             "region": 1,
             "link": "/library/bench-press"
           },
@@ -532,7 +531,6 @@
             "name": "Overhead press",
             "scheme": "3×8–10",
             "last": "47.5 × 9",
-            "load": "",
             "region": 1,
             "link": "/library/overhead-press"
           },
@@ -541,7 +539,6 @@
             "name": "Incline dumbbell press",
             "scheme": "3×10",
             "last": "30 × 10",
-            "load": "",
             "region": 1,
             "link": "/library/incline-db-press"
           },
@@ -550,7 +547,6 @@
             "name": "Lateral raise",
             "scheme": "4×12–15",
             "last": "10 × 15",
-            "load": "",
             "region": 1,
             "link": "/library/lateral-raise"
           },
@@ -559,7 +555,6 @@
             "name": "Triceps pushdown",
             "scheme": "3×12",
             "last": "35 × 12",
-            "load": "",
             "region": 1,
             "link": "/library/triceps-pushdown"
           },
@@ -568,7 +563,6 @@
             "name": "Cable crunch",
             "scheme": "3×15",
             "last": "45 × 15",
-            "load": "",
             "region": 4,
             "link": "/library/cable-crunch"
           }
@@ -580,63 +574,49 @@
             "letter": "M",
             "mark": "today",
             "sets": 0,
-            "h": 0,
-            "title": "Push A",
-            "link": "/day/d0"
+            "h": 0
           },
           {
             "key": "2026-12-01",
             "letter": "T",
             "mark": "rest",
             "sets": 0,
-            "h": 0,
-            "title": "Rest",
-            "link": "/train"
+            "h": 0
           },
           {
             "key": "2026-12-02",
             "letter": "W",
             "mark": "plan",
             "sets": 0,
-            "h": 0,
-            "title": "Pull A",
-            "link": "/day/d2"
+            "h": 0
           },
           {
             "key": "2026-12-03",
             "letter": "T",
             "mark": "plan",
             "sets": 0,
-            "h": 0,
-            "title": "Legs A",
-            "link": "/day/d3"
+            "h": 0
           },
           {
             "key": "2026-12-04",
             "letter": "F",
             "mark": "rest",
             "sets": 0,
-            "h": 0,
-            "title": "Rest",
-            "link": "/train"
+            "h": 0
           },
           {
             "key": "2026-12-05",
             "letter": "S",
             "mark": "plan",
             "sets": 0,
-            "h": 0,
-            "title": "Push B",
-            "link": "/day/d5"
+            "h": 0
           },
           {
             "key": "2026-12-06",
             "letter": "S",
             "mark": "rest",
             "sets": 0,
-            "h": 0,
-            "title": "Rest",
-            "link": "/train"
+            "h": 0
           }
         ],
         "split": [
@@ -683,7 +663,6 @@
             "name": "Bench press",
             "scheme": "4×6–8",
             "last": "80 × 8",
-            "load": "",
             "region": 1,
             "link": "/library/bench-press"
           },
@@ -692,7 +671,6 @@
             "name": "Overhead press",
             "scheme": "3×8–10",
             "last": "47.5 × 9",
-            "load": "",
             "region": 1,
             "link": "/library/overhead-press"
           },
@@ -701,7 +679,6 @@
             "name": "Incline dumbbell press",
             "scheme": "3×10",
             "last": "30 × 10",
-            "load": "",
             "region": 1,
             "link": "/library/incline-db-press"
           },
@@ -710,7 +687,6 @@
             "name": "Lateral raise",
             "scheme": "4×12–15",
             "last": "10 × 15",
-            "load": "",
             "region": 1,
             "link": "/library/lateral-raise"
           },
@@ -719,7 +695,6 @@
             "name": "Triceps pushdown",
             "scheme": "3×12",
             "last": "35 × 12",
-            "load": "",
             "region": 1,
             "link": "/library/triceps-pushdown"
           },
@@ -728,7 +703,6 @@
             "name": "Cable crunch",
             "scheme": "3×15",
             "last": "45 × 15",
-            "load": "",
             "region": 4,
             "link": "/library/cable-crunch"
           }
@@ -740,63 +714,49 @@
             "letter": "M",
             "mark": "today",
             "sets": 0,
-            "h": 0,
-            "title": "Push A",
-            "link": "/day/d0"
+            "h": 0
           },
           {
             "key": "2026-12-01",
             "letter": "T",
             "mark": "rest",
             "sets": 0,
-            "h": 0,
-            "title": "Rest",
-            "link": "/train"
+            "h": 0
           },
           {
             "key": "2026-12-02",
             "letter": "W",
             "mark": "plan",
             "sets": 0,
-            "h": 0,
-            "title": "Pull A",
-            "link": "/day/d2"
+            "h": 0
           },
           {
             "key": "2026-12-03",
             "letter": "T",
             "mark": "plan",
             "sets": 0,
-            "h": 0,
-            "title": "Legs A",
-            "link": "/day/d3"
+            "h": 0
           },
           {
             "key": "2026-12-04",
             "letter": "F",
             "mark": "rest",
             "sets": 0,
-            "h": 0,
-            "title": "Rest",
-            "link": "/train"
+            "h": 0
           },
           {
             "key": "2026-12-05",
             "letter": "S",
             "mark": "plan",
             "sets": 0,
-            "h": 0,
-            "title": "Push B",
-            "link": "/day/d5"
+            "h": 0
           },
           {
             "key": "2026-12-06",
             "letter": "S",
             "mark": "rest",
             "sets": 0,
-            "h": 0,
-            "title": "Rest",
-            "link": "/train"
+            "h": 0
           }
         ],
         "split": [
@@ -839,7 +799,6 @@
         "value": "72%",
         "word": "Recovered",
         "advice": "Recovered: a good day to push your top sets.",
-        "delta": "+28 vs yesterday",
         "hrv": "68",
         "rhr": "51",
         "sleep": "7h 24m",
@@ -928,7 +887,6 @@
             "today": true
           }
         ],
-        "ring": true,
         "caption": "Recovered",
         "link": "/",
         "inline": "Recovery 72% · HRV 68 · 7h24m"
@@ -954,63 +912,49 @@
             "letter": "M",
             "mark": "done",
             "sets": 21,
-            "h": 1,
-            "title": "Push A",
-            "link": "/history/w0"
+            "h": 1
           },
           {
             "key": "2026-12-01",
             "letter": "T",
             "mark": "rest",
             "sets": 0,
-            "h": 0,
-            "title": "Rest",
-            "link": "/train"
+            "h": 0
           },
           {
             "key": "2026-12-02",
             "letter": "W",
             "mark": "done",
             "sets": 21,
-            "h": 1,
-            "title": "Pull A",
-            "link": "/history/w2"
+            "h": 1
           },
           {
             "key": "2026-12-03",
             "letter": "T",
             "mark": "today",
             "sets": 0,
-            "h": 0,
-            "title": "Legs A",
-            "link": "/day/d3"
+            "h": 0
           },
           {
             "key": "2026-12-04",
             "letter": "F",
             "mark": "rest",
             "sets": 0,
-            "h": 0,
-            "title": "Rest",
-            "link": "/train"
+            "h": 0
           },
           {
             "key": "2026-12-05",
             "letter": "S",
             "mark": "plan",
             "sets": 0,
-            "h": 0,
-            "title": "Push B",
-            "link": "/day/d5"
+            "h": 0
           },
           {
             "key": "2026-12-06",
             "letter": "S",
             "mark": "rest",
             "sets": 0,
-            "h": 0,
-            "title": "Rest",
-            "link": "/train"
+            "h": 0
           }
         ],
         "sets": "42 sets",
@@ -1021,14 +965,12 @@
           {
             "key": "bench-press1795717800000",
             "name": "Bench press",
-            "set": "82.5 × 8",
-            "link": "/library/bench-press"
+            "set": "82.5 × 8"
           },
           {
             "key": "deadlift1795890600000",
             "name": "Deadlift",
-            "set": "145 × 5",
-            "link": "/library/deadlift"
+            "set": "145 × 5"
           }
         ],
         "muscles": [
@@ -1037,62 +979,35 @@
             "name": "Chest",
             "count": "12/15",
             "frac": 0.8,
-            "region": 1,
-            "link": "/progress"
+            "region": 1
           },
           {
             "key": "Back",
             "name": "Back",
             "count": "14/14",
             "frac": 1,
-            "region": 2,
-            "link": "/progress"
+            "region": 2
           },
           {
             "key": "Quads",
             "name": "Quads",
             "count": "3/12",
             "frac": 0.25,
-            "region": 3,
-            "link": "/progress"
+            "region": 3
           },
           {
             "key": "Shoulders",
             "name": "Shoulders",
             "count": "8/11",
             "frac": 0.73,
-            "region": 1,
-            "link": "/progress"
+            "region": 1
           },
           {
             "key": "Abs",
             "name": "Abs",
             "count": "3/6",
             "frac": 0.5,
-            "region": 4,
-            "link": "/progress"
-          }
-        ],
-        "split": [
-          {
-            "k": 0,
-            "region": 1,
-            "w": 20
-          },
-          {
-            "k": 1,
-            "region": 2,
-            "w": 14
-          },
-          {
-            "k": 2,
-            "region": 3,
-            "w": 3
-          },
-          {
-            "k": 3,
-            "region": 4,
-            "w": 3
+            "region": 4
           }
         ],
         "link": "/progress"

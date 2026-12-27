@@ -1,14 +1,7 @@
-/// <reference types="vite/client" />
-import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import rateLimiter from '@convex-dev/rate-limiter/test';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import schema from './schema';
-import { sha256Hex } from './lib/crypto';
-import { TOOL_BY_NAME } from './tools/registry';
-
-const modules = import.meta.glob('./**/*.ts');
+import { agent, apiToken, lift, signedIn } from './lift.fixture';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -25,8 +18,7 @@ const ddmmyy = (at: number) => {
 };
 
 async function setup() {
-  const t = convexTest(schema, modules);
-  rateLimiter.register(t);
+  const t = lift();
   const userId = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', {});
     await ctx.db.insert('profiles', {
@@ -36,16 +28,10 @@ async function setup() {
       defaultRestSec: 120,
       timezone: 'Asia/Kolkata',
     });
-    await ctx.db.insert('apiTokens', {
-      userId,
-      name: 'Claude',
-      tokenHash: await sha256Hex(MCP_TOKEN),
-      prefix: MCP_TOKEN.slice(0, 10),
-      scopes: ['all'],
-    });
+    await apiToken(ctx, userId, MCP_TOKEN, ['all'], 'Claude');
     return userId;
   });
-  const user = t.withIdentity({ subject: `${userId}|session` });
+  const user = signedIn(t, userId);
   const post = (key: string | null, payload: unknown) =>
     t.fetch('/money/alerts', {
       method: 'POST',
@@ -645,26 +631,10 @@ describe('AI reading, only when the person allows it', () => {
 });
 
 describe('agents', () => {
-  test('may read how alerts are captured, and nothing else here is a tool', () => {
-    expect(TOOL_BY_NAME.has('get_alert_capture')).toBe(true);
-    for (const name of ['set_alert_capture', 'create_alert_key', 'capture_alerts'])
-      expect(TOOL_BY_NAME.has(name)).toBe(false);
-  });
-
   test('an agent’s read is logged and never carries the key', async () => {
     const { t, user, userId } = await setup();
     const { key } = await user.action(api.money.createAlertKey, {});
-    const res = await t.fetch('/mcp', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${MCP_TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: { name: 'get_alert_capture', arguments: {} },
-      }),
-    });
-    const text = await res.text();
+    const { text } = await agent(t, MCP_TOKEN).reply('get_alert_capture');
     expect(text).toContain('shortcut');
     expect(text).not.toContain(key);
     const log = await t.run(

@@ -1,10 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useMutation } from 'convex/react'
-import { ConvexError } from 'convex/values'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, CalendarClock, Check, Dumbbell, HeartPulse, Loader2, Share, Sparkles } from 'lucide-react'
 import { api } from '../../convex/_generated/api'
 import { Logo } from '#/components/Logo'
+import { errorText } from '#/lib/errors'
 
 const TITLE = 'Join the Lift beta'
 const ABOUT =
@@ -182,22 +182,13 @@ function JoinForm({ onJoined }: { onJoined: (j: Joined) => void }) {
       await join({ name, email, platform, usesAi: ai === 'yes', whoop, ref })
       onJoined({ name, email, platform })
     } catch (err) {
-      setError(
-        err instanceof ConvexError && typeof err.data === 'string'
-          ? err.data
-          : 'Couldn’t reach Lift. Check your connection and try again.',
-      )
+      setError(errorText(err, 'Couldn’t reach Lift. Check your connection and try again.'))
       setBusy(false)
     }
   }
 
   return (
-    <form
-      onSubmit={submit}
-      noValidate={false}
-      className="space-y-5"
-      aria-describedby={error ? 'beta-error' : undefined}
-    >
+    <form onSubmit={submit} className="space-y-5" aria-describedby={error ? 'beta-error' : undefined}>
       <div>
         <h2 className="t-title">Get an invite</h2>
         <p className="mt-1 text-sm text-muted">Takes ten seconds. No spam, one email when it’s your turn.</p>

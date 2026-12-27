@@ -1,3 +1,4 @@
+import { actor } from './lib/actor';
 import { authTables } from '@convex-dev/auth/server';
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
@@ -62,7 +63,7 @@ export const betaStatus = v.union(v.literal('waiting'), v.literal('invited'), v.
 
 export const profileSex = v.union(v.literal('male'), v.literal('female'), v.literal('other'));
 
-export const actor = v.union(v.literal('user'), v.literal('agent'), v.literal('import'), v.literal('system'));
+export { actor };
 
 export default defineSchema({
   ...authTables,
@@ -131,6 +132,23 @@ export default defineSchema({
     .index('by_slug', ['slug'])
     .index('by_userId_and_name', ['userId', 'name'])
     .searchIndex('search_text', { searchField: 'searchText', filterFields: ['listed', 'userId'] }),
+
+  exerciseCards: defineTable({
+    exerciseId: v.id('exercises'),
+    slug: v.string(),
+    name: v.string(),
+    thumbnailUrl: v.union(v.string(), v.null()),
+    primaryGroups: v.array(v.string()),
+    secondaryGroups: v.array(v.string()),
+    categories: v.array(v.string()),
+    equipment: v.array(v.string()),
+    tracking: trackingMode,
+    unilateral: v.boolean(),
+    hasVideo: v.boolean(),
+    listed: v.boolean(),
+  })
+    .index('by_exerciseId', ['exerciseId'])
+    .index('by_name', ['name']),
 
   programs: defineTable({
     userId: v.id('users'),
@@ -259,6 +277,7 @@ export default defineSchema({
     bestReps: v.optional(v.number()),
     bestSetAt: v.optional(v.number()),
     totalSets: v.number(),
+    countedBy: v.optional(v.number()),
   }).index('by_userId_and_exerciseId', ['userId', 'exerciseId']),
 
   bodyMetrics: defineTable({
@@ -281,7 +300,6 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index('by_userId_and_kind', ['userId', 'kind']),
 
-  // Personal access tokens for MCP / agent tools.
   apiTokens: defineTable({
     userId: v.id('users'),
     name: v.string(),
@@ -348,7 +366,6 @@ export default defineSchema({
     codeChallenge: v.optional(v.string()),
   })
     .index('by_tokenHash', ['tokenHash'])
-    .index('by_grantId', ['grantId'])
     .index('by_userId', ['userId'])
     .index('by_expiresAt', ['expiresAt']),
 
@@ -415,6 +432,28 @@ export default defineSchema({
     .index('by_userId_and_docId_and_at', ['userId', 'docId', 'at'])
     .index('by_userId_and_at', ['userId', 'at'])
     .index('by_at', ['at']),
+
+  restTimers: defineTable({
+    userId: v.id('users'),
+    workoutId: v.id('workouts'),
+    restEndsAt: v.optional(v.number()),
+    restTotalSec: v.optional(v.number()),
+  })
+    .index('by_workoutId', ['workoutId'])
+    .index('by_userId', ['userId']),
+
+  agentMarks: defineTable({
+    userId: v.id('users'),
+    day: v.number(),
+    trimmed: v.optional(v.boolean()),
+    entries: v.array(
+      v.object({ activityId: v.id('activity'), at: v.number(), by: v.string(), ids: v.array(v.string()) }),
+    ),
+  })
+    .index('by_userId_and_day', ['userId', 'day'])
+    .index('by_day', ['day']),
+
+  appliedVersions: defineTable({ name: v.string(), version: v.string() }).index('by_name', ['name']),
 
   betaSignups: defineTable({
     name: v.string(),

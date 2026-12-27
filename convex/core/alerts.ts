@@ -6,21 +6,13 @@ import { randomUrlSafe, sha256Hex } from '../lib/crypto';
 import { DAY_MS, INSTITUTION_NAMES } from '../money/store';
 import { aiAvailable } from '../money/ai';
 import { ingest, MAX_BATCH } from '../money/ingest';
-import { captureOf } from '../moneyCapture';
+import { captureOf, countsV } from '../moneyCapture';
 
 const MONEY = access('money', 'read');
 const APP_ONLY = access('money', 'none');
 
 export const ALERT_KEY_PREFIX = 'lsms_';
 export const FIRST_SCAN_DAYS = 7;
-
-const countsV = v.object({
-  added: v.number(),
-  review: v.number(),
-  duplicate: v.number(),
-  unread: v.number(),
-  ignored: v.number(),
-});
 
 const BANK_NAMES: Record<string, string> = { ...INSTITUTION_NAMES, other: 'Bank' };
 

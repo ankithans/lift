@@ -3,11 +3,8 @@
 // editor (days, exercises, sets, reps, rest, supersets, one-off days) and choosing a program
 // (first run, and Switch program). The web's src/routes/_app/{train,day.$dayId,program,welcome}.tsx.
 use Account, ActiveBrief, Reply, AgentMark from "../shapes.contract"
-use TopBar, SectionLabel, Card, PrimaryButton, SmallPrimary, SecondaryButton, TextButton, IconButton, Tag, Thumb, Avatar, Empty, Loading, ErrorLine, plural, AgentChip, agentBy, TabBarSpace from "../parts.contract"
+use TopBar, SectionLabel, PrimaryButton, SmallPrimary, SecondaryButton, IconButton, Thumb, Avatar, Empty, Loading, ErrorLine, plural, AgentChip, agentBy, TabBarSpace from "../parts.contract"
 use ExercisePicker from "./library.contract"
-
-// ---------------------------------------------------------------------------------------------
-// Shapes
 
 shape TrainDay
   index: number
@@ -43,7 +40,6 @@ shape TrainWeek
   heroDayId: string
   heroWorkoutId: string
   nextId: string
-  nextTitle: string
 
 shape TrainWhoopDay
   date: string
@@ -52,7 +48,6 @@ shape TrainWhoopDay
   future: bool
   recovery: number
   band: string
-  strain: number
   line: string
 
 shape TrainWhoop
@@ -74,7 +69,6 @@ shape TrainLast
 
 shape TrainSlot
   id: string
-  exerciseId: string
   slug: string
   name: string
   thumb: string
@@ -105,7 +99,6 @@ shape TrainDayDetail
 shape TrainPlanSlot
   id: string
   index: number
-  exerciseId: string
   name: string
   thumb: string
   sets: number
@@ -144,7 +137,6 @@ shape TrainTemplateDay
   letter: string
   label: string
   title: string
-  exercises: number
   work: bool
 
 shape TrainTemplate
@@ -160,18 +152,15 @@ shape TrainCreated
   error: string
   id: string
 
-// ---------------------------------------------------------------------------------------------
-// Helpers
-
 fn trainNoDay(): TrainDay = TrainDay(index=-1, date="", weekday=0, short="", num="", long="", isToday=false, status="", plannedId="", rest=true, title="", planTitle="Rest", detail="", oneOff=false, workoutId="", workoutDone=false, movable=false)
 fn trainDayAt(days: TrainDay[], i: number): TrainDay = match days.at(i) { case some(d) => d, case none => trainNoDay() }
 fn trainNoPlanDay(): TrainPlanDay = TrainPlanDay(id="", label="", long="", title="", name="", rest=true, oneOff=false, weekday=-1, detail="", exercises=[])
 fn trainPlanDayOf(days: TrainPlanDay[], id: string): TrainPlanDay = match first(days.filter(d => d.id == id)) { case some(d) => d, case none => trainNoPlanDay() }
-fn trainNoSlot(): TrainPlanSlot = TrainPlanSlot(id="", index=0, exerciseId="", name="", thumb="", sets=3, repLow=8, repHigh=12, restSec=90, plan="", group="", grouped=false, groupTop=false, groupBottom=false, nextName="", last=true)
+fn trainNoSlot(): TrainPlanSlot = TrainPlanSlot(id="", index=0, name="", thumb="", sets=3, repLow=8, repHigh=12, restSec=90, plan="", group="", grouped=false, groupTop=false, groupBottom=false, nextName="", last=true)
 fn trainSlotOf(day: TrainPlanDay, id: string): TrainPlanSlot = match first(day.exercises.filter(s => s.id == id)) { case some(s) => s, case none => trainNoSlot() }
 fn trainItem(on: bool, a: number, b: number, i: number): number = on ? (i == a ? b : (i == b ? a : i)) : i
 fn trainWeekdayLong(w: number): string = w == 0 ? "Sunday" : (w == 1 ? "Monday" : (w == 2 ? "Tuesday" : (w == 3 ? "Wednesday" : (w == 4 ? "Thursday" : (w == 5 ? "Friday" : "Saturday")))))
-fn trainNoWhoopDay(): TrainWhoopDay = TrainWhoopDay(date="", letter="", isToday=false, future=true, recovery=-1, band="muted", strain=-1, line="")
+fn trainNoWhoopDay(): TrainWhoopDay = TrainWhoopDay(date="", letter="", isToday=false, future=true, recovery=-1, band="muted", line="")
 fn trainWhoopAt(w: TrainWhoop, date: string): TrainWhoopDay = match first(w.days.filter(d => d.date == date)) { case some(d) => d, case none => trainNoWhoopDay() }
 fn trainWeekTitle(offset: number): string = offset == 0 ? "This week" : (offset == -1 ? "Last week" : (offset == 1 ? "Next week" : (offset < 0 ? `${-offset} weeks ago` : `In ${offset} weeks`)))
 fn trainSwapText(there: TrainDay): string = there.rest ? "Move here (rest day)" : `Swap with ${there.planTitle}`
@@ -179,17 +168,11 @@ fn trainClock(sec: number): string = `${floor(sec / 60)}:${sec % 60 < 10 ? "0" :
 fn trainReps(lo: number, hi: number): string = lo == hi ? `${hi}` : `${lo}–${hi}`
 fn trainShade(i: number): string = i == 0 ? "accent" : (i == 1 ? "area.c7" : (i == 2 ? "pr" : (i == 3 ? "edge" : "faint")))
 
-// ---------------------------------------------------------------------------------------------
-// The router: the root hands every Train route (but the workout and the library) to this.
-
 component TrainScreens
   props
     route: string
     entry: number
     id: string
-    date: string
-    bkey: string
-    slug: string
     me: Account
     now: number
     today: string
@@ -203,30 +186,12 @@ component TrainScreens
       if route == "train"
         TrainHome(entry=entry, me=me, now=now, today=today, rev=rev, active=active, shown=shown, open=open)
       else if route == "day"
-        TrainDayPreview(entry=entry, dayId=id, me=me, now=now, today=today, rev=rev, active=active, open=open, back=back)
+        TrainDayPreview(entry=entry, dayId=id, me=me, today=today, rev=rev, active=active, open=open, back=back)
       else if route == "program" or route == "programDay"
-        TrainProgram(entry=entry, focus=id, me=me, rev=rev, open=open, back=back)
+        TrainProgram(entry=entry, focus=id, rev=rev, open=open, back=back)
       else if route == "trainWelcome"
-        TrainChoose(entry=entry, me=me, rev=rev, switching=true, done=open, cancel=back)
+        TrainChoose(me=me, rev=rev, switching=true, done=open, cancel=back)
 
-// First run: pick a program (the web's /welcome). The root shows it until `me.onboarded`, which
-// turns true live once a program is chosen.
-component Welcome
-  props
-    me: Account
-    rev: number
-  state left = ""
-  action stay(url: string)
-    left = url
-  action skip
-    left = ""
-  view
-    column flex=1 min-height=0 padding-top="var(--exact-safe-area-inset-top)" padding-bottom="var(--exact-safe-area-inset-bottom)"
-      box-sizing="border-box" background-color="canvas" testId="route-welcome"
-      TrainChoose(entry=0, me=me, rev=rev, switching=false, done=stay, cancel=skip)
-
-// ---------------------------------------------------------------------------------------------
-// Pieces
 
 // A bottom sheet in Lift's look: a panel over a dim, its title, and the caller's rows.
 // Open it with showModal(did); `closed` runs however it closes.
@@ -258,7 +223,6 @@ component TrainSheet
           scroll min-height=0 flex-shrink=1 padding-top=4
             children
 
-// A sheet's row: an icon, a label and a hint (Edit workout, Move up, Remove from day).
 component TrainSheetAction
   props
     icon: string
@@ -293,7 +257,6 @@ component TrainToast
         button appearance="none" press=act testId="train-toast-action" height=40 padding="0 14px" border-radius=20
           text actionLabel font="-exact-subheadline" font-weight=650 color="accent"
 
-// A number with − and + (Sets, Reps from, Reps to).
 component TrainStepper
   props
     label: string
@@ -315,7 +278,6 @@ component TrainStepper
 // Today's WHOOP recovery and what it suggests, under the hero's title.
 component TrainRecovery
   props
-    value: number
     band: string
     line: string
   view
@@ -343,9 +305,6 @@ component TrainWhoopWeek
       row gap=10 margin-top=-6 aria-hidden=true
         for d in w.days key=d.date
           text d.letter flex=1 text-align="center" font="-exact-caption2" font-weight=(d.isToday ? 700 : 500) color=(d.isToday ? "ink" : "muted")
-
-// ---------------------------------------------------------------------------------------------
-// Train: today, then the week.
 
 component TrainHome
   props
@@ -434,7 +393,6 @@ component TrainHome
     editing = false
     dragFrom = -1
 
-  // Start the planned day or a blank workout.
   action start(dayId: string)
     if not pending(started)
       send started = trainStart(dayId)
@@ -464,7 +422,7 @@ component TrainHome
       swapA = a
       swapB = b
       flashKey = flashKey + 1
-      haptic("success")
+      haptic("selection")
       send swapped = trainSwapDays(days.map(d => d.plannedId), days.map(d => d.weekday), a, b)
       toast = db.rest ? `${da.planTitle} moved to ${db.long}` : (da.rest ? `${db.planTitle} moved to ${da.long}` : `${da.planTitle} ↔ ${db.planTitle} swapped`)
       toastKey = toastKey + 1
@@ -624,7 +582,7 @@ component TrainHome
                   else
                     text current.heroSupport font="-exact-callout" color="muted" font-variant-numeric="tabular-nums"
                   if sensor and offset == 0 and (ready or resting)
-                    TrainRecovery(value=whoop.heroRecovery, band=whoop.heroBand, line=whoop.heroLine)
+                    TrainRecovery(band=whoop.heroBand, line=whoop.heroLine)
                   row gap=8 padding-top=10 align-items="center" flex-wrap="wrap"
                     if ready
                       PrimaryButton(label=(pending(started) ? "Starting…" : "Start workout"), icon="symbol:icon.play", press=start(current.heroDayId), disabled=pending(started), tid="hero-start")
@@ -672,7 +630,6 @@ component TrainHome
                 flex-direction="row" align-items="center" gap=8 border-top-width=1 border-top-style="solid" border-top-color="line"
                 image "symbol:icon.arrow-left-right" color="accent" font-size="1rem"
                 text "Arrange week" font="-exact-subheadline" font-weight=600 color="accent"
-            // Edit the program itself.
             button appearance="none" press=open("/program") testId="open-program" margin="8px 16px 0 16px" min-height=56 border-radius=16
               display="flex" flex-direction="row" align-items="center" gap=12 padding="0 16px" background-color="surface" text-align="left"
               image "symbol:icon.layout-list" color="muted" font-size="1.125rem"
@@ -794,15 +751,11 @@ component TrainWeekRow
               width=52 height="100%" flex-shrink=0 display="flex" align-items="center" justify-content="center"
               image "symbol:icon.grip-vertical" color=(dragging ? "ink" : "muted") font-size="1.25rem"
 
-// ---------------------------------------------------------------------------------------------
-// A day's preview: what's planned, what you did last time, and Start.
-
 component TrainDayPreview
   props
     entry: number
     dayId: string
     me: Account
-    now: number
     today: string
     rev: number
     active: ActiveBrief
@@ -827,12 +780,13 @@ component TrainDayPreview
     toastKey = toastKey + 1
 
   action start
-    haptic("success")
-    send started = trainStart(day.id)
+    if not pending(started)
+      send started = trainStart(day.id)
   action afterStart
     match started
       case some(r)
         if r.ok
+          haptic("success")
           open("/workout")
         else
           say(r.error)
@@ -933,7 +887,6 @@ component TrainDayPreview
                 Empty(icon="symbol:icon.dumbbell", title=(day.rest ? "A rest day" : "No exercises yet"), message="Add exercises in the program editor.")
                   column padding-top=12
                     SmallPrimary(label="Edit workout", icon="symbol:icon.pencil", press=open(`/program/${day.id}`), disabled=false, tid="day-edit-empty")
-        // Start (or Resume) stays at the bottom.
         column padding="12px 20px 16px 20px" border-top-width=1 border-top-style="solid" border-top-color="line" background-color="canvas" gap=8
           if active.has
             if active.title != day.title
@@ -965,14 +918,10 @@ component TrainDayPreview
       if toast != ""
         TrainToast(message=toast, actionLabel="", act=noop, lift="100px")
 
-// ---------------------------------------------------------------------------------------------
-// The program editor: every day, its exercises, and their sets, reps and rest.
-
 component TrainProgram
   props
     entry: number
     focus: string
-    me: Account
     rev: number
     open: action
     back: action
@@ -1183,10 +1132,6 @@ component TrainProgram
           pickError = r.error
       case none
         toast = toast
-  action closeSlot
-    close(`slot-${entry}`)
-  action closeDay
-    close(`dayed-${entry}`)
   action noop
     toast = toast
 
@@ -1280,7 +1225,6 @@ component TrainProgram
       if toast != ""
         TrainToast(message=toast, actionLabel="", act=noop, lift="16px")
 
-// A planned exercise's sets, reps and rest (saved as they change), and its moves.
 component TrainSlotEditor
   props
     slot: TrainPlanSlot
@@ -1327,7 +1271,6 @@ component TrainSlotEditor
           TrainSheetAction(icon="symbol:icon.arrow-down", label="Move down", hint="", danger=false, press=down, tid="slot-down")
         TrainSheetAction(icon="symbol:icon.trash-2", label="Remove from day", hint="", danger=true, press=remove, tid="slot-remove")
 
-// A day's kind (training or rest), name and weekday.
 component TrainDayEditor
   props
     day: TrainPlanDay
@@ -1366,12 +1309,8 @@ component TrainDayEditor
                 text trainWeekdayLong(w).slice(0, 3) font="-exact-footnote" font-weight=650 color=(day.weekday == w ? "canvas" : "muted")
           text "Choose a day to swap it with this one." font="-exact-caption1" color="subtle"
 
-// ---------------------------------------------------------------------------------------------
-// Choosing a program: first run, and Switch program.
-
 component TrainChoose
   props
-    entry: number
     me: Account
     rev: number
     switching: bool

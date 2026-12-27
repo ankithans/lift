@@ -156,17 +156,7 @@ export const setNutritionTargets = defineMutation(access('nutrition', 'write'), 
     const fiberG = optTarget(a.fiberG, 300, 'fiberG');
     const caffeineMaxMg = optTarget(a.caffeineMaxMg, 2000, 'caffeineMaxMg', true);
     const waterMl = optTarget(a.waterMl, 20000, 'waterMl', true);
-    const patch: Partial<{
-      calories: number | undefined;
-      proteinG: number | undefined;
-      carbsG: number | undefined;
-      fatG: number | undefined;
-      fiberG: number | undefined;
-      caffeineMaxMg: number | undefined;
-      waterMl: number | undefined;
-      notes: string | undefined;
-      updatedAt: number;
-    }> = { updatedAt: Date.now() };
+    const patch: Partial<Doc<'nutritionTargets'>> = { updatedAt: Date.now() };
     if (calories !== undefined) patch.calories = calories ?? undefined;
     if (proteinG !== undefined) patch.proteinG = proteinG ?? undefined;
     if (carbsG !== undefined) patch.carbsG = carbsG ?? undefined;
@@ -188,15 +178,8 @@ export const setNutritionTargets = defineMutation(access('nutrition', 'write'), 
     }
     return await ctx.db.insert('nutritionTargets', {
       userId,
-      ...(patch.calories !== undefined ? { calories: patch.calories } : {}),
-      ...(patch.proteinG !== undefined ? { proteinG: patch.proteinG } : {}),
-      ...(patch.carbsG !== undefined ? { carbsG: patch.carbsG } : {}),
-      ...(patch.fatG !== undefined ? { fatG: patch.fatG } : {}),
-      ...(patch.fiberG !== undefined ? { fiberG: patch.fiberG } : {}),
-      ...(patch.caffeineMaxMg !== undefined ? { caffeineMaxMg: patch.caffeineMaxMg } : {}),
-      ...(patch.waterMl !== undefined ? { waterMl: patch.waterMl } : {}),
-      ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
-      updatedAt: patch.updatedAt!,
+      ...patch,
+      updatedAt: Date.now(),
     });
   },
   summarize: (a) => {
@@ -431,20 +414,7 @@ export const updateNutritionEntry = defineMutation(access('nutrition', 'write'),
   run: async (ctx, { userId }, a) => {
     const row = await own(ctx, userId, 'nutritionEntries', a.entryId);
     if (a.date !== undefined && !isDate(a.date)) fail('date must be YYYY-MM-DD.');
-    const patch: Partial<{
-      date: string;
-      name: string;
-      mealSlot: 'breakfast' | 'lunch' | 'dinner' | 'snack' | undefined;
-      calories: number | undefined;
-      proteinG: number | undefined;
-      carbsG: number | undefined;
-      fatG: number | undefined;
-      fiberG: number | undefined;
-      dose: string | undefined;
-      caffeineMg: number | undefined;
-      alcoholDrinks: number | undefined;
-      notes: string | undefined;
-    }> = {};
+    const patch: Partial<Doc<'nutritionEntries'>> = {};
     if (a.date !== undefined) patch.date = a.date;
     if (a.name !== undefined) {
       const name = a.name.trim().slice(0, 160);

@@ -19,6 +19,7 @@ import {
   type ViewData,
   type Zoned,
 } from '#/components/screen/parts'
+import type { OrbitStyle } from '#/components/screen/Orbit'
 import { FlightView } from '#/components/screen/FlightView'
 import { useLatest } from '#/lib/hooks/latest'
 import { ClockView, DayView, WeekView } from '#/components/screen/ClassicViews'
@@ -35,6 +36,8 @@ import {
   useViewport,
   useWakeLock,
 } from '#/lib/hooks/screen'
+import { SCREEN_BEAT_MS } from '#/components/screen/planAt'
+import { useScreenPlan } from '#/lib/hooks/screenPlan'
 import { useOnline } from '#/lib/convex'
 import { useNow } from '#/lib/useNow'
 
@@ -44,7 +47,10 @@ const BODY: ScreenMode[] = ['health', 'recovery', 'sleep', 'strain', 'trends']
 
 export const Route = createFileRoute('/screen/$token')({
   head: () => ({ meta: [{ title: 'Lift · Screen' }, { name: 'robots', content: 'noindex' }] }),
-  validateSearch: (s: Record<string, unknown>): { mode?: ScreenMode; host?: boolean; flight?: boolean } => ({
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { mode?: ScreenMode; host?: boolean; flight?: boolean; dial?: OrbitStyle } => ({
+    dial: s.dial === 'titanium' || s.dial === 'flat' || s.dial === 'raised' ? s.dial : undefined,
     mode: isScreenMode(s.mode) ? s.mode : undefined,
     flight:
       s.flight === false || s.flight === 0 || s.flight === '0'
@@ -100,7 +106,7 @@ function Screen() {
 
   const heartbeat = useMutation(api.screenView.heartbeat)
   useEvery(
-    60_000,
+    SCREEN_BEAT_MS,
     () => {
       if (meta) heartbeat({ token, mode, fullscreen: full }).catch((e) => console.warn('screen: heartbeat:', e))
     },
@@ -115,10 +121,7 @@ function Screen() {
   const flight = mode === 'clock' && (search.flight ?? search.host === true)
   const weekStart = flight ? t.date : addDays(t.date, -((weekdayOf(t.date) - (meta?.weekStartsOn ?? 1) + 7) % 7))
   const quarter = Math.floor(now / 900_000) * 900_000
-  const view = useQuery(
-    api.screenView.view,
-    meta ? { token, date: t.date, weekStart, nowMin: Math.floor(t.minutes / 15) * 15, at: quarter } : 'skip',
-  )
+  const view = useScreenPlan(meta ? token : null, t, weekStart, now)
   const previous = useLatest(view)
   const data = flight && view === undefined && previous?.day.date === t.date ? previous : view
   const health = useQuery(api.screenView.health, meta && BODY.includes(mode) ? { token, date: t.date } : 'skip')
@@ -168,7 +171,7 @@ function Screen() {
             style={flight ? undefined : { transform: `translate(${drift.x}px, ${drift.y}px)` }}
           >
             {flight ? (
-              <FlightView data={data} t={t} />
+              <FlightView data={data} t={t} dial={search.dial} />
             ) : mode === 'clock' ? (
               <ClockView data={data} t={t} vp={area} name={meta?.name ?? null} face={face} />
             ) : mode === 'day' ? (

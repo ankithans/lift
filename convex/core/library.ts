@@ -3,7 +3,20 @@ import type { Doc, Id } from '../_generated/dataModel';
 import { access } from '../lib/access';
 import { quoted } from '../lib/sentence';
 import { defineMutation, defineQuery } from '../lib/commands';
-import { e1rm, exerciseSummary, fail, readableExercise, round1, type Ctx, exerciseSummaryV } from '../lib/util';
+import {
+  e1rm,
+  exerciseLoader,
+  exerciseSummary,
+  fail,
+  fromCard,
+  listedExercise,
+  readableExercise,
+  round1,
+  type Ctx,
+  type ListedExercise,
+  lastSet,
+  exerciseSummaryV,
+} from '../lib/util';
 import { statsFor } from './workouts';
 import { exerciseKind, muscleRole } from '../schema';
 
@@ -23,16 +36,17 @@ export const MUSCLE_GROUPS = [
   'Adductors',
 ] as const;
 
-async function allVisible(ctx: Ctx, userId: Id<'users'>) {
-  const shared = await ctx.db
-    .query('exercises')
-    .withIndex('by_userId_and_name', (q) => q.eq('userId', undefined))
-    .take(1000);
-  const mine = await ctx.db
+const rowsNamed = (ctx: Ctx, userId: Id<'users'> | undefined, limit: number) =>
+  ctx.db
     .query('exercises')
     .withIndex('by_userId_and_name', (q) => q.eq('userId', userId))
-    .take(500);
-  return [...mine, ...shared];
+    .take(limit);
+
+async function allVisible(ctx: Ctx, userId: Id<'users'>) {
+  const cards = await ctx.db.query('exerciseCards').withIndex('by_name').take(1000);
+  const shared = cards.length ? cards.map(fromCard) : (await rowsNamed(ctx, undefined, 1000)).map(listedExercise);
+  const mine = await rowsNamed(ctx, userId, 500);
+  return [...mine.map(listedExercise), ...shared];
 }
 
 export const searchExercises = defineQuery(access('training', 'read'), {
@@ -48,7 +62,7 @@ export const searchExercises = defineQuery(access('training', 'read'), {
   run: async (ctx, { userId }, { query, group, limit }) => {
     const max = Math.max(1, Math.min(limit ?? 400, 400));
     const text = query?.trim();
-    let rows: Doc<'exercises'>[];
+    let rows: ListedExercise[];
     if (text) {
       const mine = await ctx.db
         .query('exercises')
@@ -58,7 +72,7 @@ export const searchExercises = defineQuery(access('training', 'read'), {
         .query('exercises')
         .withSearchIndex('search_text', (q) => q.search('searchText', text).eq('userId', undefined))
         .take(80);
-      rows = [...mine, ...shared];
+      rows = [...mine, ...shared].map(listedExercise);
     } else {
       rows = (await allVisible(ctx, userId)).filter((e) => e.listed);
     }
@@ -86,12 +100,13 @@ export const recentExercises = defineQuery(access('training', 'read'), {
       .query('exerciseStats')
       .withIndex('by_userId_and_exerciseId', (q) => q.eq('userId', userId))
       .take(1000);
+    const load = exerciseLoader(ctx);
     const out = [];
     for (const r of rows
       .filter((r) => r.lastDoneAt)
       .sort((a, b) => (b.lastDoneAt ?? 0) - (a.lastDoneAt ?? 0))
       .slice(0, Math.max(1, Math.min(limit ?? 40, 200)))) {
-      const e = await ctx.db.get(r.exerciseId);
+      const e = await load(r.exerciseId);
       if (e) out.push({ ...exerciseSummary(e), categories: e.categories, lastDoneAt: r.lastDoneAt ?? null });
     }
     return out;
@@ -120,14 +135,7 @@ export const getExercise = defineQuery(access('training', 'read'), {
       v.object({
         totalSets: v.number(),
         lastDoneAt: v.union(v.null(), v.number()),
-        lastSets: v.array(
-          v.object({
-            reps: v.optional(v.number()),
-            durationSec: v.optional(v.number()),
-            weightKg: v.optional(v.number()),
-            rir: v.optional(v.number()),
-          }),
-        ),
+        lastSets: v.array(lastSet),
         bestE1rmKg: v.union(v.null(), v.number()),
         bestWeightKg: v.union(v.null(), v.number()),
         bestReps: v.union(v.null(), v.number()),
@@ -164,7 +172,6 @@ export const getExercise = defineQuery(access('training', 'read'), {
     if (!exercise || (exercise.userId && exercise.userId !== userId)) fail('exercise not found');
     const stats = await statsFor(ctx, userId, exercise._id);
 
-    // Recent sessions for this exercise (newest first).
     const sessions: {
       workoutId: Id<'workouts'>;
       title: string;

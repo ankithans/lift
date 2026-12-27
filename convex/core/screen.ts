@@ -37,7 +37,6 @@ export async function dropScreenLinks(ctx: MutationCtx, userId: Id<'users'>) {
   }
 }
 
-/** A user's current screen link and its remote-control state, if any. */
 export async function screenLinkOf(ctx: QueryCtx, userId: Id<'users'>) {
   const link = await ctx.db
     .query('screenLinks')

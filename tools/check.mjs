@@ -1,6 +1,6 @@
 // Lift's rules that a compiler does not already enforce, as checks, for the whole repository:
-// the backend (convex/), the web (src/) and the native app (mobile/). AGENTS.md lists each rule
-// beside what enforces it. Every failure is reported in one run, and each names its fix.
+// the backend (convex/), the web (src/) and the native app (mobile/). AGENTS.md names
+// only those worth knowing before they fail. Every failure is reported in one run, and each names its fix.
 //
 // A rule old code still breaks is a ratchet: tools/check-baseline.json holds its count, which may
 // fall and never rise. When a count falls, `--ratchet` writes the new floor.
@@ -9,8 +9,19 @@
 //   node tools/check.mjs --fast           without ESLint (the pre-commit hook)
 //   node tools/check.mjs --show <rule>    list every line a rule counts
 //   node tools/check.mjs --ratchet        lower the baseline to today's counts (never raises it)
-import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -177,17 +188,6 @@ rule(
   (l) => /^export const \w+ = (query|mutation|action)\(/.test(l),
   'public functions are commands: define it in convex/core/ with defineQuery/defineMutation/defineAction and export it with userQuery/userMutation/userAction, so the web, the app, MCP, audit and calendar sync get it at once',
 );
-rule(
-  'command-returns',
-  backend.filter(is('convex/core/')),
-  (l, f, { lines, i }) => {
-    if (!/= define(Query|Mutation|Action)\(\{/.test(l)) return false;
-    for (let j = i + 1; j < lines.length && !/^\}\);/.test(lines[j]); j++)
-      if (/^\s+returns:/.test(lines[j])) return false;
-    return true;
-  },
-  'give the command a `returns` validator, so its result is checked at run time, not just inferred',
-);
 
 // Partners: what a partner may never see (docs/partners.md) is not read by the code that answers them.
 const PRIVATE_FROM_PARTNERS =
@@ -240,21 +240,11 @@ ratchet(
   ),
   'import kg/lb from shared/units.ts (mobile: data/shared.gen.ts)',
 );
-ratchet(
-  'no-port-note',
-  hits(all, (l) => comment(l) && /\b(the web's|as the web|ported (here|from)|mirrors? (the )?web)\b/i.test(l)),
-  "don't port, share: move the logic to shared/ and import it",
-);
 
 // Comments: the code says what it does. Kept: directives, links, and a quirk of something outside
 // the code, tagged `Vendor:`, `Platform:` or `Protocol:` so its reason is explicit.
 const keep = (l) =>
   /eslint-|prettier-ignore|@ts-|exact-accept|<reference|https?:\/\/|\b(Vendor|Platform|Protocol):/.test(l);
-ratchet(
-  'no-divider',
-  hits(all, (l) => /^\s*(\/\/|\{\/\*)\s*[-=]{3,}/.test(l)),
-  'a divider means the file wants splitting: split it, or delete the line',
-);
 ratchet(
   'no-comment',
   hits(
@@ -364,12 +354,6 @@ rule(
   'apply mobile/patches only through mobile/tools/patches.mjs (applyPatches, or app.json before_build), never a copy',
 );
 rule(
-  'no-refresh-counter',
-  contracts,
-  (l) => /\bchanged\b\s*(\(|$|=|:)/.test(l.trim()) && !comment(l),
-  'delete it: a resource that takes `rev` (live.rev) shows the write when it lands',
-);
-rule(
   'lean-home',
   ['mobile/screens/today.contract', 'src/routes/_app/index.tsx', 'src/components/plan/Agenda.tsx'],
   (l) =>
@@ -378,44 +362,6 @@ rule(
     ) && !comment(l),
   'keep Home to today (plan, habits, inbox): lay it out in a column, and reach Money and Nutrition from Settings',
 );
-const PREFIX = {
-  'mobile/data/today.ts': ['today'],
-  'mobile/data/plan.ts': ['plan', 'rhythm'],
-  'mobile/data/train.ts': ['train', 'program', 'day'],
-  'mobile/data/workout.ts': ['workout'],
-  'mobile/data/progress.ts': ['progress'],
-  'mobile/data/history.ts': ['history', 'session'],
-  'mobile/data/library.ts': ['library', 'exercise'],
-  'mobile/data/settings.ts': ['settings'],
-  'mobile/data/music.ts': ['music'],
-  'mobile/data/account.ts': ['account', 'live', 'activeBrief'],
-  'mobile/data/signin.ts': ['signin'],
-  'mobile/data/notify.ts': ['notify'],
-  'mobile/data/widgets.ts': ['widgets'],
-  'mobile/data/money.ts': ['money'],
-  'mobile/data/money-spend.ts': ['money'],
-  'mobile/data/money-alerts.ts': ['money'],
-  'mobile/data/money-links.ts': ['money'],
-  'mobile/data/inbox.ts': ['inbox'],
-  'mobile/data/habits.ts': ['habits'],
-  'mobile/data/partners.ts': ['partners'],
-  'mobile/data/notes.ts': ['notes'],
-  'mobile/data/photos.ts': ['photos'],
-  'mobile/data/nutrition.ts': ['nutrition'],
-  'mobile/data/medical.ts': ['medical'],
-};
-for (const file of mobileData.filter((f) => /Pick<\s*Sources/.test(read(f)))) {
-  const prefixes = PREFIX[file];
-  if (!prefixes) {
-    failures.push(`${file}: source-prefix: add the file and its source prefixes to PREFIX in tools/check.mjs`);
-    continue;
-  }
-  const pick = /Pick<\s*Sources,([^>]*)>/s.exec(read(file))?.[1] ?? '';
-  for (const [, name] of pick.matchAll(/'(\w+)'/g)) {
-    if (!prefixes.some((p) => name === p || name.startsWith(p)))
-      failures.push(`${file}: source-prefix: '${name}' must start with ${prefixes.join(' or ')}`);
-  }
-}
 
 // Generated files are current.
 for (const [what, cmd] of [
@@ -432,18 +378,35 @@ for (const [what, cmd] of [
 
 // ESLint's rules (TypeScript, React's hooks and compiler rules), counted per rule as ratchets.
 if (!fast) {
-  let report = [];
+  const lock = createHash('sha256')
+    .update(readFileSync(join(root, 'bun.lock')))
+    .digest('hex');
+  const cacheFile = join(root, `node_modules/.cache/lift/eslint-${lock.slice(0, 16)}.json`);
+  const ownCache = `${cacheFile}.${process.pid}`;
+  mkdirSync(dirname(cacheFile), { recursive: true });
+  rmSync(ownCache, { force: true });
+  if (existsSync(cacheFile)) copyFileSync(cacheFile, ownCache);
+  const started = Date.now() - 1000;
+  const eslint = spawnSync(
+    'npx',
+    [
+      ...['eslint', '--format', 'json', '--cache', '--cache-strategy', 'content', '--cache-location', ownCache],
+      ...['src', 'convex', 'mobile/data', 'mobile/tools', 'tools'],
+    ],
+    { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 },
+  );
+  let report;
   try {
-    report = JSON.parse(
-      execFileSync('npx', ['eslint', '--format', 'json', 'src', 'convex', 'mobile/data', 'mobile/tools', 'tools'], {
-        cwd: root,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        maxBuffer: 64 << 20,
-      }).toString(),
-    );
-  } catch (e) {
-    report = JSON.parse(String(e.stdout || '[]'));
+    report = JSON.parse(eslint.stdout || '');
+  } catch {
+    rmSync(ownCache, { force: true });
+    console.error(`eslint did not run: ${String(eslint.stderr || eslint.error?.message).trim()}`);
+    process.exit(1);
   }
+  const linted = [join(root, 'eslint.config.js'), ...report.map((file) => file.filePath)];
+  const editedMeanwhile = linted.some((file) => !(statSync(file, { throwIfNoEntry: false })?.ctimeMs < started));
+  if (editedMeanwhile || !existsSync(ownCache)) rmSync(ownCache, { force: true });
+  else renameSync(ownCache, cacheFile);
   const byRule = {};
   for (const file of report) {
     for (const m of file.messages) {

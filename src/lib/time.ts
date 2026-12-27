@@ -16,7 +16,6 @@ export function startOfDay(at: number) {
   return d.getTime()
 }
 
-/** Local calendar date of `at` as YYYY-MM-DD. */
 export function dateKey(at: number) {
   const d = new Date(at)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

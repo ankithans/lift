@@ -19,14 +19,10 @@ todos.json
 # Lift
 .env.local
 .convex/
+*.zip
+.auth-keys.json
 data/bws/
-research/mobbin/*.png
-research/mobbin/*.jpg
-research/infra-screens/
-research/mobbin-r2/*.png
-research/mobbin-r2/*.jpg
-research/current-screens/
-research/screens-r3/
+research/
 
 # tools/verify-web.mjs: screenshots, logs, session state
 .verify/

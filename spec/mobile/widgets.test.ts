@@ -36,6 +36,9 @@ vi.mock('../../mobile/data/core.ts', async (load) => {
       if (!answer) throw new core.LiftError('refused', `no fixture for ${getFunctionName(ref)}`);
       return shape(answer(args));
     },
+    mutate: async (ref: FunctionReference<'mutation'>, args: Record<string, unknown>) => {
+      writes.push({ path: getFunctionName(ref), args });
+    },
     write: async (ref: FunctionReference<'mutation'>, args: Record<string, unknown>) => {
       writes.push({ path: getFunctionName(ref), args });
       return core.ok;
@@ -71,7 +74,7 @@ const session = (i: number, extra: Partial<SnapSession> = {}): SnapSession => ({
   dayId: `d${i}`,
   at: -1,
   workoutId: '',
-  exercises: [{ name: 'Bench press', slug: 'bench-press', scheme: '4×8', last: '80 × 8', load: '80 kg', region: 1 }],
+  exercises: [{ name: 'Bench press', slug: 'bench-press', scheme: '4×8', last: '80 × 8', region: 1 }],
   count: 5,
   minutes: 50,
   done: '',
@@ -103,7 +106,6 @@ function snapshot(extra: Partial<Snapshot> = {}): Snapshot {
     v: 3,
     shifts: [{ at: MIDNIGHT - 30 * DAY, offset: 330 }],
     signedIn: true,
-    apple: true,
     unit: 'kg',
     days: [
       {
@@ -363,12 +365,6 @@ describe('Next Session, Readiness, Training Week', () => {
     expect(rested.props.restEndsAt).toBe(0);
   });
 
-  test('a change in recovery is against the day before only: after a day with no record there is none', () => {
-    const s = snapshot();
-    s.whoop.days = s.whoop.days.filter((d) => d.date !== '2026-11-29');
-    expect(readinessTimeline(s, MIDNIGHT + 600 * MIN)[0].props).toMatchObject({ value: '67%', delta: '' });
-  });
-
   test('a workout still planned at midnight is missed the next day, not rest, until Lift says otherwise', () => {
     const s = snapshot();
     const next = sessionTimeline(s, MIDNIGHT + DAY + 60 * MIN)[0].props;
@@ -377,13 +373,12 @@ describe('Next Session, Readiness, Training Week', () => {
     expect(sessionTimeline(s, MIDNIGHT + DAY + 60 * MIN)[0].props.week[0].mark).toBe('rest');
   });
 
-  test('recovery with its band and change since yesterday; pending after midnight, never blank', () => {
+  test('recovery with its band; pending after midnight, never blank', () => {
     const [today, tomorrow] = readinessTimeline(snapshot(), MIDNIGHT + 600 * MIN);
     expect(today.props).toMatchObject({
       state: 'scored',
       value: '67%',
       band: 3,
-      delta: '+12 vs yesterday',
       word: 'Recovered',
       hrv: '54',
       sleep: '7h 12m',
@@ -405,7 +400,7 @@ describe('Next Session, Readiness, Training Week', () => {
     expect(now.props).toMatchObject({ sessions: '3/4', sets: '71 sets', prs: 2, label: 'Week 49' });
     expect(now.props.muscles[0]).toMatchObject({ name: 'Chest', count: '9/12', frac: 0.75, region: 1 });
     expect(now.props.prList).toEqual([
-      { key: `bench-press${MIDNIGHT + 60 * MIN}`, name: 'Bench press', set: '82.5 × 8', link: '/library/bench-press' },
+      { key: `bench-press${MIDNIGHT + 60 * MIN}`, name: 'Bench press', set: '82.5 × 8' },
     ]);
     expect(monday.props).toMatchObject({ sessions: '0/5', prs: 0, label: 'Week 50', muscles: [] });
   });
@@ -551,23 +546,22 @@ describe('the snapshot the app writes (mobile/data/widgets.ts)', () => {
   test('written after a sync and read back by every refresh; a failed read leaves the rest', async () => {
     const { openWidgets, sources } = await import('../../mobile/data/widgets.ts');
     openWidgets();
-    const saved = await sources.widgetsSync([1, '2026-11-30', 'kg', 1, 'android'], store, storage);
+    const saved = await sources.widgetsSync([1, '2026-11-30', 'kg', 1], store, storage);
     expect(saved).toEqual({ saved: true });
     const day = JSON.parse(new TextDecoder().decode(file!));
     expect(day.days[0].blocks.map((b: { key: string }) => b.key)).toEqual(['Focus', 'Gym']);
-    expect(day.apple).toBe(false);
     expect(day.sessions).toEqual([]);
     const midnight = day.days[0].midnight;
     const [entry] = await sources.widgetsNowNext([midnight + 600 * MIN], store, storage);
     expect(entry.props).toMatchObject({ state: 'now', title: 'Focus', till: 'till 12:00' });
-    const again = await sources.widgetsSync([2, '2026-11-30', 'kg', 1, 'android'], store, storage);
+    const again = await sources.widgetsSync([2, '2026-11-30', 'kg', 1], store, storage);
     expect(again).toEqual({ saved: false });
   });
 
   const signedIn = () => JSON.parse(new TextDecoder().decode(file!)).signedIn;
   const sync = async (rev: number) => {
     const { sources } = await import('../../mobile/data/widgets.ts');
-    return sources.widgetsSync([rev, '2026-11-30', 'kg', 1, 'android'], store, storage);
+    return sources.widgetsSync([rev, '2026-11-30', 'kg', 1], store, storage);
   };
 
   test('a sync whose reads answer after sign-out writes nothing: the signed-out snapshot stays', async () => {
@@ -677,7 +671,7 @@ describe('the snapshot the app writes (mobile/data/widgets.ts)', () => {
     openWidgets();
     program({ _id: 'core', kind: 'workout' });
     await sync(40);
-    expect(written().sessions[0].exercises[0]).toMatchObject({ name: 'Plank', last: '60s', load: '60s' });
+    expect(written().sessions[0].exercises[0]).toMatchObject({ name: 'Plank', last: '60s' });
   });
 
   test("a day planned for one date only shows its own exercises and counts its muscles in the week's targets", async () => {
@@ -724,7 +718,7 @@ describe('the snapshot the app writes (mobile/data/widgets.ts)', () => {
       const { openWidgets, sources } = await import('../../mobile/data/widgets.ts');
       openWidgets();
       answers.set('planner:day', (args) => day(String(args.date), args.date === '2026-03-08' ? [standup] : []));
-      await sources.widgetsSync([50, '2026-03-08', 'kg', 1, 'ios'], store, storage);
+      await sources.widgetsSync([50, '2026-03-08', 'kg', 1], store, storage);
       const nine = Date.UTC(2026, 2, 8, 13);
       const [now] = await sources.widgetsNowNext([nine], store, storage);
       expect(now.props).toMatchObject({ state: 'now', title: 'Standup', till: 'till 10:00' });
@@ -749,9 +743,9 @@ describe('the snapshot the app writes (mobile/data/widgets.ts)', () => {
         status: 'connected',
         days: [record('2026-03-07', 60), record('2026-03-08', 40), record('2026-03-09', 80)],
       }));
-      await sources.widgetsSync([51, '2026-03-08', 'kg', 1, 'ios'], store, storage);
+      await sources.widgetsSync([51, '2026-03-08', 'kg', 1], store, storage);
       const [after] = await sources.widgetsReadiness([Date.UTC(2026, 2, 9, 4, 30)], store, storage);
-      expect(after.props).toMatchObject({ value: '80%', delta: '+40 vs yesterday' });
+      expect(after.props).toMatchObject({ value: '80%' });
     });
 
     test('a weigh-in from 00:15 the day before the 25-hour night is yesterday at the next midnight', async () => {
@@ -761,7 +755,7 @@ describe('the snapshot the app writes (mobile/data/widgets.ts)', () => {
       answers.set('progress:bodyMetrics', () => [
         { measuredAt: Date.UTC(2026, 10, 1, 4, 15), value: 80, kind: 'weight' },
       ]);
-      await sources.widgetsSync([52, '2026-11-02', 'kg', 1, 'ios'], store, storage);
+      await sources.widgetsSync([52, '2026-11-02', 'kg', 1], store, storage);
       const [entry] = await sources.widgetsWeight([Date.UTC(2026, 10, 2, 5)], store, storage);
       expect(entry.props).toMatchObject({ value: '80.0', ago: 'Yesterday' });
     });
@@ -773,7 +767,7 @@ describe('the snapshot the app writes (mobile/data/widgets.ts)', () => {
     program({ _id: 'core', kind: 'workout' });
     await sync(42);
     const week = written().week;
-    await sources.widgetsSync([43, '2026-12-23', 'kg', 1, 'ios'], store, storage);
+    await sources.widgetsSync([43, '2026-12-23', 'kg', 1], store, storage);
     const christmas = written().week;
     expect([week.number, christmas.number, christmas.nextNumber]).toEqual([49, 52, 53]);
     const [, ...later] = await sources.widgetsWeek([christmas.end - MIN], store, storage);

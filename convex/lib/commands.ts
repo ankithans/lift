@@ -21,7 +21,8 @@ import { action, mutation, query, type ActionCtx, type MutationCtx, type QueryCt
 import type { Access } from './access';
 import { requireUser } from './auth';
 import { fail } from './util';
-import { requestCalendarSync } from '../calendar/trigger';
+import { requestCalendarSync, type SyncScope } from '../calendar/trigger';
+import { addMark, UNMARKED } from './marks';
 import { readClause, type Look } from './sentence';
 import { NOT_UNDOABLE, Recorder, storeChanges, tableOf, undoBlocker } from './undo';
 
@@ -51,6 +52,7 @@ export type MutationCommand<A extends PropertyValidators, V extends Returns> = B
   /** Write an activity row for user-initiated calls too (agents are always audited). */
   audit?: boolean;
   syncsCalendar?: true;
+  calendarScope?(args: ObjectType<A>): SyncScope;
   irreversible?: string;
   run(ctx: MutationCtx, caller: Caller, args: ObjectType<A>): Promise<Infer<V>>;
   summarize?(args: ObjectType<A>, result: Infer<V>, look: Look): string | Promise<string>;
@@ -136,6 +138,16 @@ export function userAction<A extends PropertyValidators, V extends Returns>(
   });
 }
 
+async function followOnCalendar<A extends PropertyValidators, V extends Returns>(
+  ctx: MutationCtx,
+  cmd: MutationCommand<A, V>,
+  caller: Caller,
+  args: ObjectType<A>,
+) {
+  if (!cmd.syncsCalendar) return;
+  await requestCalendarSync(ctx, caller.userId, 1500, cmd.calendarScope?.(args));
+}
+
 export async function runMutationCommand<A extends PropertyValidators, V extends Returns>(
   ctx: MutationCtx,
   cmd: MutationCommand<A, V>,
@@ -144,19 +156,20 @@ export async function runMutationCommand<A extends PropertyValidators, V extends
 ): Promise<Infer<V>> {
   if (caller.actor === 'user' && !cmd.audit) {
     const result = await cmd.run(ctx, caller, args);
-    if (cmd.syncsCalendar) await requestCalendarSync(ctx, caller.userId);
+    await followOnCalendar(ctx, cmd, caller, args);
     return result;
   }
   refuseForeignIds(ctx, cmd.args, args);
   const recorder = new Recorder(ctx.db);
   const result = await cmd.run({ ...ctx, db: recorder.db() }, caller, args);
-  if (cmd.syncsCalendar) await requestCalendarSync(ctx, caller.userId);
+  await followOnCalendar(ctx, cmd, caller, args);
   const at = Date.now();
   const summary = (await (cmd.summarize?.(args, result, recorder.look(caller.userId)) ?? cmd.name)).slice(0, 500);
   const agent = caller.actor === 'agent';
   const changes = agent ? await recorder.changes() : [];
   const blocker = agent ? (cmd.irreversible ?? undoBlocker(changes)) : null;
-  const touched = [...(cmd.touches?.(args, result) ?? []), ...changes.map((c) => c.docId)].slice(0, 60);
+  const shown = changes.filter((c) => !UNMARKED.has(c.table)).map((c) => c.docId);
+  const touched = [...(cmd.touches?.(args, result) ?? []), ...shown].slice(0, 60);
   const activityId = await ctx.db.insert('activity', {
     userId: caller.userId,
     actor: caller.actor,
@@ -169,6 +182,7 @@ export async function runMutationCommand<A extends PropertyValidators, V extends
     ...(agent ? { touched, undoable: blocker === null } : {}),
     ...(blocker ? { irreversible: blocker } : {}),
   });
+  if (agent) await addMark(ctx, { _id: activityId, userId: caller.userId, at, actorName: caller.actorName }, touched);
   if (agent && blocker === null) await storeChanges(ctx, caller.userId, activityId, at, changes);
   return result;
 }
@@ -242,9 +256,6 @@ function refuseForeignIds(ctx: MutationCtx, fields: PropertyValidators, args: ob
 
 export const actionIrreversible = (cmd: ActionCommand<PropertyValidators, Returns>) =>
   cmd.irreversible ?? NOT_UNDOABLE.external;
-
-// ---------------------------------------------------------------------------
-// Validator → JSON Schema (for MCP tool listings) and runtime arg validation.
 
 type JsonSchema = Record<string, unknown>;
 
