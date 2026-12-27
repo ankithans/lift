@@ -145,9 +145,9 @@ component Mobile
   resource stored = accountStored(signin, renewals) as shape Stored else empty(has=false)
   resource saved = accountSaved(signin) when stored.has as shape SavedAnswers else empty(loaded=false) transient
   resource pairStatus = accountPairStatus(live.rev) when pairing as shape PairStatus else empty(status="pending")
-  resource me = account(live.rev, floor(now / 3600000)) when (authed or known or saved.loaded) as shape Account else empty(signedIn=false, offset=330, unit="kg", restSec=120, weekStartsOn=1, onboarded=true)
+  resource me = account(live.rev, floor(now / 3600000)) when (authed or known or saved.loaded) as shape Account else empty(signedIn=false, offset=330, unit="kg", weekStartsOn=1, onboarded=true)
   resource active = activeBrief(live.rev) when (authed or known or saved.loaded) as shape ActiveBrief else empty(has=false)
-  resource widgetsSaved = widgetsSync(live.rev, today, me.unit, me.weekStartsOn, page.platform) when ready and today != "" as shape WidgetsSaved else empty(saved=false)
+  resource widgetsSaved = widgetsSync(live.rev, today, me.unit, me.weekStartsOn) when ready and today != "" as shape WidgetsSaved else empty(saved=false)
   resource widgetsCleared = widgetsClear(signin, clearTry) when current(stored) and not stored.has as shape WidgetsSaved else empty(saved=false)
   derive disconnected = failed(live) or live.status == "closed" or live.status == "failed"
   derive connected = not disconnected and not pending(live) and (live.status == "open" or live.status == "ready")
@@ -523,7 +523,7 @@ component Mobile
       else if not shown and not closing
         Connecting(offline=disconnected, error=resumeError, signOut=signOut, signOutBusy=pending(signedOut), signOutError=signOutError, signOutSets=signOutSets)
       else if not me.onboarded and not closing
-        Onboarding(me=me, rev=live.rev, platform=page.platform, step=onboardingStep, setStep=setOnboardingStep)
+        Onboarding(me=me, rev=live.rev, step=onboardingStep, setStep=setOnboardingStep)
       // Mounted only once signed in: UIKit presents a route's screen even under display="none".
       if not goodbye and ((shown and me.onboarded) or closing)
         column flex=1 min-height=0 position="relative"
@@ -542,7 +542,7 @@ component Mobile
                   if shown and e.name == "todayQuick"
                     QuickAddScreen(now=now, today=today, rev=live.rev, back=back, done=afterQuick, expand=expandCapture)
                   if shown and (e.name == "today" or e.name.startsWith("today")) and e.name != "todayQuick"
-                    TodayScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
+                    TodayScreens(route=e.name, entry=e.id, id=e.params.id, bkey=e.params.key,
                       me=me, now=now, today=today, rev=live.rev, active=active, shown=(nav.tab == "today"),
                       front=(nav.tab == "today" and top(nav).id == e.id), open=open, back=back)
                   if shown and e.name.startsWith("money")
@@ -553,38 +553,38 @@ component Mobile
                       open=open, go=follow, back=back, onCaptured=afterCapture)
                   if shown and e.name.startsWith("notes")
                     NotesScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=live.rev,
-                      search=(searchParam(e, "search") == "1"), linkToday=(searchParam(e, "today") == "1"), open=open, go=follow, back=back)
+                      search=(searchParam(e, "search") == "1"), linkToday=(searchParam(e, "today") == "1"), go=follow, back=back)
                   if shown and e.name.startsWith("nutrition")
                     NutritionScreens(entry=e.id, me=me, now=now, today=today, rev=live.rev, back=back)
                   if shown and e.name.startsWith("medical")
-                    MedicalScreens(entry=e.id, me=me, today=today, rev=live.rev, back=back)
+                    MedicalScreens(entry=e.id, today=today, rev=live.rev, back=back)
                   if shown and e.name.startsWith("habits")
-                    HabitScreens(entry=e.id, me=me, today=today, rev=live.rev, back=back)
+                    HabitScreens(entry=e.id, today=today, rev=live.rev, back=back)
                   if shown and e.name.startsWith("partners")
-                    PartnerScreens(entry=e.id, me=me, now=now, rev=live.rev, back=back)
+                    PartnerScreens(entry=e.id, now=now, rev=live.rev, back=back)
                   if (shown or closing) and e.name.startsWith("settings")
-                    SettingsScreens(route=e.name, entry=e.id, me=me, now=now, rev=live.rev, appearance=appearance,
+                    SettingsScreens(route=e.name, me=me, now=now, rev=live.rev, appearance=appearance,
                       open=fromSettings, back=back, setAppearance=setAppearance, signOut=signOut, signOutBusy=pending(signedOut), signOutError=signOutError, signOutSets=signOutSets,
                       deleteAccount=deleteAccount, deleteError=deleteError, deleting=closing,
                       notify=notifyPrefs, setNotify=setNotify)
                   if shown and e.name == "activity"
                     ActivityScreen(me=me, now=now, rev=live.rev, open=open, back=back)
                   if shown and (e.name.startsWith("plan") or e.name.startsWith("rhythm"))
-                    PlanScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
+                    PlanScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key,
                       me=me, now=now, today=today, rev=live.rev, active=active, shown=(nav.tab == "plan"),
                       front=(nav.tab == "plan" and top(nav).id == e.id), open=open, back=back)
                   if shown and (e.name == "train" or e.name.startsWith("train") or e.name == "day" or e.name.startsWith("day") or e.name.startsWith("program"))
-                    TrainScreens(route=e.name, entry=e.id, id=e.params.id, date=e.params.date, bkey=e.params.key, slug=e.params.slug,
+                    TrainScreens(route=e.name, entry=e.id, id=e.params.id,
                       me=me, now=now, today=today, rev=live.rev, active=active, shown=(nav.tab == "train"), open=open, back=back)
                   if shown and e.name.startsWith("workout")
-                    WorkoutScreen(entry=e.id, me=me, now=now, today=today, rev=live.rev, connected=(not disconnected), shown=(top(nav).id == e.id), open=open, back=back)
+                    WorkoutScreen(me=me, now=now, rev=live.rev, connected=(not disconnected), shown=(top(nav).id == e.id), open=open, back=back)
                   if shown and (e.name.startsWith("library") or e.name.startsWith("exercise"))
-                    LibraryScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, rev=live.rev, open=open, back=back)
+                    LibraryScreens(route=e.name, slug=e.params.slug, me=me, rev=live.rev, open=open, back=back)
                   if shown and e.name.startsWith("progress")
                     ProgressScreens(route=e.name, entry=e.id, slug=e.params.slug, me=me, now=now, today=today, rev=live.rev,
                       shown=(nav.tab == "progress"), connected=(not disconnected), reconnect=wake, open=open, back=back)
                   if shown and (e.name.startsWith("history") or e.name.startsWith("session"))
-                    HistoryScreens(route=e.name, entry=e.id, id=e.params.id, me=me, now=now, today=today, rev=live.rev,
+                    HistoryScreens(route=e.name, entry=e.id, id=e.params.id, me=me, today=today, rev=live.rev,
                       shown=(nav.tab == "history"), connected=(not disconnected), reconnect=wake, done=(searchParam(e, "done") == "1"), open=open, back=back)
       if ready and me.onboarded and not forgetting
         WorkoutLive(me=me, now=now, rev=live.rev, platform=page.platform, prefs=notifyPrefs)

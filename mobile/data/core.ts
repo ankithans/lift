@@ -466,11 +466,6 @@ export const thousands = (n: number) =>
   Math.round(n)
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-/** A weight in kg as typed ("27.5"), or "" for none. */
-export const kg = (n: number | null | undefined) =>
-  n === null || n === undefined ? '' : `${Math.round(n * 100) / 100}`;
-export const minutesText = (sec: number) =>
-  sec >= 3600 ? `${Math.floor(sec / 3600)} h ${Math.round((sec % 3600) / 60)} min` : `${Math.round(sec / 60)} min`;
 /** A planner area's colour token in app.forma (area.c1 … area.c11), by Google Calendar colour id. */
 export const areaTint = (colorId: string | null | undefined) =>
   `area.c${colorId && /^(?:[1-9]|1[01])$/.test(colorId) ? colorId : '8'}`;

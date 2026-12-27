@@ -5,7 +5,6 @@ import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources, Write } from '../app.contract.d.ts';
 import { addDays, api, areaTint, dayLabel, read, WEEKDAYS_LONG, write, ymd } from './core.ts';
 import { remember, tickStep } from './plan.ts';
-import { screenHosted } from './settings.ts';
 
 type RawDay = FunctionReturnType<typeof api.planner.day>;
 type RawBlock = RawDay['blocks'][number];
@@ -22,16 +21,12 @@ const block = (b: RawBlock): Block => ({
   fixed: b.fixed,
   intent: b.intent ?? '',
   todos: (b.todos ?? []).map((t) => ({ text: t.text, done: t.done })),
-  areaId: b.areaId,
   areaName: b.area?.name ?? '',
   tint: areaTint(b.area?.colorId),
-  remindMin: b.remindMin ?? -1,
   programDayId: b.workout?.programDayId ?? '',
   workoutId: b.workout?.workoutId ?? '',
   workoutStatus: b.workout?.status ?? '',
   rest: !!b.workout?.rest,
-  // Keys of one-off blocks start with "x"; the rest come from the Rhythm.
-  rhythm: !b.key.startsWith('x'),
   busy: false,
 });
 
@@ -46,15 +41,12 @@ const busyItem = (x: { start: number; end: number; title: string }, i: number): 
   fixed: false,
   intent: '',
   todos: [],
-  areaId: '',
   areaName: '',
   tint: 'edge',
-  remindMin: -1,
   programDayId: '',
   workoutId: '',
   workoutStatus: '',
   rest: false,
-  rhythm: false,
   busy: true,
 });
 
@@ -73,8 +65,6 @@ export function shapeDay(d: RawDay): Day {
     mode: d.mode,
     energy: d.energy ?? 0,
     closed: d.closedAt !== null,
-    custom: d.custom,
-    note: d.note ?? '',
     blocks,
     busy,
     items: agendaOf(blocks, busy),
@@ -134,38 +124,20 @@ export const sources: Pick<
       const d = w.days.find((x) => x.date === date) ?? null;
       const n = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : -1);
       return {
-        connected: w.status !== 'disconnected',
         has: !!d && (n(d.recovery) >= 0 || n(d.sleepHours) >= 0),
         recovery: n(d?.recovery),
         sleepHours: n(d?.sleepHours),
         sleepPerformance: n(d?.sleepPerformance),
         strain: n(d?.strain),
-        hrv: n(d?.hrvMs),
-        restingHr: n(d?.restingHr),
       };
     }),
 
   todayCheckIn: ([date, energy]) => write(api.planner.checkIn, { date, energy }),
 
   // The display screen and what the remote has it showing, at the view's clock in epoch minutes.
-  todayScreenLink: ([rev, minute]) =>
+  todayScreenLink: ([rev]) =>
     read(rev, api.screen.myLink, {}, (l) => ({
       has: !!l,
-      url: l?.url ?? '',
-      mode: l?.mode ?? '',
-      cycleSec: l?.cycleSec ?? -1,
-      cycleModes: l?.cycleModes ?? [],
-      brightness: l?.brightness ?? -1,
-      hostBrightness: l?.hostBrightness ?? -1,
-      hosted: screenHosted(l, minute),
-      theme: l?.theme ?? 'dark',
-      note: l?.note ?? '',
-      noteTone: l?.noteTone ?? 'custom',
-      noteSince: l?.noteSince ?? 0,
-      noteUntil: l?.noteUntil ?? 0,
-      fullscreen: !!l?.fullscreen,
       seenAt: l?.seenAt ?? 0,
-      seenMode: l?.seenMode ?? '',
-      seenFullscreen: !!l?.seenFullscreen,
     })),
 };

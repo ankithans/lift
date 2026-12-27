@@ -3,36 +3,20 @@ use Account, Reply from "../shapes.contract"
 use TopBar, PrimaryButton, SecondaryButton, TextButton, ErrorLine, plural from "../parts.contract"
 use MoneyImportScreen, MoneyStatementScreen, MoneySheet, MoneyCategory from "./money-import.contract"
 use MoneyAlertsScreen, MoneySmsAuto from "./money-alerts.contract"
-use MoneySplitPart, MoneyRow, MoneyDay, MoneyList, MoneyTransferPeer, MoneySplitCheck, MoneySeg, MoneyMark, MoneyRowView, MoneyOverviewPanel, MoneyBudgetsPanel, MoneyCategoryScreen from "./money-spend.contract"
-
-shape MoneySegment
-  key: string
-  name: string
-  tint: string
-  frac: number
-  amount: string
+use MoneySplitPart, MoneyList, MoneyTransferPeer, MoneySplitCheck, MoneySeg, MoneyMark, MoneyRowView, MoneyOverviewPanel, MoneyBudgetsPanel, MoneyCategoryScreen from "./money-spend.contract"
 
 shape MoneyOverview
   has: bool
-  month: string
   label: string
   spent: string
-  spentPaise: number
   income: string
-  today: string
-  yesterday: string
   count: number
-  line: string
   review: number
   prev: string
   next: string
-  segments: MoneySegment[]
   hasBudgets: bool
   safeToday: string
-  safeTodayPaise: number
-  budgetLine: string
   overLine: string
-  overCount: number
 
 shape MoneyTxn
   found: bool
@@ -51,9 +35,7 @@ shape MoneyTxn
   narration: string
   account: string
   via: string
-  source: string
   selfTransfer: bool
-  transferPeerId: string
   splits: MoneySplitPart[]
 
 shape MoneySplitDraft
@@ -93,22 +75,13 @@ component MoneyScreens
       else if route == "moneyTxn"
         MoneyTxnScreen(entry=entry, id=id, today=today, rev=rev, back=back)
       else if route == "moneyAdd"
-        MoneyAddScreen(entry=entry, today=today, yesterday=formatDate(now - 86400000, me.offset, "iso"), rev=rev, back=back)
+        MoneyAddScreen(today=today, yesterday=formatDate(now - 86400000, me.offset, "iso"), rev=rev, back=back)
       else if route == "moneyImport"
-        MoneyImportScreen(entry=entry, today=today, rev=rev, go=go, back=back)
+        MoneyImportScreen(entry=entry, rev=rev, go=go, back=back)
       else if route == "moneyAlerts"
-        MoneyAlertsScreen(entry=entry, rev=rev, userId=me.userId, go=go, back=back)
+        MoneyAlertsScreen(rev=rev, userId=me.userId, go=go, back=back)
       else if route == "moneyStatement"
         MoneyStatementScreen(entry=entry, id=id, today=today, rev=rev, open=open, back=back)
-
-component MoneyBar
-  props
-    segments: MoneySegment[]
-    height: number
-  view
-    row height=height border-radius=(height / 2) overflow="hidden" gap=2 aria-hidden=true
-      for s in segments key=s.key
-        column flex=max(s.frac, 0.02) background-color=s.tint
 
 component MoneyHome
   props
@@ -125,7 +98,7 @@ component MoneyHome
   state search = ""
   state draft = ""
   derive shownMonth = month == "" ? today.slice(0, 7) : month
-  resource o = moneyOverview(shownMonth, today, rev) when today != "" as shape MoneyOverview else empty(has=false, segments=[], hasBudgets=false, safeTodayPaise=-1, overCount=0)
+  resource o = moneyOverview(shownMonth, today, rev) when today != "" as shape MoneyOverview else empty(has=false, hasBudgets=false)
   resource list = moneyList(shownMonth, category, search, today, rev) when today != "" as shape MoneyList else empty(days=[], count=0, more=false)
   resource cats = moneyCategories(rev) as shape MoneyCategory[] else empty()
   derive chips = cats.filter(c => c.kind == "spend" or c.kind == "income" or c.key == "upi")
@@ -228,7 +201,7 @@ component MoneyHome
               MoneyOverviewPanel(month=shownMonth, today=today, rev=rev, hasBudgets=o.hasBudgets, safeToday=o.safeToday,
                 openCategory=openCategory, openBudgets=pickTab("budgets"), openList=pickTab("list"))
             else if tab == "budgets"
-              MoneyBudgetsPanel(entry=entry, month=shownMonth, today=today, rev=rev, openCategory=openCategory)
+              MoneyBudgetsPanel(entry=entry, month=shownMonth, today=today, rev=rev)
             else
               column
                 row margin="12px 16px 0 16px" min-height=44 padding="0 12px" border-radius=14 background-color="surface" align-items="center" gap=8
@@ -405,7 +378,7 @@ component MoneyTxnScreen
   resource t = moneyTxn(id, today, rev) as shape MoneyTxn else empty(found=false, amountPaise=0, selfTransfer=false, splits=[])
   resource peer = moneyTransferMatch(id, today, rev) when id != "" and today != "" as shape MoneyTransferPeer else empty(found=false)
   resource cats = moneyCategories(rev) as shape MoneyCategory[] else empty()
-  resource splitCheck = moneySplitCheck(t.amountPaise, splitRows) as shape MoneySplitCheck else empty(ok=false, remaining="", remainingPaise=0, over=false, error="")
+  resource splitCheck = moneySplitCheck(t.amountPaise, splitRows) as shape MoneySplitCheck else empty(ok=false, remaining="", over=false, error="")
   mutation saved as shape Reply
   mutation renamed as shape Reply then afterRename
   mutation moved as shape Reply then afterMove
@@ -682,7 +655,6 @@ component MoneyCategoryGrid
 
 component MoneyAddScreen
   props
-    entry: number
     today: string
     yesterday: string
     rev: number

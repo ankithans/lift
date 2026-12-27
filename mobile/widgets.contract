@@ -49,7 +49,6 @@ shape SessionExerciseRow
   name: string
   scheme: string
   last: string
-  load: string
   region: number
   link: string
 
@@ -59,8 +58,6 @@ shape SessionMarkDay
   mark: string
   sets: number
   h: number
-  title: string
-  link: string
 
 shape SplitSeg
   k: number
@@ -111,7 +108,6 @@ shape ReadinessProps
   value: string
   word: string
   advice: string
-  delta: string
   hrv: string
   rhr: string
   sleep: string
@@ -122,7 +118,6 @@ shape ReadinessProps
   aimTo: number
   aim: string
   days: BandDay[]
-  ring: bool
   caption: string
   link: string
   inline: string
@@ -133,13 +128,11 @@ shape WeekMuscle
   count: string
   frac: number
   region: number
-  link: string
 
 shape WeekPr
   key: string
   name: string
   set: string
-  link: string
 
 shape WeekProps
   state: string
@@ -154,7 +147,6 @@ shape WeekProps
   prs: number
   prList: WeekPr[]
   muscles: WeekMuscle[]
-  split: SplitSeg[]
   link: string
 
 shape SleepStage

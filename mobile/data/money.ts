@@ -61,7 +61,6 @@ function rowOf(t: RawTxn, amountPaise: number) {
     tint: t.tint,
     note: t.note,
     selfTransfer: t.selfTransfer,
-    splitCount: t.splits.length,
   };
 }
 
@@ -81,7 +80,7 @@ function listOf(raw: RawList, month: string, today: string, categoryKey: string)
     day.rows.push(rowOf(t, share ?? t.amountPaise));
   }
   for (const d of days) d.total = d.spent > 0 ? inr(d.spent, '−') : '';
-  return { month, label: monthLabel(month), days, count: raw.items.length, more: raw.more };
+  return { label: monthLabel(month), days, count: raw.items.length, more: raw.more };
 }
 
 const shiftMonth = (month: string, by: number) => {
@@ -91,43 +90,18 @@ const shiftMonth = (month: string, by: number) => {
 };
 
 function overviewOf(o: FunctionReturnType<typeof api.money.overview>, today: string) {
-  const rest = o.spentPaise - o.top.reduce((n, c) => n + c.paise, 0);
-  const segments = o.top.map((c) => ({
-    key: c.key,
-    name: c.name,
-    tint: c.tint,
-    frac: o.spentPaise > 0 ? c.paise / o.spentPaise : 0,
-    amount: inr(c.paise),
-  }));
-  if (rest > 0 && o.spentPaise > 0)
-    segments.push({
-      key: 'rest',
-      name: 'Everything else',
-      tint: 'faint',
-      frac: rest / o.spentPaise,
-      amount: inr(rest),
-    });
   return {
     has: o.hasData,
-    month: o.month,
     label: monthLabel(o.month),
     spent: inr(o.spentPaise),
-    spentPaise: o.spentPaise,
     income: inr(o.incomePaise),
-    today: inr(o.todayPaise),
-    yesterday: inr(o.yesterdayPaise),
     count: o.count,
-    line: o.line,
     review: o.reviewCount,
     prev: shiftMonth(o.month, -1),
     next: o.month < today.slice(0, 7) ? shiftMonth(o.month, 1) : '',
-    segments,
     hasBudgets: o.hasBudgets,
     safeToday: o.safeTodayPaise >= 0 ? inr(o.safeTodayPaise) : '',
-    safeTodayPaise: o.safeTodayPaise,
-    budgetLine: o.budgetLine,
     overLine: o.overLine,
-    overCount: o.overCount,
   };
 }
 
@@ -159,9 +133,7 @@ function txnOf(t: RawTxn, today: string) {
           : t.channel === 'cash'
             ? 'Cash'
             : '',
-    source: t.source,
     selfTransfer: t.selfTransfer,
-    transferPeerId: t.transferPeerId,
     splits: t.splits.map((p) => ({
       categoryKey: p.categoryKey,
       categoryName: p.categoryName,
@@ -190,9 +162,7 @@ const noTxn = {
   narration: '',
   account: '',
   via: '',
-  source: '',
   selfTransfer: false,
-  transferPeerId: '',
   splits: [],
 };
 
@@ -232,7 +202,6 @@ function statementOf(raw: RawStatement, today: string) {
     order: l.order,
     date: dayLabelOf(l.date, today),
     merchant: l.merchant,
-    initial: initialOf(l.merchant),
     amount: inr(l.amountPaise, l.direction === 'credit' ? '+' : '−'),
     credit: l.direction === 'credit',
     categoryKey: l.categoryKey,
@@ -247,14 +216,11 @@ function statementOf(raw: RawStatement, today: string) {
     found: true,
     ...statementRow(s),
     lastAddedMonth: raw.lastAddedMonth ?? '',
-    bank: s.bank,
     format: s.format.toUpperCase(),
     rows: s.rows,
     fresh: s.fresh,
     duplicates: s.duplicates,
     added: s.added,
-    coverage: s.merchantCoverage,
-    kept: s.keptOriginal,
     keptUntil: keptUntil === '' ? '' : `${shortDate(keptUntil)} ${keptUntil.slice(0, 4)}`,
     adding: lines.filter((l) => !l.duplicate && !l.skip).length,
     lines,
@@ -269,14 +235,11 @@ const noStatement = {
   period: '',
   detail: '',
   status: '',
-  bank: '',
   format: '',
   rows: 0,
   fresh: 0,
   duplicates: 0,
   added: 0,
-  coverage: 0,
-  kept: false,
   keptUntil: '',
   adding: 0,
   lines: [],

@@ -6,7 +6,7 @@
 // block (rhythmBlock), an area (rhythmArea) and Google Calendar sync (planCalendar). Writes that
 // bend a date leave a toast with Undo.
 use Account, ActiveBrief, Reply, AgentMark from "../shapes.contract"
-use PageTitle, IconButton, Loading, ErrorLine, hm, dur, AgentChip, agentBy, TabBarSpace from "../parts.contract"
+use PageTitle, IconButton, Loading, ErrorLine, hm, AgentChip, agentBy, TabBarSpace from "../parts.contract"
 use PlanConnect, PlanGrid, PlanItem, PlanDay, PlanArea, PlanRhythm, PlanRhythmBlock, PlanSync from "./planner.contract"
 use planNextSlot, planNowMin, planClock, planSpan, planPart, planNum, planParseTime, planClamp from "./planner.contract"
 use PlanLabel, PlanToggle, PlanBar, PlanSaveBar, PlanAreaPicker, PlanTimeRange, PlanReminders, PlanToast from "./planner.contract"
@@ -22,7 +22,6 @@ shape PlanStripDay
   date: string
   letters: string
   num: string
-  off: bool
   segs: PlanSeg[]
 
 shape PlanPulse
@@ -33,7 +32,6 @@ shape PlanPulse
   label: string
 
 shape PlanWeek
-  start: string
   days: PlanStripDay[]
   pulse: PlanPulse[]
   total: string
@@ -43,16 +41,12 @@ shape PlanRhythmGrid
   count: number
   grid: PlanGrid
 
-// --- Helpers -----------------------------------------------------------------------------------
-
 // The local weekday (0 = Sunday) of an instant.
 fn planWeekday(now: number, offset: number): number = (floor((now / 60000 + offset) / 1440) + 4) % 7
 fn planWd(d: number): string = d == 0 ? "Sun" : (d == 1 ? "Mon" : (d == 2 ? "Tue" : (d == 3 ? "Wed" : (d == 4 ? "Thu" : (d == 5 ? "Fri" : "Sat")))))
 fn planLetter(d: number): string = d == 0 ? "S" : (d == 1 ? "M" : (d == 2 ? "T" : (d == 3 ? "W" : (d == 4 ? "T" : (d == 5 ? "F" : "S")))))
 fn planColorName(id: string): string = id == "1" ? "Lavender" : (id == "2" ? "Sage" : (id == "3" ? "Grape" : (id == "4" ? "Flamingo" : (id == "5" ? "Banana" : (id == "6" ? "Tangerine" : (id == "7" ? "Peacock" : (id == "8" ? "Graphite" : (id == "9" ? "Blueberry" : (id == "10" ? "Basil" : "Tomato")))))))))
 fn planKindHint(k: string): string = k == "workout" ? "Shows that day’s workout from your program, with exercises, live progress and results in Google Calendar." : (k == "ritual" ? "Wake-up, closeout, weekly reset: small anchors that keep the day on rails." : "A block of focused time for one area.")
-
-// --- The area's router ---------------------------------------------------------------------------
 
 component PlanScreens
   props
@@ -61,7 +55,6 @@ component PlanScreens
     id: string
     date: string
     bkey: string
-    slug: string
     me: Account
     now: number
     today: string
@@ -74,8 +67,7 @@ component PlanScreens
   view
     column flex=1 min-height=0 testId=`route-${route}`
       if route == "plan" or route == "planDay"
-        PlanDayScreen(pushed=(route == "planDay"), start=(route == "planDay" ? date : ""), me=me, now=now, today=today, rev=rev,
-          active=active, shown=shown, open=open, back=back)
+        PlanDayScreen(pushed=(route == "planDay"), start=(route == "planDay" ? date : ""), me=me, now=now, today=today, rev=rev, shown=shown, open=open, back=back)
       else if route == "planBlock"
         PlanBlockScreen(entry=entry, date=date, bkey=bkey, today=today, rev=rev, front=front, open=open, back=back)
       else if route == "planAdjust"
@@ -85,7 +77,7 @@ component PlanScreens
       else if route == "planCalendar"
         PlanCalendarScreen(rev=rev, back=back)
       else if route == "rhythm"
-        PlanRhythmScreen(me=me, now=now, rev=rev, active=active, open=open, back=back)
+        PlanRhythmScreen(me=me, now=now, rev=rev, open=open, back=back)
       else if route == "rhythmBlock"
         PlanRhythmBlockScreen(id=id, me=me, rev=rev, front=front, back=back)
       else if route == "rhythmArea"
@@ -244,8 +236,6 @@ component PlanBlockBox
           aria-label="Drag to resize" testId=`grip-${it.id}` display="flex" align-items="flex-end" justify-content="center" padding-bottom=4
           view width=28 height=4 border-radius=2 background-color="ink" opacity=0.6
 
-// --- A day ---------------------------------------------------------------------------------------
-
 component PlanDayScreen
   props
     pushed: bool
@@ -254,7 +244,6 @@ component PlanDayScreen
     now: number
     today: string
     rev: number
-    active: ActiveBrief
     shown: bool
     open: action
     back: action
@@ -467,8 +456,6 @@ component PlanEmptyPlanner
         if error != ""
           text error role="alert" margin-top=12 text-align="center" font-size="0.875rem" color="danger" testId="plan-setup-error"
 
-// --- Google Calendar sync ----------------------------------------------------------------------------
-
 component PlanCalendarScreen
   props
     rev: number
@@ -546,14 +533,11 @@ component PlanCalendarScreen
                 image "symbol:icon.calendar-days" color="accent.ink" font-size="1.125rem"
                 text "Connect Google Calendar" font="-exact-body" font-weight=650 color="accent.ink"
 
-// --- The usual week (the web's RhythmEditor) ---------------------------------------------------------
-
 component PlanRhythmScreen
   props
     me: Account
     now: number
     rev: number
-    active: ActiveBrief
     open: action
     back: action
   state variant = "standard"
@@ -686,7 +670,7 @@ component PlanRhythmBlockScreen
           Loading()
       else if creating
         PlanRhythmEditor(block=PlanRhythmBlock(id="", variant=nVariant, weekdays=[nWeekday], start=nStart, end=min(1440, nStart + 60),
-          areaId=firstArea, tint="area.c8", title="", kind="block", fixed=false, intent="", remindMin=5), areas=rhythm.areas,
+          areaId=firstArea, title="", kind="block", fixed=false, intent="", remindMin=5), areas=rhythm.areas,
           startsOn=me.weekStartsOn, saving=pending(saved), removing=pending(removed), error=error, submit=submit, remove=remove, back=back)
       else
         match first(rhythm.blocks.filter(x => x.id == id))

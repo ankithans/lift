@@ -2,8 +2,8 @@
 // its stats, WHOOP readings, records and sets (/history/:id), where the whole workout can be
 // edited (title, notes, times, sets, exercises) or deleted. Also the parts Progress shares:
 // the line chart (the web's LineChart), the sheet, the stat and the session screen itself.
-use Account, ActiveBrief, Reply, AgentMark from "../shapes.contract"
-use PageTitle, TopBar, SectionLabel, PrimaryButton, SecondaryButton, TextButton, IconButton, Tag, Thumb, Avatar, Empty, Loading, ErrorLine, plural, AgentChip, agentBy, TabBarSpace from "../parts.contract"
+use Account, Reply, AgentMark from "../shapes.contract"
+use PageTitle, TopBar, SectionLabel, PrimaryButton, SecondaryButton, IconButton, Thumb, Avatar, Empty, Loading, ErrorLine, plural, AgentChip, agentBy, TabBarSpace from "../parts.contract"
 use ExercisePicker, LibrarySearchField from "./library.contract"
 
 shape HistoryThumb
@@ -156,7 +156,6 @@ component HistoryScreens
     entry: number
     id: string
     me: Account
-    now: number
     today: string
     rev: number
     shown: bool
@@ -167,7 +166,7 @@ component HistoryScreens
     back: action
   view
     if route == "history"
-      HistoryListScreen(me=me, today=today, rev=rev, shown=shown, connected=connected, reconnect=reconnect, open=open)
+      HistoryListScreen(me=me, rev=rev, shown=shown, connected=connected, reconnect=reconnect, open=open)
     else if route == "session"
       HistorySessionScreen(id=id, entry=entry, done=done, me=me, rev=rev, open=open, back=back)
 
@@ -178,7 +177,6 @@ component HistoryScreens
 component HistoryListScreen
   props
     me: Account
-    today: string
     rev: number
     shown: bool
     connected: bool

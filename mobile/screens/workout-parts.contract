@@ -22,7 +22,6 @@ shape WorkoutSet
   nextWe: string
   nextField: string
   upNext: string
-  fold: string
   setText: string
   prLoaded: bool
   e1rm: string
@@ -30,7 +29,6 @@ shape WorkoutSet
 shape WorkoutEx
   id: string
   exerciseId: string
-  slug: string
   name: string
   thumb: string
   tracking: string
@@ -43,7 +41,6 @@ shape WorkoutEx
   restAfter: number
   repsTarget: string
   repLow: number
-  repHigh: number
   best: string
   bestSet: string
   bestE1rm: string
@@ -139,11 +136,6 @@ shape WorkoutSession
   title: string
   sets: WorkoutInfoSet[]
 
-shape WorkoutDot
-  key: string
-  x: number
-  y: number
-
 shape WorkoutInfo
   name: string
   video: string
@@ -158,12 +150,9 @@ shape WorkoutInfo
   metricUnit: string
   line: string
   area: string
-  dots: WorkoutDot[]
   chartFrom: string
   chartTo: string
   sessions: WorkoutSession[]
-
-// --- Reading a set through what was sent ---------------------------------------------------------
 
 fn wHas(es: WorkoutEcho[], id: string, k: string): bool = es.filter(e => e.setId == id and e.key == k).length > 0
 fn wVal(es: WorkoutEcho[], id: string, k: string): string = match es.filter(e => e.setId == id and e.key == k).at(-1) { case some(e) => e.value, case none => "" }

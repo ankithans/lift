@@ -1,6 +1,6 @@
 use Reply from "../shapes.contract"
-use TopBar, PrimaryButton, SecondaryButton, TextButton, ErrorLine, plural from "../parts.contract"
-use MoneySheet, MoneyCategory from "./money-import.contract"
+use TopBar, PrimaryButton, TextButton, ErrorLine, plural from "../parts.contract"
+use MoneySheet from "./money-import.contract"
 
 shape MoneySplitPart
   categoryKey: string
@@ -20,7 +20,6 @@ shape MoneyRow
   tint: string
   note: string
   selfTransfer: bool
-  splitCount: number
 
 shape MoneyDay
   key: string
@@ -30,7 +29,6 @@ shape MoneyDay
   rows: MoneyRow[]
 
 shape MoneyList
-  month: string
   label: string
   days: MoneyDay[]
   count: number
@@ -42,14 +40,11 @@ shape MoneySpendCat
   tint: string
   amount: string
   paise: number
-  prevAmount: string
   delta: string
   deltaTone: string
   frac: number
-  prevFrac: number
   count: number
   budgetText: string
-  budgetFrac: number
   budgetOver: bool
 
 shape MoneyMerchant
@@ -75,7 +70,6 @@ shape MoneyFlowChart
 
 shape MoneyBreakdown
   has: bool
-  month: string
   label: string
   spent: string
   income: string
@@ -97,14 +91,10 @@ shape MoneyBudgetLine
   key: string
   name: string
   tint: string
-  monthly: string
-  monthlyPaise: number
   monthlyInput: string
-  carry: string
   carryNote: string
   available: string
   spent: string
-  left: string
   leftLabel: string
   frac: number
   rollover: bool
@@ -126,7 +116,6 @@ shape MoneyUnbudgeted
   spent: string
 
 shape MoneyBudgets
-  month: string
   label: string
   hasAny: bool
   hasOverall: bool
@@ -137,7 +126,6 @@ shape MoneyBudgets
   totalAvailable: string
   totalSpent: string
   totalLeft: string
-  spent: string
 
 shape MoneyWeekBar
   label: string
@@ -150,11 +138,9 @@ shape MoneyCategoryDetail
   name: string
   tint: string
   spent: string
-  prevSpent: string
   delta: string
   deltaTone: string
   share: string
-  count: number
   hasBudget: bool
   budget: MoneyBudgetLine
   merchants: MoneyMerchant[]
@@ -164,15 +150,12 @@ shape MoneyTransferPeer
   found: bool
   id: string
   date: string
-  amount: string
-  credit: bool
   merchant: string
   account: string
 
 shape MoneySplitCheck
   ok: bool
   remaining: string
-  remainingPaise: number
   over: bool
   error: string
 
@@ -366,7 +349,6 @@ component MoneyBudgetsPanel
     month: string
     today: string
     rev: number
-    openCategory: action
   state editKey = ""
   state editName = ""
   state editAmount = ""

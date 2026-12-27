@@ -342,12 +342,6 @@ function present(w: RawWorkout | null, unit: string, sending: Sending): View {
           nextWe: nt ? nt.we._id : '',
           nextField,
           upNext: `${we.exercise.name}${what ? ` · ${what}` : ''}`,
-          fold:
-            t === 'duration'
-              ? `${fmtNum(s.durationSec)}s`
-              : s.weightKg
-                ? `${fmtWeight(s.weightKg, unit)}×${s.reps ?? '—'}`
-                : `${s.reps ?? '—'}`,
           setText: fmtSet(s, t, unit),
           prLoaded: loaded,
           e1rm: loaded ? `≈ ${fmtWeight(e1rm(s.weightKg, s.reps), unit)} ${unit}` : '',
@@ -357,7 +351,6 @@ function present(w: RawWorkout | null, unit: string, sending: Sending): View {
       return {
         id: we._id,
         exerciseId: we.exercise._id,
-        slug: we.exercise.slug ?? '',
         name: we.exercise.name,
         thumb: we.exercise.thumbnailUrl ?? '',
         tracking: t,
@@ -370,7 +363,6 @@ function present(w: RawWorkout | null, unit: string, sending: Sending): View {
         restAfter: restAfter(work, we),
         repsTarget: fmtReps(we.repLow, we.repHigh),
         repLow: we.repLow ?? 0,
-        repHigh: we.repHigh ?? we.repLow ?? 0,
         best:
           best && (best.weightKg || best.reps)
             ? t === 'reps' || !best.weightKg
@@ -992,8 +984,7 @@ function presentInfo(data: RawInfo, unit: string): Info {
   const best = perSession[bestIdx];
   // The chart: a 320 × 120 box, the line and the area under it.
   let line = '',
-    area = '',
-    dots: { x: number; y: number }[] = [];
+    area = '';
   if (points.length >= 2) {
     const xs = points.map((p) => p.x),
       ys = points.map((p) => p.y);
@@ -1004,7 +995,7 @@ function presentInfo(data: RawInfo, unit: string): Info {
     const W = 320,
       H = 120,
       pad = 8;
-    dots = points.map((p) => ({
+    const dots = points.map((p) => ({
       x: Math.round((pad + ((p.x - x0) / (x1 - x0 || 1)) * (W - 2 * pad)) * 10) / 10,
       y: Math.round((H - pad - ((p.y - y0) / (y1 - y0 || 1)) * (H - 2 * pad)) * 10) / 10,
     }));
@@ -1026,7 +1017,6 @@ function presentInfo(data: RawInfo, unit: string): Info {
     metricUnit: data.tracking === 'duration' ? 's' : loadedM ? unit : 'reps',
     line,
     area,
-    dots: dots.map((d, i) => ({ key: `${i}`, x: d.x, y: d.y })),
     chartFrom: points.length >= 2 ? dayMonth(points[0].x) : '',
     chartTo: points.length >= 2 ? dayMonth(points[points.length - 1].x) : '',
     sessions: data.sessions.map((s) => ({

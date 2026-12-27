@@ -163,8 +163,7 @@ function weekOf(week: Week, joinedAt: number, first: string, today: string): Res
     heroSupport = '',
     heroDayId = '',
     heroWorkoutId = '',
-    nextId = '',
-    nextTitle = '';
+    nextId = '';
   if (t) {
     const p = t.planned;
     if (t.status === 'done' && t.workout) {
@@ -180,7 +179,6 @@ function weekOf(week: Week, joinedAt: number, first: string, today: string): Res
       const next = week.days.slice(ti + 1).find((d) => d.planned?.kind === 'workout');
       if (next?.planned) {
         nextId = next.planned._id;
-        nextTitle = next.planned.title;
       }
       heroSupport = next?.planned
         ? `Up next · ${next.planned.title} · ${WEEKDAYS_LONG[ymd(next.date).weekday]}`
@@ -205,7 +203,6 @@ function weekOf(week: Week, joinedAt: number, first: string, today: string): Res
     heroDayId,
     heroWorkoutId,
     nextId,
-    nextTitle,
   };
 }
 
@@ -248,7 +245,6 @@ function whoopOf(w: Whoop, todays: Whoop | null, first: string, today: string): 
       future,
       recovery: rec === null ? -1 : Math.round(rec),
       band: band(rec),
-      strain: str ?? -1,
       line:
         future || !d
           ? ''
@@ -300,7 +296,6 @@ function dayOf(day: ProgramDay, today: string, unit: string): Result<'trainDay'>
     const reps = repsText(e.repLow, e.repHigh);
     return {
       id: e._id,
-      exerciseId: e.exercise._id,
       slug: e.exercise.slug,
       name: e.exercise.name,
       thumb: e.exercise.thumbnailUrl ?? '',
@@ -352,7 +347,6 @@ function planDayOf(d: ProgramDay): Result<'trainProgram'>['days'][number] {
       return {
         id: s._id,
         index: i,
-        exerciseId: s.exercise._id,
         name: s.exercise.name,
         thumb: s.exercise.thumbnailUrl ?? '',
         sets: s.sets,
@@ -475,7 +469,6 @@ export const sources: Pick<
             letter: WEEKDAYS[wd].slice(0, 1),
             label: work ? d.title.split(/[ ·(]/)[0] : '',
             title: work ? d.title : 'Rest',
-            exercises: work ? d.exercises : 0,
             work,
           };
         }),

@@ -388,10 +388,8 @@ export const sources: Pick<
         profileZone: me?.profile?.timezone ?? '',
         offset: offsetAt(currentZone(), at),
         unit: me?.profile?.unit ?? 'kg',
-        restSec: me?.profile?.defaultRestSec ?? 120,
         weekStartsOn: me?.profile?.weekStartsOn ?? 1,
         onboarded: !!(me?.profile?.activeProgramId || me?.profile?.onboardedAt),
-        activeId: me?.activeWorkout?._id ?? '',
       };
     });
   },

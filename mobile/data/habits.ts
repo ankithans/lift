@@ -1,7 +1,7 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { Result, Sources, Write } from '../app.contract.d.ts';
 import type { Id } from './api.gen.ts';
-import { api, areaTint, dayLabel, explain, isBake, mutate, read, refusal, write } from './core.ts';
+import { api, areaTint, dayLabel, read, refusal, write, WEEKDAYS } from './core.ts';
 import { afterTick } from './shared.gen.ts';
 
 type Week = FunctionReturnType<typeof api.habits.week>;
@@ -27,9 +27,7 @@ export const HABIT_ICONS = [
   'music-2',
   'activity',
 ];
-export const HABIT_COLORS = ['2', '7', '6', '3', '5', '4', '9', '10', '1', '11', '8'];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
-const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const isHabitId = (id: string): id is Id<'habits'> => id.length > 0;
 const symbol = (icon: string) => `symbol:icon.${HABIT_ICONS.includes(icon) ? icon : 'check'}`;
@@ -63,7 +61,7 @@ export function daysText(days: number[]): string {
   if (set.size === 5 && [1, 2, 3, 4, 5].every((d) => set.has(d))) return 'Weekdays';
   if (set.size === 2 && set.has(0) && set.has(6)) return 'Weekends';
   return WEEK_ORDER.filter((d) => set.has(d))
-    .map((d) => DAY_SHORT[d])
+    .map((d) => WEEKDAYS[d])
     .join(' ');
 }
 
@@ -134,7 +132,6 @@ export function weekOf(w: Week): Card {
     ...counts,
     ...wordsOf(counts),
     date: w.date,
-    count: w.count,
     ring,
     slices: due.map((h, i) => ({
       id: h._id,
@@ -204,16 +201,9 @@ export const sources: Pick<Sources, 'habitsWeek' | 'habitsList' | 'habitsToggle'
     ),
 
   habitsToggle: async ([id, date, done]): Promise<Toggle> => {
-    if (!isHabitId(id)) return { ok: false, error: 'Pick a habit first.', allDone: false, streak: 0 };
-    try {
-      const r = done
-        ? await mutate(api.habits.check, { habitId: id, date })
-        : await mutate(api.habits.uncheck, { habitId: id, date });
-      return { ok: true, error: '', allDone: r.allDone, streak: r.streak };
-    } catch (e) {
-      if (isBake(e)) throw e;
-      return { ok: false, error: explain(e).message, allDone: false, streak: 0 };
-    }
+    if (!isHabitId(id)) return refusal('Pick a habit first.');
+    const at = { habitId: id, date };
+    return done ? write(api.habits.check, at) : write(api.habits.uncheck, at);
   },
 
   habitsSave: async ([id, name, iconName, colorId, days, workout, today]) => {

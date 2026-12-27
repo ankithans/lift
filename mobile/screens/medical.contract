@@ -1,4 +1,4 @@
-use Account, Reply, AgentMark from "../shapes.contract"
+use Reply, AgentMark from "../shapes.contract"
 use TopBar, PrimaryButton, SecondaryButton, Loading, Empty, ErrorLine, Tag, AgentChip, agentBy from "../parts.contract"
 use HistorySheet from "./history.contract"
 
@@ -27,7 +27,6 @@ fn medicalNextStatus(cur: string): string = cur == "active" ? "recovering" : (cu
 component MedicalScreens
   props
     entry: number
-    me: Account
     today: string
     rev: number
     back: action
