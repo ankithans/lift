@@ -1,7 +1,7 @@
 import { defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
-export const institution = v.union(
+export const bank = v.union(
   v.literal('hdfc'),
   v.literal('icici'),
   v.literal('sbi'),
@@ -10,9 +10,9 @@ export const institution = v.union(
   v.literal('phonepe'),
   v.literal('gpay'),
   v.literal('paytm'),
-  v.literal('cash'),
   v.literal('other'),
 );
+export const institution = v.union(bank, v.literal('cash'));
 
 export const accountKind = v.union(v.literal('bank'), v.literal('card'), v.literal('upi'), v.literal('cash'));
 
@@ -77,6 +77,21 @@ export const split = v.object({
 });
 
 export const linkProvider = v.union(v.literal('fold'), v.literal('groww'), v.literal('kite'));
+
+export const lineFields = {
+  date: v.string(),
+  amountPaise: v.number(),
+  direction,
+  merchant: v.string(),
+  named: v.boolean(),
+  narration: v.string(),
+  vpa: v.optional(v.string()),
+  channel,
+  categoryKey: v.string(),
+  dedupHash: v.string(),
+  upiRef: v.optional(v.string()),
+  balancePaise: v.optional(v.number()),
+};
 
 export const moneyTables = {
   moneyLinks: defineTable({
@@ -193,18 +208,7 @@ export const moneyTables = {
     userId: v.id('users'),
     statementId: v.id('moneyStatements'),
     order: v.number(),
-    date: v.string(),
-    amountPaise: v.number(),
-    direction,
-    merchant: v.string(),
-    named: v.boolean(),
-    narration: v.string(),
-    vpa: v.optional(v.string()),
-    channel,
-    categoryKey: v.string(),
-    dedupHash: v.string(),
-    upiRef: v.optional(v.string()),
-    balancePaise: v.optional(v.number()),
+    ...lineFields,
     duplicate: v.boolean(),
     skip: v.boolean(),
     accountId: v.optional(v.id('moneyAccounts')),

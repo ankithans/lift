@@ -1,19 +1,19 @@
 /**
- * Pure helpers for calendar sync: local-time math, how long to block, finding a
- * free slot, and the text of each event. No database access, so they are unit-tested directly.
+ * Pure helpers for calendar sync: local-time math, how long to block, and the
+ * text of each event. No database access, so they are unit-tested directly.
  */
 import { tzOffsetMs } from '../lib/time';
 
-const MIN = 60_000;
 const DAY = 86_400_000;
 
 /** Epoch ms of a local wall-clock time (date YYYY-MM-DD, time HH:MM) in `timeZone`. */
 export function localToEpoch(date: string, time: string, timeZone: string) {
   const naive = Date.parse(`${date}T${time}:00Z`);
   // Two passes settle the offset across DST changes.
-  let at = naive - tzOffsetMs(naive, timeZone);
-  at = naive - tzOffsetMs(at, timeZone);
-  return at;
+  const first = naive - tzOffsetMs(naive, timeZone);
+  const settled = naive - tzOffsetMs(first, timeZone);
+  const skippedByTheClocks = settled + tzOffsetMs(settled, timeZone) !== naive;
+  return skippedByTheClocks ? Math.max(first, settled) : settled;
 }
 
 /** Local date and HH:MM of an instant. */
@@ -60,37 +60,6 @@ export function trainingMinutes(plannedSets: number, planEstimateMin: number, pa
   return Math.max(20, Math.min(180, ceil5(raw)));
 }
 
-/** Median local start time (HH:MM, rounded to 15 min) of recent sessions, or null. */
-export function usualStartTime(startedAt: number[], timeZone: string) {
-  const mins = startedAt.slice(0, 12).map((at) => {
-    const { time } = epochToLocal(at, timeZone);
-    return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
-  });
-  if (mins.length < 3) return null;
-  const m = Math.round(median(mins)! / 15) * 15;
-  return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-}
-
-export type Busy = { start: number; end: number; title: string };
-
-/**
- * Nearest start (15-min steps, up to ±3h, later preferred) whose block is free,
- * between `earliest` and `latest` start. Null when the day has no gap.
- */
-export function findFreeStart(start: number, duration: number, busy: Busy[], earliest: number, latest: number) {
-  const free = (s: number) => !busy.some((b) => b.start < s + duration && b.end > s);
-  for (let step = 0; step <= 12; step++) {
-    for (const s of step === 0 ? [start] : [start + step * 15 * MIN, start - step * 15 * MIN]) {
-      if (s >= earliest && s <= latest && free(s)) return s;
-    }
-  }
-  return null;
-}
-
-export function overlapping(start: number, end: number, busy: Busy[]) {
-  return busy.find((b) => b.start < end && b.end > start) ?? null;
-}
-
 /** 64-bit FNV-1a, hex. Only used to notice that an event's content changed. */
 export function hashText(text: string) {
   let h1 = 0x811c9dc5,
@@ -102,8 +71,6 @@ export function hashText(text: string) {
   }
   return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
 }
-
-// ---------------------------------------------------------------------------
 // Event text
 
 const LB_PER_KG = 2.20462262185;

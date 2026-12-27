@@ -94,10 +94,6 @@ export const PARTNER_CATEGORY_INFO: PartnerCategoryInfo[] = [
 
 export const PARTNER_NEVER_SHARED = ['Money', 'Notes and journal', 'Health records', 'Photos'];
 
-export function isPartnerCategory(value: string): value is PartnerCategory {
-  return (PARTNER_CATEGORIES as readonly string[]).includes(value);
-}
-
 export function partnerCategoryInfo(key: PartnerCategory): PartnerCategoryInfo {
   return PARTNER_CATEGORY_INFO.find((c) => c.key === key) ?? PARTNER_CATEGORY_INFO[0];
 }

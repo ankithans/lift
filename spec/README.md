@@ -48,7 +48,7 @@ and refuses it otherwise; `spec/mobile/outbox.test.ts` checks both cases.
 | Action    | Code                                                                        |
 | --------- | --------------------------------------------------------------------------- |
 | `Start`   | `start` → `insert`: a random code (it may equal a live one), `createdAt`    |
-| `Approve` | `approve` / `approveForUser` → `approveAs`                                   |
+| `Approve` | `approve` → `approveAs`                                                      |
 | `Redeem`  | the `device` provider's `authorize` → `redeem`                              |
 | `Expire`  | `expire`, scheduled `PAIRING_TTL_MS` after `insert` (it may run late)       |
 | `Tick`    | time passes                                                                 |

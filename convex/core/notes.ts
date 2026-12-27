@@ -790,5 +790,3 @@ export const noteFromInboxItem = defineMutation(access('notes', 'none'), {
     return { id: note._id };
   },
 });
-
-export const NOTE_LIMITS = { TITLE_MAX, BODY_MAX, LINE_MAX, APPEND_MAX };

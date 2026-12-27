@@ -179,8 +179,6 @@ export const recentPrs = defineQuery(access('training', 'read'), {
     return out;
   },
 });
-
-// ---------------------------------------------------------------------------
 // Body metrics
 
 export const listBodyMetrics = defineQuery(access('training', 'read'), {

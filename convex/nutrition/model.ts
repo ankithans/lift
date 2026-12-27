@@ -1,20 +1,15 @@
 import { defineTable } from 'convex/server';
-import { v, type Infer } from 'convex/values';
+import { v } from 'convex/values';
+import { actor } from '../lib/actor';
 
-export const NUTRITION_KINDS = ['meal', 'supplement', 'caffeine', 'alcohol'] as const;
 export const nutritionKind = v.union(
   v.literal('meal'),
   v.literal('supplement'),
   v.literal('caffeine'),
   v.literal('alcohol'),
 );
-export type NutritionKind = Infer<typeof nutritionKind>;
 
-export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
 export const mealSlot = v.union(v.literal('breakfast'), v.literal('lunch'), v.literal('dinner'), v.literal('snack'));
-export type MealSlot = Infer<typeof mealSlot>;
-
-const nutritionActor = v.union(v.literal('user'), v.literal('agent'), v.literal('import'), v.literal('system'));
 
 export const nutritionTables = {
   nutritionTargets: defineTable({
@@ -46,6 +41,6 @@ export const nutritionTables = {
     caffeineMg: v.optional(v.number()),
     alcoholDrinks: v.optional(v.number()),
     notes: v.optional(v.string()),
-    source: nutritionActor,
+    source: actor,
   }).index('by_userId_and_date_and_loggedAt', ['userId', 'date', 'loggedAt']),
 };

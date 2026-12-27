@@ -256,8 +256,6 @@ function refuseForeignIds(ctx: MutationCtx, fields: PropertyValidators, args: ob
 
 export const actionIrreversible = (cmd: ActionCommand<PropertyValidators, Returns>) =>
   cmd.irreversible ?? NOT_UNDOABLE.external;
-
-// ---------------------------------------------------------------------------
 // Validator → JSON Schema (for MCP tool listings) and runtime arg validation.
 
 type JsonSchema = Record<string, unknown>;

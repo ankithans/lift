@@ -275,17 +275,7 @@ export const updateHealthRecord = defineMutation(access('medical', 'write', MEDI
   run: async (ctx, { userId }, a) => {
     const row = await own(ctx, userId, 'healthRecords', a.recordId);
     if (a.date !== undefined && !isDate(a.date)) fail('date must be YYYY-MM-DD.');
-    const patch: Partial<{
-      date: string;
-      title: string;
-      notes: string | undefined;
-      provider: string | undefined;
-      bodyPart: string | undefined;
-      severity: 'mild' | 'moderate' | 'severe' | undefined;
-      injuryStatus: 'active' | 'recovering' | 'resolved' | undefined;
-      labValues: StoredLabValue[] | undefined;
-      updatedAt: number;
-    }> = { updatedAt: Date.now() };
+    const patch: Partial<Doc<'healthRecords'>> = { updatedAt: Date.now() };
     if (a.date !== undefined) patch.date = a.date;
     if (a.title !== undefined) {
       const title = a.title.trim().slice(0, 200);

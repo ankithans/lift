@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
+import { weekdayOf } from '../calendar/render';
 import { TEMPLATES } from '../data/templates';
 import { access } from '../lib/access';
 import {
@@ -22,6 +23,7 @@ import {
   own,
   readableExercise,
   type Ctx,
+  lastSet,
   exerciseSummaryV,
 } from '../lib/util';
 import { isDate, localDate, weekBoundaries } from '../lib/time';
@@ -61,7 +63,6 @@ export async function loadDayDetail(ctx: Ctx, day: Doc<'programDays'>) {
     .sort((a, b) => b.share - a.share);
   return { ...day, exercises, targets, ...slotTotals(exercises) };
 }
-export type DayDetail = Awaited<ReturnType<typeof loadDayDetail>>;
 
 type SlotShape = Pick<Doc<'programExercises'>, 'sets' | 'restSec' | 'group'>;
 
@@ -108,7 +109,6 @@ export async function oneOffDays(ctx: Ctx, programId: Id<'programs'>, from: stri
 }
 
 /** Weekday (0 = Sunday) of a YYYY-MM-DD date. */
-const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
 export async function activeProgram(ctx: Ctx, userId: Id<'users'>) {
   const profile = await getProfile(ctx, userId);
@@ -116,6 +116,24 @@ export async function activeProgram(ctx: Ctx, userId: Id<'users'>) {
   const program = await ctx.db.get(profile.activeProgramId);
   return program && program.userId === userId ? program : null;
 }
+
+const dayDetail = schema.doc('programDays').extend({
+  estimatedMinutes: v.number(),
+  totalSets: v.number(),
+  exercises: v.array(
+    schema.doc('programExercises').extend({
+      exercise: exerciseSummaryV,
+      last: v.union(
+        v.null(),
+        v.object({
+          sets: v.array(lastSet),
+          at: v.union(v.null(), v.number()),
+        }),
+      ),
+    }),
+  ),
+  targets: v.array(v.object({ group: v.string(), share: v.number() })),
+});
 
 export const getActiveProgram = defineQuery(access('training', 'read'), {
   name: 'get_program',
@@ -125,32 +143,7 @@ export const getActiveProgram = defineQuery(access('training', 'read'), {
   returns: v.union(
     v.null(),
     schema.doc('programs').extend({
-      days: v.array(
-        schema.doc('programDays').extend({
-          estimatedMinutes: v.number(),
-          totalSets: v.number(),
-          exercises: v.array(
-            schema.doc('programExercises').extend({
-              exercise: exerciseSummaryV,
-              last: v.union(
-                v.null(),
-                v.object({
-                  sets: v.array(
-                    v.object({
-                      reps: v.optional(v.number()),
-                      durationSec: v.optional(v.number()),
-                      weightKg: v.optional(v.number()),
-                      rir: v.optional(v.number()),
-                    }),
-                  ),
-                  at: v.union(v.null(), v.number()),
-                }),
-              ),
-            }),
-          ),
-          targets: v.array(v.object({ group: v.string(), share: v.number() })),
-        }),
-      ),
+      days: v.array(dayDetail),
     }),
   ),
   run: async (ctx, { userId }) => {
@@ -165,30 +158,7 @@ export const getProgramDay = defineQuery(access('training', 'read'), {
   name: 'get_program_day',
   description: 'Get one program day (planned workout) with exercises, targets and estimated duration.',
   args: { dayId: v.id('programDays') },
-  returns: schema.doc('programDays').extend({
-    estimatedMinutes: v.number(),
-    totalSets: v.number(),
-    exercises: v.array(
-      schema.doc('programExercises').extend({
-        exercise: exerciseSummaryV,
-        last: v.union(
-          v.null(),
-          v.object({
-            sets: v.array(
-              v.object({
-                reps: v.optional(v.number()),
-                durationSec: v.optional(v.number()),
-                weightKg: v.optional(v.number()),
-                rir: v.optional(v.number()),
-              }),
-            ),
-            at: v.union(v.null(), v.number()),
-          }),
-        ),
-      }),
-    ),
-    targets: v.array(v.object({ group: v.string(), share: v.number() })),
-  }),
+  returns: dayDetail,
   run: async (ctx, { userId }, { dayId }) => loadDayDetail(ctx, await own(ctx, userId, 'programDays', dayId)),
 });
 

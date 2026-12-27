@@ -60,6 +60,13 @@ export function orphanedGroups<T extends { _id: string; group?: string }>(rows: 
   return rows.filter((r, i) => r.group && rows[i - 1]?.group !== r.group && rows[i + 1]?.group !== r.group);
 }
 
+export const lastSet = v.object({
+  reps: v.optional(v.number()),
+  durationSec: v.optional(v.number()),
+  weightKg: v.optional(v.number()),
+  rir: v.optional(v.number()),
+});
+
 export const exerciseSummaryV = v.object({
   _id: v.id('exercises'),
   slug: v.string(),

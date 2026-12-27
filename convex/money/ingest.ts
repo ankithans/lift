@@ -3,6 +3,7 @@ import type { Id } from '../_generated/dataModel';
 import type { ActionCtx } from '../_generated/server';
 import { fingerprint } from '../lib/vault';
 import { fail } from '../lib/util';
+import type { Counts } from '../moneyCapture';
 import { aiAvailable, readWithAi } from './ai';
 import { bankInBody, parseSms, receivedDate, senderBank, senderHeader, type Alert } from './sms';
 
@@ -10,7 +11,6 @@ export const MAX_BATCH = 50;
 export const MAX_BODY = 1000;
 
 export type Message = { sender: string; body: string; receivedAt?: number };
-export type Counts = { added: number; review: number; duplicate: number; unread: number; ignored: number };
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 

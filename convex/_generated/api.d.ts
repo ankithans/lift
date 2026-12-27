@@ -132,7 +132,6 @@ import type * as planner from "../planner.js";
 import type * as planner_colors from "../planner/colors.js";
 import type * as planner_engine from "../planner/engine.js";
 import type * as planner_model from "../planner/model.js";
-import type * as plannerSeed from "../plannerSeed.js";
 import type * as profile from "../profile.js";
 import type * as programs from "../programs.js";
 import type * as progress from "../progress.js";
@@ -286,7 +285,6 @@ declare const fullApi: ApiFromModules<{
   "planner/colors": typeof planner_colors;
   "planner/engine": typeof planner_engine;
   "planner/model": typeof planner_model;
-  plannerSeed: typeof plannerSeed;
   profile: typeof profile;
   programs: typeof programs;
   progress: typeof progress;
