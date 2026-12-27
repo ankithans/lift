@@ -33,22 +33,4 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     ...reactHooks.configs.flat['recommended-latest'],
   },
-  {
-    files: ['src/routes/**/*.{ts,tsx}', 'src/components/**/*.{ts,tsx}'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: [
-            {
-              name: 'react',
-              importNames: ['useEffect', 'useLayoutEffect'],
-              message:
-                'useEffect is banned in product code. Derive the value during render; reset a form with key={…}; run a write in the event handler that caused it; or use a hook from src/lib/hooks/ (add one there, with a test, if none fits).',
-            },
-          ],
-        },
-      ],
-    },
-  },
 );

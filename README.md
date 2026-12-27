@@ -22,7 +22,7 @@ Plan a weekly program, log sets from your phone (offline included), and track PR
 src/        UI routes and components
 mobile/     the native app (iOS, Android, web) built with Expo's Exact; see mobile/README.md
 convex/     backend: core commands, MCP tool registry, WHOOP/Spotify/YouTube integrations
-scripts/    deploy, admin, and data import helpers
+scripts/    admin, sign-in key, reviewer account and data import helpers
 ```
 
 ## Native app

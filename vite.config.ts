@@ -1,5 +1,4 @@
 import { defineConfig, type Plugin } from 'vite';
-import { devtools } from '@tanstack/devtools-vite';
 
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 
@@ -45,7 +44,6 @@ const config = defineConfig(({ command }) => {
     define: { __BUILD_ID__: JSON.stringify(buildId) },
     plugins: [
       staticPages(),
-      devtools(),
       cloudflare({ viteEnvironment: { name: 'ssr' } }),
       tailwindcss(),
       tanstackStart(),
