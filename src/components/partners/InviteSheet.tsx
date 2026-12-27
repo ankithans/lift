@@ -5,7 +5,7 @@ import { api } from '../../../convex/_generated/api'
 import { PARTNER_CATEGORY_INFO } from '../../../shared/partners'
 import { Sheet } from '#/components/Sheet'
 import { toast } from '#/lib/toast'
-import { errorText } from './parts'
+import { errorText } from '#/lib/errors'
 
 export function copyText(text: string, done: string) {
   void navigator.clipboard.writeText(text).then(
@@ -59,7 +59,7 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Invite a partner" aboveKeyboard>
+    <Sheet open={open} onClose={onClose} title="Invite a partner">
       <div className="space-y-5 pb-2">
         <p className="text-callout text-muted">
           A partner is someone who already uses Lift. Inviting shares nothing: after they accept, each of you switches

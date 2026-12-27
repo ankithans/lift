@@ -1,9 +1,9 @@
 import { Link } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
-import { ChevronRight, Inbox, Plus, Sparkles } from 'lucide-react'
+import { ChevronRight, Inbox, Sparkles } from 'lucide-react'
 import { api } from '../../../convex/_generated/api'
 
-export function TodayInbox({ onCapture }: { onCapture?: () => void }) {
+export function TodayInbox() {
   const summary = useQuery(api.inbox.summary, {})
   if (summary === undefined) return null
   const count = summary.waiting > 0 ? `${summary.waiting}${summary.more ? '+' : ''}` : ''
@@ -45,17 +45,6 @@ export function TodayInbox({ onCapture }: { onCapture?: () => void }) {
         </span>
         <ChevronRight className="mr-3 size-5 shrink-0 text-muted" />
       </Link>
-      {onCapture && (
-        <button
-          type="button"
-          onClick={onCapture}
-          aria-label="Quick capture"
-          data-testid="today-inbox-capture"
-          className="press grid size-10 shrink-0 self-center place-items-center rounded-xl bg-raised text-ink hover:bg-pressed"
-        >
-          <Plus className="size-4" />
-        </button>
-      )}
     </div>
   )
 }

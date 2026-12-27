@@ -2,7 +2,6 @@ import { Link } from '@tanstack/react-router'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { Check, ChevronDown, Ellipsis, Flame, Plus, CircleDashed } from 'lucide-react'
-import { ConvexError } from 'convex/values'
 import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -13,6 +12,7 @@ import { tickHabit } from '#/lib/ticks'
 import { spring, useMovingRows } from '#/lib/movingRows'
 import { useKeptQuery } from '#/lib/kept'
 import { HABIT_ICONS, segment, wedge } from './habitParts'
+import { errorText } from '#/lib/errors'
 
 type Week = FunctionReturnType<typeof api.habits.week>
 type Habit = Week['habits'][number]
@@ -41,11 +41,6 @@ const STATUS_WORDS: Record<Day['status'], string> = {
   empty: 'not done',
   rest: 'rest day',
   future: 'to come',
-}
-
-function errorText(e: unknown) {
-  if (e instanceof ConvexError && typeof e.data === 'string') return e.data
-  return 'Could not save that. Try again.'
 }
 
 function summaryOf(w: Week) {
@@ -306,7 +301,7 @@ export function TodayHabits({ today }: { today: string }) {
       (r) => {
         if (r.allDone) tap('success')
       },
-      (e: unknown) => toast(errorText(e), { tone: 'error' }),
+      (e: unknown) => toast(errorText(e, 'Could not save that. Try again.'), { tone: 'error' }),
     )
   }
 

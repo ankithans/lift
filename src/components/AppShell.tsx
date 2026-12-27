@@ -50,24 +50,8 @@ const DESTINATIONS = {
   '/settings': { label: 'Settings', icon: Settings },
 }
 
-const SIDEBAR = [
-  '/',
-  '/plan',
-  '/train',
-  '/progress',
-  '/money',
-  '/notes',
-  '/inbox',
-  '/habits',
-  '/nutrition',
-  '/medical',
-  '/partners',
-  '/activity',
-  '/history',
-  '/library',
-] as const
 const TABS = ['/', '/plan', '/train', '/progress'] as const
-const MENU = [
+const MORE = [
   '/money',
   '/notes',
   '/inbox',
@@ -78,8 +62,9 @@ const MENU = [
   '/activity',
   '/history',
   '/library',
-  '/settings',
 ] as const
+const SIDEBAR = [...TABS, ...MORE] as const
+const MENU = [...MORE, '/settings'] as const
 
 function isActive(pathname: string, to: string) {
   if (to === '/') return pathname === '/'

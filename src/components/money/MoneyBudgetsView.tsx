@@ -44,13 +44,7 @@ function BudgetEditorForm({ target, month, onClose }: { target: EditTarget; mont
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const save = async () => {
-    const clean = amount.replace(/[,\s₹]/g, '')
-    const monthlyPaise = clean === '0' || clean === '0.00' ? 0 : parsePaise(amount)
-    if (monthlyPaise === null) {
-      setError('Enter a monthly amount in rupees.')
-      return
-    }
+  const put = async (monthlyPaise: number, rollover: boolean) => {
     setBusy(true)
     setError('')
     try {
@@ -64,18 +58,10 @@ function BudgetEditorForm({ target, month, onClose }: { target: EditTarget; mont
     }
   }
 
-  const remove = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      await setBudget({ categoryKey: target.key, month, monthlyPaise: 0, rollover: false })
-      toast('Budget removed')
-      onClose()
-    } catch (e) {
-      setError(formatError(e))
-    } finally {
-      setBusy(false)
-    }
+  const save = () => {
+    const clean = amount.replace(/[,\s₹]/g, '')
+    const monthlyPaise = clean === '0' || clean === '0.00' ? 0 : parsePaise(amount)
+    return monthlyPaise === null ? setError('Enter a monthly amount in rupees.') : void put(monthlyPaise, rollover)
   }
 
   return (
@@ -91,7 +77,7 @@ function BudgetEditorForm({ target, month, onClose }: { target: EditTarget; mont
           inputMode="decimal"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && void save()}
+          onKeyDown={(e) => e.key === 'Enter' && save()}
           placeholder="e.g. 10000"
           className="field num text-lg font-semibold"
         />
@@ -128,7 +114,7 @@ function BudgetEditorForm({ target, month, onClose }: { target: EditTarget; mont
         type="button"
         data-testid="money-budget-save"
         disabled={busy || !amount.trim()}
-        onClick={() => void save()}
+        onClick={() => save()}
         className="btn btn-primary w-full"
       >
         {busy ? 'Saving…' : 'Save budget'}
@@ -139,7 +125,7 @@ function BudgetEditorForm({ target, month, onClose }: { target: EditTarget; mont
           type="button"
           data-testid="money-budget-remove"
           disabled={busy}
-          onClick={() => void remove()}
+          onClick={() => void put(0, false)}
           className="btn btn-ghost w-full text-danger"
         >
           <Trash2 className="size-4" /> Remove budget

@@ -18,6 +18,7 @@ import {
   fmtVolume,
   fmtWeight,
   fromDisplayWeight,
+  rangeLabel,
   toDisplayWeight,
 } from '#/lib/format'
 import { useMe, useUnit } from '#/lib/me'
@@ -33,14 +34,6 @@ export const Route = createFileRoute('/_app/progress')({
     s.view === 'weight' ? { view: 'weight' } : s.view === 'photos' ? { view: 'photos' } : {},
   component: Progress,
 })
-
-function rangeLabel(start: number, end: number) {
-  const a = new Date(start)
-  const b = new Date(end - 1)
-  return a.getMonth() === b.getMonth()
-    ? `${a.getDate()}–${b.getDate()} ${fmtDate(start, { month: 'short' })}`
-    : `${fmtDate(start, { day: 'numeric', month: 'short' })} – ${fmtDate(b.getTime(), { day: 'numeric', month: 'short' })}`
-}
 
 function Progress() {
   const { view } = Route.useSearch()

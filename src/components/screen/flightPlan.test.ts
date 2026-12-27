@@ -63,7 +63,6 @@ test('the same second drives the current block, next start, countdown, and progr
     elapsedMin: 60,
     plannedMin: 150,
     dayProgress: 0.4,
-    doneCount: 0,
   })
   expect(data.day.blocks).toEqual([build, design])
 })
@@ -85,22 +84,14 @@ test('gaps count to the next unfinished block and skip early completions', () =>
     countdown: '30:00',
     plannedMin: 70,
     elapsedMin: 40,
-    doneCount: 2,
   })
 })
 
-test('the first unfinished step stays visible during an overlap and planned time advances continuously', () => {
-  const current = {
-    ...block('Deep work', 480, 600),
-    todos: [
-      { text: 'Outline', done: true },
-      { text: 'Draft', done: false },
-    ],
-  }
+test('the longer block stays current during an overlap and planned time advances continuously', () => {
+  const current = block('Deep work', 480, 600)
   const data = plan([block('Briefing', 510, 525), current])
   expect(flightPlan(data, at('08:45:00'))).toMatchObject({
     current,
-    step: 'Draft',
     elapsedMin: 60,
     plannedMin: 135,
     progress: 0.375,
@@ -116,7 +107,6 @@ test('a finished schedule previews tomorrow without claiming any blocks were che
     tomorrow: wake,
     remainingSec: null,
     countdown: null,
-    doneCount: 0,
     dayProgress: 1,
   })
 })

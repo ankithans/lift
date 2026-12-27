@@ -25,7 +25,7 @@ type Row =
 /**
  * One tight row per block, in order, with free gaps written out ("45m free")
  * and other calendar events woven in. Blocks that already ended fold into one
- * line. Size `lg` is for the wall screen.
+ * line.
  */
 export function Agenda({
   blocks,
@@ -33,9 +33,7 @@ export function Agenda({
   nowMin,
   onOpen,
   onAdd,
-  size = 'md',
   foldPast = true,
-  showTodos = false,
 }: {
   blocks: AgendaBlock[]
   busy?: Busy[]
@@ -43,9 +41,7 @@ export function Agenda({
   nowMin: number | null
   onOpen?: (key: string) => void
   onAdd?: (start: number) => void
-  size?: 'md' | 'lg'
   foldPast?: boolean
-  showTodos?: boolean
 }) {
   const [showPast, setShowPast] = useState(false)
   const live = blocks.filter((b) => b.status !== 'skipped').sort((a, b) => a.start - b.start)
@@ -71,26 +67,23 @@ export function Agenda({
     cursor = cursor === null ? end : Math.max(cursor, end)
   }
 
-  const lg = size === 'lg'
   const done = past.filter((b) => b.status === 'done' || b.end <= (nowMin ?? 0))
 
   return (
-    <div className={lg ? 'space-y-1' : ''}>
+    <div>
       {foldPast && past.length > 0 && (
         <button
           onClick={() => setShowPast((v) => !v)}
-          className={`press flex w-full items-center gap-2 text-left text-subtle hover:text-muted ${lg ? 'h-12 pl-[131px] text-[20px]' : 'h-9 pl-[61px] text-[12.5px]'}`}
+          className="press flex w-full items-center gap-2 text-left text-subtle hover:text-muted h-9 pl-[61px] text-[12.5px]"
         >
-          <Check className={lg ? 'size-5' : 'size-3.5'} strokeWidth={2.6} />
+          <Check className="size-3.5" strokeWidth={2.6} />
           {showPast
             ? 'Hide earlier'
             : `${done.length} done · ${past
                 .map((b) => b.title)
                 .slice(0, 2)
                 .join(', ')}${past.length > 2 ? '…' : ''}`}
-          <ChevronDown
-            className={`${lg ? 'size-5' : 'size-3.5'} transition-transform ${showPast ? 'rotate-180' : ''}`}
-          />
+          <ChevronDown className={`size-3.5 transition-transform ${showPast ? 'rotate-180' : ''}`} />
         </button>
       )}
       {withGaps.map((r) => {
@@ -100,7 +93,7 @@ export function Agenda({
               key={`g${r.start}`}
               disabled={!onAdd}
               onClick={() => onAdd?.(Math.ceil(r.start / 5) * 5)}
-              className={`group flex w-full items-center gap-2 text-left text-subtle ${lg ? 'h-10 pl-[131px] text-[18px]' : 'h-8 pl-[61px] pr-1.5 text-[12px]'} ${onAdd ? 'hover:text-ink' : ''}`}
+              className={`group flex w-full items-center gap-2 text-left text-subtle h-8 pl-[61px] pr-1.5 text-[12px] ${onAdd ? 'hover:text-ink' : ''}`}
             >
               <span>{duration(r.end - r.start)} free</span>
               <span className="h-px flex-1 border-t border-dashed border-line-strong" />
@@ -112,29 +105,19 @@ export function Agenda({
           return (
             <div
               key={`x${r.x.start}${r.x.title}`}
-              className={`grid w-full items-center ${
-                lg
-                  ? 'min-h-[64px] grid-cols-[96px_6px_1fr_auto] gap-4 px-3 py-2'
-                  : 'min-h-[40px] grid-cols-[42px_3px_1fr_auto] gap-[10px] px-1.5 py-1'
-              } ${nowMin !== null && r.x.end <= nowMin ? 'opacity-50' : ''}`}
+              className={`grid w-full items-center min-h-[40px] grid-cols-[42px_3px_1fr_auto] gap-[10px] px-1.5 py-1 ${nowMin !== null && r.x.end <= nowMin ? 'opacity-50' : ''}`}
               title="From Google Calendar"
             >
-              <span
-                className={`num text-right text-subtle ${lg ? 'text-[22px] font-[600]' : 'text-[12.5px] font-[550]'}`}
-              >
-                {clock(r.x.start)}
-              </span>
+              <span className="num text-right text-subtle text-[12.5px] font-[550]">{clock(r.x.start)}</span>
               <span
                 className="self-stretch rounded-full bg-[repeating-linear-gradient(180deg,var(--color-edge)_0_3px,transparent_3px_6px)]"
-                style={{ marginBlock: lg ? 8 : 4 }}
+                style={{ marginBlock: 4 }}
               />
-              <span className={`flex min-w-0 items-center gap-1.5 text-muted ${lg ? 'text-[24px]' : 'text-[14px]'}`}>
-                <CalendarDays className={`${lg ? 'size-5' : 'size-3.5'} shrink-0 text-subtle`} />
+              <span className="flex min-w-0 items-center gap-1.5 text-muted text-[14px]">
+                <CalendarDays className="size-3.5 shrink-0 text-subtle" />
                 <span className="truncate">{r.x.title}</span>
               </span>
-              <span className={`num text-right text-subtle ${lg ? 'text-[18px]' : 'text-[11.5px]'}`}>
-                {duration(r.x.end - r.x.start)}
-              </span>
+              <span className="num text-right text-subtle text-[11.5px]">{duration(r.x.end - r.x.start)}</span>
             </div>
           )
         }
@@ -150,63 +133,38 @@ export function Agenda({
             key={b.key}
             data-testid={`agenda-${b.key}`}
             {...(onOpen ? { onClick: () => onOpen(b.key) } : {})}
-            className={`relative grid w-full items-center overflow-hidden text-left ${onOpen ? 'press' : ''} ${
-              lg
-                ? 'min-h-[84px] grid-cols-[96px_6px_1fr_auto] gap-4 rounded-[20px] px-3 py-2'
-                : 'min-h-[48px] grid-cols-[42px_3px_1fr_auto] gap-[10px] rounded-[14px] px-1.5 py-1.5'
-            } ${isPast ? 'opacity-50' : ''}`}
+            className={`relative grid w-full items-center overflow-hidden text-left ${onOpen ? 'press' : ''} min-h-[48px] grid-cols-[42px_3px_1fr_auto] gap-[10px] rounded-[14px] px-1.5 py-1.5 ${isPast ? 'opacity-50' : ''}`}
             style={
               isNow ? { background: `linear-gradient(90deg, ${alpha(color, 0.2)}, ${alpha(color, 0.06)})` } : undefined
             }
           >
-            <span
-              className={`num text-right ${isNow ? 'text-ink' : 'text-muted'} ${lg ? 'text-[22px] font-[600]' : 'text-[12.5px] font-[550]'}`}
-            >
+            <span className={`num text-right ${isNow ? 'text-ink' : 'text-muted'} text-[12.5px] font-[550]`}>
               {clock(b.start)}
             </span>
-            <span className="self-stretch rounded-full" style={{ background: color, marginBlock: lg ? 8 : 4 }} />
+            <span className="self-stretch rounded-full" style={{ background: color, marginBlock: 4 }} />
             <span className="min-w-0">
-              <span
-                className={`flex items-center gap-1.5 font-[620] leading-tight ${lg ? 'text-[28px] tracking-[-0.02em]' : 'text-[15px]'}`}
-              >
-                {b.status === 'done' && (
-                  <Check className={lg ? 'size-6' : 'size-4'} style={{ color }} strokeWidth={3} />
-                )}
+              <span className="flex items-center gap-1.5 font-[620] leading-tight text-[15px]">
+                {b.status === 'done' && <Check className="size-4" style={{ color }} strokeWidth={3} />}
                 {b.kind === 'workout' && b.status !== 'done' && (
-                  <Dumbbell className={`${lg ? 'size-6' : 'size-4'} shrink-0`} style={{ color }} />
+                  <Dumbbell className="size-4 shrink-0" style={{ color }} />
                 )}
                 <span className="truncate">{b.title}</span>
-                {!lg && <AgentChip ids={[b.key]} />}
-                {b.fixed && <Lock className={`${lg ? 'size-4' : 'size-3'} shrink-0 text-subtle`} />}
+                <AgentChip ids={[b.key]} />
+                {b.fixed && <Lock className="size-3 shrink-0 text-subtle" />}
                 {isNow && (
-                  <span
-                    className={`shrink-0 rounded-md bg-accent font-[700] text-accent-ink ${lg ? 'px-2 py-0.5 text-[14px]' : 'px-1.5 text-[10px]'}`}
-                  >
+                  <span className="shrink-0 rounded-md bg-accent font-[700] text-accent-ink px-1.5 text-[10px]">
                     NOW
                   </span>
                 )}
               </span>
-              {(b.intent || (todosLeft > 0 && !showTodos)) && (
-                <span className={`block truncate text-muted ${lg ? 'mt-1 text-[19px]' : 'mt-0.5 text-[12.5px]'}`}>
+              {(b.intent || todosLeft > 0) && (
+                <span className="block truncate text-muted mt-0.5 text-[12.5px]">
                   {b.intent ?? ''}
-                  {todosLeft > 0 && !showTodos
-                    ? `${b.intent ? ' · ' : ''}${todosLeft} step${todosLeft > 1 ? 's' : ''} left`
-                    : ''}
-                </span>
-              )}
-              {showTodos && b.todos && b.todos.length > 0 && (
-                <span className={`mt-1 flex flex-wrap gap-x-4 gap-y-1 ${lg ? 'text-[17px]' : 'text-[12px]'}`}>
-                  {b.todos.map((t, i) => (
-                    <span key={i} className={t.done ? 'text-subtle line-through' : 'text-ink/85'}>
-                      {t.done ? '☑' : '☐'} {t.text}
-                    </span>
-                  ))}
+                  {todosLeft > 0 ? `${b.intent ? ' · ' : ''}${todosLeft} step${todosLeft > 1 ? 's' : ''} left` : ''}
                 </span>
               )}
             </span>
-            <span
-              className={`num text-right ${lg ? 'text-[18px]' : 'text-[11.5px]'} ${isNow ? 'text-ink' : 'text-subtle'}`}
-            >
+            <span className={`num text-right text-[11.5px] ${isNow ? 'text-ink' : 'text-subtle'}`}>
               {isNow ? `${duration(b.end - nowMin!)} left` : duration(b.end - b.start)}
             </span>
             {isNow && (
@@ -219,7 +177,7 @@ export function Agenda({
         )
       })}
       {live.length === 0 && busy.length === 0 && (
-        <p className={`text-subtle ${lg ? 'py-6 text-[22px]' : 'py-4 text-center text-[13px]'}`}>Nothing planned.</p>
+        <p className="text-subtle py-4 text-center text-[13px]">Nothing planned.</p>
       )}
     </div>
   )

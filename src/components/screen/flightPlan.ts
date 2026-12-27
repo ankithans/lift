@@ -17,14 +17,12 @@ export function flightPlan(data: ViewData, t: Zoned) {
 
   let plannedMin = 0
   let elapsedMin = 0
-  let doneCount = 0
   let lastEnd = 0
   for (const block of blocks) {
     const duration = block.end - block.start
     plannedMin += duration
     if (block.status === 'done') {
       elapsedMin += duration
-      doneCount++
     } else {
       elapsedMin += Math.max(0, Math.min(duration, t.minutes - block.start))
     }
@@ -46,7 +44,5 @@ export function flightPlan(data: ViewData, t: Zoned) {
     dayProgress: plannedMin ? elapsedMin / plannedMin : 0,
     elapsedMin,
     plannedMin,
-    doneCount,
-    step: current?.todos?.find((step) => !step.done)?.text ?? null,
   } as const
 }

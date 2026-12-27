@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { api } from '../../convex/_generated/api'
 import { PageHeader } from '#/components/PageHeader'
 import { useNow } from '#/lib/useNow'
+import { errorText } from '#/lib/errors'
 
 /** Approve the native Lift app (mobile/) on a phone: it shows a code, approving it signs that device in (convex/pairing.ts). */
 export function PairDevice({ code }: { code?: string }) {
@@ -125,8 +126,7 @@ function ApproveDevice({ code }: { code: string }) {
               try {
                 setDone((await approve({ code })).deviceName)
               } catch (e) {
-                const data = (e as { data?: unknown }).data
-                setError(typeof data === 'string' ? data : 'Could not connect the device. Try again.')
+                setError(errorText(e, 'Could not connect the device. Try again.'))
               } finally {
                 setBusy(false)
               }

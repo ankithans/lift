@@ -17,7 +17,6 @@ export function Sheet({
   size = 'auto',
   className = '',
   label,
-  aboveKeyboard = true,
   focusField = true,
 }: {
   open: boolean
@@ -28,7 +27,6 @@ export function Sheet({
   size?: 'auto' | 'tall'
   className?: string
   label?: string
-  aboveKeyboard?: boolean
   focusField?: boolean
 }) {
   const [mounted, setMounted] = useState(open)
@@ -38,8 +36,7 @@ export function Sheet({
   const panel = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const returnFocus = useRef<HTMLElement | null>(null)
-  const keyboard = useKeyboardInset()
-  const lift = aboveKeyboard ? keyboard : 0
+  const lift = useKeyboardInset()
 
   // Dialog behaviour: focus moves in, background is inert, focus returns on close.
   useEffect(() => {
@@ -54,18 +51,6 @@ export function Sheet({
       if (target && document.contains(target)) requestAnimationFrame(() => target.focus({ preventScroll: true }))
     }
   }, [open])
-
-  // Move focus in once the panel actually exists (it mounts a frame after `open`).
-  useEffect(() => {
-    if (!open || !mounted) return
-    const id = requestAnimationFrame(() => {
-      const first = focusField
-        ? panel.current?.querySelector<HTMLElement>('[autofocus], input, textarea, [data-autofocus]')
-        : null
-      ;(first ?? panel.current)?.focus({ preventScroll: true })
-    })
-    return () => cancelAnimationFrame(id)
-  }, [open, mounted, focusField])
 
   useEffect(() => {
     if (open) {

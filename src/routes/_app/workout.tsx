@@ -68,6 +68,8 @@ import {
   toBlocks,
   workingIndex,
 } from '#/lib/workout'
+import { errorText } from '#/lib/errors'
+import { useWakeLock } from '#/lib/hooks/screen'
 
 export const Route = createFileRoute('/_app/workout')({
   head: () => ({ meta: [{ title: 'Workout · Lift' }] }),
@@ -106,27 +108,6 @@ type Menu =
   | null
 
 type MainField = Exclude<KeypadField, 'rir'>
-
-function useWakeLock(enabled: boolean) {
-  useEffect(() => {
-    if (!enabled || !('wakeLock' in navigator)) return
-    let lock: WakeLockSentinel | null = null
-    const request = async () => {
-      try {
-        lock = await navigator.wakeLock.request('screen')
-      } catch {
-        // denied (battery saver etc.) — ignore
-      }
-    }
-    const onVisible = () => document.visibilityState === 'visible' && request()
-    void request()
-    document.addEventListener('visibilitychange', onVisible)
-    return () => {
-      document.removeEventListener('visibilitychange', onVisible)
-      void lock?.release()
-    }
-  }, [enabled])
-}
 
 type Rest = { endsAt: number | null; total: number; endedAt: number | null; dismiss: () => void }
 
@@ -1084,11 +1065,6 @@ function clean(values: Record<string, number | null>) {
   const out: Partial<WorkoutSet> = {}
   for (const [k, v] of Object.entries(values)) (out as Record<string, number | undefined>)[k] = v ?? undefined
   return out
-}
-
-function errorText(err: unknown, fallback: string) {
-  const data = (err as { data?: unknown })?.data
-  return typeof data === 'string' ? data : fallback
 }
 
 // ---------------------------------------------------------------------------
