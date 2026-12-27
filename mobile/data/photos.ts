@@ -35,21 +35,21 @@ export const sources: Pick<Sources, 'photosList' | 'photosUpload' | 'photosDelet
     ),
 
   photosUpload: async ([path, name, date, pose, notes], _store, storage) => {
-    if (!isPose(pose)) return { ok: false, error: 'Choose front, side or back.', photoId: '' };
+    if (!isPose(pose)) return { ok: false, error: 'Choose front, side or back.' };
     try {
       const bytes = await storage.fs.readFile(path);
       const buffer = new Uint8Array(bytes).buffer;
-      const r = await act(api.photos.add, {
+      await act(api.photos.add, {
         date,
         pose,
         contentType: mimeFor(name),
         bytes: buffer,
         ...(notes.trim() ? { notes: notes.trim() } : {}),
       });
-      return { ok: true, error: '', photoId: r.photoId };
+      return { ok: true, error: '' };
     } catch (e) {
       if (isBake(e)) throw e;
-      return { ok: false, error: explain(e).message, photoId: '' };
+      return { ok: false, error: explain(e).message };
     }
   },
 

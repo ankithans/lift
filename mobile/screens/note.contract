@@ -22,14 +22,10 @@ shape NoteFull
   dateKey: string
   date: string
   areaId: string
-  area: string
-  tint: string
   energy: number
-  energyLabel: string
   win: string
   change: string
   agent: bool
-  words: number
   updatedAt: number
   pinned: bool
   deleted: bool
@@ -358,13 +354,13 @@ component NoteScreen
         if source and not reading and not n.deleted
           row role="toolbar" toolbarPlacement="keyboard" aria-label="Formatting" testId="note-toolbar" align-items="center" gap=4 padding="6px 10px"
             background-color="surface" border-top-width=1 border-top-style="solid" border-top-color="line"
-            NoteTool(label="Block type", glyph="Aa", icon="", on=false, press=openBlocks, tid="note-tool-blocks")
-            NoteTool(label="Bold", glyph="B", icon="", on=false, press=tool("bold"), tid="note-tool-bold")
-            NoteTool(label="Italic", glyph="I", icon="", on=false, press=tool("italic"), tid="note-tool-italic")
-            NoteTool(label="Checklist", glyph="", icon="symbol:icon.list-checks", on=false, press=tool("task"), tid="note-tool-task")
-            NoteTool(label="Bulleted list", glyph="", icon="symbol:icon.list", on=false, press=tool("bullet"), tid="note-tool-bullet")
-            NoteTool(label="Quote", glyph="", icon="symbol:icon.text-quote", on=false, press=tool("quote"), tid="note-tool-quote")
-            NoteTool(label="Heading", glyph="H", icon="", on=false, press=block("heading2"), tid="note-tool-heading")
+            NoteTool(label="Block type", glyph="Aa", icon="", press=openBlocks, tid="note-tool-blocks")
+            NoteTool(label="Bold", glyph="B", icon="", press=tool("bold"), tid="note-tool-bold")
+            NoteTool(label="Italic", glyph="I", icon="", press=tool("italic"), tid="note-tool-italic")
+            NoteTool(label="Checklist", glyph="", icon="symbol:icon.list-checks", press=tool("task"), tid="note-tool-task")
+            NoteTool(label="Bulleted list", glyph="", icon="symbol:icon.list", press=tool("bullet"), tid="note-tool-bullet")
+            NoteTool(label="Quote", glyph="", icon="symbol:icon.text-quote", press=tool("quote"), tid="note-tool-quote")
+            NoteTool(label="Heading", glyph="H", icon="", press=block("heading2"), tid="note-tool-heading")
       HistorySheet(sid=blocksId, title="Blocks", close=closeBlocks)
         column padding-bottom=8
           HistorySheetAction(icon="symbol:icon.pencil", label="Text", danger=false, press=block("text"), tid="note-block-text")
@@ -394,13 +390,12 @@ component NoteTool
     label: string
     glyph: string
     icon: string
-    on: bool
     press: action
     tid: string
   view
-    button appearance="none" press=press retainFocus=true aria-label=label aria-pressed=on testId=tid width=44 height=40 border-radius=12
-      background-color=(on ? "accent.dim" : "transparent") display="flex" align-items="center" justify-content="center"
+    button appearance="none" press=press retainFocus=true aria-label=label testId=tid width=44 height=40 border-radius=12
+      background-color="transparent" display="flex" align-items="center" justify-content="center"
       if icon != ""
-        image icon font-size="1.125rem" color=(on ? "accent" : "ink")
+        image icon font-size="1.125rem" color="ink"
       else
-        text glyph font="-exact-callout" font-weight=(glyph == "I" ? 500 : 700) font-style=(glyph == "I" ? "italic" : "normal") color=(on ? "accent" : "ink")
+        text glyph font="-exact-callout" font-weight=(glyph == "I" ? 500 : 700) font-style=(glyph == "I" ? "italic" : "normal") color="ink"

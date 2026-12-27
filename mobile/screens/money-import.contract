@@ -23,7 +23,6 @@ shape MoneyLine
   order: number
   date: string
   merchant: string
-  initial: string
   amount: string
   credit: bool
   categoryKey: string
@@ -41,14 +40,11 @@ shape MoneyStatement
   period: string
   detail: string
   status: string
-  bank: string
   format: string
   rows: number
   fresh: number
   duplicates: number
   added: number
-  coverage: number
-  kept: bool
   keptUntil: string
   adding: number
   lines: MoneyLine[]
@@ -62,17 +58,6 @@ shape MoneyCategory
 keyframes moneyRise
   from translate="0 40px" opacity=0
   to translate="0 0" opacity=1
-
-component MoneyAvatar
-  props
-    initial: string
-    tint: string
-    size: number
-  view
-    column width=size height=size border-radius=(size / 2) flex-shrink=0 position="relative" align-items="center" justify-content="center"
-      overflow="hidden" aria-hidden=true
-      column position="absolute" inset=0 background-color=tint opacity=0.22
-      text initial font-size=(size >= 56 ? "min(-exact-title2, 36px)" : "min(-exact-body, 22px)") font-weight=700 color=tint
 
 component MoneySheet
   props
@@ -100,7 +85,6 @@ component MoneySheet
 component MoneyImportScreen
   props
     entry: number
-    today: string
     rev: number
     go: action
     back: action

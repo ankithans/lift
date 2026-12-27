@@ -24,17 +24,14 @@ shape MoneyAlertCapture
   aiAssist: bool
   aiAvailable: bool
   endpoint: string
-  lastAt: number
   last: string
   scanFrom: number
   added: number
   review: number
   duplicate: number
-  unread: number
   recent: MoneyAlertRow[]
 
 shape MoneySmsState
-  available: bool
   granted: bool
   blocked: bool
 
@@ -42,7 +39,6 @@ shape MoneyAlertKey
   ok: bool
   error: string
   key: string
-  endpoint: string
 
 shape MoneyScan
   ok: bool
@@ -56,7 +52,7 @@ component MoneySmsAuto
   state done = false
   resource page = exactPage() as shape MoneyPage
   resource cap = moneyAlertCapture(rev) as shape MoneyAlertCapture else empty(found=false, android=false, recent=[])
-  resource sms = moneySmsState(userId) when page.platform == "android" and userId != "" as shape MoneySmsState else empty(available=false, granted=false, blocked=false)
+  resource sms = moneySmsState(userId) when page.platform == "android" and userId != "" as shape MoneySmsState else empty(granted=false, blocked=false)
   mutation scanned as shape MoneyScan
   task scan when not done and current(cap) and cap.android and current(sms) and sms.granted
     after(1, scanNow)
@@ -81,7 +77,6 @@ component MoneyAlertStep
 
 component MoneyAlertsScreen
   props
-    entry: number
     rev: number
     userId: string
     go: action
@@ -91,7 +86,7 @@ component MoneyAlertsScreen
   state scannedOnce = false
   resource page = exactPage() as shape MoneyPage
   resource cap = moneyAlertCapture(rev) as shape MoneyAlertCapture else empty(found=false, android=false, shortcut=false, recent=[])
-  resource sms = moneySmsState(userId) when page.platform == "android" and userId != "" as shape MoneySmsState else empty(available=false, granted=false, blocked=false)
+  resource sms = moneySmsState(userId) when page.platform == "android" and userId != "" as shape MoneySmsState else empty(granted=false, blocked=false)
   mutation set as shape Reply then afterSet
   mutation asked as shape MoneySmsState then afterAsk
   mutation opened as shape MoneySmsState

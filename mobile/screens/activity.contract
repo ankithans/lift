@@ -6,7 +6,6 @@ shape ActivityItem
   id: string
   sentence: string
   time: string
-  by: string
   agent: bool
   read: bool
   undo: string

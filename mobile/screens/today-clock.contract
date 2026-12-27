@@ -18,18 +18,13 @@ shape TodayBlock
   fixed: bool
   intent: string
   todos: TodayTodo[]
-  areaId: string
   areaName: string
   tint: string
-  remindMin: number
   programDayId: string
   workoutId: string
   workoutStatus: string
   rest: bool
-  rhythm: bool
   busy: bool
-
-// --- Time ---------------------------------------------------------------------------------
 
 // Minutes since local midnight (fractional: seconds too) at `now`, `offset` minutes east of UTC.
 fn todayMin(now: number, offset: number): number = ((now + offset * 60000) % 86400000) / 60000
@@ -92,8 +87,6 @@ component TodayDaylight
         if night
           circle cx=(x + 3) cy=(y - 3) r=6 fill="canvas"
 
-// --- The dial's geometry (DayDial.tsx): noon at the top, midnight at the bottom --------------
-
 fn dx(c: number, rad: number, m: number): number = c + rad * sin(m / 1440 * 6.283185307 + 3.141592654)
 fn dy(c: number, rad: number, m: number): number = c - rad * cos(m / 1440 * 6.283185307 + 3.141592654)
 fn arcTo(c: number, rad: number, s: number, e: number): string = `M${dx(c, rad, s).toFixed(2)} ${dy(c, rad, s).toFixed(2)} A${rad} ${rad} 0 ${e - s > 720 ? 1 : 0} 1 ${dx(c, rad, e).toFixed(2)} ${dy(c, rad, e).toFixed(2)}`
@@ -128,8 +121,6 @@ component TodayFace
       TodayMatrix(blocks=blocks, n=n, after=after)
     else
       TodayClassic(blocks=blocks, busy=busy, n=n, after=after, openBlock=openBlock)
-
-// --- Faces ------------------------------------------------------------------------------------
 
 // Classic: the 24-hour dial (DayDial.tsx). Blocks are arcs in their area colour (what's past
 // fades, the current one fills as it runs and glows), other calendar events a thin inner ring,

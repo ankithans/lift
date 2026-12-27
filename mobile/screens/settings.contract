@@ -2,7 +2,7 @@
 // display screen, connections (Google Calendar, WHOOP, music, AI access), appearance and the
 // account. Each sub-page is its own route under Today: /settings/ai, /settings/whoop,
 // /settings/calendar, /settings/clock.
-use Account, ActiveBrief, Reply, SetsLeft from "../shapes.contract"
+use Account, Reply, SetsLeft from "../shapes.contract"
 use dur, PageTitle, TopBar, PrimaryButton, SecondaryButton, Empty, Loading, ErrorLine from "../parts.contract"
 use MusicConnections from "./music.contract"
 use SettingsSearch, SettingsShortcut, settingsMatch from "./settings-find.contract"
@@ -37,7 +37,6 @@ shape SettingsToken
   id: string
   name: string
   prefix: string
-  createdAt: number
   lastUsedAt: number
 
 shape SettingsWhoop
@@ -119,7 +118,6 @@ fn settingsCalendarLabel(c: SettingsCalendar): string = settingsServiceStatus(c.
 component SettingsScreens
   props
     route: string
-    entry: number
     me: Account
     now: number
     rev: number
@@ -152,7 +150,7 @@ component SettingsScreens
       else if route == "settingsScreen"
         SettingsScreenRemote(me=me, now=now, rev=rev, eyebrow="Settings", back=back)
       else if route == "settingsClock"
-        SettingsClock(me=me, rev=rev, back=back)
+        SettingsClock(rev=rev, back=back)
       else if route == "settingsBasics"
         if profile.loaded
           SettingsBasicsScreen(initBirthDate=profile.birthDate, initAge=profile.age, initHeightCm=profile.heightCm,
@@ -167,8 +165,6 @@ component SettingsScreens
         SettingsHome(me=me, now=now, rev=rev, appearance=appearance, open=open, back=back,
           setAppearance=setAppearance, signOut=signOut, signOutBusy=signOutBusy, signOutError=signOutError, signOutSets=signOutSets, deleteAccount=deleteAccount, deleteError=deleteError,
           deleting=deleting, notify=notify, setNotify=setNotify)
-
-// --- Settings ---------------------------------------------------------------------------------
 
 component SettingsHome
   props
@@ -401,7 +397,7 @@ component SettingsHome
                     sub="Sleep, strain and recovery", press=go("/settings/whoop"), tid="settings-whoop", last=true)
             if showMusic
               column padding-top=(showCalendar or showWhoop ? 8 : 0)
-                MusicConnections(me=me, rev=rev)
+                MusicConnections(rev=rev)
             if showAI
               column padding-top=(showCalendar or showWhoop or showMusic ? 8 : 0)
                 SettingsGroup()
@@ -603,8 +599,6 @@ component SettingsHome
             button appearance="none" press=signOutHere testId="settings-signout-local" min-height=48
               text "Sign out on this phone only" font="-exact-subheadline" font-weight=600 color="danger"
 
-// --- AI access ----------------------------------------------------------------------------------
-
 component SettingsAi
   props
     me: Account
@@ -734,8 +728,6 @@ component SettingsSnippet
       text code font-family="ui-monospace, Menlo, monospace" font="-exact-caption1" line-height=1.5 color="ink" white-space="pre-wrap" overflow-wrap="anywhere"
         padding=12 border-radius=14 background-color="surface" user-select="text"
 
-// --- WHOOP ---------------------------------------------------------------------------------------
-
 component SettingsWhoopScreen
   props
     me: Account
@@ -837,8 +829,6 @@ component SettingsWhoopScreen
           row gap=8 padding-top=12
             SettingsButton(label="Cancel", tone="", press=closeUnlink, disabled=false, tid="whoop-off-cancel")
             SettingsButton(label=(pending(unlinked) ? "Removing…" : "Disconnect"), tone="danger", press=unlink, disabled=pending(unlinked), tid="whoop-off-confirm")
-
-// --- Google Calendar -----------------------------------------------------------------------------
 
 component SettingsCalendarScreen
   props
@@ -943,8 +933,6 @@ component SettingsCalendarScreen
           row gap=8 padding-top=12
             SettingsButton(label="Cancel", tone="", press=closeUnlink, disabled=false, tid="calendar-off-cancel")
             SettingsButton(label=(pending(unlinked) ? "Removing…" : "Remove events and disconnect"), tone="danger", press=unlink, disabled=pending(unlinked), tid="calendar-off-confirm")
-
-// --- Display screen ------------------------------------------------------------------------------
 
 // The display screen (the web's ScreenLinkRow and its sheet): a no-sign-in link for a monitor, TV
 // or tablet, and a remote for every screen that has it open.
@@ -1277,11 +1265,8 @@ component SettingsTone
       image settingsToneIcon(tone) color=settingsToneColor(tone) font-size="1.125rem"
       text settingsToneLabel(tone) flex=1 min-width=0 font-size="0.875rem" font-weight=600 color="ink"
 
-// --- Clock style ---------------------------------------------------------------------------------
-
 component SettingsClock
   props
-    me: Account
     rev: number
     back: action
   state target = "today"
@@ -1335,8 +1320,6 @@ component SettingsClock
               text saveError font-size="0.875rem" color="danger" role="alert" padding="8px 20px"
             text (target == "today" ? "The face on Today’s clock, on every device." : "Choose a face for your wall screen. Open Display screen in Settings to set it up.")
               font-size="0.8125rem" color="subtle" padding="12px 20px"
-
-// --- Parts --------------------------------------------------------------------------------------
 
 component SettingsLabel
   props

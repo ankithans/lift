@@ -100,7 +100,7 @@ Lift is a training log and planner, not medical advice. WHOOP, Spotify, YouTube 
 ```
 
 Where each claim comes from: templates (`convex/data/templates.ts`); keypad, RIR, set kinds, supersets,
-inline PRs, rest notification, offline outbox (`mobile/README.md` Workout row); "this week only" changes
+inline PRs, rest notification, offline outbox (`mobile/data/workout.ts`); "this week only" changes
 (`override_day`, `arrange_week`); custom exercises (`mobile/screens/library.contract`); per-muscle sets,
 records and e1RM trend (Progress row); planner bending (`shift_day`, `extend_block`, `set_day_mode`,
 `close_day`, check-ins); calendar both ways (`calendarEvents`, `calendarBusy`); WHOOP fields

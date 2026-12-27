@@ -9,7 +9,7 @@
 // (an `iframe` of youtube.com/embed with its JavaScript API), driven by `postMessage` and heard
 // through `message=`. The video is the header chip's cover art and, while the sheet is open on a
 // phone, the sheet's stage (a `portal`): the same player moves, so it plays on.
-use Account, Reply from "../shapes.contract"
+use Reply from "../shapes.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 
 shape MusicItem
@@ -22,7 +22,6 @@ shape MusicItem
   kind: string
 
 shape MusicLink
-  provider: string
   // "none", "connected" or "reconnect"
   status: string
   premium: bool
@@ -50,7 +49,6 @@ shape MusicPlayback
   deviceId: string
   progressMs: number
   durationMs: number
-  restricted: bool
   error: string
   noDevice: bool
 
@@ -71,7 +69,6 @@ shape MusicAct
   error: string
   noDevice: bool
   deviceId: string
-  device: string
 
 shape MusicOpen
   ok: bool
@@ -110,7 +107,6 @@ fn musicNoUris(): string[] = []
 // play/pause and next) that opens the music sheet: the source, the player, devices and favourites.
 component MusicControl
   props
-    me: Account
     now: number
     rev: number
     // Its screen is on top: Spotify is asked only then, never from a hidden tab.
@@ -164,9 +160,7 @@ component MusicControl
   derive link = src == "spotify" ? links.spotify : links.youtube
   derive connected = link.status == "connected"
   derive premium = src != "spotify" or links.spotify.premium
-  derive native = screen.platform == "ios" or screen.platform == "android"
   // The video moves into the sheet while it is open (same player, still playing).
-  derive stageOn = true
 
   // Spotify's playback: asked while the chip or the sheet shows (the page in front), every 15
   // seconds and a moment after a command. Spotify's queue follows the same asks while it is open.
@@ -207,7 +201,7 @@ component MusicControl
   derive video = src == "youtube" and youtubeOn and hasItem
   derive deviceName = src == "spotify" ? pb.device : ""
   derive gesture = "Tap the small video to allow audio."
-  derive gestureText = video and sheetOpen and stageOn ? "Tap the video to allow audio." : gesture
+  derive gestureText = video and sheetOpen ? "Tap the video to allow audio." : gesture
   derive controlsOff = busy or not connected or (src == "spotify" and not premium) or not hasItem
   derive nextOff = controlsOff or (src == "youtube" and ytIndex >= ytQueue.length - 1)
   derive prevOff = controlsOff or (src == "youtube" and ytIndex <= 0)
@@ -560,7 +554,7 @@ component MusicControl
       // YouTube's player, written once: the chip's cover, or the sheet's stage on a phone.
       if video and ytSrcId != ""
         iframe id="music-yt" src=musicEmbed(ytSrcId, ytStart, ytAuto) message=heard load=ytLoaded testId="music-yt"
-          portal=(sheetOpen and stageOn ? "music-stage" : "music-chip-video") title="YouTube video player"
+          portal=(sheetOpen ? "music-stage" : "music-chip-video") title="YouTube video player"
           width="100%" height="100%" border="none" background-color="video"
 
       dialog id="music-sheet" close=sheetClosed cancel=sheetClosed closedby="any" aria-label="Music" testId="music-sheet"
@@ -623,10 +617,10 @@ component MusicControl
             else
               // Now playing: the cover (or the video), title, where it plays, progress, transport.
               column gap=14 margin-top=20 testId="music-now"
-                if video and stageOn
+                if video
                   box id="music-stage" width="100%" aspect-ratio="16 / 9" border-radius=16 overflow="hidden" background-color="video"
                 row gap=14 align-items="center"
-                  if hasItem and not (video and stageOn)
+                  if hasItem and not (video)
                     if item.image != ""
                       image item.image alt="" width=64 height=64 border-radius=12 object-fit="cover" flex-shrink=0
                     else
@@ -791,7 +785,6 @@ component MusicControl
 // reconnect or disconnect, with where to manage the provider's own access.
 component MusicConnections
   props
-    me: Account
     rev: number
   state shown = ""
   state error = ""

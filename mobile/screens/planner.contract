@@ -49,7 +49,6 @@ shape PlanBlock
   baseTitle: string
   session: string
   areaId: string
-  areaName: string
   tint: string
   start: number
   end: number
@@ -76,8 +75,6 @@ shape PlanDay
   tomorrow: string
   mode: string
   custom: bool
-  closed: bool
-  note: string
   blocks: PlanBlock[]
   grid: PlanGrid
   skipped: PlanBlock[]
@@ -99,7 +96,6 @@ shape PlanRhythmBlock
   start: number
   end: number
   areaId: string
-  tint: string
   title: string
   kind: string
   fixed: bool
@@ -125,8 +121,6 @@ shape PlanNotice
   message: string
   undo: bool
 
-// --- Helpers -----------------------------------------------------------------------------------
-
 // Minutes from local midnight of an instant.
 fn planNowMin(now: number, offset: number): number = floor((now / 60000 + offset) % 1440)
 // "7:30", "10:00": the planner's compact clock.
@@ -140,8 +134,6 @@ fn planHM(h: number, m: number, n: number): number = n == 2 ? (h >= 0 and h <= 2
 fn planParseTime(s: string): number = min(1440, planHM(planNum(planPart(s, ":", 0)), planNum(planPart(s, ":", 1)), s.split(":").length))
 fn planNextSlot(m: number): number = m > 1425 ? min(1435, ceil(m / 5) * 5) : ceil(m / 15) * 15
 fn planClamp(v: number, lo: number, hi: number): number = max(lo, min(hi, v))
-
-// --- Pieces ------------------------------------------------------------------------------------
 
 // A form label (13 px muted), as the web's Label.
 component PlanLabel
@@ -378,8 +370,6 @@ component PlanToast
           display="flex" align-items="center" justify-content="center"
           image "symbol:icon.x" font-size="0.9375rem" color="muted"
 
-// --- A block on one date (the web's BlockSheet) ---------------------------------------------------
-
 // `bkey` is the block's key, or new-<minutes> for a new block starting then. The writes live here,
 // not in the editor: a block removed on this screen leaves the day before its reply's `then` runs.
 component PlanBlockScreen
@@ -453,7 +443,7 @@ component PlanBlockScreen
           column padding-top=16
             PrimaryButton(label="Set up my week", icon="symbol:icon.calendar-range", press=setUp, disabled=false, tid="block-setup-go")
       else if creating
-        PlanBlockEditor(block=PlanBlock(key="", title="", baseTitle="", session="", areaId=firstArea, areaName="", tint="area.c8",
+        PlanBlockEditor(block=PlanBlock(key="", title="", baseTitle="", session="", areaId=firstArea, tint="area.c8",
           start=draftStart, end=min(1440, draftStart + 60), span="", kind="block", fixed=false, intent="", todos=[], status="planned",
           remindMin=5, rhythm=false, hasWorkout=false, wStatus="", workoutId="", programDayId="", rest=false),
           // exact-accept lower-row-lookup
@@ -717,8 +707,6 @@ component PlanWorkoutCard
       else
         text "Rest day in your program. Keep the time for mobility or a walk, or skip it." margin-top=4 font="-exact-footnote"
           line-height=1.4 color="muted"
-
-// --- Bend the day (the web's AdjustSheet) ----------------------------------------------------------
 
 // Start the late block now, push the rest, minimum day / day off / back to the full plan, close the
 // day (today only, at `closeUrl`), edit the usual week, reset the day.

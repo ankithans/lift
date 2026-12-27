@@ -135,7 +135,7 @@ describe('a step or a status on a block shows exactly what Lift answers', () => 
     const key = before.blocks[0].key;
     await user.mutation(api.planner.updateBlock, { date: TODAY, key, status: 'done' });
     const shown = show(before, sent({ source: 'planStatus', args: [TODAY, key, 'done', ''] }));
-    expect({ ...shown, custom: true }).toEqual(await day());
+    expect(shown).toEqual(await day());
   });
 
   test('steps, one after another, on top of a status', async () => {

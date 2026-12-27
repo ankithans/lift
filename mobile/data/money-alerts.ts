@@ -32,13 +32,11 @@ function captureOf(c: RawCapture): Result<'moneyAlertCapture'> {
     aiAssist: c.aiAssist,
     aiAvailable: c.aiAvailable,
     endpoint: c.endpoint,
-    lastAt: c.lastAt,
     last: c.lastAt > 0 ? `Last alert ${whenOf(c.lastAt)}` : 'No alerts yet',
     scanFrom: c.scanFrom,
     added: c.counts.added,
     review: c.counts.review,
     duplicate: c.counts.duplicate,
-    unread: c.counts.unread,
     recent: c.recent.map((a) => ({
       id: a.id,
       bank: a.bank,
@@ -52,7 +50,7 @@ function captureOf(c: RawCapture): Result<'moneyAlertCapture'> {
   };
 }
 
-type SmsState = { available: boolean; granted: boolean; blocked: boolean };
+type SmsState = { granted: boolean; blocked: boolean };
 const ownsSms = (store: Store, userId: string) => Boolean(userId) && store.get(SMS_OWNER) === userId;
 type Scanned = { messages: { sender: string; body: string; receivedAt: number }[]; scannedTo: number };
 
@@ -63,11 +61,11 @@ const isScanned = (x: unknown): x is Scanned =>
   typeof x === 'object' && x !== null && 'messages' in x && Array.isArray(x.messages) && 'scannedTo' in x;
 
 async function smsState(native: NativeModule | null | undefined, op: 'status' | 'ask' | 'settings'): Promise<SmsState> {
-  if (!native?.available) return { available: false, granted: false, blocked: false };
+  if (!native?.available) return { granted: false, blocked: false };
   const r: unknown = await native.later({ op });
   return isSmsState(r)
-    ? { available: true, granted: r.granted, blocked: 'blocked' in r && r.blocked === true }
-    : { available: true, granted: false, blocked: false };
+    ? { granted: r.granted, blocked: 'blocked' in r && r.blocked === true }
+    : { granted: false, blocked: false };
 }
 
 export function smsSummary(r: { added: number; review: number; duplicate: number; unread: number }, found: number) {
@@ -104,10 +102,10 @@ export const sources: Pick<
   moneyAlertKey: async () => {
     try {
       const r = await act(api.money.createAlertKey, {});
-      return { ok: true, error: '', key: r.key, endpoint: r.endpoint };
+      return { ok: true, error: '', key: r.key };
     } catch (e) {
       if (isBake(e)) throw e;
-      return { ok: false, error: explain(e).message, key: '', endpoint: '' };
+      return { ok: false, error: explain(e).message, key: '' };
     }
   },
   moneySmsState: async ([userId], store, _storage, native) => {

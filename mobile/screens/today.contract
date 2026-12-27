@@ -5,8 +5,8 @@
 // Plan uses too (done, skip, swap, edit), as do "Adjust the day" and "Close the day"
 // (screens/planner.contract). Day-bending writes leave a toast here with Undo.
 use Account, ActiveBrief, Reply, Time, AgentMark from "../shapes.contract"
-use pad2, hm, dur, SmallPrimary, TopBar, Avatar, ErrorLine, AgentChip, agentBy, TabBarSpace from "../parts.contract"
-use TodayTodo, TodayBlock, TodayFace, TodayDaylight, todayMin, tc, tspan, isLive, isNowB, maxEnd from "./today-clock.contract"
+use dur, SmallPrimary, Avatar, ErrorLine, AgentChip, agentBy, TabBarSpace from "../parts.contract"
+use TodayBlock, TodayFace, TodayDaylight, todayMin, tc, tspan, isLive, isNowB, maxEnd, TodayTodo from "./today-clock.contract"
 use planNextSlot, PlanRhythm, PlanSync, PlanConnect, PlanToast, PlanBlockScreen, PlanAdjustScreen from "./planner.contract"
 use PlanCloseScreen from "./close-day.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
@@ -22,8 +22,6 @@ shape TodayDay
   mode: string
   energy: number
   closed: bool
-  custom: bool
-  note: string
   blocks: TodayBlock[]
   busy: TodayBlock[]
   items: TodayBlock[]
@@ -36,14 +34,11 @@ shape TodayWeekRow
   plannedMin: number
 
 shape TodayWhoop
-  connected: bool
   has: bool
   recovery: number
   sleepHours: number
   sleepPerformance: number
   strain: number
-  hrv: number
-  restingHr: number
 
 // The face picked in Settings → Clock style.
 shape TodayClock
@@ -51,24 +46,7 @@ shape TodayClock
 
 shape TodayScreenLink
   has: bool
-  url: string
-  mode: string
-  cycleSec: number
-  cycleModes: string[]
-  brightness: number
-  hostBrightness: number
-  hosted: bool
-  theme: string
-  note: string
-  noteTone: string
-  noteSince: number
-  noteUntil: number
-  fullscreen: bool
   seenAt: number
-  seenMode: string
-  seenFullscreen: bool
-
-// --- Time ---------------------------------------------------------------------------------
 
 // 0 = Sunday. 1970-01-01 was a Thursday.
 fn todayWeekday(now: number, offset: number): number = floor((now + offset * 60000) / 86400000 + 4) % 7
@@ -77,16 +55,12 @@ fn hours1(min: number): string = (min / 60).toFixed(1)
 // The faces that show seconds (Classic, Tape) or count down in them (Island, Focus).
 fn secondsFace(face: string): bool = face == "classic" or face == "" or face == "tape" or face == "island" or face == "focus"
 
-// --- The area screen switch -----------------------------------------------------------------
-
 component TodayScreens
   props
     route: string
     entry: number
     id: string
-    date: string
     bkey: string
-    slug: string
     me: Account
     now: number
     today: string
@@ -99,7 +73,7 @@ component TodayScreens
   view
     column flex=1 min-height=0 testId=`route-${route}`
       if route == "today"
-        TodayHome(me=me, now=now, today=today, rev=rev, active=active, shown=shown, front=front, open=open)
+        TodayHome(me=me, now=now, today=today, rev=rev, shown=shown, front=front, open=open)
       else if route == "todayBlock" or route == "todayAdd"
         PlanBlockScreen(entry=entry, date=today, bkey=(route == "todayBlock" ? bkey : `new-${id}`), today=today, rev=rev, front=front,
           open=open, back=back)
@@ -110,15 +84,12 @@ component TodayScreens
       else if route == "todayClose"
         PlanCloseScreen(date=today, today=today, rev=rev, front=front, back=back)
 
-// --- Home -------------------------------------------------------------------------------------
-
 component TodayHome
   props
     me: Account
     now: number
     today: string
     rev: number
-    active: ActiveBrief
     shown: bool
     front: bool
     open: action
@@ -139,9 +110,9 @@ component TodayHome
   resource marks = accountMarks(rev) when shown as shape AgentMark[] else empty()
   resource clockFace = todayFace(rev) when shown as shape TodayClock else empty(face="classic")
   resource week = todayWeek(weekStart, today, floor(nm / 30) * 30, rev) when shown and today != "" as shape TodayWeekRow[] else empty()
-  resource whoop = todayWhoop(today, rev) when shown and today != "" as shape TodayWhoop else empty(connected=false, has=false)
+  resource whoop = todayWhoop(today, rev) when shown and today != "" as shape TodayWhoop else empty(has=false)
   resource cal = planSync(rev) when shown as shape PlanSync else empty(connected=false)
-  resource screen = todayScreenLink(rev, floor(now / 60000)) when shown as shape TodayScreenLink else empty(has=false)
+  resource screen = todayScreenLink(rev) when shown as shape TodayScreenLink else empty(has=false)
   mutation connected as shape PlanConnect then afterConnect
   mutation acted as shape Reply
   mutation checked as shape Reply
@@ -388,8 +359,6 @@ component TodayHome
         TabBarSpace()
       PlanToast(rev=rev, shown=shown, error=writeError, dismissError=dismissError, bar=true)
 
-// --- Home's parts ----------------------------------------------------------------------------
-
 fn recoveryTone(r: number): string = r >= 67 ? "success" : (r >= 34 ? "warning" : "danger")
 
 component TodayPill
@@ -632,65 +601,3 @@ component TodayWeekPulse
             column flex=1 min-width=0
               text r.name font="-exact-footnote" font-weight=580 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
               text `${hours1(r.doneMin)} / ${hours1(r.plannedMin)}h` font-size="0.7188rem" color="subtle" font-variant-numeric="tabular-nums"
-
-// --- The display screen's remote's parts ------------------------------------------------------
-
-// A pushed screen's bar, with the area's colour dot beside the title.
-component TodayBar
-  props
-    title: string
-    tint: string
-    back: action
-  view
-    row align-items="center" gap=8 height=56 padding="0 12px" testId="topbar"
-      button id="back" appearance="none" press=back aria-label="Back" width=44 height=44 border-radius=22
-        background-color="raised" display="flex" align-items="center" justify-content="center" testId="back"
-        image "symbol:icon.chevron-left" color="ink" font-size="1.375rem"
-      row flex=1 min-width=0 justify-content="center" align-items="center" gap=8
-        if tint != ""
-          column width=12 height=12 border-radius=6 background-color=tint
-        text title role="heading" aria-level=1 font="-exact-body" font-weight=600 color="ink" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-      column width=44
-
-component TodayLabel
-  props
-    label: string
-  view
-    text label font="-exact-footnote" font-weight=550 color="muted" margin="20px 0 8px 0"
-
-// A chip (an area, a length, a reminder): raised, or filled when picked.
-component TodayChip
-  props
-    label: string
-    on: bool
-    tint: string
-    press: action
-    tid: string
-  view
-    button appearance="none" press=press role="radio" aria-checked=on testId=tid height=36 padding="0 14px" border-radius=18
-      background-color=(on ? (tint == "" ? "ink" : tint) : "raised") display="flex" flex-direction="row" align-items="center" gap=8
-      -exact-press-haptic="selection"
-      if tint != ""
-        column width=10 height=10 border-radius=5 background-color=(on ? "canvas" : tint)
-      text label font-size="0.875rem" font-weight=560 color=(on ? "canvas" : "ink") white-space="nowrap"
-
-// A setting on or off, drawn as Lift's switch (the web's Toggle).
-component TodaySwitch
-  props
-    on: bool
-    label: string
-    hint: string
-    press: action
-    tid: string
-  view
-    button appearance="none" press=press role="switch" aria-checked=on testId=tid min-height=56 padding="8px 0"
-      display="flex" flex-direction="row" align-items="center" gap=12 text-align="left"
-      column flex=1 min-width=0 gap=2
-        text label font="-exact-subheadline" color="ink"
-        if hint != ""
-          text hint font="-exact-caption1" line-height=1.35 color="subtle"
-      row width=50 height=30 border-radius=15 flex-shrink=0 background-color=(on ? "accent.fill" : "pressed") padding=3 box-sizing="border-box"
-        justify-content=(on ? "flex-end" : "flex-start")
-        column width=24 height=24 border-radius=12 background-color=(on ? "accent.ink" : "muted")
-
-// --- The display screen's remote (ScreenLink.tsx, screenNotes.tsx) ----------------------------

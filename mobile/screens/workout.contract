@@ -20,10 +20,8 @@ use showNotification, closeNotification, NotificationAction from "@exact/notific
 
 component WorkoutScreen
   props
-    entry: number
     me: Account
     now: number
-    today: string
     rev: number
     // The socket is open: what waits in the outbox can be sent.
     connected: bool
@@ -79,7 +77,7 @@ component WorkoutScreen
 
   resource pg = exactPage() as shape WorkoutPage
   resource wk = workoutActive(me.unit, me.userId, floor(now / 3600000), rev) as shape WorkoutView else empty(has=false, blocks=[], unsent=[], unit="kg")
-  resource info = workoutInfo(sExercise, me.unit, rev) when sheet == "info" and sExercise != "" as shape WorkoutInfo else empty(steps=[], dots=[], sessions=[])
+  resource info = workoutInfo(sExercise, me.unit, rev) when sheet == "info" and sExercise != "" as shape WorkoutInfo else empty(steps=[], sessions=[])
   // The outbox is this device's: a set write asks `wk` again so the answer shows what waits.
   mutation saved as shape WorkoutReply parallel refreshes wk
   mutation flushed as shape WorkoutFlush refreshes wk then afterFlushed
@@ -185,8 +183,6 @@ component WorkoutScreen
     restLocal = -1
     closeNotification(tag="lift-rest")
     send rested = workoutRest(wk.id, 0, true)
-
-  // --- What was sent, until an answer has it ---
   action clearEcho
     if not writing and not pending(wk) and wk.queued == 0
       echo = []
@@ -241,8 +237,6 @@ component WorkoutScreen
   action dropToast
     toast = ""
     toastUndo = ""
-
-  // --- The keypad ---
   action showEnd
     toEnd = 0
     scrollIntoView("add-exercise", block="end", behavior="smooth")
@@ -363,8 +357,6 @@ component WorkoutScreen
             kSet = ""
       case none
         kSet = ""
-
-  // --- Logging a set (the web's logSet): the values, the tick, the rest, and where the keypad goes ---
   action tick(x: WorkoutEx, s: WorkoutSet)
     // A double tap must not log and at once un-log the set.
     if wk.unread
@@ -473,8 +465,6 @@ component WorkoutScreen
         kSet = ""
     toast = ""
     toastUndo = ""
-
-  // --- Sets ---
   action addSet(weId: string)
     send saved = workoutAddSet(weId, me.userId)
   action swipeSet(weId: string, setId: string)
@@ -504,8 +494,6 @@ component WorkoutScreen
     expanded = expanded.concat([weId])
   action collapse(weId: string)
     expanded = expanded.filter(e => e != weId)
-
-  // --- Sheets ---
   action openSheet(kind: string, weId: string, setId: string)
     if wk.unread and kind == "set"
       missesSets()
@@ -551,8 +539,6 @@ component WorkoutScreen
     noteDraft = v
   action editFinishNotes(v: string)
     finishNotes = v
-
-  // --- The exercise menu: a Convex function of workouts and its arguments ---
   action exerciseEdit(tool: string, args: string, message: string)
     sheetError = ""
     editGens = editGens.concat([sheetGen])
@@ -575,8 +561,6 @@ component WorkoutScreen
     else if not pending(edited)
       toEnd = wk.count + 1
       exerciseEdit("addExercise", `{"workoutId":"${wk.id}","exerciseId":"${exerciseId}"}`, "Exercise added")
-
-  // --- Finish and discard ---
   action finish
     finishAt = now
     sheetError = ""
@@ -669,7 +653,7 @@ component WorkoutScreen
         if kOpen
           for x in kEx key=x.id
             for s in x.sets.filter(t => t.id == kSet) key=s.id
-              WorkoutKeypad(x=x, s=s, echo=echo, unit=unit, field=kField, draft=kDraft, fresh=kFresh,
+              WorkoutKeypad(x=x, s=s, echo=echo, field=kField, draft=kDraft, fresh=kFresh,
                 warning=(kRequired and kDraft == "" ? (kField == "duration" ? "Enter the time in seconds." : "Enter your reps to log this set.") : (kOdd != "" and kWarned == kDraft ? kOdd : "")),
                 resting=resting, restText=wClock(min(restLeft, restTotal)), restOver=restOver,
                 key=typeKey, bump=bump, pick=switchField, next=nextField, rir=pickRir, skipRir=skipRir, log=logEditing(kDraft), close=closeKeypad)
@@ -757,7 +741,7 @@ component WorkoutHeader
                 aria-label="Saving. Lift had a problem; sets are kept and sent again."
                 image "symbol:icon.refresh-cw" color="warning" font-size="0.75rem"
                 text "Saving" font="-exact-caption1" font-weight=600 color="warning" white-space="nowrap"
-        MusicControl(me=me, now=now, rev=rev, shown=shown)
+        MusicControl(now=now, rev=rev, shown=shown)
         button appearance="none" press=finish testId="finish" height=48 padding="0 16px" border-radius=24 background-color="accent.fill"
           display="flex" align-items="center" margin-right=4
           :active

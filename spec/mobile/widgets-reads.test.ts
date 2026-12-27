@@ -79,7 +79,7 @@ async function sync(sessions: Session[], unknown = '') {
   vi.resetModules();
   const { openWidgets, sources } = await import('../../mobile/data/widgets.ts');
   openWidgets();
-  expect(await sources.widgetsSync([1, TODAY, 'kg', 1, 'ios'], {} as Store, storage)).toEqual({ saved: true });
+  expect(await sources.widgetsSync([1, TODAY, 'kg', 1], {} as Store, storage)).toEqual({ saved: true });
   const read = Object.fromEntries([...meter.tally].map(([name, x]) => [name, x.read]));
   return { snapshot: JSON.parse(file), week: JSON.parse(file).week, read };
 }

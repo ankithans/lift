@@ -1,4 +1,4 @@
-use Account, Reply, AgentMark from "../shapes.contract"
+use Reply, AgentMark from "../shapes.contract"
 use TopBar, PrimaryButton, SecondaryButton, IconButton, Empty, ErrorLine, AgentChip, agentBy from "../parts.contract"
 use HistorySheet from "./history.contract"
 
@@ -34,7 +34,6 @@ shape HabitWeek
   streak: number
   due: number
   done: number
-  count: number
   max: number
   ring: bool
   slices: HabitSlice[]
@@ -47,8 +46,6 @@ shape HabitWeek
 shape HabitToggle
   ok: bool
   error: string
-  allDone: bool
-  streak: number
 
 shape HabitItem
   id: string
@@ -73,9 +70,6 @@ keyframes habitBump
 keyframes habitRise
   from opacity=0 translate="0px 6px"
   to opacity=1 translate="0px 0px"
-
-keyframes habitLeave
-  to opacity=0 scale=0.96
 
 fn habitDayLetter(i: number): string = "MTWTFSS".slice(i, i + 1)
 fn habitDayName(i: number): string = i == 0 ? "Monday" : (i == 1 ? "Tuesday" : (i == 2 ? "Wednesday" : (i == 3 ? "Thursday" : (i == 4 ? "Friday" : (i == 5 ? "Saturday" : "Sunday")))))
@@ -238,7 +232,6 @@ component TodayHabits
 component HabitScreens
   props
     entry: number
-    me: Account
     today: string
     rev: number
     back: action

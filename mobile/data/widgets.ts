@@ -2,7 +2,7 @@ import type { FunctionReturnType } from 'convex/server';
 import type { Sources, Storage } from '../app.contract.d.ts';
 import { eraseAnswers } from './answers.ts';
 import { addDays, api, dayKeyOf, isBake, midnightOf, offsetShifts, read, refusal, write, ymd } from './core.ts';
-import { fmtDuration, fmtSet, fmtVolume, fmtWeight, toDisplayWeight, unitOf, type Unit } from './history.ts';
+import { fmtDuration, fmtSet, fmtVolume, toDisplayWeight, unitOf, type Unit } from './history.ts';
 import { startWorkout } from './start.ts';
 import { readinessTimeline, sleepTimeline, weightTimeline } from './widget-health.ts';
 import {
@@ -78,17 +78,6 @@ const repsText = (lo: number, hi: number) => (lo && hi && lo !== hi ? `${lo}–$
 type Slot = ProgramDay['exercises'][number];
 type Done = Slot['last'];
 
-function loadText(tracking: string, sets: NonNullable<Done>['sets'], unit: Unit) {
-  if (tracking === 'duration') {
-    const sec = Math.max(0, ...sets.map((s) => s.durationSec ?? 0));
-    return sec ? `${sec}s` : '';
-  }
-  if (tracking === 'reps') return '';
-  const kg = Math.max(0, ...sets.map((s) => s.weightKg ?? 0));
-  if (!kg) return tracking === 'weighted_bodyweight' ? 'BW' : '';
-  return `${tracking === 'weighted_bodyweight' ? '+' : ''}${fmtWeight(kg, unit)} ${unit}`;
-}
-
 function topSet(tracking: string, last: Done, unit: Unit) {
   const sets = last?.sets ?? [];
   if (!sets.length) return '';
@@ -140,7 +129,6 @@ function sessionsOf(
           slug: e.exercise.slug,
           scheme: e.repLow || e.repHigh ? `${e.sets}×${repsText(e.repLow, e.repHigh)}` : `${e.sets} sets`,
           last: topSet(e.exercise.tracking, e.last, unit),
-          load: loadText(e.exercise.tracking, e.last?.sets ?? [], unit),
           region: regionOf(e.exercise.primaryGroups[0]),
         })),
         count: rest ? 0 : planned.exerciseCount,
@@ -342,7 +330,7 @@ export const sources: Pick<
   | 'widgetsBlockDone'
   | 'widgetsClock'
 > = {
-  widgetsSync: async ([rev, today, unitName, weekStartsOn, platform], _store, storage) => {
+  widgetsSync: async ([rev, today, unitName, weekStartsOn], _store, storage) => {
     const asked = generation;
     const unit = unitOf(unitName);
     const first = weekStart(today, weekStartsOn);
@@ -381,7 +369,6 @@ export const sources: Pick<
       v: 3,
       shifts: offsetShifts(from, to),
       signedIn: true,
-      apple: platform === 'ios' || platform === 'macos',
       unit,
       days,
       sessions,

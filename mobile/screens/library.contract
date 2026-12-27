@@ -2,8 +2,8 @@
 // form (video, technique, muscles) and the person's own history and bests (the web's
 // /library, /library/$slug, ExerciseDetail). Also the exercise picker Train and the workout
 // present, and making a custom exercise (create_custom_exercise) from either.
-use Account, ActiveBrief, Reply from "../shapes.contract"
-use PageTitle, TopBar, IconButton, PrimaryButton, SecondaryButton, Tag, Thumb, Empty, Loading, ErrorLine from "../parts.contract"
+use Account from "../shapes.contract"
+use PageTitle, TopBar, IconButton, SecondaryButton, Tag, Thumb, Empty, Loading, ErrorLine from "../parts.contract"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 
 shape LibraryItem
@@ -80,25 +80,20 @@ fn libraryTitle(s: string): string = s.split(" ").map(w => w.slice(0, 1).toUpper
 component LibraryScreens
   props
     route: string
-    entry: number
     slug: string
     me: Account
-    now: number
     rev: number
     open: action
     back: action
   view
     column flex=1 min-height=0 testId=`route-${route}`
       if route == "library"
-        LibraryList(me=me, rev=rev, open=open, back=back)
+        LibraryList(rev=rev, open=open, back=back)
       else
         LibraryExercise(slug=slug, me=me, rev=rev, open=open, back=back)
 
-// --- The list ---------------------------------------------------------------------------------
-
 component LibraryList
   props
-    me: Account
     rev: number
     open: action
     back: action
@@ -245,8 +240,6 @@ component LibraryList
             padding-bottom="var(--exact-safe-area-inset-bottom)"
             if creating
               LibraryCreate(initialName=libraryTitle(query.trim()), showTitle=true, cancelLabel="Cancel", cancel=endCreate, created=created)
-
-// --- One exercise -------------------------------------------------------------------------------
 
 component LibraryExercise
   props
@@ -439,8 +432,6 @@ component LibraryStat
       text label font="-exact-caption1" font-weight=500 color="muted" white-space="nowrap"
       text value font="-exact-body" font-weight=650 color="ink" font-variant-numeric="tabular-nums" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
 
-// --- Shared parts -----------------------------------------------------------------------------
-
 // A chip: outlined, filled with ink when on (the web's .chip).
 component LibraryChip
   props
@@ -556,8 +547,6 @@ component LibraryTrack
       background-color=(on ? "ink" : "raised")
       text label font-size="0.875rem" font-weight=600 color=(on ? "canvas" : "muted")
 
-// --- The picker ---------------------------------------------------------------------------------
-
 // The exercise picker (the web's ExercisePicker), for Train's program editor and the workout's
 // Add / Swap: search and filter the library and pick one. `pick` is called with the exercise's id;
 // `cancel` closes it. The caller presents it (a modal route or a dialog).
@@ -584,8 +573,6 @@ component ExercisePicker
     focus("picker-search")
   action setGroup(g: string)
     group = g
-  action setScope(s: string)
-    scope = s
   action choose(id: string)
     haptic("selection")
     pick(id)

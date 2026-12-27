@@ -4,12 +4,10 @@ use HistorySheet from "./history.contract"
 
 shape NutritionEntryRow
   id: string
-  kind: string
   kindLabel: string
   name: string
   detail: string
   calories: string
-  time: string
 
 shape NutritionDayView
   date: string
@@ -29,7 +27,6 @@ shape NutritionDayView
   proteinFrac: number
   carbsFrac: number
   fatFrac: number
-  summaryLine: string
   entries: NutritionEntryRow[]
 
 component NutritionAmount

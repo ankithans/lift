@@ -197,7 +197,6 @@ function blockOf(b: RawBlock): Result<'planDay'>['blocks'][number] {
     baseTitle: b.kind === 'workout' ? b.title.split(' · ')[0] : b.title,
     session: b.title.split(' · ').slice(1).join(' · '),
     areaId: b.areaId,
-    areaName: b.area?.name ?? '',
     tint: areaTint(b.area?.colorId),
     start: b.start,
     end: b.end,
@@ -264,8 +263,6 @@ function dayOf(d: RawDay, today: string): Result<'planDay'> {
     tomorrow: addDays(date, 1),
     mode: d.mode,
     custom: d.custom,
-    closed: d.closedAt !== null,
-    note: d.note ?? '',
     blocks,
     grid: grid(items, Math.max(0, first - 30), Math.min(24 * 60, last + 30)),
     skipped: blocks.filter((b) => b.status === 'skipped'),
@@ -409,7 +406,6 @@ export const sources: Pick<Sources, PlanSources> = {
       const done = rows.reduce((n, r) => n + r.doneMin, 0);
       const planned = rows.reduce((n, r) => n + r.plannedMin, 0);
       return {
-        start,
         days: w.days.map((d) => {
           const live = d.blocks.filter((b) => b.status !== 'skipped');
           const total = live.reduce((n, b) => n + (b.end - b.start), 0) || 1;
@@ -418,7 +414,6 @@ export const sources: Pick<Sources, PlanSources> = {
             date: d.date,
             letters: WEEKDAYS[weekday].slice(0, 2),
             num: `${num}`,
-            off: d.mode === 'off',
             segs:
               d.mode === 'off'
                 ? []
@@ -448,7 +443,6 @@ export const sources: Pick<Sources, PlanSources> = {
           .reduce((n, b) => n + (b.end - b.start) * b.weekdays.length, 0);
       const h = (min: number) => `${(min / 60).toFixed(1).replace('.0', '')}h`;
       const areas = [...r.areas].sort((a, b) => a.order - b.order);
-      const colorOf = new Map<string, string>(areas.map((a) => [a._id, a.colorId]));
       return {
         loaded: true,
         areas: areas.map((a) => ({
@@ -467,7 +461,6 @@ export const sources: Pick<Sources, PlanSources> = {
           start: b.start,
           end: b.end,
           areaId: b.areaId,
-          tint: areaTint(colorOf.get(b.areaId)),
           title: b.title,
           kind: b.kind,
           fixed: b.fixed,

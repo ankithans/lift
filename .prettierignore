@@ -18,6 +18,5 @@ bun.lock
 .agents/
 .claude/
 public/
-mobile/.vscode/
 spec/lean/lake-manifest.json
 mobile/assets/note-editor/
