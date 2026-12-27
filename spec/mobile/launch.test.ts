@@ -955,10 +955,11 @@ async function signedInAs(p: Phone, user: string) {
 
 test('a session gone from the phone leaves the next person nothing of the last one but the sets that wait', async () => {
   const p = phone();
-  waitingFor(p, 'u1');
+  waitingFor(p, 'u1', 'u2');
   const app = await signedInAs(p, 'u1');
-  const sent = vi.fn(async () => null);
-  lift.log = sent;
+  const { sources: workout } = await import('../../mobile/data/workout.ts');
+  const sentAs: (string | undefined)[] = [];
+  lift.log = async () => void sentAs.push(lift.token);
   p.kept.delete('lift.session');
   expect(await app.renew()).toEqual({ signedIn: false, error: '' });
   expect(lift.token).toBeUndefined();
@@ -968,8 +969,10 @@ test('a session gone from the phone leaves the next person nothing of the last o
   lift.renew = async () => ({ tokens: tokensOf('u2', 's2') });
   expect(await app.sources.accountPairFinish([], p.store, p.storage, native)).toMatchObject({ signedIn: true });
   expect(await seesAll(app)).toEqual(askedAnew);
+  lift.live.set('workouts:list', { page: [] }).set('workouts:get', { title: 'Push', status: 'active', exercises: [] });
+  for (const user of ['u1', 'u2']) await workout.workoutFlush([user, true], p.store, p.storage, native);
+  expect(sentAs).toEqual([tokensOf('u2', 's2').token]);
   expect(whoseWait(p)).toEqual(['u1']);
-  expect(sent).not.toHaveBeenCalled();
 });
 
 test('a session the phone fails to read once is still there at the next launch', async () => {
@@ -988,13 +991,21 @@ test('a session the phone fails to read once is still there at the next launch',
   expect(await next.renew()).toEqual({ signedIn: true, error: '' });
 });
 
-test('a launch that finds the session gone can still start a sign-in', async () => {
+type App = Awaited<ReturnType<typeof launch>>;
+test.each([
+  [
+    'the browser',
+    'pairing:start',
+    (app: App, p: Phone) => app.sources.accountPairStart(['Phone'], p.store, p.storage, native),
+  ],
+  ['Google or Apple', 'signin:nonce', ({ core }: App) => core.mutate(core.api.signin.nonce, {})],
+])('a launch that finds the session gone can still start a sign-in with %s', async (_, asks, start) => {
   const p = phone();
   const app = await launch(p);
   p.kept.delete('lift.session');
   expect(await app.renew()).toMatchObject({ signedIn: false });
-  void app.sources.accountPairStart(['Phone'], p.store, p.storage, native);
-  await vi.waitFor(() => expect(lift.asked).toContain('pairing:start'));
+  void start(app, p);
+  await vi.waitFor(() => expect(lift.asked).toContain(asks));
 });
 
 test.each(['while the last person’s copy is being erased', 'after it was'])(
@@ -1031,3 +1042,62 @@ test.each(['while the last person’s copy is being erased', 'after it was'])(
     expect(await seesAll(app)).toEqual(askedAnew);
   },
 );
+
+const signsIn = (app: App, p: Phone, user: string) => {
+  p.kept.set('lift.pairing', 'secret');
+  lift.renew = async () => ({ tokens: tokensOf(user, 's2') });
+  return app.sources.accountPairFinish([], p.store, p.storage, native);
+};
+
+test('a sign-in screen reached without asking for the session shows the next person nothing of the last one', async () => {
+  const p = phone();
+  const app = await signedInAs(p, 'u1');
+  p.kept.delete('lift.session');
+  expect(await signsIn(app, p, 'u2')).toMatchObject({ signedIn: true });
+  expect(await seesAll(app)).toEqual(askedAnew);
+});
+
+test('someone who signs in and out again while the last person’s copy is being erased is signed out', async () => {
+  const p = phone();
+  const app = await signedInAs(p, 'u1');
+  p.kept.delete('lift.session');
+  const write = p.storage.fs.atomicWriteFile;
+  let erase = () => {};
+  const erasing = new Promise<void>((resolve) => (erase = resolve));
+  p.storage.fs.atomicWriteFile = async (...args) => {
+    await erasing;
+    return write(...args);
+  };
+  const resuming = app.renew();
+  expect(await signsIn(app, p, 'u2')).toMatchObject({ signedIn: true });
+  const leaving = app.sources.accountSignOut([true, 0], p.store, p.storage, native);
+  await vi.waitFor(() => expect(p.kept.has('lift.session')).toBe(false));
+  erase();
+  expect(await leaving).toMatchObject({ ended: true });
+  expect(await resuming).toEqual({ signedIn: false, error: '' });
+});
+
+test.each([
+  ['their session is over', 'lost', null],
+  ['their session goes on', 'lost', tokensOf('u1', 's1')],
+  ['their session is over', 'signed out', null],
+  ['Lift can’t be reached', 'signed out', undefined],
+])('a late answer that %s leaves alone who signed in after it was %s', async (_, how, tokens) => {
+  const p = phone();
+  const app = await signedInAs(p, 'u1');
+  let answer = () => {};
+  lift.renew = () =>
+    new Promise(
+      (resolve, reject) => (answer = () => (tokens === undefined ? reject(new Error('gone')) : resolve({ tokens }))),
+    );
+  const asking = lift.asked.length;
+  const resuming = app.renew();
+  await vi.waitFor(() => expect(lift.asked.slice(asking)).toContain('auth:signIn'));
+  if (how === 'lost') p.kept.delete('lift.session');
+  else await app.sources.accountSignOut([true, 0], p.store, p.storage, native);
+  expect(await signsIn(app, p, 'u2')).toMatchObject({ signedIn: true });
+  answer();
+  expect(await resuming).toEqual({ signedIn: true, error: '' });
+  expect(lift.token).toBe(tokensOf('u2', 's2').token);
+  expect(p.kept.get('lift.session')).toBe('r|s2');
+});

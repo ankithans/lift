@@ -85,7 +85,11 @@ function userOf(token: string): string | null {
 /** Use a session's tokens: the JWT for the socket, the refresh token kept for next time. */
 export const signedInGeneration = () => generation;
 export function begin(store: Store, tokens: Tokens): boolean {
-  if (tokens) signIns++;
+  if (tokens) {
+    signIns++;
+    forgetShown();
+    if (safeGet(store, SMS_OWNER) !== userOf(tokens.token)) store.forget(SMS_OWNER);
+  }
   return use(store, tokens);
 }
 function use(store: Store, tokens: Tokens): boolean {
@@ -103,7 +107,6 @@ function use(store: Store, tokens: Tokens): boolean {
 type SessionReply = Result<'accountResume'>;
 
 async function clearAnswers(storage: Storage): Promise<boolean> {
-  forgetAnswers();
   if (web()) return true;
   try {
     await eraseAnswers(storage);
@@ -115,20 +118,27 @@ async function clearAnswers(storage: Storage): Promise<boolean> {
   }
 }
 
+function forgetShown() {
+  forgetAnswers();
+  forgetMusic();
+  forgetPlan();
+}
+
 function forgetPerson(storage: Storage): Promise<boolean> {
   cx.setAuth(undefined);
   sendSetsAs(null);
   openSession();
   closeWidgets();
-  forgetMusic();
-  forgetPlan();
+  forgetShown();
   return clearAnswers(storage);
 }
 
-async function sessionOver(storage: Storage, error = ''): Promise<SessionReply> {
+const sessionNow = (store: Store) => session(stored(store) !== null);
+
+async function sessionOver(store: Store, storage: Storage, error = ''): Promise<SessionReply> {
   const askedIn = signIns;
   await forgetPerson(storage);
-  return askedIn === signIns ? session(false, error) : session(true);
+  return askedIn === signIns ? session(false, error) : sessionNow(store);
 }
 
 function settledSince(askedIn: number, asked: number): SignOutReply | null {
@@ -253,18 +263,20 @@ export const sources: Pick<
   // refresh token rotates, so the new one replaces the old before anything else can use it.
   accountResume: async (_args, store, storage) => {
     const refreshToken = stored(store);
-    if (!refreshToken) return await sessionOver(storage);
+    if (!refreshToken) return await sessionOver(store, storage);
     const asked = generation;
+    const askedIn = signIns;
+    const overtaken = () => asked !== generation || askedIn !== signIns;
     renewingSession(true);
     try {
       const { tokens } = await act(api.auth.signIn, { refreshToken });
-      if (asked !== generation) return session(false);
+      if (overtaken()) return sessionNow(store);
       if (use(store, tokens)) return session(true);
       keep(store, null); // the session ended: signed out on the web, or expired
-      return await sessionOver(storage, 'You were signed out. Sign in again.');
+      return await sessionOver(store, storage, 'You were signed out. Sign in again.');
     } catch (e) {
       if (isBake(e)) throw e;
-      if (asked !== generation) return session(false);
+      if (overtaken()) return sessionNow(store);
       // Offline or a hiccup: still signed in, try again later.
       return session(true, explain(e).message);
     } finally {

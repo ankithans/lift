@@ -293,6 +293,39 @@ test('a delayed permission reply cannot opt the next session in, and sign-out in
   expect(capture).not.toHaveBeenCalled();
 });
 
+test('bank messages still being read when the phone lost the session are not saved as the next person’s', async () => {
+  const { kept, store, storage } = phone();
+  const as = (user: string) => ({ token: `h.${btoa(JSON.stringify({ sub: `${user}|s` }))}.s`, refreshToken: 'r' });
+  const signIn = (user: string) => {
+    kept.set(PAIR, 'secret');
+    lift.calls.set('auth:signIn', () => ({ tokens: as(user) })).set('profile:ensure', () => null);
+    return account.accountPairFinish([], store, storage, {} as NativeModule);
+  };
+  let answer: (v: Record<string, unknown>) => void = () => {};
+  const native: NativeModule = {
+    available: true,
+    call: () => ({}),
+    watch: vi.fn(),
+    later: async ({ op }) =>
+      op === 'scan'
+        ? new Promise<Record<string, unknown>>((resolve) => (answer = resolve))
+        : { granted: true, blocked: false },
+  };
+  await signIn('ann');
+  await alerts.moneySmsAsk(['ann'], store, storage, native);
+  await signIn('ann');
+  expect(await alerts.moneySmsState(['ann'], store, storage, native)).toMatchObject({ granted: true });
+  const capture = vi.fn();
+  lift.calls.set('money:captureAlerts', capture);
+  const scan = alerts.moneySmsScan([0, 'ann'], store, storage, native);
+  kept.delete(SESSION);
+  await account.accountResume([], store, storage);
+  await signIn('bob');
+  answer({ messages: [], scannedTo: 42 });
+  expect(await scan).toMatchObject({ ok: false });
+  expect(capture).not.toHaveBeenCalled();
+});
+
 test('an expired session clears this phone’s bank alert approval', async () => {
   const { store, storage } = phone();
   store.set(SESSION, 'refresh');
