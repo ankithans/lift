@@ -176,6 +176,7 @@ export default defineSchema({
     date: v.optional(v.string()),
     /** The weekly day it stands in for (undefined when that weekday had none). */
     baseDayId: v.optional(v.id('programDays')),
+    sourceDayId: v.optional(v.id('programDays')),
   })
     .index('by_programId_and_order', ['programId', 'order'])
     .index('by_programId_and_date_and_order', ['programId', 'date', 'order'])
