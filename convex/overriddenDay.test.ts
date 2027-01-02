@@ -181,6 +181,17 @@ describe('a workout done on a day changed with override_day', () => {
     expect(week.days.flatMap((d) => d.extras)).toEqual([]);
     expect(week.days.filter((d) => d.status === 'done').map((d) => d.date)).toEqual([MON, FRI]);
   });
+  test('a Pull workout done late goes to the Friday it was started from, not to an earlier day overridden to Pull', async () => {
+    const f = await fixture();
+    const workoutId = await completed(f, '2027-01-02', 'Pull', f.pull);
+    await f.user.mutation(api.programs.overrideDay, { date: MON, fromDayId: f.pull });
+
+    const { mon, fri } = await weekOf(f);
+    expect(fri.status).toBe('done');
+    expect(fri.workout?._id).toBe(workoutId);
+    expect(mon.status).toBe('missed');
+    expect(mon.workout).toBeNull();
+  });
 });
 
 describe('update_workout links a workout to a program day', () => {

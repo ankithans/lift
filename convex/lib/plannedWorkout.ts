@@ -29,23 +29,24 @@ export function assignWorkoutsToDays<W extends LoggedWorkout>(
   weeklyDays: PlannedDay[],
 ) {
   const satisfies = plannedDayMatcher(weeklyDays);
+  const startedFromItsDay: Matcher = (planned, w) => w.programDayId === planned._id;
   const taken = new Set<string>();
-  const assigned = slots.map(({ start, end, planned }) => {
-    if (!planned) return undefined;
-    const sameDay = workouts.filter((w) => w.startedAt >= start && w.startedAt < end && !taken.has(w._id));
-    const match = workoutForPlannedDay(planned, sameDay, satisfies);
-    if (match) taken.add(match._id);
-    return match;
-  });
-  for (const [i, { planned }] of slots.entries()) {
-    if (!planned || assigned[i]) continue;
-    const match = workoutForPlannedDay(
-      planned,
-      workouts.filter((w) => !taken.has(w._id)),
-      satisfies,
-    );
-    if (match) taken.add(match._id);
-    assigned[i] = match;
-  }
+  const assigned: (W | undefined)[] = slots.map(() => undefined);
+  const assign = (matches: Matcher, sameDateOnly: boolean) => {
+    for (const [i, { start, end, planned }] of slots.entries()) {
+      if (!planned || assigned[i]) continue;
+      const match = workouts.find(
+        (w) =>
+          !taken.has(w._id) && (!sameDateOnly || (w.startedAt >= start && w.startedAt < end)) && matches(planned, w),
+      );
+      if (!match) continue;
+      taken.add(match._id);
+      assigned[i] = match;
+    }
+  };
+  assign(startedFromItsDay, true);
+  assign(satisfies, true);
+  assign(startedFromItsDay, false);
+  assign(satisfies, false);
   return assigned;
 }
