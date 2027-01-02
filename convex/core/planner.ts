@@ -29,6 +29,7 @@ import {
   type ResolvedDay,
 } from '../planner/engine';
 import { block as blockValidator, blockKind, dayMode, todo, type Block, block } from '../planner/model';
+import { plannedDayMatcher, workoutForPlannedDay } from '../lib/plannedWorkout';
 import { activeProgram, oneOffDays, programDays } from './programs';
 import { getProfile } from './profile';
 import schema from '../schema';
@@ -99,6 +100,12 @@ export async function resolveRange(ctx: Ctx, userId: Id<'users'>, from: string, 
   return dates.map((d) => resolveDay(d, rhythm, rows.get(d) ?? null));
 }
 
+type TrainingOnDate = {
+  day: Doc<'programDays'> | null;
+  workouts: Doc<'workouts'>[];
+  plannedWorkout: Doc<'workouts'> | null;
+};
+
 /** What Lift's training plan says about each date, and any workout logged on it. */
 export async function trainingByDate(ctx: Ctx, userId: Id<'users'>, from: string, to: string, tz: string) {
   const program = await activeProgram(ctx, userId);
@@ -115,29 +122,26 @@ export async function trainingByDate(ctx: Ctx, userId: Id<'users'>, from: string
       )
       .take(60)
   ).filter((w) => w.status !== 'discarded');
-  const out = new Map<string, { day: Doc<'programDays'> | null; workouts: Doc<'workouts'>[] }>();
+  const satisfies = plannedDayMatcher(weekly);
+  const out = new Map<string, TrainingOnDate>();
   for (let d = from; d <= to; d = addDays(d, 1)) {
     const day = oneOffs.find((o) => o.date === d) ?? weekly.find((w) => w.weekday === weekdayOf(d)) ?? null;
     const start = localToEpoch(d, '00:00', tz);
     const end = localToEpoch(addDays(d, 1), '00:00', tz);
-    out.set(d, { day, workouts: workouts.filter((w) => w.startedAt >= start && w.startedAt < end) });
+    const onDate = workouts.filter((w) => w.startedAt >= start && w.startedAt < end);
+    out.set(d, {
+      day,
+      workouts: onDate,
+      plannedWorkout: (day && workoutForPlannedDay(day, onDate, satisfies)) ?? null,
+    });
   }
   return out;
 }
 
 /** A workout block reflects real training: actual times once started, done once finished. */
-export function withTraining(
-  b: Block,
-  t: { day: Doc<'programDays'> | null; workouts: Doc<'workouts'>[] } | undefined,
-  tz: string,
-  date: string,
-) {
+export function withTraining(b: Block, t: TrainingOnDate | undefined, tz: string, date: string) {
   if (b.kind !== 'workout') return { block: b, workout: null };
-  const w =
-    t?.workouts.find((x) => x.status === 'active') ??
-    t?.workouts.find((x) => t.day && x.programDayId === t.day._id) ??
-    t?.workouts[0] ??
-    null;
+  const w = t?.workouts.find((x) => x.status === 'active') ?? t?.plannedWorkout ?? t?.workouts[0] ?? null;
   const planned = t?.day?.kind === 'workout' ? t.day : null;
   // Rest only when the program says so for this date; with no program the slot is just "Gym".
   const rest = !w && t?.day?.kind === 'rest';

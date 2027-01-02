@@ -990,17 +990,20 @@ async function moveDoneSetsWith(ctx: MutationCtx, before: Doc<'workouts'>, after
 export const updateWorkout = defineMutation(access('training', 'write'), {
   name: 'update_workout',
   syncsCalendar: true,
-  description: "Edit a workout's title, notes, or start/finish times (epoch ms).",
+  description:
+    "Edit a workout's title, notes, or start/finish times (epoch ms). Pass programDayId to link it to one of the person's program days or one-off days (override_day), so it counts as that day's workout; omit it to keep the link as it is.",
   args: {
     workoutId: v.id('workouts'),
     title: v.optional(v.string()),
     notes: v.optional(v.string()),
     startedAt: v.optional(v.number()),
     finishedAt: v.optional(v.number()),
+    programDayId: v.optional(v.id('programDays')),
   },
   returns: v.null(),
   run: async (ctx, { userId }, { workoutId, ...patch }) => {
     const workout = await own(ctx, userId, 'workouts', workoutId);
+    if (patch.programDayId !== undefined) await own(ctx, userId, 'programDays', patch.programDayId);
     await ctx.db.patch(workout._id, patch);
     if (workout.status === 'completed') {
       const moved = (await ctx.db.get(workout._id))!;

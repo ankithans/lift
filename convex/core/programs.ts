@@ -26,6 +26,7 @@ import {
   lastSet,
   exerciseSummaryV,
 } from '../lib/util';
+import { assignWorkoutsToDays } from '../lib/plannedWorkout';
 import { isDate, localDate, weekBoundaries } from '../lib/time';
 import { getProfile } from './profile';
 import { statsFor } from './workouts';
@@ -164,7 +165,7 @@ export const getProgramDay = defineQuery(access('training', 'read'), {
 export const getWeek = defineQuery(access('training', 'read'), {
   name: 'get_week',
   description:
-    "The weekly schedule with status per day (done, missed, today, upcoming, rest, active), each planned day with its title, exercise count and estimated minutes (use get_program_day for its exercises). A day whose plan was changed for that date only (override_day) has `usual` set to the normal weekly day and `planned.date` set. Omit arguments for the current week in the user's time zone. Optional `boundaries`: 8 epoch-ms local midnights (each day of the week plus the next); `now`: epoch ms.",
+    "The weekly schedule with status per day (done, missed, today, upcoming, rest, active), each planned day with its title, exercise count and estimated minutes (use get_program_day for its exercises). A day whose plan was changed for that date only (override_day) has `usual` set to the normal weekly day and `planned.date` set. A workout counts for a date changed with override_day when it was started from that one-off day or from the program day the override copied; other workouts that day are in `extras` (update_workout with programDayId relinks one). Omit arguments for the current week in the user's time zone. Optional `boundaries`: 8 epoch-ms local midnights (each day of the week plus the next); `now`: epoch ms.",
   args: { boundaries: v.optional(v.array(v.number())), now: v.optional(v.number()) },
   returns: v.object({
     program: v.union(
@@ -228,30 +229,24 @@ export const getWeek = defineQuery(access('training', 'read'), {
       )
       .take(50);
     const live = workouts.filter((w) => w.status !== 'discarded');
-    const usedWorkouts = new Set<string>();
-    const result = [];
+    const slots = [];
     for (let i = 0; i < 7; i++) {
-      const start = boundaries[i];
-      const end = boundaries[i + 1];
       const weekday = (weekStartsOn + i) % 7;
       const usualDay = days.find((d) => d.weekday === weekday) ?? null;
       const oneOff = oneOffs.find((d) => d.date === dates[i]) ?? null;
       const plannedDay = oneOff ?? usualDay;
       const planned = plannedDay ? await loadDaySummary(ctx, plannedDay) : null;
-      // When this date has a one-off plan, what the week normally has here.
       const usual = oneOff
         ? usualDay
           ? { _id: usualDay._id, title: usualDay.title, kind: usualDay.kind }
           : { _id: null, title: 'Rest', kind: 'rest' as const }
         : null;
-      const onThisDay = live.filter((w) => w.startedAt >= start && w.startedAt < end);
-      let match: Doc<'workouts'> | undefined;
-      if (planned) {
-        match =
-          onThisDay.find((w) => w.programDayId === planned._id) ??
-          live.find((w) => w.programDayId === planned._id && !usedWorkouts.has(w._id));
-      }
-      if (match) usedWorkouts.add(match._id);
+      slots.push({ start: boundaries[i], end: boundaries[i + 1], date: dates[i], weekday, planned, usual });
+    }
+    const matches = assignWorkoutsToDays(slots, live, days);
+    const usedWorkouts = new Set<string>(matches.flatMap((w) => (w ? [w._id] : [])));
+    const result = slots.map(({ start, end, date, weekday, planned, usual }, i) => {
+      const match = matches[i];
       const isToday = now >= start && now < end;
       let status: 'done' | 'active' | 'missed' | 'today' | 'upcoming' | 'rest';
       if (match?.status === 'active') status = 'active';
@@ -260,9 +255,9 @@ export const getWeek = defineQuery(access('training', 'read'), {
       else if (isToday) status = 'today';
       else if (end <= now) status = 'missed';
       else status = 'upcoming';
-      result.push({
+      return {
         start,
-        date: dates[i],
+        date,
         weekday,
         isToday,
         status,
@@ -270,8 +265,8 @@ export const getWeek = defineQuery(access('training', 'read'), {
         usual,
         workout: match ?? null,
         extras: [] as Doc<'workouts'>[],
-      });
-    }
+      };
+    });
     for (const w of live) {
       if (usedWorkouts.has(w._id)) continue;
       const slot = result.find((_, i) => w.startedAt >= boundaries[i] && w.startedAt < boundaries[i + 1]);
@@ -698,6 +693,7 @@ export const overrideDay = defineMutation(access('training', 'write'), {
       kind,
       date,
       baseDayId: usual?._id,
+      sourceDayId: kind === 'workout' ? source?._id : undefined,
     });
     if (kind === 'workout' && source) {
       const slots = await ctx.db
